@@ -21,6 +21,7 @@ import {
 	COMMITS,
 	COMMITS_AT_REST,
 	TAKES_SERVERS,
+	LANDS_EACH,
 	PULL_WORDS,
 	PICKS_ELEMENTS,
 	RUN_LOGS,
@@ -113,6 +114,9 @@ const listsConversations = ({ can }: MachineLine) => can.includes(LISTS_CONVERSA
 const readsFiles = ({ can }: MachineLine) => can.includes(READS_FILES)
 const writesFiles = ({ can }: MachineLine) => can.includes(WRITES_FILES)
 const keepsTurns = ({ can }: MachineLine) => can.includes(KEEPS_TURNS)
+/** Whether it knows which repository is meant, where one of several is named. */
+const knows = (repo: string | undefined, { can }: MachineLine) =>
+	repo === undefined || can.includes(LANDS_EACH)
 const landsPull = ({ can }: MachineLine) => can.includes(LANDS_PULL)
 
 const keepsShells = ({ can }: MachineLine) => can.includes(SHELLS)
@@ -590,14 +594,23 @@ export const makeRelay = (lines: Lines, first: number) => {
 			/** its agent is still there, at rest */
 			atRest: boolean,
 			answer: (answer: LandAnswer<CommitOutcome>) => void,
+			repo?: string,
 		) => {
-			const not = cannot(({ can }) => can.includes(atRest ? COMMITS_AT_REST : COMMITS))
+			const not = cannot(
+				(line) => line.can.includes(atRest ? COMMITS_AT_REST : COMMITS) && knows(repo, line),
+			)
 			if (not !== undefined) {
 				answer(not)
 				return () => {}
 			}
 			return put(
-				(ask) => ({ _tag: "commit", ask, session, request }),
+				(ask) => ({
+					_tag: "commit",
+					ask,
+					session,
+					request,
+					...(repo === undefined ? {} : { repo }),
+				}),
 				(reply) =>
 					answer(
 						reply?._tag === "committed"
@@ -606,14 +619,18 @@ export const makeRelay = (lines: Lines, first: number) => {
 					),
 			)
 		},
-		askReview: (session: string, answer: (answer: LandAnswer<ReviewOutcome>) => void) => {
-			const not = cannot(({ can }) => can.includes(REVIEWS))
+		askReview: (
+			session: string,
+			answer: (answer: LandAnswer<ReviewOutcome>) => void,
+			repo?: string,
+		) => {
+			const not = cannot((line) => line.can.includes(REVIEWS) && knows(repo, line))
 			if (not !== undefined) {
 				answer(not)
 				return () => {}
 			}
 			return put(
-				(ask) => ({ _tag: "review", session, ask }),
+				(ask) => ({ _tag: "review", session, ask, ...(repo === undefined ? {} : { repo }) }),
 				(reply) =>
 					answer(
 						reply?._tag === "reviewed"
@@ -628,12 +645,14 @@ export const makeRelay = (lines: Lines, first: number) => {
 			answer: (answer: LandAnswer<PushOutcome>) => void,
 			snapshot?: string,
 			as?: PullWords,
+			repo?: string,
 		) => {
 			const not = cannot(
 				(line) =>
 					lands(line) &&
 					(snapshot === undefined || line.can.includes(REVIEWS)) &&
-					(as === undefined || line.can.includes(PULL_WORDS)),
+					(as === undefined || line.can.includes(PULL_WORDS)) &&
+					knows(repo, line),
 			)
 			if (not !== undefined) {
 				answer(not)
@@ -647,6 +666,7 @@ export const makeRelay = (lines: Lines, first: number) => {
 					fixes,
 					...(snapshot === undefined ? {} : { snapshot }),
 					...(as === undefined ? {} : { as }),
+					...(repo === undefined ? {} : { repo }),
 				}),
 				(reply) => {
 					if (reply === null) {

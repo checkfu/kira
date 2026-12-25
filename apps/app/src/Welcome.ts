@@ -3,18 +3,21 @@ import { Asked, BUSY, ended, IDLE } from "./Asked.ts"
 import { Html, HtmlHead } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
+import { hasRole } from "@kira/board/People"
 import { REFUSALS } from "@kira/board/Refused"
-import { JoinWorkspace, Machines, RefreshAll, Whoami } from "./Kira.ts"
+import { JoinWorkspace, Machines, People, peopleOf, RefreshAll, Whoami } from "./Kira.ts"
 import { ImportsOf } from "./kira/Imports.ts"
 import { ModelKeysOf } from "./ModelKeys.ts"
 import {
 	AgentStep,
+	INVITED,
 	KeepOnboarding,
 	Onboarding,
 	ReadOnboarding,
 	remaining,
 	started,
 	Step,
+	STEP_ROLES,
 } from "./Onboarding.ts"
 import { AppRoute } from "./routes.ts"
 import { tabIcon } from "./SessionsMark.ts"
@@ -50,11 +53,11 @@ const WelcomeMessage = UiSchema.TaggedEnum({
 	TypedName: { name: Schema.String },
 	TypedPrefix: { prefix: Schema.String },
 	ClickedJoin: {},
-	/** the board answered the join: joined (null), or not, with why; and the setup to offer, if it started the workspace */
-	JoinSettled: { error: Schema.NullOr(Schema.String), starting: Schema.NullOr(Onboarding) },
+	/** the board answered the join: joined (null), or not, with why; and the first steps to offer */
+	JoinSettled: { error: Schema.NullOr(Schema.String), setup: Onboarding },
 })
 
-/** The person started the workspace: this setup is theirs to be offered. */
+/** The person joined: these first steps are theirs to be offered. */
 export const WelcomeEvents = UiSchema.TaggedEnum({ Started: { setup: Onboarding } })
 
 /**
@@ -202,23 +205,21 @@ export const Welcome = Html.component({
 					return $.evolve({ asked: ended(PREFIX_NEEDED) })
 				}
 				// read now, not when the board answers: by then the join has made them a member
-				const starting = prefix === undefined ? null : started(me?.agentService === true)
+				const setup = prefix === undefined ? INVITED : started(me?.agentService === true)
 				return $.evolve({ asked: BUSY }).run(
 					JoinWorkspace.make(prefix === undefined ? { name } : { name, prefix }).pipe(
-						Command.map(({ error }) => WelcomeMessage.JoinSettled({ error, starting })),
+						Command.map(({ error }) => WelcomeMessage.JoinSettled({ error, setup })),
 					),
 				)
 			},
 			// joined: what the screens hold is read again for a member, and the welcome stays until
 			// the app takes the screen
-			JoinSettled: ({ error, starting }) =>
+			JoinSettled: ({ error, setup }) =>
 				error === null
-					? starting !== null
-						? // the setup is kept before the app takes the screen, so it is what they see next
-							$.evolve({ asked: JOINED })
-								.emit(WelcomeEvents.Started({ setup: starting }))
-								.run(RefreshAll.make({}).pipe(Command.asNoop))
-						: $.evolve({ asked: JOINED }).run(RefreshAll.make({}).pipe(Command.asNoop))
+					? // the setup is kept before the app takes the screen, so it is what they see next
+						$.evolve({ asked: JOINED })
+							.emit(WelcomeEvents.Started({ setup }))
+							.run(RefreshAll.make({}).pipe(Command.asNoop))
 					: $.evolve({ asked: ended(error) }),
 		})
 	},
@@ -321,7 +322,7 @@ const ForMembersMessage = UiSchema.TaggedEnum({
 const choices = {
 	key: ["Add a model key", SKIP_KEY],
 	connect: ["Connect an AI app", SKIP_CONNECT],
-	machine: ["Connect a computer", SKIP_MACHINE],
+	machine: ["Connect a machine", SKIP_MACHINE],
 } as const
 
 /** The first step: a link to where imports are started, and its own way to skip it. */
@@ -351,6 +352,17 @@ export const ForMembers = Html.component({
 	slots: ["content"],
 	queries: {
 		whoami: { query: Whoami, args: () => ({}) },
+		people: {
+			query: People,
+			args: ({ model, queries }) => {
+				const me = Option.getOrUndefined(stillOpen(queries.whoami))
+				return me !== undefined &&
+					standingOf(me)._tag === "Member" &&
+					remaining(model.setup).length > 0
+					? {}
+					: undefined
+			},
+		},
 		imports: {
 			query: ImportsOf,
 			args: ({ model, queries }) => {
@@ -420,7 +432,6 @@ export const ForMembers = Html.component({
 		}
 		const onEnd = {
 			Answered: () => ForMembersMessage.Finish(),
-			SkippedRest: () => ForMembersMessage.Dismiss(),
 		}
 		if (me === undefined) {
 			return h.slots.content
@@ -444,7 +455,11 @@ export const ForMembers = Html.component({
 			machine: machines?.some((each) => each.owner === me.email && each.online),
 			connect: false,
 		}
-		const pending = remaining(model.setup).filter((step) => !configured[step])
+		const role = peopleOf(h.queries.people).find((person) => person.email === me.email)?.role
+		// nothing is offered before the role is read
+		const pending = remaining(model.setup).filter(
+			(step) => role !== undefined && hasRole(role, STEP_ROLES[step]) && !configured[step],
+		)
 		return pending.length === 0
 			? h.slots.content
 			: h.div

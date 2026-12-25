@@ -95,12 +95,24 @@ describe("where a bot runs", () => {
 			refusedAs(() => board.hosted.edit(MAX, { engine: ENGINE }, ada())),
 			"BadInput",
 		)
-		board.hosted.edit(MAX, { shared: false }, ada())
-		board.hosted.edit(MAX, { engine: ENGINE }, ada())
+		// with one person is shared too
+		board.hosted.edit(MAX, { sharing: { _tag: "People", people: [BOB] } }, ada())
 		assert.strictEqual(
-			refusedAs(() => board.hosted.edit(MAX, { shared: true }, ada())),
+			refusedAs(() => board.hosted.edit(MAX, { engine: ENGINE }, ada())),
 			"BadInput",
 		)
+		board.hosted.edit(MAX, { sharing: { _tag: "Mine" } }, ada())
+		board.hosted.edit(MAX, { engine: ENGINE }, ada())
+		for (const edit of [
+			{ shared: true },
+			{ sharing: { _tag: "Everyone" } },
+			{ sharing: { _tag: "People", people: [BOB] } },
+		] as const) {
+			assert.strictEqual(
+				refusedAs(() => board.hosted.edit(MAX, edit, ada())),
+				"BadInput",
+			)
+		}
 	})
 
 	it("is put back by undo, which ends what it began on the machine", () => {

@@ -84,8 +84,8 @@ export const ScriptKeys = Html.component({
 			return h.span.attrs({ hidden: "" })
 		}
 		const door = Option.getOrUndefined(stillOpen(h.queries.door))?.url ?? null
-		return h.div.attrs(sx(part.section)).children(
-			h.h3.attrs(sx(part.heading)).children(say(h, "settings.scriptKeys.title")),
+		return h.details.children(
+			h.summary.attrs(sx(part.heading, part.fold)).children(say(h, "settings.scriptKeys.title")),
 			h.p.attrs(sx(part.lede, part.afterHeading)).children(say(h, "settings.scriptKeys.lede")),
 			h.form
 				.attrs(sx(part.inviteForm))

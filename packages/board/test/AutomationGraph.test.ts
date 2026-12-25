@@ -228,7 +228,16 @@ describe("an automation as Checkfu's workflow", () => {
 						type: "each",
 						items: "{{trigger.body.urls}}",
 						max_items: 10,
-						do: { type: "http", method: "POST", url: "{{trigger.item}}", body: "{}" },
+						do: {
+							type: "http",
+							method: "POST",
+							url: "{{trigger.item}}",
+							// each item under a key of its own: a retry sends again none that went
+							headers: {
+								"Idempotency-Key": "kira-{{trigger.body.run}}-ping-{{trigger.index}}",
+							},
+							body: "{}",
+						},
 						then: { out: "other", error: null },
 					},
 					other: {

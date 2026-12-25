@@ -885,7 +885,7 @@ export const DocBody = Html.component({
 		const typed = unsent(sync)
 		const reveal = $.props.reveal
 		// the items are read when the page opens, and again whenever the board's text has changed more
-		// times than the page holds; a read that failed is not asked again for the same count
+		// times than the page holds; one the board refused is not asked again for the same count
 		const unread =
 			$.model.held === null || ($.props.edits > $.model.held.seq && $.props.edits > $.model.asked)
 		return [
@@ -925,8 +925,8 @@ export const DocBody = Html.component({
 			unread &&
 				!onItsWay(sync) &&
 				Subscription.make("doc-read", `${$.model.held === null}:${$.props.edits}`, () =>
-					$.model.held === null && $.model.wait > SAVE_AFTER
-						? // the first read failed: asked again after the wait, which grows with each failure
+					$.model.wait > SAVE_AFTER
+						? // the last ask failed: asked again after the wait, which grows with each failure
 							Stream.fromEffect(
 								Effect.as(Effect.sleep(`${$.model.wait} millis`), DocBodyMessage.ReadDue()),
 							)
@@ -1471,8 +1471,11 @@ export const DocBody = Html.component({
 						_tag: "Failed",
 						clash: Object.keys($.model.clash).length > 0,
 					})
+					// what others wrote could not be read just now: the page stands as it was, and asks again
+					const isLate = sent === null && !never && $.model.held !== null
 					return $.evolve({
 						sync,
+						asked: (asked) => (isLate ? 0 : asked),
 						// what it carried, and what was typed while it was on its way, is unsent: the
 						// wait for a save starts over here, so it goes again with no keystroke needed
 						tick: (tick) => (unsent(sync) ? tick + 1 : tick),
@@ -1483,7 +1486,11 @@ export const DocBody = Html.component({
 						stopped: never && unsent(sync),
 						leaving: null,
 						opening: null,
-						error: never && unsent(sync) && reason !== null ? `${reason} ${NOT_KEPT}` : reason,
+						error: isLate
+							? $.model.error
+							: never && unsent(sync) && reason !== null
+								? `${reason} ${NOT_KEPT}`
+								: reason,
 					})
 				}
 				const now = merged($.model.held ?? { seq: 0, items: [] }, answer)
@@ -1549,7 +1556,8 @@ export const DocBody = Html.component({
 					// was on its way, or were more than one call carries) go by themselves: the wait
 					// for a save starts over here, with no keystroke needed
 					tick: (tick) => (unsent(sync) ? tick + 1 : tick),
-					error: refused ? DOC_REFUSED : $.model.error,
+					// (the first read is in: what was said while it could not be is over)
+					error: refused ? DOC_REFUSED : $.model.held === null ? null : $.model.error,
 					// a move away does not wait on words only Retry sends
 					leaving: refused ? null : $.model.leaving,
 					opening: refused || clashing ? null : $.model.opening,

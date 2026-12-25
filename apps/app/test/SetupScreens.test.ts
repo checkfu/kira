@@ -25,7 +25,6 @@ const asked = Command.match({ onSuccess: () => "done", onFailure: () => "failed"
 const KEY = "sk-test-0123456789"
 const save = HtmlLocator.role("button", { name: "Save key" })
 const skip = HtmlLocator.role("button", { name: "Skip" })
-const skipRest = HtmlLocator.role("button", { name: "Skip the rest" })
 
 const keyScene = (
 	work: (s: Effect.Success<ReturnType<typeof HtmlScene.make<typeof SetupKey>>>) => void,
@@ -90,10 +89,6 @@ describe("setup, step one: a model key", () => {
 		keyScene((s) => {
 			s.click(skip).emitted(SetupEvents.Answered({ answer: "Skipped" }))
 		})
-		// KIR-808: or skips this step and the rest, and the workspace opens
-		keyScene((s) => {
-			s.click(skipRest).emitted(SetupEvents.SkippedRest())
-		})
 	})
 })
 
@@ -121,20 +116,17 @@ describe("setup, step two: connecting an AI app", () => {
 		scene((s) => {
 			s.click(skip).emitted(SetupEvents.Answered({ answer: "Skipped" }))
 		})
-		scene((s) => {
-			s.click(skipRest).emitted(SetupEvents.SkippedRest())
-		})
 	})
 })
 
-describe("setup, step three: coding sessions on this computer", () => {
+describe("setup, step three: coding sessions on your own machine", () => {
 	const scene = (
 		work: (s: Effect.Success<ReturnType<typeof HtmlScene.make<typeof SetupMachine>>>) => void,
 	) => Effect.runSync(Effect.scoped(Effect.map(HtmlScene.make(SetupMachine, {}), work)))
 
 	it("places the machine panel, and says what skipping costs", () => {
 		scene((s) => {
-			s.expect(HtmlLocator.role("heading", { name: "Run coding sessions on this computer" }))
+			s.expect(HtmlLocator.role("heading", { name: "Run coding sessions on your own machine" }))
 				.toExist()
 				.expect(Locator.text(SKIP_MACHINE))
 				.toExist()
@@ -142,8 +134,8 @@ describe("setup, step three: coding sessions on this computer", () => {
 		})
 	})
 
-	it("says sessions run in the cloud only where Skip is", () => {
-		assert.include(SKIP_MACHINE, "cloud only")
+	it("says what a machine is for where Skip is", () => {
+		assert.include(SKIP_MACHINE, "coding sessions can run on it")
 		assert.include(SKIP_MACHINE, "Code has this again")
 	})
 

@@ -23,20 +23,22 @@ import { FolderOf, FoundIn } from "./SavedFiles.ts"
 import { repoName, vaultsOf, workRoot } from "@kira/board/Projects"
 import { fileQuery } from "@kira/board/MachineWords"
 import { HELPERS_MOST } from "@kira/board/CodeStarts"
-import { CodeEffort } from "@kira/board/SpendLimits"
 import { modelLabel, StartCode } from "./Code.ts"
 import { ConversationPicker } from "./ConversationPicker.ts"
 import { StartFromPicker } from "./StartFromPicker.ts"
 import { startFromOf } from "./StartFromText.ts"
 import type { StartFromRead } from "./StartFromText.ts"
-import { CodeModels, FolderNames, HostCode } from "./CodeRun.ts"
+import { CodeModels, FolderNames, HostCode, unreadWords } from "./CodeRun.ts"
+import type { Unread } from "./CodeRun.ts"
 import { KeepLeeway, LeewayMenu, ReadLeeway } from "./SessionLeeway.ts"
 import { hasAgentService, ModelKeysOf } from "./ModelKeys.ts"
+import { noModels } from "./NoModels.ts"
 import { ConnectMachineLink } from "./CodeConnect.ts"
-import { AppRoute, codeMachinesHref } from "./routes.ts"
+import { codeMachinesHref } from "./routes.ts"
 import { HoldForNewSession, NotGiven } from "./CodeStartFiles.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 import {
+	askAnAdmin,
 	CodeProjects,
 	CodeSessions,
 	ConnectionsOf,
@@ -44,13 +46,13 @@ import {
 	GetMe,
 	liveProjectsOf,
 	Machines,
+	People,
 	ProjectGet,
 	PullsToStart,
 } from "./Kira.ts"
 import { reposOf } from "@kira/board/ProjectRepos"
 import { hostedUse } from "@kira/board/ProjectTools"
 import { notOnMachines, serverKey, toolServersIn } from "@kira/board/ToolServers"
-import { UPDATE_CONNECTOR } from "@kira/wire/ConnectorInstall"
 import { appNameOf } from "@kira/board/Connections"
 import type { Connection } from "@kira/board/Connections"
 import type { Failure } from "./kira/Client.ts"
@@ -90,7 +92,7 @@ export const REMADE_SAID_FOR = 7 * 24 * 60 * 60 * 1000
 export const remadeWords = (at: number, now: number | null): string => {
 	const when = ago(at, now)
 	// said for its person, who never set up a host: what happened to theirs, and what it means
-	return `kira set it up again${when === "" ? "" : ` ${when}`}, because the agent service was replaced. Its chats and runs from before stay here to read.`
+	return `kira set it up again${when === "" ? "" : ` ${when}`}, because the agent service was replaced. What it did before is still listed here, but a conversation from before may no longer open.`
 }
 
 // Starting a session: what to ask, in which project, and where it runs: on the agents' host,
@@ -142,22 +144,34 @@ interface OfferedAgent {
 
 /**
  * What a machine offers to start a session on: the agents it keeps. Nothing else: a session on a
- * machine is an agent's, in the chat, and never a tool in a terminal. Until it has told of any it
- * offers none, and says why: its setup is still being read, or it keeps no agent (an older connector).
+ * machine is an agent's, in the chat, and never a tool in a terminal. Where it offers none it says
+ * why: its setup is still being read, could not be read (in the server's words), or lists no agent.
  */
 type Offered =
 	| { readonly _tag: "Agents"; readonly agents: ReadonlyArray<OfferedAgent> }
-	| { readonly _tag: "None"; readonly why: "reading" | "no_agents" }
+	| { readonly _tag: "Reading" }
+	| { readonly _tag: "Unread"; readonly said: string }
+	| { readonly _tag: "NoAgent" }
 
-export const offeredOn = (setup: AsyncResult.AsyncResult<Arranged, unknown>): Offered => {
+export const offeredOn = (setup: AsyncResult.AsyncResult<Arranged, Unread>): Offered => {
 	const arranged = Option.getOrUndefined(stillOpen(setup))
-	return arranged?._tag === "Stands" && arranged.arrangement.agents.length > 0
+	if (arranged === undefined) {
+		return AsyncResult.isFailure(setup)
+			? {
+					_tag: "Unread",
+					said: Option.getOrElse(
+						Option.map(AsyncResult.error(setup), unreadWords),
+						() => "It didn't say how it is set up.",
+					),
+				}
+			: { _tag: "Reading" }
+	}
+	if (arranged._tag === "Refused") {
+		return { _tag: "Unread", said: FAULTS[arranged.why] }
+	}
+	return arranged._tag === "Stands" && arranged.arrangement.agents.length > 0
 		? { _tag: "Agents", agents: arranged.arrangement.agents }
-		: {
-				_tag: "None",
-				// until it has answered; a refusal or an answer with no agent is a machine that offers none
-				why: arranged === undefined && !AsyncResult.isFailure(setup) ? "reading" : "no_agents",
-			}
+		: { _tag: "NoAgent" }
 }
 
 /** Whether a session on the machine can be given a browser there. */
@@ -166,11 +180,17 @@ const givesBrowser = (setup: AsyncResult.AsyncResult<Arranged, unknown>): boolea
 	return arranged?._tag === "Stands" && arranged.arrangement.browser === true
 }
 
-/** What is said when a machine has no agent to start a session on, and what to do about it. */
-const noAgentWords = (machine: string, why: "reading" | "no_agents"): string =>
-	why === "reading"
-		? `Still reading how ${machine} is set up. Try again in a moment.`
-		: `${machine} offers no agent to run this: its connector needs an update. ${UPDATE_CONNECTOR}`
+/** What is said where a machine offers no agent to start a session on, and what to do about it. */
+const noAgentWords = (machine: string, why: Exclude<Offered, { _tag: "Agents" }>): string => {
+	switch (why._tag) {
+		case "Reading":
+			return `Reading how ${machine} is set up…`
+		case "Unread":
+			return `${machine} can't start a session now: ${why.said}`
+		case "NoAgent":
+			return `${machine} has no agent to run this. Add one, or update its connector, under Machines.`
+	}
+}
 
 /** What a session on a machine starts on: an agent of the machine's, by its id. */
 const Runs = Schema.TaggedStruct("Agent", { id: Schema.String })
@@ -186,20 +206,6 @@ export const runsOf = (picked: Runs, offered: Offered): Runs => {
 	}
 	const chosen = offered.agents.find((each) => each.id === picked.id) ?? offered.agents[0]
 	return chosen === undefined ? picked : { _tag: "Agent", id: chosen.id }
-}
-
-/** An agent in the picker is told from the host and from a tool by this, so no name can be taken for one. */
-const AGENT_PREFIX = "agent:"
-
-/** The picker's agents, the one it names, and its model line, for the agents a machine offers. */
-const choicesOf = (offered: Extract<Offered, { _tag: "Agents" }>, runs: Runs) => {
-	const name = offered.agents.find((each) => each.id === runs.id)?.name ?? runs.id
-	const id = `${AGENT_PREFIX}${runs.id}`
-	return {
-		agents: offered.agents.map((each) => ({ id: `${AGENT_PREFIX}${each.id}`, name: each.name })),
-		models: [{ id, name }],
-		harness: id,
-	}
 }
 
 const styles = stylex.create({
@@ -224,7 +230,14 @@ const styles = stylex.create({
 	nowhere: { display: "flex", flexDirection: "column", gap: space.md, alignItems: "flex-start" },
 	// asked of a workspace's repository on a machine: one question, its two ways, and where
 	folderAsk: { display: "flex", flexDirection: "column", gap: space.xs, alignItems: "flex-start" },
-	servers: { display: "flex", flexDirection: "column", gap: space.xs, marginBlockStart: space.sm },
+	given: { display: "flex", flexDirection: "column", gap: space.xs, marginBlockStart: space.sm },
+	givenLine: {
+		display: "flex",
+		flexWrap: "wrap",
+		alignItems: "center",
+		gap: space.xs,
+		paddingInline: space.sm,
+	},
 	folderPath: { width: "100%", maxInlineSize: 420 },
 	shared: { marginBlockStart: space.sm, paddingInline: space.sm, fontSize: font.meta },
 	// the line to know is the handle of the rest, so nothing moves from under the pointer as it opens
@@ -259,7 +272,6 @@ const styles = stylex.create({
 	fromLink: { color: "inherit", textDecorationLine: "underline", textUnderlineOffset: 2 },
 })
 
-/** Where a session starts and what runs it, in a composer's tools: the machine, the project, the tool. */
 /**
  * How a workspace's repository is had on a machine that keeps no folder for it: cloned for the
  * person where the machine puts clones, or the folder of one they already have there.
@@ -317,11 +329,53 @@ const keepsFolder = (project: string, setup: AsyncResult.AsyncResult<Arranged, u
 	)
 }
 
-/** The Where choice a start makes: the agents' host in the cloud, or one of the person's machines. */
+/** One choice, as a menu whose button says what is picked; only said where there is nothing to choose. */
+const OneOf = <M>(
+	h: Html.H<M>,
+	options: {
+		readonly key: string
+		readonly title: string
+		readonly value: string
+		readonly among: ReadonlyArray<{ readonly id: string; readonly name: string }>
+		/** what is said where there is only the one */
+		readonly only: (name: string) => string
+		readonly picked: (id: string) => M
+	},
+) => {
+	const name = options.among.find((each) => each.id === options.value)?.name ?? options.value
+	return options.among.length < 2
+		? h.span.key(options.key).attrs(sx(styles.whyNot)).children(options.only(name))
+		: Menu(h, {
+				key: options.key,
+				props: {
+					label: name,
+					title: options.title,
+					emphasis: "ghost",
+					size: "sm",
+					closeOnPick: true,
+					entries: [
+						{
+							_tag: "Radio",
+							group: options.key,
+							label: options.title,
+							value: options.value,
+							options: options.among.map((each) => ({ value: each.id, label: each.name })),
+						},
+					],
+				},
+				onEmit: only({ RequestedPickRadio: ({ value }) => options.picked(value) }),
+			})
+}
+
+/**
+ * Where a start runs: the agents' host in the cloud, or one of the person's machines, by its name.
+ * With nothing in the cloud there is no such choice to draw, and the machine is said alone.
+ */
 const WhereToggle = <M>(
 	h: Html.H<M>,
 	options: {
-		readonly where: Where
+		/** the machine it runs on; null for the host */
+		readonly machine: Mine | null
 		/** the host has something to run a session on */
 		readonly cloudReady: boolean
 		readonly machines: ReadonlyArray<Mine>
@@ -329,34 +383,36 @@ const WhereToggle = <M>(
 	},
 ) => {
 	const online = options.machines.filter((machine) => machine.online)
-	const local = options.where._tag === "Machine"
-	// nothing picked yet reads as the place a session would start: the host where there is one
-	const cloud =
-		options.where._tag === "Host" || (options.where._tag === "Unpicked" && options.cloudReady)
-	const localHint =
-		options.machines.length === 0
-			? "Connect a machine to run sessions locally."
-			: online.length === 0
-				? "Your machine is offline."
-				: undefined
-	// with none of yours at all, the note is the way to connect one, from where the reader is
-	// (below); with one that is down, it says so
-	const localNote =
-		options.machines.length > 0 && online.length === 0 ? "Machine offline" : undefined
+	const on =
+		options.machine !== null &&
+		OneOf(h, {
+			key: "machine",
+			title: "Runs on",
+			value: options.machine.id,
+			among: online,
+			only: (name) => `On ${name}`,
+			picked: options.picked,
+		})
+	if (!options.cloudReady) {
+		return h.span.attrs(sx(styles.where)).children(on)
+	}
+	const [first] = options.machines
+	const offline =
+		first === undefined || online.length > 0
+			? undefined
+			: options.machines.length === 1
+				? `${first.name} is offline`
+				: "Your machines are offline"
+	const localHint = first === undefined ? "Connect a machine to run sessions locally." : offline
 	return h.span.attrs(sx(styles.where)).children(
 		// one control with one picked: which of the two it runs on is read from its fill, not guessed
 		SegmentedControl(h, {
 			key: "where",
 			label: "Where it runs",
 			size: "sm",
-			value: cloud ? "cloud" : local ? "local" : null,
+			value: options.machine === null ? "cloud" : "local",
 			options: [
-				{
-					value: "cloud",
-					label: "Cloud",
-					disabled: !options.cloudReady,
-					...(options.cloudReady ? {} : { title: "Cloud isn't set up for this workspace yet." }),
-				},
+				{ value: "cloud", label: "Cloud" },
 				{
 					value: "local",
 					label: "Local",
@@ -371,61 +427,21 @@ const WhereToggle = <M>(
 					? options.picked(online[0].id)
 					: options.picked(HOST),
 		}),
-		// the reasons Cloud and Local are off, in view and not only on hover
-		!options.cloudReady && h.span.attrs(sx(styles.whyNot)).children("Cloud isn't set up"),
-		localNote !== undefined && h.span.attrs(sx(styles.whyNot)).children(localNote),
+		// the reason Local is off, in view and not only on hover
+		offline !== undefined && h.span.attrs(sx(styles.whyNot)).children(offline),
 		// the way to connect one is drawn whether or not it is offered: the panel it opens must
 		// outlast the machine it waits for, which is the moment the way to connect goes
-		h.span.attrs(sx(options.machines.length === 0 && styles.whyNot)).children(
+		h.span.attrs(sx(first === undefined && styles.whyNot)).children(
 			ConnectMachineLink(h, {
 				key: "connect-machine",
-				props: { label: "Connect a machine", offered: options.machines.length === 0 },
+				props: { label: "Connect a machine", offered: first === undefined },
 			}),
 		),
-		local &&
-			online.length > 1 &&
-			Menu(h, {
-				key: "machine",
-				props: {
-					label:
-						online.find((m) => options.where._tag === "Machine" && m.id === options.where.id)
-							?.name ?? "Machine",
-					title: "On",
-					emphasis: "ghost",
-					size: "sm",
-					closeOnPick: true,
-					entries: [
-						{
-							_tag: "Radio",
-							group: "machine",
-							label: "On",
-							value: options.where._tag === "Machine" ? options.where.id : "",
-							options: online.map((machine) => ({
-								value: machine.id,
-								label: machine.name,
-								description: "Your machine, on the coding tools signed in there",
-							})),
-						},
-					],
-				},
-				onEmit: only({
-					RequestedPickRadio: ({ value }) => options.picked(value),
-				}),
-			}),
+		on,
 	)
 }
 
-/** What the machine's picker takes: its choices, with the model the agent picks for itself named by the agent. */
-export const agentChoices = (offered: Extract<Offered, { _tag: "Agents" }>, runs: Runs) => {
-	const { agents, models, harness } = choicesOf(offered, runs)
-	return {
-		agents,
-		// the agent or tool picks its own model on the machine: the button names it
-		models,
-		value: { harness, model: harness, effort: "default" as const, fast: false },
-	}
-}
-
+/** Where a session starts and what runs it, in a composer's tools: the machine, the place, the model or agent. */
 const pickers = <M>(
 	h: Html.H<M>,
 	options: {
@@ -433,11 +449,9 @@ const pickers = <M>(
 		/** What its machine offers to start on, and what is picked of it. */
 		readonly offered: Offered
 		readonly runs: Runs
-		readonly picked: (choice: { readonly harness: string; readonly model: string }) => M
+		readonly pickedAgent: (id: string) => M
 		/** The caller's own machines, and which are reachable now. */
 		readonly machines: ReadonlyArray<Mine>
-		/** Where the person said it runs, as the toggle shows it. */
-		readonly where: Where
 		/** The machine to run on; null when it runs on the host. */
 		readonly machine: Mine | null
 		readonly pickedMachine: (machine: string) => M
@@ -448,6 +462,7 @@ const pickers = <M>(
 		readonly models: ReadonlyArray<string>
 		/** The model picked, when it runs on the host. */
 		readonly model: string | null
+		readonly pickedModel: (model: string) => M
 		/** where it starts from, as a person would type it; null when its project has no repository to start from */
 		readonly startFrom: string | null
 		readonly pickedStartFrom: (picked: {
@@ -457,10 +472,8 @@ const pickers = <M>(
 	},
 ) =>
 	h.span.attrs(sx(styles.tools)).children(
-		// where it runs: Cloud on the workspace's models, Local on a machine of the person's own.
-		// Disabled says why: no host set up, or no machine connected.
 		WhereToggle(h, {
-			where: options.where,
+			machine: options.machine,
 			cloudReady: options.models.length > 0,
 			machines: options.machines,
 			picked: options.pickedMachine,
@@ -480,34 +493,29 @@ const pickers = <M>(
 		options.machine === null
 			? AgentPicker(h, {
 					key: "model",
-					// the host gives a model without a level its nearest, and does not say which it has
-					models: options.models.map((id) => ({
-						id,
-						name: modelLabel(id),
-						efforts: CodeEffort.literals,
-					})),
+					models: options.models.map((id) => ({ id, name: modelLabel(id) })),
 					value: {
 						harness: HOST,
 						model: options.model ?? options.models[0] ?? "",
 						effort: "default",
 						fast: false,
 					},
-					onChange: (choice) => options.picked(choice),
+					onChange: ({ model }) => options.pickedModel(model),
 				})
 			: options.offered._tag === "Agents"
-				? AgentPicker(h, {
+				? // the agent picks its own model on the machine: the button names it
+					OneOf(h, {
 						key: "agent",
-						...agentChoices(options.offered, options.runs),
-						onChange: (choice) => options.picked(choice),
+						title: "Agent",
+						value: options.runs.id,
+						among: options.offered.agents,
+						only: (name) => name,
+						picked: options.pickedAgent,
 					})
 				: h.span
 						.key("agent")
 						.attrs(sx(styles.whyNot))
-						.children(
-							options.offered.why === "reading"
-								? `Reading how ${options.machine.name} is set up…`
-								: `${options.machine.name} offers no agent: its connector needs an update.`,
-						),
+						.children(noAgentWords(options.machine.name, options.offered)),
 		// a machine's agent has ways of its own
 		options.machine === null &&
 			LeewayMenu(h, {
@@ -518,7 +526,6 @@ const pickers = <M>(
 			}),
 	)
 
-/** What a project gives each session it starts: nothing before it is read, or with none picked. */
 /** A message a session starts from: its words, and who wrote it and where, as a thread says it. */
 export const StartFrom = Schema.Struct({
 	id: Schema.String,
@@ -610,7 +617,9 @@ const startOf = (
 
 const StartSessionMessage = UiSchema.TaggedEnum({
 	PickedProject: { project: Schema.NullOr(Schema.String) },
-	PickedAgent: { harness: Schema.String, model: Schema.String },
+	PickedModel: { model: Schema.String },
+	/** one of the machine's agents, by its id */
+	PickedAgent: { id: Schema.String },
 	PickedMachine: { machine: Schema.String },
 	PickedLeeway: { leeway: Leeway },
 	/** what this browser kept of the last choice, read as the form opens */
@@ -665,6 +674,8 @@ const StartSessionMessage = UiSchema.TaggedEnum({
 	ToggledServer: { key: Schema.String, on: Schema.Boolean },
 	/** one of its project's other repositories, given to it or left out */
 	ToggledRepo: { repo: Schema.String, on: Schema.Boolean },
+	/** what it is given besides its workspace, opened to change or put away */
+	ToggledGives: { open: Schema.Boolean },
 	/** the issue it was started from is not to be linked */
 	LetIssueGo: {},
 	/** the words written after Send are kept for the session's box: the page may move there */
@@ -734,7 +745,6 @@ const hosted = (where: Where, models: ReadonlyArray<string>) =>
 const modelOf = (picked: string | null, models: ReadonlyArray<string>): string | undefined =>
 	picked !== null && models.includes(picked) ? picked : models[0]
 
-/** The composer a session starts from, or that nothing starts until the agents' host is connected. */
 /**
  * Whether the start field has what it draws from: your machines, who you are, and the host's
  * models, read or failed. Until then it draws nothing, and takes no room: a page that lists
@@ -927,6 +937,8 @@ export const StartSession = Html.component({
 		withoutRepos: Schema.Array(Schema.String).pipe(
 			Schema.withDecodingDefaultKey(Effect.succeed([] as ReadonlyArray<string>)),
 		),
+		/** what it is given besides its workspace is open to change */
+		gives: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 		/** the letters after the "@" being written, for the files it can name; null while none is */
 		naming: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	}),
@@ -939,6 +951,8 @@ export const StartSession = Html.component({
 		models: { query: CodeModels, args: () => ({}) },
 		// what the workspace's keys pay for: said when the host has nothing to run a session on
 		keys: { query: ModelKeysOf, args: () => ({}) },
+		// who can add one, for a person who can't
+		people: { query: People, args: () => ({}) },
 		// the pull request it starts from, where it was not picked from the list that says it is a fork's
 		pulls: {
 			query: PullsToStart,
@@ -1034,6 +1048,7 @@ export const StartSession = Html.component({
 				browser: false,
 				without: [],
 				withoutRepos: [],
+				gives: false,
 				naming: null,
 			}).run(
 				// an answer taken into work is not to be answered again: that start stands at doing the work
@@ -1172,19 +1187,8 @@ export const StartSession = Html.component({
 			return StartSessionMessage.match(message, {
 				PickedProject: ({ project }) =>
 					$.set($.model).emit(StartSessionEvents.PickedProject({ project })),
-				PickedAgent: ({ harness, model }) => {
-					if (harness === HOST) {
-						return $.evolve({ model })
-					}
-					const offered = offeredOn($.queries.setup)
-					if (harness.startsWith(AGENT_PREFIX)) {
-						const id = harness.slice(AGENT_PREFIX.length)
-						return offered._tag === "Agents" && offered.agents.some((each) => each.id === id)
-							? $.evolve({ runs: { _tag: "Agent", id } as const })
-							: $.model
-					}
-					return $.model
-				},
+				PickedModel: ({ model }) => $.evolve({ model }),
+				PickedAgent: ({ id }) => $.evolve({ runs: { _tag: "Agent", id } as const }),
 				PickedMachine: ({ machine }) =>
 					$.evolve({
 						where: machine === HOST ? { _tag: "Host" } : { _tag: "Machine", id: machine },
@@ -1223,8 +1227,8 @@ export const StartSession = Html.component({
 					}
 					// a session on a machine is an agent's: nothing is started on one that offers none
 					const offered = offeredOn($.queries.setup)
-					if (offered._tag === "None") {
-						return $.evolve({ outcome: refused(request, noAgentWords(machine.name, offered.why)) })
+					if (offered._tag !== "Agents") {
+						return $.evolve({ outcome: refused(request, noAgentWords(machine.name, offered)) })
 					}
 					// a folder they say they have is a path, said before anything is sent
 					if (
@@ -1325,12 +1329,14 @@ export const StartSession = Html.component({
 							? $.model.withoutRepos.filter((each) => each !== repo)
 							: [...$.model.withoutRepos, repo],
 					}),
+				ToggledGives: ({ open }) => $.evolve({ gives: open }),
 				LetIssueGo: () => $.evolve({ offIssue: true }),
 				Carried: ({ id }) => $.set($.model).emit(StartSessionEvents.Started({ id })),
 			})
 		},
 		view: (h, model) => {
 			const mine = mineOf(h.queries)
+			const looking = lookingOf(h)
 			const fork = forkOf(model, h.queries.pulls)
 			const models = modelsOf(h.queries.models)
 			// the service is there and takes keys from kira: a session with nothing to run on is a
@@ -1345,6 +1351,10 @@ export const StartSession = Html.component({
 			}
 			// nowhere to run one: say what a person can do about it, the nearest thing first
 			if (machine === undefined) {
+				// a viewer starts none anywhere: there is nothing for them to connect or to set up
+				if (looking) {
+					return h.div
+				}
 				const connect = h.div.children(
 					ButtonLink(h, codeMachinesHref(), { size: "sm" }).children(
 						mine.length > 0 ? "Machines" : "Connect a machine",
@@ -1383,50 +1393,29 @@ export const StartSession = Html.component({
 								),
 							h.p
 								.attrs(sx(styles.note))
-								.children(
-									yours ??
-										"Or run sessions on a machine of your own: your computer, or any machine or container that runs the kira connector (the small program that links a machine to kira).",
-								),
+								.children(yours ?? "Or run sessions on a machine of your own."),
 							connect,
 						)
 				}
-				return h.div.attrs({ role: "status", ...sx(styles.nowhere) }).children(
-					h.p
-						.attrs(sx(styles.note))
-						.children(
-							yours ??
-								"Nothing here can run a session yet. Connect a machine of your own: your computer, or any machine or container that runs the kira connector (the small program that links a machine to kira), with the coding tools signed in there.",
-						),
-					connect,
-					h.p.attrs(sx(styles.note)).children(
-						keysConnected
-							? [
-									"No models yet. Add a key in ",
-									h.a
-										.attrs({
-											href: AppRoute.SettingsSection.href({ params: { section: "models" } }),
-											...sx(styles.fromLink),
-										})
-										.children("Settings → AI models"),
-									".",
-								]
-							: "Or ask whoever runs kira here to turn on the agent service, which runs sessions in the cloud for everyone.",
-					),
-				)
+				return h.div
+					.attrs({ role: "status", ...sx(styles.nowhere) })
+					.children(
+						h.p
+							.attrs(sx(styles.note))
+							.children(
+								yours ??
+									"Nothing here can run a session yet. Connect a machine of your own: this computer, or any other. Sessions run there, on the coding tools signed in there.",
+							),
+						connect,
+						h.p
+							.attrs(sx(styles.note))
+							.children(
+								keysConnected
+									? noModels(h, askAnAdmin(h.queries.me, h.queries.people))
+									: "Or ask whoever runs kira here to turn on the agent service, which runs sessions in the cloud for everyone.",
+							),
+					)
 			}
-			// the repositories a session started now is given, the first of them its project's own
-			const first = repoOf(h.props.project, h.queries.projects)
-			const given =
-				first === null
-					? []
-					: [
-							first,
-							...(pullTyped(model.startFrom) && fork !== false
-								? []
-								: otherRepos(h.queries.detail).flatMap(({ repo }) =>
-										model.withoutRepos.includes(repo) ? [] : [repo],
-									)),
-						]
 			const saved = savedBefore(h.props.project, h.queries)
 			const namesHere =
 				machine === null
@@ -1447,6 +1436,33 @@ export const StartSession = Html.component({
 						)
 			const from = h.props.from
 			const issue = model.offIssue ? null : (h.props.issue ?? null)
+			// on someone else's code it is given nothing of the project's
+			const notOurs = pullTyped(model.startFrom) && fork !== false
+			// in another's folder it has that one's repositories
+			const others = inItsFolder(after, machine) || notOurs ? [] : otherRepos(h.queries.detail)
+			const keptRepos = others.flatMap(({ repo }) =>
+				model.withoutRepos.includes(repo) ? [] : [repo],
+			)
+			// the repositories a session started now is given, the first of them its project's own
+			const first = repoOf(h.props.project, h.queries.projects)
+			const given = first === null ? [] : [first, ...keptRepos]
+			const cloned = machine === null ? [] : reposNotOn(keptRepos, h.queries.setup)
+			const servers =
+				(onHost && model.leeway === "only_asks") || notOurs
+					? []
+					: offeredTools(h.queries, machine === null ? "cloud" : "machine")
+			const browser = machine !== null && givesBrowser(h.queries.setup)
+			const waiting = servers.flatMap(({ name, waits }) => (waits ? [name] : []))
+			const also = [
+				...keptRepos.map(repoName),
+				...servers.flatMap(({ key, name, waits }) =>
+					waits || model.without.includes(key) ? [] : [name],
+				),
+				...(browser && model.browser ? ["a browser"] : []),
+				...(machine !== null && model.tools
+					? [model.mayStart ? "kira's tools, starting other sessions too" : "kira's tools"]
+					: []),
+			]
 			return h.div.children(
 				// where its first words came from, with the way back
 				from !== null &&
@@ -1489,7 +1505,7 @@ export const StartSession = Html.component({
 					key: "start",
 					props: {
 						label: "Start a session",
-						disabledReason: lookingWords(lookingOf(h)),
+						disabledReason: lookingWords(looking),
 						agentId: "code-start",
 						placeholder:
 							after !== null && after.asked === ""
@@ -1497,8 +1513,8 @@ export const StartSession = Html.component({
 								: "Ask a question or describe a change…",
 						outcome: model.outcome,
 						hints: false,
-						attachments: !lookingOf(h),
-						dictation: !lookingOf(h),
+						attachments: !looking,
+						dictation: !looking,
 						names: { query: model.naming, items: namesHere },
 						// the page is this one question: the caret is in it, where the pointer is fine (on a
 						// touch screen that would raise the keyboard over the page before it is read)
@@ -1534,13 +1550,13 @@ export const StartSession = Html.component({
 										: undefined,
 					slots: {
 						tools:
-							!lookingOf(h) &&
+							!looking &&
 							pickers(h, {
 								project: h.props.project,
-								where: model.where,
 								offered: offeredOn(h.queries.setup),
 								runs: runsOf(model.runs, offeredOn(h.queries.setup)),
-								picked: (choice) => StartSessionMessage.PickedAgent(choice),
+								pickedAgent: (id) => StartSessionMessage.PickedAgent({ id }),
+								pickedModel: (picked) => StartSessionMessage.PickedModel({ model: picked }),
 								machines: mine,
 								machine,
 								models,
@@ -1561,249 +1577,227 @@ export const StartSession = Html.component({
 							}),
 					},
 				}),
-				// the workspace's repository on this machine: asked the first time, kept after
-				...(() => {
-					const asked =
-						machine === null || machine === undefined
-							? undefined
-							: askedFolder(h.props.project, h.queries.projects, h.queries.setup)
-					return asked === undefined || machine === null || machine === undefined
-						? []
-						: [
-								h.div
-									.key("folder-ask")
-									.attrs({
-										role: "group",
-										"aria-label": `Where ${repoName(asked.repo)} is on ${machine.name}`,
-										...sx(styles.folderAsk),
-									})
-									.children(
-										h.p
-											.attrs(sx(styles.note))
-											.children(`Where is ${repoName(asked.repo)} on ${machine.name}?`),
-										SegmentedControl(h, {
-											key: "folder-how",
-											label: "How to get it",
-											size: "sm",
-											value: model.folder._tag === "Clone" ? "clone" : "have",
-											options: [
-												{ value: "clone", label: "Clone it for me" },
-												{ value: "have", label: "I already have it" },
-											],
-											onChange: (value) =>
-												StartSessionMessage.PickedFolder({ have: value === "have" }),
-										}),
-										model.folder._tag === "Clone"
-											? h.p
-													.attrs(sx(styles.note))
-													.children(
-														`It is cloned into ${cloneFolder(asked.repo)} on ${machine.name}, with the git there.`,
-													)
-											: Input(h, { size: "sm", style: styles.folderPath })
-													.attrs({
-														"aria-label": `Where it is on ${machine.name}`,
-														placeholder: "~/code/web",
-														autocomplete: "off",
-														spellcheck: "false",
-													})
-													.value(model.folder.path)
-													.on("input", ({ value }) =>
-														StartSessionMessage.TypedFolder({ text: value }),
-													),
-									),
-							]
-				})(),
-				// a conversation had there before kira, instead of first words
-				...(() => {
-					const { project } = h.props
-					const offered = offeredOn(h.queries.setup)
-					if (
-						machine === null ||
-						project === null ||
-						after !== null ||
-						from !== null ||
-						offered._tag !== "Agents" ||
-						lookingOf(h) ||
-						repoOf(project, h.queries.projects) === null ||
-						!keepsFolder(project, h.queries.setup)
-					) {
-						return []
-					}
-					const { agent, agentName } = agentOf(runsOf(model.runs, offered), offered)
-					const without = offeredTools(h.queries, "machine").flatMap(({ key }) =>
-						model.without.includes(key) ? [key] : [],
-					)
-					return [
-						ConversationPicker(h, {
-							key: `conversations:${machine.id}:${project}:${agent}`,
-							props: {
-								project,
-								machine: { id: machine.id, name: machine.name },
-								agent: { id: agent, name: agentName },
-								gives: {
-									...(issue === null ? {} : { issue: issue.id }),
-									...(model.tools ? { tools: true } : {}),
-									...(model.tools && model.mayStart ? { mayStart: true } : {}),
-									...(model.browser && givesBrowser(h.queries.setup) ? { browser: true } : {}),
-									...(without.length === 0 ? {} : { without }),
-								},
-							},
-							onEmit: ({ id }) => StartSessionMessage.Answered({ id, error: null }),
-						}),
-					]
-				})(),
-				// off until its person turns it on: a key to the workspace is theirs to hand out
-				machine !== null &&
-					machine !== undefined &&
-					Checkbox(h, {
-						key: "kira-tools",
-						checked: model.tools,
-						label: "Let it read kira and comment, on a key that ends with the session",
-						onToggle: (on) => StartSessionMessage.ToggledTools({ on }),
-					}),
-				machine !== null &&
-					machine !== undefined &&
-					model.tools &&
-					h.p
-						.key("kira-tools-means")
-						.attrs(sx(styles.note))
-						.children(
-							`This key only reads kira${model.mayStart ? ", comments and starts sessions" : " and comments"}. If you added a kira server to your coding tool yourself, the agent has that too, signed in as you.`,
-						),
-				machine !== null &&
-					machine !== undefined &&
-					model.tools &&
-					Checkbox(h, {
-						key: "may-start",
-						checked: model.mayStart,
-						label: `Let it start other sessions here without asking, up to ${HELPERS_MOST} at once, that work as it does`,
-						onToggle: (on) => StartSessionMessage.ToggledMayStart({ on }),
-					}),
-				// the project's other repositories, each beside the first unless it is left out here; none where it
-				// starts on someone else's code, and in another's folder it has that one's
-				...(() => {
-					const others =
-						machine === undefined ||
-						inItsFolder(after, machine) ||
-						(pullTyped(model.startFrom) && fork !== false)
+				!looking && [
+					// a pull request from a fork is someone else's code: said before the session starts
+					!inItsFolder(after, machine) &&
+						notOurs &&
+						h.p
+							.attrs({
+								role: "status",
+								"aria-label": "Starting from a pull request",
+								...sx(styles.note, styles.shared),
+							})
+							.children(fork === true ? FORK_WORDS : MAYBE_FORK_WORDS),
+					// the workspace's repository on this machine: asked the first time, kept after
+					...(() => {
+						const asked =
+							machine === null
+								? undefined
+								: askedFolder(h.props.project, h.queries.projects, h.queries.setup)
+						return asked === undefined || machine === null
 							? []
-							: otherRepos(h.queries.detail)
-					const cloned =
-						machine === null || machine === undefined
-							? []
-							: reposNotOn(
-									others.flatMap(({ repo }) => (model.withoutRepos.includes(repo) ? [] : [repo])),
-									h.queries.setup,
-								)
-					return others.length === 0
-						? []
-						: [
-								h.div
-									.key("repositories")
-									.attrs({ role: "group", "aria-label": "Repositories", ...sx(styles.servers) })
-									.children(
-										others.map(({ repo }) =>
-											Checkbox(h, {
-												key: repo,
-												checked: !model.withoutRepos.includes(repo),
-												label: `Give it ${repoName(repo)} too`,
-												onToggle: (on) => StartSessionMessage.ToggledRepo({ repo, on }),
-											}),
-										),
-										machine !== null &&
-											machine !== undefined &&
-											cloned.length > 0 &&
+							: [
+									h.div
+										.key("folder-ask")
+										.attrs({
+											role: "group",
+											"aria-label": `Where ${repoName(asked.repo)} is on ${machine.name}`,
+											...sx(styles.folderAsk),
+										})
+										.children(
 											h.p
 												.attrs(sx(styles.note))
-												.children(
-													`${machine.name} has no folder of ${cloned.map(repoName).join(", ")} yet, so it is cloned into ~/kira-code there first. If you have it there already, name its folder in the workspace's settings.`,
-												),
-									),
-							]
-				})(),
-				machine !== null &&
-					machine !== undefined &&
-					givesBrowser(h.queries.setup) &&
-					Checkbox(h, {
-						key: "browser",
-						checked: model.browser,
-						label: `Give it a browser on ${machine.name}, with nobody signed in`,
-						onToggle: (on) => StartSessionMessage.ToggledBrowser({ on }),
-					}),
-				// what its project gives it: each can be left out of this one session
-				...(() => {
-					const reads = onHost && model.leeway === "only_asks"
-					const offered =
-						machine === undefined || reads || (pullTyped(model.startFrom) && fork !== false)
-							? []
-							: offeredTools(h.queries, machine === null ? "cloud" : "machine")
-					return offered.length === 0
-						? []
-						: [
-								h.div
-									.key("tool-servers")
-									.attrs({ role: "group", "aria-label": "Tool servers", ...sx(styles.servers) })
-									.children(
-										offered.map(({ key, name, waits }) =>
-											waits
+												.children(`Where is ${repoName(asked.repo)} on ${machine.name}?`),
+											SegmentedControl(h, {
+												key: "folder-how",
+												label: "How to get it",
+												size: "sm",
+												value: model.folder._tag === "Clone" ? "clone" : "have",
+												options: [
+													{ value: "clone", label: "Clone it for me" },
+													{ value: "have", label: "I already have it" },
+												],
+												onChange: (value) =>
+													StartSessionMessage.PickedFolder({ have: value === "have" }),
+											}),
+											model.folder._tag === "Clone"
 												? h.p
-														.key(key)
 														.attrs(sx(styles.note))
 														.children(
-															`${name} isn't given to cloud sessions yet: it waits to be allowed in the project's settings.`,
+															`It is cloned into ${cloneFolder(asked.repo)} on ${machine.name}, with the git there.`,
 														)
-												: Checkbox(h, {
-														key,
-														checked: !model.without.includes(key),
-														label: `Give it ${name}`,
-														onToggle: (on) => StartSessionMessage.ToggledServer({ key, on }),
-													}),
+												: Input(h, { size: "sm", style: styles.folderPath })
+														.attrs({
+															"aria-label": `Where it is on ${machine.name}`,
+															placeholder: "~/code/web",
+															autocomplete: "off",
+															spellcheck: "false",
+														})
+														.value(model.folder.path)
+														.on("input", ({ value }) =>
+															StartSessionMessage.TypedFolder({ text: value }),
+														),
 										),
+								]
+					})(),
+					// the project's other repositories it is given and this machine has no folder of
+					machine !== null &&
+						cloned.length > 0 &&
+						h.p
+							.key("cloned")
+							.attrs(sx(styles.note))
+							.children(
+								`${machine.name} has no folder of ${cloned.map(repoName).join(", ")} yet, so it is cloned into ~/kira-code there first. If you have it there already, name its folder in the workspace's settings.`,
+							),
+					// what it is given besides its workspace: said in a line, and changed behind it
+					(machine !== null || others.length > 0 || servers.length > 0) &&
+						h.div
+							.key("given")
+							.attrs(sx(styles.given))
+							.children(
+								h.div.attrs(sx(styles.note, styles.givenLine)).children(
+									h.span.children(
+										also.length === 0
+											? "It is given nothing from kira."
+											: `It is also given ${also.join(", ")}.`,
 									),
-							]
-				})(),
-				// a pull request from a fork is someone else's code: said before the session starts
-				!inItsFolder(after, machine) &&
-					pullTyped(model.startFrom) &&
-					fork !== false &&
-					h.p
-						.attrs({
-							role: "status",
-							"aria-label": "Starting from a pull request",
-							...sx(styles.note, styles.shared),
-						})
-						.children(fork === true ? FORK_WORDS : MAYBE_FORK_WORDS),
-				// said before the first word is typed: a session is the team's to read
-				h.div.attrs({ role: "note", ...sx(styles.note, styles.shared) }).children(
-					onHost
-						? h.details.children(
-								h.summary
-									.attrs(sx(styles.sentSummary))
-									.children(
-										`${READ_BY_ALL} `,
-										h.span.attrs(sx(styles.sentMore)).children("What's sent"),
-									),
-								h.ul.attrs(sx(styles.sent)).children(
-									...[
-										"Only you can message it.",
-										SENT_TO_HOST,
-										// a project with a repository or vaults: starting lets the session push there, with their secrets
-										...liveProjectsOf(h.queries.projects).flatMap((project) =>
-											project.id === h.props.project
-												? [
-														...given.map(pushesTo),
-														...(project.vaults === null
-															? []
-															: [secretsFrom(vaultsOf(project.vaults).length, given)]),
-													]
-												: [],
-										),
-										SPENDS,
-									].map((line) => h.li.children(line)),
+									waiting.length > 0 && h.span.children(`Not yet: ${waiting.join(", ")}.`),
+									Button(h, { size: "sm", emphasis: "ghost" })
+										.attrs({
+											"aria-expanded": model.gives ? "true" : "false",
+											"aria-label": "Change what it is given",
+										})
+										.on("click", StartSessionMessage.ToggledGives({ open: !model.gives }))
+										.children(model.gives ? "Done" : "Change"),
 								),
-							)
-						: "Everyone in this workspace can read what you ask here and watch the session. Only you can message it.",
-				),
+								model.gives && [
+									...others.map(({ repo }) =>
+										Checkbox(h, {
+											key: repo,
+											checked: !model.withoutRepos.includes(repo),
+											label: `Give it ${repoName(repo)} too`,
+											onToggle: (on) => StartSessionMessage.ToggledRepo({ repo, on }),
+										}),
+									),
+									...servers.map(({ key, name, waits }) =>
+										waits
+											? h.p
+													.key(key)
+													.attrs(sx(styles.note))
+													.children(
+														`${name} isn't given to cloud sessions yet: it waits to be allowed in the workspace's settings.`,
+													)
+											: Checkbox(h, {
+													key,
+													checked: !model.without.includes(key),
+													label: `Give it ${name}`,
+													onToggle: (on) => StartSessionMessage.ToggledServer({ key, on }),
+												}),
+									),
+									machine !== null &&
+										browser &&
+										Checkbox(h, {
+											key: "browser",
+											checked: model.browser,
+											label: `Give it a browser on ${machine.name}, with nobody signed in`,
+											onToggle: (on) => StartSessionMessage.ToggledBrowser({ on }),
+										}),
+									// off until its person turns it on: a key to the workspace is theirs to hand out
+									machine !== null &&
+										Checkbox(h, {
+											key: "kira-tools",
+											checked: model.tools,
+											label: "Let it read kira and comment, on a key that ends with the session",
+											onToggle: (on) => StartSessionMessage.ToggledTools({ on }),
+										}),
+									machine !== null &&
+										model.tools &&
+										h.p
+											.key("kira-tools-means")
+											.attrs(sx(styles.note))
+											.children(
+												`This key only reads kira${model.mayStart ? ", comments and starts sessions" : " and comments"}. If you added a kira server to your coding tool yourself, the agent has that too, signed in as you.`,
+											),
+									machine !== null &&
+										model.tools &&
+										Checkbox(h, {
+											key: "may-start",
+											checked: model.mayStart,
+											label: `Let it start other sessions here without asking, up to ${HELPERS_MOST} at once, that work as it does`,
+											onToggle: (on) => StartSessionMessage.ToggledMayStart({ on }),
+										}),
+								],
+							),
+					// a conversation had there before kira, instead of first words
+					...(() => {
+						const { project } = h.props
+						const offered = offeredOn(h.queries.setup)
+						if (
+							machine === null ||
+							project === null ||
+							after !== null ||
+							from !== null ||
+							offered._tag !== "Agents" ||
+							repoOf(project, h.queries.projects) === null ||
+							!keepsFolder(project, h.queries.setup)
+						) {
+							return []
+						}
+						const { agent, agentName } = agentOf(runsOf(model.runs, offered), offered)
+						const without = offeredTools(h.queries, "machine").flatMap(({ key }) =>
+							model.without.includes(key) ? [key] : [],
+						)
+						return [
+							ConversationPicker(h, {
+								key: `conversations:${machine.id}:${project}:${agent}`,
+								props: {
+									project,
+									machine: { id: machine.id, name: machine.name },
+									agent: { id: agent, name: agentName },
+									gives: {
+										...(issue === null ? {} : { issue: issue.id }),
+										...(model.tools ? { tools: true } : {}),
+										...(model.tools && model.mayStart ? { mayStart: true } : {}),
+										...(model.browser && givesBrowser(h.queries.setup) ? { browser: true } : {}),
+										...(without.length === 0 ? {} : { without }),
+									},
+								},
+								onEmit: ({ id }) => StartSessionMessage.Answered({ id, error: null }),
+							}),
+						]
+					})(),
+					// said before the first word is typed: a session is the team's to read
+					h.div.attrs({ role: "note", ...sx(styles.note, styles.shared) }).children(
+						onHost
+							? h.details.children(
+									h.summary
+										.attrs(sx(styles.sentSummary))
+										.children(
+											`${READ_BY_ALL} `,
+											h.span.attrs(sx(styles.sentMore)).children("What's sent"),
+										),
+									h.ul.attrs(sx(styles.sent)).children(
+										...[
+											"Only you can message it.",
+											SENT_TO_HOST,
+											// a project with a repository or vaults: starting lets the session push there, with their secrets
+											...liveProjectsOf(h.queries.projects).flatMap((project) =>
+												project.id === h.props.project
+													? [
+															...given.map(pushesTo),
+															...(project.vaults === null
+																? []
+																: [secretsFrom(vaultsOf(project.vaults).length, given)]),
+														]
+													: [],
+											),
+											SPENDS,
+										].map((line) => h.li.children(line)),
+									),
+								)
+							: `${READ_BY_ALL} Only you can message it.`,
+					),
+				],
 			)
 		},
 	})

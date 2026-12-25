@@ -173,6 +173,8 @@ const styles = stylex.create({
 		overflow: "auto",
 		overscrollBehavior: "contain",
 	},
+	// the card is the page: the page scrolls, not a box in it
+	codeFull: { maxHeight: "none" },
 	long: { whiteSpace: "pre-wrap" },
 	// the request word for word, closed until asked for: quiet, in line with the facts
 	details: {
@@ -194,6 +196,13 @@ const styles = stylex.create({
 		},
 	},
 	detailsOpen: { marginBlockStart: space.sm },
+	detailsLine: {
+		display: "flex",
+		alignItems: "baseline",
+		columnGap: space.sm,
+		minWidth: 0,
+	},
+	also: { fontSize: font.sm, color: color.muted, minWidth: 0, overflowWrap: "anywhere" },
 	// what to watch for, between the title and the action's details
 	warnings: {
 		display: "flex",
@@ -232,6 +241,8 @@ const styles = stylex.create({
 		borderTopColor: color.line,
 		backgroundColor: color.raised,
 	},
+	// the card is the page, and may be longer than the window: its answers stay in reach of a thumb
+	footerFull: { position: "sticky", insetBlockEnd: 0 },
 	note: { fontSize: font.sm, color: color.faint },
 	refusal: {
 		flexBasis: "100%",
@@ -265,6 +276,20 @@ const styles = stylex.create({
 		gap: space.sm,
 		marginInlineStart: "auto",
 		width: { default: "auto", [narrow]: "100%" },
+		position: "relative",
+	},
+	// over the answers for the first moment they stand where they do: a press meant for what stood
+	// there before, or the second of two on the card above, never answers a card nobody has read. The
+	// keyboard has no such slip, and is let through
+	guard: {
+		position: "absolute",
+		inset: 0,
+		pointerEvents: "none",
+		animationName: stylex.keyframes({
+			from: { pointerEvents: "auto" },
+			to: { pointerEvents: "auto" },
+		}),
+		animationDuration: "500ms",
 	},
 	// each button its word's width, at every width: on a narrow card they take a line of their own, at
 	// its right, not a bar across it (SEEN: a full-width filled Approve read as a banner, not a button)
@@ -286,7 +311,12 @@ const styles = stylex.create({
 		backgroundColor: "transparent",
 		boxShadow: "none",
 	},
-	rowHeader: { paddingBlock: space.md, paddingInline: space.sm },
+	rowHeader: {
+		paddingBlock: space.md,
+		paddingInline: space.sm,
+		flexWrap: { default: "nowrap", [narrow]: "wrap" },
+	},
+	rowHeading: { flexGrow: 1, flexBasis: 0 },
 	rowIndent: {
 		paddingInlineEnd: space.sm,
 		paddingInlineStart: { default: `calc(${space.sm} + 32px + ${space.lg})`, [narrow]: space.sm },
@@ -304,8 +334,13 @@ const styles = stylex.create({
 		borderTopWidth: 0,
 		backgroundColor: "transparent",
 	},
-	// the answers at the header's end, as small as the row's other controls, at any width
-	rowButtons: { flexShrink: 0, width: "auto" },
+	// the answers at the header's end, as small as the row's other controls; on a narrow row on a
+	// line of their own under the words, which they left two or three words a line
+	rowButtons: {
+		flexShrink: 0,
+		width: "auto",
+		flexBasis: { default: "auto", [narrow]: "100%" },
+	},
 })
 
 const AlertIcon = <M>(h: Html.H<M>) =>
@@ -470,6 +505,10 @@ export const Approval = /* @__PURE__ */ Html.component(ApprovalLogic).make({
 									.children(Kbd(h, shortcut, { size: "sm", mac, tone: "inherit" })),
 						)
 				}),
+				// made again, and so in force again, whenever the cards around it change
+				h.span
+					.key(`guard:${h.props.among ?? ""}`)
+					.attrs({ "aria-hidden": "true", ...sx(styles.guard) }),
 			)
 		return h.section
 			.attrs({
@@ -494,7 +533,7 @@ export const Approval = /* @__PURE__ */ Html.component(ApprovalLogic).make({
 				h.header.attrs(sx(styles.header, row && styles.rowHeader)).children(
 					h.span.attrs({ "aria-hidden": "true", ...sx(styles.toolIcon) }).children(ToolIcon(h)),
 					h.div
-						.attrs(sx(styles.heading))
+						.attrs(sx(styles.heading, row && styles.rowHeading))
 						.children(
 							h.h3.attrs(sx(styles.title)).children(title),
 							h.props.askedAbove !== true &&
@@ -552,43 +591,73 @@ export const Approval = /* @__PURE__ */ Html.component(ApprovalLogic).make({
 				h.props.details !== undefined &&
 					h.div.attrs(sx(styles.details, row && styles.rowIndent)).children(
 						h.props.inFull !== true &&
-							h.button
-								.attrs({
-									type: "button",
-									"aria-expanded": detailsOpen ? "true" : "false",
-									"aria-controls": detailsOpen ? detailsId : undefined,
-									...sx(
-										...buttonStyle({ size: "sm", emphasis: "ghost", style: styles.detailsToggle }),
-									),
-								})
-								.on("click", ApprovalMessage.ClickedDetails())
-								.children(t(h, "approval.details"), Chevron(h)),
+							h.div.attrs(sx(styles.detailsLine)).children(
+								h.button
+									.attrs({
+										type: "button",
+										"aria-expanded": detailsOpen ? "true" : "false",
+										"aria-controls": detailsOpen ? detailsId : undefined,
+										...sx(
+											...buttonStyle({
+												size: "sm",
+												emphasis: "ghost",
+												style: styles.detailsToggle,
+											}),
+										),
+									})
+									.on("click", ApprovalMessage.ClickedDetails())
+									.children(t(h, "approval.details"), Chevron(h)),
+								// what a yes would also be for, named where the card does not say it
+								!detailsOpen &&
+									h.props.also !== undefined &&
+									h.span
+										.attrs(sx(styles.also))
+										.children(t(h, "approval.also", { also: h.props.also })),
+							),
 						(detailsOpen || h.props.inFull === true) &&
 							h.pre
-								.attrs({ id: detailsId, dir: "auto", ...sx(styles.code, styles.detailsOpen) })
+								.attrs({
+									id: detailsId,
+									dir: "auto",
+									...sx(
+										styles.code,
+										h.props.inFull === true && styles.codeFull,
+										styles.detailsOpen,
+									),
+								})
 								.children(h.props.details),
 					),
-				h.div.attrs({ role: "status", ...sx(styles.footer, row && styles.rowFooter) }).children(
-					pending && expires !== undefined && h.span.attrs(sx(styles.note)).children(expires),
-					pending &&
-						!canAnswer &&
-						h.span
-							.attrs(sx(styles.note))
-							.children(whoMayAnswer ?? t(h, "approval.someoneElseAnswersThis")),
-					state._tag === "Answered" &&
-						h.span.attrs(sx(styles.outcome)).children(
-							h.span.attrs({
-								"aria-hidden": "true",
-								...sx(styles.dot, state.choice === primary?.id && styles.approved),
-							}),
-							`${answered} · ${state.actor.name}${state.at.trim() === "" ? "" : ` · ${formatTime(state.at, h.props)}`}`,
+				h.div
+					.attrs({
+						role: "status",
+						...sx(
+							styles.footer,
+							row && styles.rowFooter,
+							h.props.inFull === true && styles.footerFull,
 						),
-					state._tag === "Expired" &&
-						h.span.attrs(sx(styles.outcome)).children(t(h, "approval.expiredWithoutAnAnswer")),
-					state._tag === "Retired" && h.span.attrs(sx(styles.outcome)).children(state.reason),
-					refusal !== null && h.p.attrs({ role: "alert", ...sx(styles.refusal) }).children(refusal),
-					!row && buttons,
-				),
+					})
+					.children(
+						pending && expires !== undefined && h.span.attrs(sx(styles.note)).children(expires),
+						pending &&
+							!canAnswer &&
+							h.span
+								.attrs(sx(styles.note))
+								.children(whoMayAnswer ?? t(h, "approval.someoneElseAnswersThis")),
+						state._tag === "Answered" &&
+							h.span.attrs(sx(styles.outcome)).children(
+								h.span.attrs({
+									"aria-hidden": "true",
+									...sx(styles.dot, state.choice === primary?.id && styles.approved),
+								}),
+								`${answered} · ${state.actor.name}${state.at.trim() === "" ? "" : ` · ${formatTime(state.at, h.props)}`}`,
+							),
+						state._tag === "Expired" &&
+							h.span.attrs(sx(styles.outcome)).children(t(h, "approval.expiredWithoutAnAnswer")),
+						state._tag === "Retired" && h.span.attrs(sx(styles.outcome)).children(state.reason),
+						refusal !== null &&
+							h.p.attrs({ role: "alert", ...sx(styles.refusal) }).children(refusal),
+						!row && buttons,
+					),
 			)
 	},
 })

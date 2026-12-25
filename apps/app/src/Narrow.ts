@@ -13,3 +13,13 @@ export const NARROW_QUERY = `(max-width: ${NARROW - 1}px)`
 /** Tells a page when the window turns narrow or wide, and once at the start. */
 export const onNarrow = <Msg>(handler: (narrow: boolean) => Msg) =>
 	HtmlSubscription.onMediaQuery(NARROW_QUERY, handler)
+
+/**
+ * No room in a header's line for a button for each thing that may be done: it is in one menu. SEEN at
+ * 760 on a session's page and a chat's: no title, and the last buttons cut off.
+ */
+const TIGHT_QUERY = "(max-width: 1099px)"
+
+/** Tells a page when its header's room turns tight or ample, and once at the start. */
+export const onTight = <Msg>(handler: (tight: boolean) => Msg) =>
+	HtmlSubscription.onMediaQuery(TIGHT_QUERY, handler)

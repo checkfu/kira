@@ -9,7 +9,7 @@ import { AsyncResult } from "effect/reactivity"
 import { Command, Mount, Query, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { AppCommand } from "./AppCommand.ts"
-import { call } from "./CodeRun.ts"
+import { call, readFrom, Unread, unreadWords } from "./CodeRun.ts"
 import { lookingOf, lookingSource } from "./Looking.ts"
 import { codeSessionHref } from "./routes.ts"
 import { Button, ButtonLink } from "./ui/uicontext/components/Button.ts"
@@ -32,7 +32,7 @@ export class CodeRunOf extends Query.Service<CodeRunOf>()("kira/CodeRunOf", {
 	args: { id: Schema.String },
 	success: RunShown,
 	/** the server's words for why not */
-	error: Schema.String,
+	error: Unread,
 	staleTime: 0,
 	refetchInterval: (result) => {
 		const run = AsyncResult.isSuccess(result) ? result.value.run : null
@@ -46,7 +46,7 @@ export class CodeRunOf extends Query.Service<CodeRunOf>()("kira/CodeRunOf", {
 			Effect.service(HttpClient.HttpClient),
 			(http) =>
 				({ id }) =>
-					call(http, HttpClientRequest.get(runPath(id)), RunShown),
+					readFrom(http, HttpClientRequest.get(runPath(id)), RunShown),
 		),
 	)
 }
@@ -157,7 +157,7 @@ export class RunLogOf extends Query.StreamService<RunLogOf>()("kira/RunLogOf", {
 }
 
 /** Which log to follow, as the session's run stands: none before its script began. */
-export const runLogWanted = (id: string, shown: AsyncResult.AsyncResult<RunShown, string>) => {
+export const runLogWanted = (id: string, shown: AsyncResult.AsyncResult<RunShown, unknown>) => {
 	const read = Option.getOrUndefined(stillOpen(shown))
 	const run = read?.run ?? null
 	// what it wrote is its owner's alone to read
@@ -608,7 +608,10 @@ export const RunPanel = Html.component({
 			return h.p
 				.attrs({ role: "status", ...sx(styles.words) })
 				.children(
-					Option.getOrElse(AsyncResult.error(h.queries.run), () => "Reading how the run stands…"),
+					Option.getOrElse(
+						Option.map(AsyncResult.error(h.queries.run), unreadWords),
+						() => "Reading how the run stands…",
+					),
 				)
 		}
 		const { instead, run, script } = shown

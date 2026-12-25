@@ -16,6 +16,7 @@ import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { SegmentedControl } from "./ui/uicontext/components/SegmentedControl.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, corner, family, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
+import { unreadWords } from "./CodeRun.ts"
 import { stillOpen } from "./StillOpen.ts"
 
 // The app a session's run script started, beside its conversation. The frame opens localhost, which is
@@ -134,7 +135,7 @@ const APP_SANDBOX =
 	"allow-scripts allow-same-origin allow-forms allow-modals allow-popups allow-downloads"
 
 /** Whether a run goes, so there may be an app to see. */
-export const appRuns = (shown: RunShown | undefined): boolean =>
+const appRuns = (shown: RunShown | undefined): boolean =>
 	shown?.run?.state._tag === "Going" && !shown.run.stopping
 
 export const PreviewPanel = Html.component({
@@ -324,7 +325,12 @@ export const PreviewPanel = Html.component({
 		if (up && shown === undefined && AsyncResult.isFailure(read)) {
 			return h.p
 				.attrs({ role: "status", ...sx(styles.words) })
-				.children(Option.getOrElse(AsyncResult.error(read), () => "Its run couldn't be read."))
+				.children(
+					Option.getOrElse(
+						Option.map(AsyncResult.error(read), unreadWords),
+						() => "Its run couldn't be read.",
+					),
+				)
 		}
 		// only ever through kira: this reader's own localhost is not the app
 		if (shown !== undefined && !yours && !(run?.shared === true && shown.away)) {

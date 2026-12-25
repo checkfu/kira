@@ -75,6 +75,8 @@ export class StartConnection extends AppCommand.Service<StartConnection>()("kira
 		other: Schema.NullOr(Schema.Struct({ id: Id, label: Schema.String })),
 		/** the bot's offer it is begun for: that bot takes it */
 		offer: Schema.optional(Schema.String),
+		/** the person's bot it is connected for: that bot takes it */
+		bot: Schema.optional(Schema.String),
 	},
 	success: Id,
 	error: Failure,
@@ -83,7 +85,7 @@ export class StartConnection extends AppCommand.Service<StartConnection>()("kira
 	static readonly layer = this.toLayer(
 		withClient(
 			(client, keyed, newId) =>
-				({ other, offer, ...connection }) =>
+				({ other, offer, bot, ...connection }) =>
 					Effect.tap(newId("connection"), (id) =>
 						Effect.andThen(
 							other === null
@@ -95,7 +97,7 @@ export class StartConnection extends AppCommand.Service<StartConnection>()("kira
 									),
 							UiRpc.wrap(
 								keyed((key) =>
-									client.ConnectionStart({ connection: { id, ...connection }, offer, key }),
+									client.ConnectionStart({ connection: { id, ...connection }, offer, bot, key }),
 								),
 							),
 						),

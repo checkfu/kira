@@ -189,9 +189,7 @@ export const ConnectedBots = Html.component({
 				bots.length === 0
 					? h.p
 							.attrs(sx(styles.empty))
-							.children(
-								"No apps connected yet. Add kira to your app (Settings, Connect an AI app, has its address); its first call opens a page to sign in and allow it.",
-							)
+							.children("No apps connected yet. An app's first call opens a page to allow it.")
 					: bots.map((bot) =>
 							h.div
 								.key(bot.id)
@@ -255,7 +253,7 @@ export const ConnectedBots = Html.component({
 			ConfirmDialog(h, {
 				key: "disconnect-bot",
 				open: model.disconnecting !== null,
-				title: `Disconnect ${bots.find((bot) => bot.id === model.disconnecting)?.client ?? "this bot"}?`,
+				title: `Disconnect ${bots.find((bot) => bot.id === model.disconnecting)?.client ?? "this app"}?`,
 				description:
 					"It can't call kira again until it is connected anew, or given a new key, and the issues delegated to it are left without a delegate. Each change can be put back from history.",
 				confirmLabel: "Disconnect",

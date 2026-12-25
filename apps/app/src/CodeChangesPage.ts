@@ -36,11 +36,18 @@ import {
 	unsent,
 } from "./CodeComments.ts"
 import { refusalWords } from "./CodeClient.ts"
-import { PullWords, ReviewKey } from "@kira/wire/Machine"
+import { PullWords } from "@kira/wire/Machine"
 import { PullCommentsOf } from "./kira/CodeNotes.ts"
 import { PullComments } from "./PullComments.ts"
-import { HostWork, PushToPull, PushWork, SendComments, SessionPatch } from "./CodeRun.ts"
-import { openedOnMachine, pushableToPull, pushedToPull } from "./CodeSessionState.ts"
+import { HostWork, PushWork, RepoPush, SendComments, SessionPatch, unreadWords } from "./CodeRun.ts"
+import {
+	PushedLink,
+	pushableToPull,
+	pushedLinks,
+	pushedWords,
+	pushesOf,
+} from "./CodeSessionState.ts"
+import { pullsShown, pushableRepos, withoutPull } from "./CodeLanding.ts"
 import { CodeTurns, TurnWork } from "./CodeTurns.ts"
 import type { TurnWorked } from "./CodeTurns.ts"
 import {
@@ -148,7 +155,7 @@ const isAtWork = ({ life }: Pick<CodeSession, "life">): boolean =>
 
 /** The files a turn changed, once they are read: the answer held may still be another turn's. */
 const workOfTurn = (
-	read: AsyncResult.AsyncResult<TurnWorked, string>,
+	read: AsyncResult.AsyncResult<TurnWorked, unknown>,
 	turn: number,
 ): SessionWork | null =>
 	Option.getOrNull(
@@ -193,11 +200,10 @@ const Message = UiSchema.TaggedEnum({
 	Settled: { reason: Schema.NullOr(Schema.String) },
 	/** has its machine push what it committed: into a new pull request, or `onto` the one it started from */
 	ClickedPush: {
-		snapshot: ReviewKey,
+		pushes: Schema.Array(RepoPush),
 		as: Schema.UndefinedOr(PullWords),
-		onto: Schema.Boolean,
 	},
-	Pushed: { words: Schema.String, url: Schema.NullOr(Schema.String) },
+	Pushed: { words: Schema.String, links: Schema.Array(PushedLink) },
 })
 
 /** The page is narrow, below AppShell's NARROW (640px), as on a phone. */
@@ -372,10 +378,8 @@ export const CodeChangesPage = Html.component({
 		/** the list of every comment is open */
 		listing: Schema.Boolean,
 		asked: Asked,
-		/** what its machine's push came to, and the pull request's address where it gave one */
-		pushed: Schema.NullOr(
-			Schema.Struct({ words: Schema.String, url: Schema.NullOr(Schema.String) }),
-		),
+		/** what its machine's push came to, and each pull request's address where it gave one */
+		pushed: Schema.NullOr(Schema.Struct({ words: Schema.String, links: Schema.Array(PushedLink) })),
 	}),
 	message: Message,
 	restore: (model) => ({ ...model, asked: askedAtRest(model.asked) }),
@@ -492,30 +496,25 @@ export const CodeChangesPage = Html.component({
 					: $.evolve({ reading: { _tag: "File", path }, asked: BUSY }).run(
 							SetCodeViewed.make({ session: $.props.id, path, mark }).pipe(settled),
 						),
-			ClickedPush: ({ snapshot, as, onto }) => {
+			ClickedPush: ({ pushes, as }) => {
 				if (isBusy($.model.asked)) {
 					return $.model
 				}
 				const { id } = $.props
 				return $.evolve({ asked: BUSY, pushed: null }).run(
-					onto
-						? PushToPull.make({ id, snapshot }).pipe(
-								Command.match({
-									onSuccess: ({ left }) => Message.Pushed({ words: pushedToPull(left), url: null }),
-									onFailure: notPushed,
-								}),
-							)
-						: PushWork.make({ id, snapshot, as }).pipe(
-								Command.match({
-									onSuccess: ({ left, url }) =>
-										Message.Pushed({ words: openedOnMachine(left), url }),
-									onFailure: notPushed,
-								}),
-							),
+					PushWork.make({ id, pushes, as }).pipe(
+						Command.match({
+							onSuccess: (work) =>
+								work.failed === null
+									? Message.Pushed({ words: pushedWords(work), links: pushedLinks(work) })
+									: notPushed(`${pushedWords(work)} ${work.failed}`),
+							onFailure: notPushed,
+						}),
+					),
 				)
 			},
 			Pushed: (pushed) =>
-				$.evolve({ asked: IDLE, pushed: { words: pushed.words, url: pushed.url } }),
+				$.evolve({ asked: IDLE, pushed: { words: pushed.words, links: pushed.links } }),
 			OpenedLines: ({ place }) => $.evolve({ talk: { _tag: "Open", place } }),
 			ClosedLines: () => $.evolve({ talk: { _tag: "Closed" } }),
 			Edited: ({ place, edit }) =>
@@ -663,10 +662,20 @@ export const CodeChangesPage = Html.component({
 			(over || (session.life._tag === "Terminal" && session.life.standing === "idle"))
 		// the pull request its commits go to: the one it started from, or the one opened for its branch
 		const from = pushableToPull(session)
-		const pull = detail?.pullRequests[0]
+		const pulls = pullsShown(session, detail?.pullRequests ?? [])
+		const [pull] = pulls
 		const goesTo = from?.number ?? pull?.number
 		// its machine opened one, and the code host has not told of it yet
-		const justOpened = typeof model.pushed?.url === "string"
+		const justOpened = (model.pushed?.links.length ?? 0) > 0
+		const repos = session?.repos?.map(({ name }) => name)
+		const pushable = pushableRepos(session, pulls)
+		const left = withoutPull(
+			session,
+			files.map(({ path }) => path),
+			pulls,
+		)
+		/** Whether a pull request is still to be opened, for a repository it changed. */
+		const opens = !justOpened && (repos === undefined ? goesTo === undefined : left.length > 0)
 		const editing = (id: string) => Object.values(model.edits).some((edit) => edit?.id === id)
 		const blocked = waiting.find((comment) => editing(comment.id))
 		/** One comment among all of them: where it is, who wrote what, and what became of it. */
@@ -800,7 +809,7 @@ export const CodeChangesPage = Html.component({
 								_tag: "Failed",
 								path: file.path,
 								why: Option.getOrElse(
-									AsyncResult.error(h.queries.patch),
+									Option.map(AsyncResult.error(h.queries.patch), unreadWords),
 									() => "It could not be read. Try again in a moment.",
 								),
 							}
@@ -989,6 +998,7 @@ export const CodeChangesPage = Html.component({
 						key: "review",
 						props: {
 							session: h.props.id,
+							...(repos === undefined ? {} : { repos }),
 							label: "Review branch changes",
 							commit: atRest,
 							publish: false,
@@ -997,43 +1007,52 @@ export const CodeChangesPage = Html.component({
 						onEmit: () => undefined,
 					}),
 					atRest &&
-						(pull === undefined || pull.state === "open") &&
+						(pull === undefined ||
+							left.length > 0 ||
+							pulls.some(({ state }) => state === "open")) &&
 						BranchReviewDialog(h, {
 							key: "publish",
 							props: {
 								session: h.props.id,
+								...(pushable === undefined ? {} : { repos: pushable }),
 								label: isBusy(model.asked)
 									? "Working…"
-									: goesTo !== undefined
-										? `Push to pull request #${goesTo}`
-										: justOpened
-											? "Push to its pull request"
-											: "Open a pull request",
+									: repos !== undefined
+										? opens
+											? "Open pull requests"
+											: "Push to its pull requests"
+										: goesTo !== undefined
+											? `Push to pull request #${goesTo}`
+											: justOpened
+												? "Push to its pull request"
+												: "Open a pull request",
 								publish: true,
-								words: goesTo === undefined && !justOpened,
+								words: opens,
 								disabled: isBusy(model.asked),
 							},
 							onEmit: {
-								Publish: ({ snapshot, as }) =>
-									Message.ClickedPush({ snapshot, as, onto: from !== null }),
+								Publish: ({ reviewed, as }) =>
+									Message.ClickedPush({ pushes: pushesOf(reviewed, session, from !== null), as }),
 							},
 						}),
 				),
 			model.pushed !== null &&
 				h.p.attrs({ role: "status", ...sx(styles.said, styles.pushed) }).children(
 					model.pushed.words,
-					model.pushed.url !== null && [
-						" ",
-						h.a
-							.attrs({
-								href: model.pushed.url,
-								target: "_blank",
-								rel: "noopener noreferrer",
-								"data-outside": "",
-								...sx(styles.link),
-							})
-							.children("Open it on GitHub"),
-					],
+					model.pushed.links.map(({ url, label }) =>
+						h.span.key(url).children(
+							" ",
+							h.a
+								.attrs({
+									href: url,
+									target: "_blank",
+									rel: "noopener noreferrer",
+									"data-outside": "",
+									...sx(styles.link),
+								})
+								.children(label),
+						),
+					),
 				),
 			turn === null && commentsBar,
 			turnFailed &&
@@ -1041,7 +1060,7 @@ export const CodeChangesPage = Html.component({
 					tone: "danger",
 					style: styles.unread,
 					text: Option.getOrElse(
-						AsyncResult.error(h.queries.turnWork),
+						Option.map(AsyncResult.error(h.queries.turnWork), unreadWords),
 						() => "That turn could not be read. Try again in a moment.",
 					),
 				}),

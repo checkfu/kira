@@ -1,7 +1,7 @@
 export const backupLabels = {
 	"settings.backup.title": "Backup",
 	"settings.backup.lede":
-		"Your personal backup excludes direct conversations you’re not part of and other people’s chats with bots. What was said in coding sessions and in your chats with bots is in it. Uploaded files stay in R2. Keep the file somewhere safe. The whole workspace is also backed up every day, for whoever deploys it to recover from.",
+		"Your personal backup excludes direct conversations you’re not part of and other people’s chats with bots. What was said in coding sessions and in your chats with bots is in it. Uploaded files are not in it. Keep the file somewhere safe. The whole workspace is also backed up every day, for whoever deploys it to recover from.",
 	"settings.backup.download": "Download a backup",
 	"settings.backup.docs": "Download all docs",
 	"settings.backup.docsHint": "As Markdown, in folders as they are here, with the files they name.",

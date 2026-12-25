@@ -83,6 +83,13 @@ export const TurnTold = Schema.Union([
 	 * back while they are still `now` undoes it.
 	 */
 	Schema.TaggedStruct("PutBack", { work: SessionWork, kept: TurnNumber, now: FilesName }),
-	Schema.TaggedStruct("Not", { why: NoTurn }),
+	/**
+	 * `left`: the repositories of a session with several whose files were changed all the same, and
+	 * could not be brought back to how they were. With none, nothing was done.
+	 */
+	Schema.TaggedStruct("Not", {
+		why: NoTurn,
+		left: Schema.optionalKey(Schema.Array(Schema.String)),
+	}),
 ])
 export type TurnTold = typeof TurnTold.Type

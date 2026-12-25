@@ -11,6 +11,8 @@ import * as Result from "effect/Result"
 import * as Schema from "effect/Schema"
 import { isNotOpened, makeChannels, NotOpened } from "./Channels.ts"
 import type { ChannelSocket } from "./Channels.ts"
+import { Holder, holderIn } from "./LineHolder.ts"
+import type { HeldLine } from "./LineHolder.ts"
 import { answerPings, isSilent, lastPing } from "./MachinePing.ts"
 import type { LineReached } from "./OnItsLine.ts"
 import { makeRelay } from "./Relay.ts"
@@ -65,9 +67,9 @@ export const MACHINE_LINE = "machine"
 export const PAGE_LINE = "page"
 /** The machine's data line, and what a gate let through to be opened on it (@kira/wire/DataLine). */
 export const DATA_LINE_UP = "data"
-export const CHANNEL_LINE = "channel"
+const CHANNEL_LINE = "channel"
 /** What a channel opens, as JSON, URI-encoded: a header takes no other letters. */
-export const OPEN_HEADER = "x-kira-open"
+const OPEN_HEADER = "x-kira-open"
 
 /** What the server's gate asks of a machine's object, to open this on the machine's data line. */
 export const openHeaders = (open: Open) => ({
@@ -88,10 +90,17 @@ const Line = Schema.Union([
 		session: Schema.String,
 		shell: Schema.String,
 		size: Schema.NullOr(Size),
+		/** who it was opened for; null in one kept from before this was */
+		holder: Schema.NullOr(Holder).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	}),
 	/** the machine's data line, and a page's WebSocket passed on over it */
 	Schema.Struct({ role: Schema.Literal("data") }),
-	Schema.Struct({ role: Schema.Literal("channel"), channel: Schema.Finite }),
+	Schema.Struct({
+		role: Schema.Literal("channel"),
+		channel: Schema.Finite,
+		/** who it was opened for; null in one kept from before this was */
+		holder: Schema.NullOr(Holder).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+	}),
 ])
 type Line = typeof Line.Type
 const readLine = Schema.decodeUnknownOption(Line)
@@ -346,10 +355,11 @@ export class Machine extends Cloudflare.DurableObject<Machine>()(
 					if (live("data").length === 0) {
 						return HttpServerResponse.text("This machine can't be reached", { status: 503 })
 					}
+					const holder = holderIn(request.headers)
 					if (open._tag === "Request") {
 						const body = Result.getOrUndefined(toWebResult(request))?.body ?? null
 						const answer = yield* Effect.tryPromise({
-							try: (signal) => channels.request(open, body, signal),
+							try: (signal) => channels.request(open, holder, body, signal),
 							catch: broke,
 						}).pipe(Effect.timeout(CHANNEL_WAIT))
 						const { status, headers } = answer.response
@@ -359,11 +369,11 @@ export class Machine extends Cloudflare.DurableObject<Machine>()(
 						return HttpServerResponse.text("Expected a WebSocket", { status: 426 })
 					}
 					const { channel, protocol, made } = yield* Effect.tryPromise({
-						try: (signal) => channels.socket(open, signal),
+						try: (signal) => channels.socket(open, holder, signal),
 						catch: broke,
 					}).pipe(Effect.timeout(CHANNEL_WAIT))
 					const [response, socket] = yield* Cloudflare.upgrade({ tags: ["channel"] })
-					socket.serializeAttachment({ role: "channel", channel } satisfies Line)
+					socket.serializeAttachment({ role: "channel", channel, holder } satisfies Line)
 					made()
 					return protocol === ""
 						? response
@@ -478,6 +488,7 @@ export class Machine extends Cloudflare.DurableObject<Machine>()(
 							session: session.value,
 							shell: shell.value,
 							size: null,
+							holder: holderIn(request.headers),
 						} satisfies Line)
 						yield* listen
 						const page = pageOf(socket.ws)
@@ -517,6 +528,40 @@ export class Machine extends Cloudflare.DurableObject<Machine>()(
 					Effect.sync(() => {
 						channels.drop(reason)
 						relay.drop(reason)
+					}),
+				/** Who holds each line open here, for the board to be asked about them again (MachineTending.ts). */
+				holding: () =>
+					Effect.sync((): ReadonlyArray<HeldLine> => [
+						...live("page").flatMap((socket): ReadonlyArray<HeldLine> => {
+							const line = lineOf(socket)
+							return line?.role === "page"
+								? [{ of: "page", id: line.view, holder: line.holder }]
+								: []
+						}),
+						...live("channel").flatMap((socket): ReadonlyArray<HeldLine> => {
+							const line = lineOf(socket)
+							return line?.role === "channel"
+								? [{ of: "channel", id: line.channel, holder: line.holder }]
+								: []
+						}),
+						...channels
+							.holding()
+							.map(({ channel, holder }): HeldLine => ({ of: "channel", id: channel, holder })),
+					]),
+				/** What let these lines open no longer holds: they are closed, and no other line is. */
+				end: (lines: ReadonlyArray<HeldLine>, reason: string) =>
+					Effect.sync(() => {
+						const idsOf = (of: HeldLine["of"]) =>
+							new Set(lines.flatMap((line) => (line.of === of ? [line.id] : [])))
+						const views = idsOf("page")
+						for (const page of live("page").flatMap((socket) => pageOf(socket) ?? [])) {
+							if (views.has(page.view)) {
+								// told now: the page's end of its socket may be slow to go
+								relay.pageLeft(page)
+								page.close(reason)
+							}
+						}
+						channels.end(idsOf("channel"), reason)
 					}),
 				/** The board has something new for the machine. */
 				poke: () => heard(() => relay.poke()),
@@ -574,18 +619,25 @@ export class Machine extends Cloudflare.DurableObject<Machine>()(
 					session: string,
 					request: LocalCommit,
 					atRest: boolean,
+					repo?: string,
 				): Effect.Effect<LandAnswer<CommitOutcome>> =>
 					asking<LandAnswer<CommitOutcome>>((resume) =>
 						Effect.sync(
-							relay.askCommit(session, request, atRest, (answer) => resume(Effect.succeed(answer))),
+							relay.askCommit(
+								session,
+								request,
+								atRest,
+								(answer) => resume(Effect.succeed(answer)),
+								repo,
+							),
 						),
 					).pipe(
 						Effect.timeoutOption(LAND_WAIT),
 						Effect.map(Option.getOrElse((): LandAnswer<CommitOutcome> => ({ _tag: "Unanswered" }))),
 					),
-				review: (session: string): Effect.Effect<LandAnswer<ReviewOutcome>> =>
+				review: (session: string, repo?: string): Effect.Effect<LandAnswer<ReviewOutcome>> =>
 					asking<LandAnswer<ReviewOutcome>>((resume) =>
-						Effect.sync(relay.askReview(session, (answer) => resume(Effect.succeed(answer)))),
+						Effect.sync(relay.askReview(session, (answer) => resume(Effect.succeed(answer)), repo)),
 					).pipe(
 						Effect.timeoutOption(LAND_WAIT),
 						Effect.map(Option.getOrElse((): LandAnswer<ReviewOutcome> => ({ _tag: "Unanswered" }))),
@@ -595,6 +647,7 @@ export class Machine extends Cloudflare.DurableObject<Machine>()(
 					fixes: string | null,
 					snapshot?: string,
 					as?: PullWords,
+					repo?: string,
 				): Effect.Effect<LandAnswer<PushOutcome>> =>
 					asking<LandAnswer<PushOutcome>>((resume) => {
 						const giveUp = relay.askPush(
@@ -603,6 +656,7 @@ export class Machine extends Cloudflare.DurableObject<Machine>()(
 							(answer) => resume(Effect.succeed(answer)),
 							snapshot,
 							as,
+							repo,
 						)
 						return Effect.sync(giveUp)
 					}).pipe(
@@ -737,6 +791,10 @@ export class Machine extends Cloudflare.DurableObject<Machine>()(
 						}
 						if (role === "data") {
 							channels.lineSaid(said)
+							return
+						}
+						// one that was closed here may still say what was on its way: it is not heard any more
+						if (socket.ws.readyState !== OPEN) {
 							return
 						}
 						const passed = channelOf(socket.ws)

@@ -13,6 +13,7 @@ import { CodeModels } from "./CodeRun.ts"
 import { hasAgentService, ModelKeysOf } from "./ModelKeys.ts"
 import { StartAfter, startDrawn, StartFrom, StartIssue, StartSession } from "./CodeStart.ts"
 import {
+	askAnAdmin,
 	CodeGet,
 	CodeProjects,
 	SessionPulls,
@@ -22,6 +23,7 @@ import {
 	IssueGet,
 	liveProjectsOf,
 	Machines,
+	People,
 	prefixShown,
 	Projects,
 	projectsOf,
@@ -137,6 +139,8 @@ export const CodeHome = Html.component({
 		pulls: { query: SessionPulls, args: () => ({}) },
 		// a machine of the person's own is somewhere to run a session, host or no host
 		machines: { query: Machines, args: () => ({}) },
+		// who can add a model key, for a person who can't
+		people: { query: People, args: () => ({}) },
 	},
 }).make({
 	init: ($) => ({ project: $.props.project, chosen: false, archivedOpen: false }),
@@ -231,6 +235,7 @@ export const CodeHome = Html.component({
 									hasAgentService(h.queries.keys) === true &&
 									AsyncResult.isSuccess(h.queries.models) &&
 									h.queries.models.value.length === 0,
+								askForKey: askAnAdmin(h.queries.me, h.queries.people),
 								machine: Option.getOrElse(stillOpen(h.queries.machines), () => []).some(
 									(each) => each.owner === Option.getOrUndefined(stillOpen(h.queries.me))?.email,
 								),

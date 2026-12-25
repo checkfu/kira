@@ -108,7 +108,7 @@ interface Window {
 type Shown = Extract<ToMachine, { readonly _tag: "open" }>
 
 /** What pages say of their views over one line. */
-export interface ShellViews {
+interface ShellViews {
 	readonly show: (words: Shown) => Effect.Effect<void>
 	readonly typed: (view: number, keys: Uint8Array) => Effect.Effect<void>
 	readonly resized: (view: number, size: Size) => Effect.Effect<void>

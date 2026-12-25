@@ -19,10 +19,11 @@ export const usedBy = (
 	chat: string,
 	run: string,
 ) =>
-	checkfu.used(run).pipe(
+	Clock.currentTimeMillis.pipe(
+		// written down before the host is asked anything: cut off here, the limit is read all the same
+		Effect.map((now) => board.botBudgets.look(chat, now + SETTLED_AFTER)),
+		Effect.andThen(checkfu.used(run)),
 		Effect.map((tokens) => board.hosted.used(chat, tokens)),
 		Effect.ignore,
 		Effect.andThen(keepCosts(checkfu, board, chat, run)),
-		Effect.andThen(Clock.currentTimeMillis),
-		Effect.map((now) => board.botBudgets.look(chat, now + SETTLED_AFTER)),
 	)
