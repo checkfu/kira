@@ -143,7 +143,7 @@ describe("code sessions", () => {
 		const said = (each: CodeEvent) => (on: ReturnType<typeof asking>) => {
 			on.code.said("s1", [each], ada())
 		}
-		const ways: Record<string, (on: ReturnType<typeof asking>) => void> = {
+		const ways = {
 			yes: said(says("user.tool_confirmation", { toolId: "t1", gate: "allowed" })),
 			no: said(says("user.tool_confirmation", { toolId: "t1", gate: "denied" })),
 			"its call came to an end": said(says("agent.tool_result", { toolId: "t1" })),
@@ -158,7 +158,7 @@ describe("code sessions", () => {
 				code.purge("s1", ada(13), "k4")
 			},
 			"its machine is gone": ({ machines }) => void machines.revoke(MINI.id, ada(12)),
-		}
+		} satisfies { readonly [way: string]: (on: ReturnType<typeof asking>) => void }
 		for (const [way, ends] of Object.entries(ways)) {
 			const on = asking()
 			ends(on)

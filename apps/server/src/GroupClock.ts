@@ -8,6 +8,7 @@ import { groupHeard } from "./GroupHeard.ts"
 import { groupTold, toldWith, TOLD_MOST } from "./ToldWith.ts"
 import { notTaken } from "./CodeWaitingSend.ts"
 import { faultOf } from "./HostWhy.ts"
+import { failedAgain } from "./HostAway.ts"
 import type { Clock } from "./Scheduler.ts"
 import { Board, Host } from "./Services.ts"
 
@@ -88,7 +89,10 @@ const groupClockOf = (
 					Effect.andThen(started),
 					Effect.catch((error) =>
 						Effect.sync(() => {
-							failures.set(group, { at: now, count: (failures.get(group)?.count ?? 0) + 1 })
+							failures.set(group, {
+								at: now,
+								count: failedAgain(failures.get(group)?.count ?? 0, error),
+							})
 							if (notTaken(error)) {
 								board.botGroups.turnedAway(group, claimed.seq)
 							}

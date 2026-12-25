@@ -11,6 +11,7 @@ import { makeCodeLateStarts } from "./CodeLateStarts.ts"
 import { makeCodeStandings } from "./CodeStandings.ts"
 import { makeCostClock } from "./CostClock.ts"
 import { makeGroupClock } from "./GroupClock.ts"
+import { InRing } from "./HostAway.ts"
 import { makeLearningClock } from "./LearningClock.ts"
 import { makeChatRestClock } from "./ChatRestClock.ts"
 import { makeLimitClock } from "./LimitClock.ts"
@@ -237,27 +238,33 @@ const clocksOf = ({
 		tend: () => Effect.andThen(local.pass, tell),
 	}
 	// the one alarm: whichever clock is due first sets it
-	const scheduler = makeScheduler(alarm, [
-		schedulesClock,
-		datesClock,
-		waitingClock,
-		queuesClock,
-		staleClock,
-		historyClock,
-		linksClock,
-		slaClock,
-		startFilesClock,
-		runsClock,
-		localClock,
-		backups,
-		files,
-		pushes,
-		...gitHub,
-		pictures,
-		machines,
-		machineActs,
-		thumbs,
-		...made,
-	])
+	const scheduler = makeScheduler(
+		alarm,
+		[
+			schedulesClock,
+			datesClock,
+			waitingClock,
+			queuesClock,
+			staleClock,
+			historyClock,
+			linksClock,
+			slaClock,
+			startFilesClock,
+			runsClock,
+			localClock,
+			backups,
+			files,
+			pushes,
+			...gitHub,
+			pictures,
+			machines,
+			machineActs,
+			thumbs,
+			...made,
+		].map((clock) => ({
+			...clock,
+			tend: (now: number) => Effect.provideService(clock.tend(now), InRing, true),
+		})),
+	)
 	return { scheduler }
 }

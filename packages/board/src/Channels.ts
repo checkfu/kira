@@ -93,7 +93,10 @@ export const ChannelListed = Schema.Struct({
 	...Channel.fields,
 	/** Messages there since the person last looked that aren't their own. */
 	unread: Schema.Int,
-	/** Of those, the ones that call the person: by name, or all at once with @channel or @here. */
+	/**
+	 * The ones that call the person: by name, or all at once with @channel or @here. One of their own
+	 * bot's among them, where it needs them (`Actor.bare`), which `unread` leaves out as theirs.
+	 */
 	mentions: Schema.Int.pipe(Schema.withDecodingDefaultKey(Effect.succeed(0))),
 	/** When the latest message was posted; null in a channel nobody has posted in. */
 	lastAt: Schema.NullOr(Schema.Int),
@@ -685,7 +688,7 @@ export const makeChannels = (sql: Sql, records: Records) => {
 						JOIN messages ON messages.id = cause.source
 						WHERE notices.person = ?1 AND notices.subject_type = 'channel' AND notices.subject = channels.id
 							AND +cause.source_type = 'message' AND cause.reason = 'mention' AND cause.live = 1
-							AND messages.archived = 0 AND messages.author != ?1
+							AND messages.archived = 0
 							AND messages.created_at > COALESCE(
 								(SELECT at FROM read_marks WHERE person = ?1 AND subject_type = 'channel' AND subject = channels.id),
 								(SELECT joined_at FROM people WHERE email = ?1), -1)) AS mentions,

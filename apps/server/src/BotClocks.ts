@@ -161,6 +161,8 @@ interface MayHalt {
 	readonly over: boolean
 }
 const halts = (chat: MayHalt): boolean => chat.paused || chat.over
+const halted = (chats: ReadonlyArray<MayHalt>) =>
+	chats.flatMap((chat) => (halts(chat) ? [chat.chat] : []))
 
 /**
  * The chats a clock has tried to stop: one that is new is stopped at once, and one that could not
@@ -168,8 +170,6 @@ const halts = (chat: MayHalt): boolean => chat.paused || chat.over
  */
 const makeHalting = () => {
 	let tried = new Set<string>()
-	const halted = (chats: ReadonlyArray<MayHalt>) =>
-		chats.flatMap((chat) => (halts(chat) ? [chat.chat] : []))
 	return {
 		/** Whether one of these is to be stopped and was not tried yet. */
 		fresh: (chats: ReadonlyArray<MayHalt>): boolean => {

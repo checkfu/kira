@@ -50,6 +50,7 @@ import { labelIdsOf } from "./Labels.ts"
 import { dayText, dayWritten } from "./FieldWords.ts"
 import {
 	CODES_LISTED,
+	MENTION_THREAD,
 	THREAD_SHOWN,
 	fieldSaid,
 	linkWordOf,
@@ -841,6 +842,30 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 	const mentionsOf = (call: DoorCall) => {
 		const { mentions, more } = board.botMentions.read(call.actor)
 		const nameOf = namer()
+		const byOf = (message: { readonly by: string; readonly author: string }): string => {
+			const person = nameOf(message.author)
+			const via = message.by === message.author ? undefined : board.botName(message.by)
+			return via === undefined ? person : `${person} via ${via}`
+		}
+		// the message's own mark: from outside, or written by an agent its person doesn't trust
+		const markOf = (id: string) =>
+			board.outside("message", id).some((field) => field !== "archived") ? { outside: true } : {}
+		/** What a reply answers: a yes in a thread says little without it. */
+		const before = (message: { readonly id: string; readonly parent: string | null }) => {
+			if (message.parent === null) {
+				return {}
+			}
+			const all = board.messages.withReplies(message.parent)
+			const at = all.findIndex(({ id }) => id === message.id)
+			const earlier = all.slice(0, Math.max(at, 0)).filter(({ archived }) => !archived)
+			const shown =
+				earlier.length <= MENTION_THREAD
+					? earlier
+					: [...earlier.slice(0, 1), ...earlier.slice(1 - MENTION_THREAD)]
+			return {
+				thread: shown.map((each) => ({ by: byOf(each), said: each.body, ...markOf(each.id) })),
+			}
+		}
 		return {
 			messages: mentions.flatMap((mention): ReadonlyArray<MentionLine> => {
 				const message = board.messages.get(mention.message)
@@ -848,24 +873,20 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 				if (message === undefined || message.archived || place === undefined) {
 					return []
 				}
-				const person = nameOf(message.author)
-				const via = message.by === message.author ? undefined : board.botName(message.by)
 				return [
 					{
 						id: message.id,
 						in: place.in,
 						replyTo: message.parent,
-						by: via === undefined ? person : `${person} via ${via}`,
+						by: byOf(message),
 						said: message.body,
+						...before(message),
 						...botsNamed(message.body),
 						at: new Date(message.createdAt).toISOString(),
 						url: place.url,
 						// it named nobody: this agent heard it as its channel's listener
 						...(botsIn(message.body).includes(call.actor.by) ? {} : { listening: true }),
-						// the message's own mark: from outside, or written by an agent its person doesn't trust
-						...(board.outside("message", message.id).some((field) => field !== "archived")
-							? { outside: true }
-							: {}),
+						...markOf(message.id),
 					},
 				]
 			}),

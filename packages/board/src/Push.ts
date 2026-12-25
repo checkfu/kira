@@ -273,7 +273,9 @@ export const makePush = (
 			ToldRow,
 			`SELECT n.id AS notice, n.subject_type AS subjectType, n.subject, c.reason, c.seq AS mark,
 				COALESCE(c.at, changes.at) AS at,
-				COALESCE(people.name, changes.on_behalf, changes.by) AS who,
+				-- their own bot that needs them is said by its name, not as themselves
+				COALESCE(CASE WHEN changes.on_behalf = n.person THEN (SELECT name FROM bots WHERE id = changes.by) END,
+					people.name, changes.on_behalf, changes.by) AS who,
 				COALESCE(sessions.title, hosted_bots.name, automations.title) AS named,
 				COALESCE(messages.body, c.why) AS words,
 				COALESCE(messages.parent, messages.id) AS message,

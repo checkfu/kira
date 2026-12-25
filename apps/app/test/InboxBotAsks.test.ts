@@ -96,6 +96,20 @@ describe("the inbox and what a bot waits on", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("says whose computer a bot on a machine would act on", async () => {
+		const on = { machine: "Mini", kind: "execute", folder: null }
+		const { layer } = seeded(
+			{ [FIRST]: "waiting" },
+			{ [FIRST]: [{ id: "ask_1", tool: "ls", input: "ls", on }] },
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheInbox, {})
+			yield* page
+				.expect(HtmlLocator.role("link", { name: /Check helper wants to run a command on Mini/u }))
+				.toHaveCount(1)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("is one row for each conversation, never one for each call", async () => {
 		const many: Held = [
 			SEARCH,

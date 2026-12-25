@@ -829,14 +829,14 @@ describe("tending a bot its person shares", () => {
 							doorAlone: (start?.teammate ?? null) !== null,
 						}
 					})
-				assert.deepStrictEqual(yield* wokenBy("m1", BEN, 10), {
+				assert.deepStrictEqual(yield* wokenBy("m1", BEN, NAMED_APART), {
 					vault: `vlt_${teammates[0]?.life}`,
 					folder: null,
 					files: [],
 					doorAlone: true,
 				})
-				board.botMentions.read({ ...actorOf(ADA, MAX, "mcp", 11), bare: true })
-				assert.deepStrictEqual(yield* wokenBy("m2", ADA, 10 + NAMED_APART), {
+				board.botMentions.read({ ...actorOf(ADA, MAX, "mcp", NAMED_APART + 1), bare: true })
+				assert.deepStrictEqual(yield* wokenBy("m2", ADA, 2 * NAMED_APART), {
 					vault: "vlt_1",
 					folder: "store_kira-folder-chat_adaadaadaada",
 					files: ["file_1"],

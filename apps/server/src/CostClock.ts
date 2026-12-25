@@ -5,6 +5,7 @@ import { againAfter } from "./Backoff.ts"
 import type { Checkfu } from "./Checkfu.ts"
 import { isGone } from "./CodeRuns.ts"
 import { faultOf } from "./HostWhy.ts"
+import { failedAgain } from "./HostAway.ts"
 import type { Clock } from "./Scheduler.ts"
 import { Board, Host } from "./Services.ts"
 import { readCosts } from "./SessionCosts.ts"
@@ -56,8 +57,8 @@ const costClockOf = (
 							...faultOf(error),
 						}),
 						Effect.sync(() => {
-							const count = (failures.get(session) ?? 0) + 1
-							if (isGone(error) || count === COSTS_GIVEN_UP_AFTER) {
+							const count = failedAgain(failures.get(session) ?? 0, error)
+							if (isGone(error) || count >= COSTS_GIVEN_UP_AFTER) {
 								done()
 								return
 							}

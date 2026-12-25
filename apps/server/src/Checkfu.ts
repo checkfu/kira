@@ -39,7 +39,7 @@ import {
 	planProgress,
 	RUN_GONE,
 } from "@kira/board/CodeFeed"
-import type { CodeEvent, TurnTokens } from "@kira/board/CodeFeed"
+import type { AskOnMachine, CodeEvent, TurnTokens } from "@kira/board/CodeFeed"
 import { FORM_TOOL } from "@kira/board/ServerForms"
 import type { ServerForm } from "@kira/board/ServerForms"
 import type { Graph } from "@kira/board/AutomationGraph"
@@ -75,6 +75,7 @@ import { NOTHING, unpriced } from "./AutomationSpend.ts"
 import type { SessionSpend } from "./AutomationSpend.ts"
 import type { TurnCost } from "@kira/board/Costs"
 import { pinCheck, pinWords } from "./AgentsPin.ts"
+import { makeSparing } from "./HostAway.ts"
 import { CURRENT_HOST, lacksOf, OpenApi, releaseOf, takesBudgets } from "./HostCan.ts"
 import type { HostRelease } from "./HostCan.ts"
 import { MESSAGE_MOST, messagesOf, openingOf } from "./HostMessages.ts"
@@ -971,6 +972,8 @@ export interface HostAsk {
 	readonly input: string
 	/** the server a connected tool belongs to, by the agent's name for it; none for the host's own tools */
 	readonly server?: string
+	/** where it would be done, on its person's own computer */
+	readonly on?: AskOnMachine
 	/** what the server asks its person to fill in, where that is what the call waits on */
 	readonly form?: ServerForm
 }
@@ -1513,6 +1516,7 @@ export const makeCheckfu = (
 			duration: HOST_ANSWERS_WITHIN,
 			orElse: () => Effect.fail(notInTime),
 		})
+		const sparing = makeSparing(notReached)
 		const host = (yield* HttpClient.HttpClient).pipe(
 			HttpClient.mapRequest((request) =>
 				request.pipe(HttpClientRequest.prependUrl(base), HttpClientRequest.bearerToken(key)),
@@ -1535,13 +1539,14 @@ export const makeCheckfu = (
 			request.method === "GET" ? reads : "idempotency-key" in request.headers ? keyed : host
 
 		const openStream = (request: HttpClientRequest.HttpClientRequest) =>
-			answer(request, clientFor(request)).pipe(withinDeadline)
+			answer(request, clientFor(request)).pipe(withinDeadline, sparing)
 
 		const send = (request: HttpClientRequest.HttpClientRequest) =>
 			answer(request, HttpClient.withScope(clientFor(request))).pipe(
 				Effect.map((response) => response.headers),
 				withinDeadline,
 				Effect.scoped,
+				sparing,
 			)
 
 		const json = <S extends Schema.Top & { readonly DecodingServices: never }>(
@@ -1557,6 +1562,7 @@ export const makeCheckfu = (
 				),
 				withinDeadline,
 				Effect.scoped,
+				sparing,
 			)
 
 		const random = yield* SecureRandom.SecureRandom
