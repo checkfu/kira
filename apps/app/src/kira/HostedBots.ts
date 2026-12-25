@@ -807,7 +807,6 @@ export const HostedBotsData = together(
 		refreshed(BotChatHelpers, "BotChatHelpers"),
 		held(StopHelpers),
 	),
-	held(MakeHostedBot),
 	held(EditHostedBot),
 	together(
 		refreshed(HostedBotsRetired, "HostedBotsRetired"),
@@ -835,7 +834,6 @@ export const HostedBotsData = together(
 	held(MakeWatchAddress),
 	held(SetHostedBot),
 	held(RemoveBotWatch),
-	refreshed(BotChatsMine, "BotChatsMine"),
 	refreshed(BotTemplates, "BotTemplates"),
 	held(CopyBot),
 	refreshed(BotsMuted, "BotsMuted"),

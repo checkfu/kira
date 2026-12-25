@@ -389,7 +389,8 @@ export const changeOf = <S extends { readonly entries: ReadonlyArray<{ readonly 
  */
 interface Domain<Provides, Fails, Needs> {
 	readonly layer: Layer.Layer<Provides, Fails, Needs>
-	readonly refresh: (kept: ReadonlySet<string>) => Effect.Effect<void, never, Query.Cache>
+	/** what a refresh makes stale, but for what `kept` says stands as it was */
+	readonly stale: (kept: ReadonlySet<string>) => ReadonlyArray<Query.Target>
 }
 
 /**
@@ -397,20 +398,17 @@ interface Domain<Provides, Fails, Needs> {
  * page shows what one it left out answered before (test/RefreshedReads.test.ts holds it to that).
  */
 export const refreshed = <Provides, Fails, Needs>(
-	query: {
-		readonly layer: Layer.Layer<Provides, Fails, Needs>
-		readonly invalidate: () => Effect.Effect<void, never, Query.Cache>
-	},
+	query: Query.Target & { readonly layer: Layer.Layer<Provides, Fails, Needs> },
 	...calls: readonly [Rpc, ...ReadonlyArray<Rpc>]
 ): Domain<Provides, Fails, Needs> => ({
 	layer: query.layer,
-	refresh: (kept) => (calls.every((call) => kept.has(call)) ? Effect.void : query.invalidate()),
+	stale: (kept) => (calls.every((call) => kept.has(call)) ? [] : [query]),
 })
 
 /** A command, or a query a refresh leaves alone. */
 export const held = <Provides, Fails, Needs>(service: {
 	readonly layer: Layer.Layer<Provides, Fails, Needs>
-}): Domain<Provides, Fails, Needs> => ({ layer: service.layer, refresh: () => Effect.void })
+}): Domain<Provides, Fails, Needs> => ({ layer: service.layer, stale: () => [] })
 
 /** A domain of any services: what `together` takes a list of. */
 type AnyDomain = Domain<never, unknown, unknown>
@@ -433,8 +431,7 @@ export function together<Fails, Needs>(
 ): Domain<never, Fails, Needs> {
 	return {
 		layer: Layer.mergeAll(first.layer, ...rest.map((each) => each.layer)),
-		refresh: (kept) =>
-			Effect.forEach([first, ...rest], (each) => each.refresh(kept), { discard: true }),
+		stale: (kept) => [first, ...rest].flatMap((each) => each.stale(kept)),
 	}
 }
 
