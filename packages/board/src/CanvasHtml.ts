@@ -676,7 +676,16 @@ const read = (html: string, most: number): ReadonlyArray<Node> | ReadFailure => 
 			// words, up to the next tag; a lone "<" is a word
 			const next = rest.indexOf("<", 1)
 			const words = next === -1 ? rest : rest.slice(0, next)
-			into().push({ _tag: "Words", text: decodeText(words) })
+			const siblings = into()
+			const before = siblings.at(-1)
+			// words that go on after a lone "<", a comment or a stray end tag are the same words, as a page has them
+			if (before?._tag === "Words") {
+				siblings.pop()
+			}
+			siblings.push({
+				_tag: "Words",
+				text: `${before?._tag === "Words" ? before.text : ""}${decodeText(words)}`,
+			})
 			rest = rest.slice(words.length)
 			continue
 		}
@@ -710,6 +719,9 @@ const read = (html: string, most: number): ReadonlyArray<Node> | ReadFailure => 
 			rest = rest.slice(inner.length)
 			if (tag === "svg") {
 				count += 1
+				if (count > most) {
+					return "TooMany"
+				}
 				into().push({
 					_tag: "Element",
 					tag,
