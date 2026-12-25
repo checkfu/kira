@@ -3179,7 +3179,7 @@ describe("a deleted session, its machine told of it", () => {
 				const send = yield* sending(gate)
 				yield* look(send)
 				assert.deepStrictEqual(board.code.leftOn("p1"), [
-					{ machine: MINI, session: "s1", title: "Old", left },
+					{ machine: MINI, session: "s1", title: "A deleted session", left },
 				])
 				// its person has to let the branch go first: it is not asked again at its next look
 				yield* look(send)
