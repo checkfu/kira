@@ -363,7 +363,7 @@ export const mentionsIn = (body: string, members: ReadonlyArray<Member>): Readon
 export const mentionsByEmail = (body: string, members: ReadonlyArray<Member>): string => {
 	let written = ""
 	let from = 0
-	// "@Ada Byron" is hers, not Ada's: of two names at one place, the longer
+	// "@Ada Byron" is not Ada: of two names at one place, the longer
 	const named = namesIn(body, members).toSorted((a, b) => a.at - b.at || b.length - a.length)
 	for (const { at, length, email } of named) {
 		// already written as an email: "@ada@example.com" is left as it is
