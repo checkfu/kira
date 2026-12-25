@@ -325,7 +325,7 @@ describe("another member's chat with their bot", () => {
 					retry: "NotFound",
 					retryAsSession: "NotFound",
 					startSameId: "NotYours",
-					undo: "NotYours",
+					undo: "NotFound",
 				})
 				assert.deepStrictEqual(yield* Effect.all(tries(AS_CODEX)), {
 					read: "NotFound",
@@ -336,7 +336,7 @@ describe("another member's chat with their bot", () => {
 					retry: "PeopleOnly",
 					retryAsSession: "NotFound",
 					startSameId: "PeopleOnly",
-					undo: "NotYours",
+					undo: "NotFound",
 				})
 				// nor is anything said in it at the door, as if it were a session
 				assert.strictEqual(
