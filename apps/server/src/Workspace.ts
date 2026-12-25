@@ -96,6 +96,7 @@ import { makeBotGroupRoutes } from "./BotGroupRoutes.ts"
 import { makeCatalogRoutes } from "./CatalogRoutes.ts"
 import { noHostAnswer } from "./NoHostRoutes.ts"
 import { makeProjectSecretRoutes } from "./ProjectSecretRoutes.ts"
+import { makeBotSecretRoutes } from "./BotSecretRoutes.ts"
 import { makeModelKeyRoutes } from "./ModelKeyRoutes.ts"
 import { makeGuestGate, makeLinkRoutes } from "./LinkRoutes.ts"
 import { makePushRoutes } from "./PushRoutes.ts"
@@ -493,22 +494,24 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 								checkfu,
 								Effect.suspend(() => tell),
 							)
-				// where a person gives an automation's secret, which goes on to the agent service
-				const secretRoutes = yield* makeAutomationSecretRoutes(board, checkfu)
-				// where a person gives a connection its key, which goes on to the bot's own vault
-				const keyRoutes = yield* makeConnectionKeyRoutes(board, checkfu).calls
-				// where a member links their private conversation in the team's chat app to a bot
-				const chatAppRoutes = yield* makeChatAppRoutes(board, checkfu)
-				// where a person signs in to an app with an account, at the app's own page, for a connection
 				// the servers an app's own address names are asked from here, and a redirect is not followed
 				const web = yield* Effect.service(HttpClient.HttpClient).pipe(
 					Effect.provide(FetchHttpClient.layer),
 					Effect.provideService(FetchHttpClient.RequestInit, { redirect: "manual" }),
 				)
+				// where a person gives an automation's secret, which goes on to the agent service
+				const secretRoutes = yield* makeAutomationSecretRoutes(board, checkfu, web)
+				// where a person gives a connection its key, which goes on to the bot's own vault
+				const keyRoutes = yield* makeConnectionKeyRoutes(board, checkfu, web).calls
+				// where a member links their private conversation in the team's chat app to a bot
+				const chatAppRoutes = yield* makeChatAppRoutes(board, checkfu)
+				// where a person signs in to an app with an account, at the app's own page, for a connection
 				const signInRoutes = yield* makeConnectionSignInRoutes(board, checkfu, web)
 				const projectChatApp = yield* makeProjectChatAppRoutes(board, checkfu)
 				// where a person gives a project its repository's access and its secrets, which go on to its vault
 				const projectSecretRoutes = yield* makeProjectSecretRoutes(board, checkfu, lends)
+				// and where a person gives a bot of theirs its own secrets, which go on to the bot's vault
+				const botSecretRoutes = yield* makeBotSecretRoutes(board, checkfu)
 				// where a member keeps the model keys that pay for hosted sessions and bots
 				const modelKeyRoutes = yield* makeModelKeyRoutes(board, checkfu)
 				// a person's press to hear from the agent service as sessions move, and its signed calls
@@ -1070,10 +1073,12 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						}
 						const keyed = yield* keyRoutes
 						if (Option.isSome(keyed)) {
+							yield* settledIfWritten
 							return keyed.value
 						}
 						const signedIn = yield* signInRoutes
 						if (Option.isSome(signedIn)) {
+							yield* settledIfWritten
 							return signedIn.value
 						}
 						const chatApp = yield* chatAppRoutes
@@ -1099,6 +1104,13 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						const projectKept = yield* projectSecretRoutes
 						if (Option.isSome(projectKept)) {
 							return projectKept.value
+						}
+						// a bot given its first secret, or relieved of its last, is told what to ask before
+						const botKept = yield* Effect.tap(botSecretRoutes, (kept) =>
+							Option.isSome(kept) && request.method !== "GET" ? settled : Effect.void,
+						)
+						if (Option.isSome(botKept)) {
+							return botKept.value
 						}
 						const pushed = yield* pushRoutes
 						if (Option.isSome(pushed)) {

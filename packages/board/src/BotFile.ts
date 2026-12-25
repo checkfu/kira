@@ -168,6 +168,9 @@ const fileWatch = (watch: BotWatch, prompt: string): ReadonlyArray<FileWatch> =>
 						},
 					]
 				: []
+		// it asks a connection of its person's, which no file holds
+		case "app":
+			return []
 	}
 }
 
@@ -234,9 +237,15 @@ export const makeBotFiles = ({
 			const fileWatches = theirs.flatMap((watch) =>
 				fileWatch(watch, said(`a watch of ${bot.name}'s`, watch.prompt)),
 			)
-			if (fileWatches.length < theirs.length) {
+			const onApps = theirs.filter(({ kind }) => kind === "app").length
+			if (onApps > 0) {
 				left.push(
-					`${theirs.length - fileWatches.length} of ${bot.name}'s watches: what starts it holds an email address or what looks like a key`,
+					`${onApps} of ${bot.name}'s watches: they ask a connected app, which is only named here`,
+				)
+			}
+			if (fileWatches.length + onApps < theirs.length) {
+				left.push(
+					`${theirs.length - onApps - fileWatches.length} of ${bot.name}'s watches: what starts it holds an email address or what looks like a key`,
 				)
 			}
 			return {

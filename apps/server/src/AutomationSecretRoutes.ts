@@ -3,6 +3,7 @@ import { AskId } from "@kira/board/SecretAsks"
 import { NewSecret, SecretName, SentSecret } from "@kira/board/SecretRefs"
 import { Redacted } from "effect"
 import * as Effect from "effect/Effect"
+import type * as HttpClient from "effect/http/HttpClient"
 import { HttpServerRequest } from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as HttpRouter from "effect/http/HttpRouter"
@@ -92,8 +93,15 @@ const ofAutomation = (answer: (automation: string) => Answer) =>
 const shown = (secret: unknown) =>
 	HttpServerResponse.jsonUnsafe(secret, { headers: { "cache-control": "no-store" } })
 
-/** `checkfu`: undefined where this workspace has no agent service, which is where a value would go. */
-export const makeAutomationSecretRoutes = (board: Board, checkfu: Checkfu | undefined) => {
+/**
+ * `checkfu`: undefined where this workspace has no agent service, which is where a value would go. `web`: asks
+ * a connection's own server for its tools, once a bot's ask for its key is answered.
+ */
+export const makeAutomationSecretRoutes = (
+	board: Board,
+	checkfu: Checkfu | undefined,
+	web: HttpClient.HttpClient,
+) => {
 	const host =
 		checkfu === undefined
 			? Effect.fail(
@@ -139,7 +147,7 @@ export const makeAutomationSecretRoutes = (board: Board, checkfu: Checkfu | unde
 			// a key for one of the bot's own connections goes into the bot's vault as that connection's,
 			// the connection as it is now: nothing is sent if it is not the one the card showed
 			if (connection !== null) {
-				const keeper = makeConnectionKeyRoutes(board, checkfu)
+				const keeper = makeConnectionKeyRoutes(board, checkfu, web)
 				yield* keeper.keepFor(actor, connection, value, asked.header, asked.before)
 				yield* askBoard(() => board.secretAsks.saved(id, actor))
 				return shown({ saved: true })
