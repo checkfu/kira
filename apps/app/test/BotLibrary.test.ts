@@ -37,7 +37,7 @@ const Stage = Html.component({
 		}),
 })
 
-const NONE: BotLibrary = { files: [], skipped: [], unread: [], next: null }
+const NONE: BotLibrary = { files: [], skipped: [], unread: [], gone: 0, next: null }
 const answering = (read: (from: number) => Effect.Effect<BotLibrary, CodeHostFailed>) =>
 	Layer.merge(
 		world().layer,
@@ -138,6 +138,21 @@ describe("a bot's Library", () => {
 			yield* page.expect(HtmlLocator.role("link", { name: "Download budget.csv, 2 KB" })).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.deepStrictEqual(dropped, ["mem_1"])
+	})
+
+	it("says once how many conversations are gone, and not that nothing was saved", async () => {
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, {})
+			yield* page
+				.expect(Locator.text("no longer has 3 of these conversations", { exact: false }))
+				.toExist()
+			yield* page.expect(Locator.text("Nothing saved yet")).toBeAbsent()
+			yield* page.expect(Locator.text("These conversations have no saved files.")).toBeAbsent()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(answering(() => Effect.succeed({ ...NONE, gone: 3 }))),
+			Effect.runPromise,
+		)
 	})
 
 	it("says what could not be read or saved, and never that nothing was", async () => {

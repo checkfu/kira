@@ -70,7 +70,7 @@ const led = (mayStart = true) => {
 		actor: board.bots.admit(ADA, BOT, "mcp", at),
 		code,
 		link: (path) => path,
-		newId: (type) => `${type}_${(ids += 1)}`,
+		newId: (type) => `${type}_${String((ids += 1)).padStart(3, "0")}`,
 	})
 	const start = (key: string, input: object = {}, code: string | undefined = "lead") => {
 		const result = answering(() =>

@@ -17,7 +17,7 @@ import { sentFile } from "./SentFiles.ts"
 import { givenFile, typeOfBytes } from "./UploadedFiles.ts"
 import { hostSaid, passedOn } from "./Checkfu.ts"
 import { SecureRandom } from "effect/crypto"
-import { sendComments, turnedAway } from "./CommentSending.ts"
+import { sendComments, sendPullComments, turnedAway } from "./CommentSending.ts"
 import { isGone } from "./CodeFeedKeeping.ts"
 import { stand } from "./CodeRuns.ts"
 import { LEEWAY_NOT_SET, moveLeeway, moveModel } from "./CodeLeeway.ts"
@@ -72,6 +72,7 @@ import type { FilePatch, SessionWork } from "@kira/board/MachineWords"
  *   POST /api/code/sessions/:id/messages   { text, pictures? }: pictures as for a bot's chat
  *   POST /api/code/sessions/:id/uploads    a file (name in x-file-name) for a session that has not begun: kept on the host for its start → { name, path }
  *   POST /api/code/sessions/:id/comments   { ids, settle? }: sends those comments on its changes to its agent
+ *   POST /api/code/sessions/:id/pull-comments  { ids }: sends those comments on its pull request to its agent
  *   GET  /api/code/sessions/:id/merge?pull=…   that pull request as the code host says it stands now → PullNow
  *   POST /api/code/sessions/:id/merge      { pull, head, anyway? }: its owner merges it at that commit, by its agent
  *   GET  /api/code/sessions/:id/models     the models it can go over to, its own among them → { models }
@@ -531,6 +532,13 @@ export const makeCodeRoutes = (
 		Effect.gen(function* () {
 			const run = yield* Effect.flatMap(sessionOf(id), heardRun)
 			return yield* sendComments(board, id, saying(id, run))
+		}).pipe(Effect.ensuring(told))
+	/** Its owner sends what was written on its pull request to its agent: it waits its turn there. */
+	const pullComments = (id: string): Answer =>
+		Effect.gen(function* () {
+			const actor = yield* caller
+			const run = yield* Effect.flatMap(sessionOf(id), heardRun)
+			return yield* sendPullComments(board, id, actor, saying(id, run, "queue"))
 		}).pipe(Effect.ensuring(told))
 	const mergeLook = (id: string): Answer =>
 		Effect.map(merging.look(sessionOf(id)), (now) =>
@@ -1091,6 +1099,7 @@ export const makeCodeRoutes = (
 		HttpRouter.add("POST", `${SESSION}/browser`, ofSession(browser)),
 		HttpRouter.add("POST", `${SESSION}/messages`, ofSession(message)),
 		HttpRouter.add("POST", `${SESSION}/comments`, ofSession(comments)),
+		HttpRouter.add("POST", `${SESSION}/pull-comments`, ofSession(pullComments)),
 		HttpRouter.add("GET", `${SESSION}/merge`, ofSession(mergeLook)),
 		HttpRouter.add("POST", `${SESSION}/merge`, ofSession(merge)),
 		HttpRouter.add("POST", `${SESSION}/leeway`, ofSession(leeway)),
