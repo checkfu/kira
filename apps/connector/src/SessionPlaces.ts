@@ -395,16 +395,26 @@ export const makeSessionPlaces = (machine: Machine) => {
 						}
 			}),
 
-		/** Where a session's branch is, to land it from: the first of several, or the one named. */
+		/**
+		 * Where a session's branch is, to land it from: the first of several, or the one named.
+		 */
 		landing: (session: string, review = false, repo?: string) =>
 			Effect.gen(function* () {
 				const group = yield* groupOf(session)
-				const key =
-					group === undefined
-						? session
-						: (repo === undefined ? group.repos[0] : group.repos.find(({ name }) => name === repo))
-								?.key
-				return key === undefined ? undefined : yield* places.landing(key, review)
+				if (group === undefined) {
+					return yield* places.landing(session, review)
+				}
+				const its =
+					repo === undefined ? group.repos[0] : group.repos.find(({ name }) => name === repo)
+				return its === undefined ? undefined : yield* places.landing(its.key, review)
+			}),
+
+		/** Each of a session's worktrees that can be landed from: one put away already is left out. */
+		landings: (session: string) =>
+			Effect.gen(function* () {
+				const keys = (yield* groupOf(session))?.repos.map(({ key }) => key) ?? [session]
+				const each = yield* Effect.forEach(keys, (key) => places.landing(key))
+				return each.filter((at) => at !== undefined)
 			}),
 
 		/** The sessions whose worktrees may still be worked in. */
