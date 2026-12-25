@@ -305,7 +305,6 @@ const Home = Schema.Struct({ home: Schema.NullOr(Schema.String) })
 const Project = Schema.Struct({ project: Schema.String })
 const Count = Schema.Struct({ count: Schema.Int })
 const KindRow = Schema.Struct({ kind: Schema.String })
-const IdRow = Schema.Struct({ id: Schema.String })
 const Look = Schema.Struct({
 	icon: Schema.NullOr(Schema.String),
 	cover: Schema.NullOr(Schema.String),
@@ -602,6 +601,8 @@ export const docType = (sql: Sql): RecordType => ({
 
 const ArchivedRow = Schema.Struct({ archived: Flag })
 const ListedRow = Schema.Struct({ ...DocListed.fields, archived: Flag })
+/** A listed doc, with whether it or a doc above it is archived. */
+const AwayRow = Schema.Struct({ ...ListedRow.fields, away: Schema.Int })
 const DocRow = Schema.Struct({
 	...Doc.mapFields(({ hidden: _, ...fields }) => fields).fields,
 	layout: Schema.NullOr(Schema.String),
@@ -612,17 +613,13 @@ const LISTED_COLUMNS = `docs.id, docs.kind, docs.title, docs.home, top.project, 
 	docs.archived, docs.created_at AS createdAt, docs.updated_at AS updatedAt,
 	(SELECT mark FROM design_thumbs WHERE design = docs.id AND picture <> '') AS thumb`
 /**
- * Each doc with the doc at the top of its tree, and the docs put away by an archive above them: the
- * whole tree, for a list. What asks of a few docs goes up from each (`topOf`, `putAway`).
+ * The docs under some tops, SQL over `top`, each with its top and whether it is put away: it or a
+ * doc above it is archived. What starts from a few docs goes up from each (`topOf`, `putAway`).
  */
-const TREE = `WITH RECURSIVE
-	up(id, top) AS (
-		SELECT id, id FROM docs WHERE home IS NULL OR home NOT LIKE 'doc:%'
-		UNION ALL SELECT d.id, up.top FROM docs AS d JOIN up ON d.home = 'doc:' || up.id
-	),
-	gone(id) AS (
-		SELECT id FROM docs WHERE archived = 1
-		UNION SELECT d.id FROM docs AS d JOIN gone ON d.home = 'doc:' || gone.id
+const treeUnder = (tops: ReadonlyArray<string>) => `WITH RECURSIVE up(id, top, away) AS (
+		SELECT top.id, top.id, top.archived FROM docs AS top
+			${whereAll(["top.home IS NULL OR top.home NOT LIKE 'doc:%'", ...tops])}
+		UNION ALL SELECT d.id, up.top, up.away OR d.archived FROM up CROSS JOIN docs AS d ON d.home = 'doc:' || up.id
 	)`
 
 /** A doc and each doc above it, as SQL over the doc's table alias. */
@@ -896,6 +893,86 @@ export const makeDocs = (
 				copyOf: doc.id,
 			})),
 		}
+	}
+
+	/** The docs a filter leaves, oldest first, each with whether it or a doc above it is archived. */
+	const listed = (filter: DocFilter): ReadonlyArray<typeof AwayRow.Type> => {
+		const tops: Array<string> = []
+		const topBinds: Array<Bind> = []
+		if (filter.project !== undefined) {
+			tops.push("top.project = ?")
+			topBinds.push(filter.project)
+		}
+		if (filter.issue !== undefined) {
+			tops.push("top.home = ?")
+			topBinds.push(`issue:${filter.issue}`)
+		}
+		if (filter.row !== undefined) {
+			tops.push("top.home = ?")
+			topBinds.push(`row:${filter.row}`)
+		} else if (filter.text === undefined && filter.mentions === undefined) {
+			// a row's docs are found by their words and read with their row, never listed: a table of
+			// thousands of rows is not thousands of docs in the tree
+			tops.push("(top.home IS NULL OR top.home NOT LIKE 'row:%')")
+		}
+		// a bot's old memory is no list's or search's: its words are notes, which only its person reads
+		const where = ["docs.kind = ?", "docs.memory_of IS NULL"]
+		const kind = filter.kind ?? "doc"
+		const binds: Array<Bind> = [kind]
+		const found = containing(
+			filter.text ?? "",
+			"doc_words",
+			"docs.title || ' ' || docs.text || ' ' || docs.words",
+			"docs.rowid",
+		)
+		// the index finds the key as a run of letters; whether it stands alone is read from the text.
+		// a key written before a prefix rename names the issue still (KIR-1380)
+		const keys =
+			filter.mentions === undefined
+				? []
+				: prefixesHere(sql).map((prefix) => `${prefix}-${filter.mentions}`)
+		if (keys.length > 0) {
+			found.where.push("docs.rowid IN (SELECT rowid FROM doc_words WHERE doc_words MATCH ?)")
+			found.binds.push(keys.map((key) => `"${key}"`).join(" OR "))
+		}
+		const alone =
+			keys.length === 0
+				? undefined
+				: new RegExp(`(?<![A-Za-z0-9])(?:${keys.join("|")})(?![0-9])`, "u")
+		const named = (id: string) =>
+			alone === undefined ||
+			alone.test(
+				rows(
+					sql,
+					Schema.Struct({ text: Schema.String }),
+					"SELECT text || ' ' || words AS text FROM docs WHERE id = ?",
+					id,
+				)[0]?.text ?? "",
+			)
+		// docs come down from their tops; those its words find, and the few of another kind, go up to them
+		const under = filter.project ?? filter.issue ?? filter.row
+		const down = found.where.length === 0 && (kind === "doc" || under !== undefined)
+		const away = down ? "up.away" : putAway("docs")
+		if (filter.archived !== true) {
+			where.push(`${away} = 0`)
+		}
+		const columns = `${LISTED_COLUMNS}, ${filter.archived === true ? away : "0"} AS away`
+		return rows(
+			sql,
+			AwayRow,
+			down
+				? `${treeUnder(tops)} SELECT ${columns}
+				FROM up CROSS JOIN docs ON docs.id = up.id JOIN docs AS top ON top.id = up.top
+				${whereAll(where)}
+				ORDER BY docs.created_at, docs.id`
+				: `SELECT ${columns}
+				FROM docs CROSS JOIN docs AS top ON top.id = ${topOf("docs")}
+				${whereAll([...tops, ...found.where, ...where])}
+				ORDER BY docs.created_at, docs.id`,
+			...topBinds,
+			...found.binds,
+			...binds,
+		).filter((row) => named(row.id))
 	}
 
 	const docs = {
@@ -1382,12 +1459,9 @@ export const makeDocs = (
 		 */
 		found: (text: string, archived = false): ReadonlyArray<DocListed> => {
 			// one put away by an archive above it is found as archived too (KIR-1370)
-			const away = archived
-				? new Set(rows(sql, IdRow, `${TREE} SELECT id FROM gone`).map((row) => row.id))
-				: new Set<string>()
 			return DocKind.literals
-				.flatMap((kind) => docs.list({ text, kind, ...(archived ? { archived } : {}) }))
-				.map((doc) => (away.has(doc.id) ? { ...doc, archived: true } : doc))
+				.flatMap((kind) => listed({ text, kind, ...(archived ? { archived } : {}) }))
+				.map(({ away, ...doc }) => ({ ...doc, archived: away === 1 }))
 				.toSorted((a, b) => b.createdAt - a.createdAt || (a.id < b.id ? 1 : -1))
 		},
 
@@ -1410,11 +1484,11 @@ export const makeDocs = (
 			rows(
 				sql,
 				Schema.Struct({ ...ListedRow.fields, home: Schema.String, table: Schema.String }),
-				`${TREE} SELECT ${LISTED_COLUMNS}, r.table_id AS "table"
+				`${treeUnder(["top.home LIKE 'row:%'"])} SELECT ${LISTED_COLUMNS}, r.table_id AS "table"
 				FROM docs JOIN up ON up.id = docs.id JOIN docs AS top ON top.id = up.top
 				JOIN data_rows AS r ON top.home = 'row:' || r.id
 				WHERE r.archived = 0 AND docs.kind = 'doc' AND docs.memory_of IS NULL
-					AND docs.id NOT IN (SELECT id FROM gone)
+					AND up.away = 0
 				ORDER BY docs.created_at, docs.id`,
 			).map(({ table, ...doc }) => ({
 				table,
@@ -1423,76 +1497,8 @@ export const makeDocs = (
 			})),
 
 		/** Docs, oldest first: a workspace's tree is read whole. */
-		list: (filter: DocFilter): ReadonlyArray<DocListed> => {
-			const where: Array<string> = []
-			const binds: Array<Bind> = []
-			if (filter.archived !== true) {
-				where.push("docs.id NOT IN (SELECT id FROM gone)")
-			}
-			if (filter.project !== undefined) {
-				where.push("top.project = ?")
-				binds.push(filter.project)
-			}
-			if (filter.issue !== undefined) {
-				where.push("top.home = ?")
-				binds.push(`issue:${filter.issue}`)
-			}
-			if (filter.row !== undefined) {
-				where.push("top.home = ?")
-				binds.push(`row:${filter.row}`)
-			} else if (filter.text === undefined && filter.mentions === undefined) {
-				// a row's docs are found by their words and read with their row, never listed: a table of
-				// thousands of rows is not thousands of docs in the tree
-				where.push("(top.home IS NULL OR top.home NOT LIKE 'row:%')")
-			}
-			where.push("docs.kind = ?")
-			binds.push(filter.kind ?? "doc")
-			// a bot's old memory is no list's or search's: its words are notes, which only its person reads
-			where.push("docs.memory_of IS NULL")
-			const found = containing(
-				filter.text ?? "",
-				"doc_words",
-				"docs.title || ' ' || docs.text || ' ' || docs.words",
-				"docs.rowid",
-			)
-			where.push(...found.where)
-			binds.push(...found.binds)
-			// the index finds the key as a run of letters; whether it stands alone is read from the text.
-			// a key written before a prefix rename names the issue still (KIR-1380)
-			const keys =
-				filter.mentions === undefined
-					? []
-					: prefixesHere(sql).map((prefix) => `${prefix}-${filter.mentions}`)
-			if (keys.length > 0) {
-				where.push("docs.rowid IN (SELECT rowid FROM doc_words WHERE doc_words MATCH ?)")
-				binds.push(keys.map((key) => `"${key}"`).join(" OR "))
-			}
-			const alone =
-				keys.length === 0
-					? undefined
-					: new RegExp(`(?<![A-Za-z0-9])(?:${keys.join("|")})(?![0-9])`, "u")
-			const named = (id: string) =>
-				alone === undefined ||
-				alone.test(
-					rows(
-						sql,
-						Schema.Struct({ text: Schema.String }),
-						"SELECT text || ' ' || words AS text FROM docs WHERE id = ?",
-						id,
-					)[0]?.text ?? "",
-				)
-			return rows(
-				sql,
-				ListedRow,
-				`${TREE} SELECT ${LISTED_COLUMNS}
-				FROM docs JOIN up ON up.id = docs.id JOIN docs AS top ON top.id = up.top
-				${whereAll(where)}
-				ORDER BY docs.created_at, docs.id`,
-				...binds,
-			)
-				.filter((row) => named(row.id))
-				.map((row) => ({ ...row, archived: row.archived === 1 }))
-		},
+		list: (filter: DocFilter): ReadonlyArray<DocListed> =>
+			listed(filter).map(({ away: _, ...doc }) => ({ ...doc, archived: doc.archived === 1 })),
 
 		/**
 		 * The docs whose text links to this doc, oldest first: those in the tree and not put away,
