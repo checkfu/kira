@@ -257,7 +257,7 @@ const styles = stylex.create({
 		display: "inline-flex",
 		alignItems: "center",
 		gap: space.xs,
-		minHeight: { default: 28, "@media (pointer: coarse)": 40 },
+		minHeight: { default: 28, "@media (pointer: coarse)": 44 },
 		paddingInline: space.xs,
 		marginInlineStart: `calc(-1 * ${space.xs})`,
 		borderRadius: corner.tag,

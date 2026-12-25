@@ -89,6 +89,12 @@ body {
 		textarea {
 			font-size: max(16px, 1em);
 		}
+		/* A fold's line is a finger high. Drawn that high, not by a wider reach: folds stand under one
+		   another and beside links, and a reach would take their taps. */
+		summary {
+			min-block-size: 44px;
+			align-content: center;
+		}
 	}
 	a,
 	button,

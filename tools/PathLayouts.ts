@@ -226,7 +226,7 @@ export const LAYOUTS: ReadonlyArray<Path> = [
 	},
 	{
 		// SEEN (KIR-226): rows, fields and round buttons a finger missed
-		name: "phone: a finger has 44px for a row, a field and a round button",
+		name: "phone: a finger has 44px for a row, a field, a round button and a fold",
 		size: "phone",
 		walk: async ({ page, open }) => {
 			const small: Array<string> = []
@@ -249,6 +249,12 @@ export const LAYOUTS: ReadonlyArray<Path> = [
 			await wants("a new bot's name", dialog.getByRole("textbox").first())
 			await wants("its switch", dialog.getByRole("switch"))
 			await wants("Cancel", dialog.getByRole("button", { name: "Cancel" }))
+			// a fold's line has its height from base.css, wherever one is
+			const folds = page.locator("summary").filter({ visible: true })
+			await open("/settings/mcp", folds.first())
+			for (const fold of await folds.all()) {
+				await wants(`the fold ${await fold.innerText()}`, fold)
+			}
 			must(small.length === 0, `Too small: ${small.join(", ")}`)
 		},
 	},
