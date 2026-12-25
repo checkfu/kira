@@ -87,6 +87,8 @@ export const SIGN_IN_RETURN_PATH = "/api/connections/oauth/callback"
 export const GITHUB_RETURN_PATH = "/api/github/return"
 /** Where GitHub sends a person who signed in there as themselves. */
 export const GITHUB_SIGNED_IN_PATH = "/api/github/signed-in"
+/** Where someone signs out, to sign in as somebody else: a page of the browser's own, not a call. */
+export const SIGN_OUT_PATH = "/api/sign-out"
 const RETURNS = new Set([SIGN_IN_RETURN_PATH, GITHUB_RETURN_PATH, GITHUB_SIGNED_IN_PATH])
 
 export const fromAnotherSite = (request: {

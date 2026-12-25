@@ -4127,6 +4127,12 @@ END;
 ALTER TABLE secret_asks ADD COLUMN chat TEXT;
 ALTER TABLE approvals ADD COLUMN chat TEXT;
 `,
+	// a run from when a script went in a terminal: no connector shows those now, so it would stand as
+	// going for good. Told without its terminal, it also kept a connector of v0.0.2 from reading any session
+	`
+DELETE FROM code_script_runs
+WHERE CASE WHEN json_valid(state) THEN json_extract(state, '$.terminal') END IS NOT NULL;
+`,
 	// what runs a bot's conversations with its person: the coding tool on a machine of theirs it names
 	// (BotEngine.ts), or none, the agent service; whether a machine's connector said it can run one; and
 	// when the machine last said how the agent of such a conversation stands
