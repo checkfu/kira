@@ -42,6 +42,7 @@ import { assert, describe, it, vi } from "vitest"
 import type { Arranging } from "../src/Arranging.ts"
 import { makePictures } from "../src/Pictures.ts"
 import { makeBridge } from "../src/Bridge.ts"
+import { BrowserError } from "../src/BrowserPipe.ts"
 import { repoOfAddress } from "../src/Origin.ts"
 import type { Bridge, BridgeOptions, Kira, KiraError, MachineSession } from "../src/Bridge.ts"
 import { fakePictures } from "./fakeBridge.ts"
@@ -795,6 +796,44 @@ describe("the bridge over agent sessions", () => {
 					again.said.filter(({ type }) => type === "session.servers_left_out"),
 					[],
 				)
+			}),
+		)
+	}, 60_000)
+
+	it("gives an agent the browser its person gave it", async () => {
+		await run(
+			Effect.gen(function* () {
+				const servers = join(scratch(), "servers")
+				const agent = {
+					...FAKE_AGENT,
+					command: `FAKE_ACP_MODE=ok FAKE_ACP_SERVERS=${servers} bun ${FAKE}`,
+				}
+				const browser = { name: "browser", command: "bun", args: ["connector", "browser"], env: [] }
+				const seen = yield* setUpWith({
+					arranging: agentsOf(() => [agent]),
+					browsers: { server: Effect.succeed(browser) },
+				})
+				seen.change("s1", { browser: true })
+				yield* seen.bridge.reconcile
+				yield* until(() => existsSync(servers), "the session was opened")
+				assert.deepStrictEqual(JSON.parse(readFileSync(servers, "utf8").trim()), [browser])
+			}),
+		)
+	}, 60_000)
+
+	it("says why an agent has no browser where its person gave it one, and starts it", async () => {
+		await run(
+			Effect.gen(function* () {
+				const none = new BrowserError({ message: "no browser was found on this machine." })
+				const seen = yield* setUpWith({
+					arranging: agentsOf(() => [FAKE_AGENT]),
+					browsers: { server: Effect.fail(none) },
+				})
+				seen.change("s1", { browser: true })
+				yield* seen.bridge.reconcile
+				const left = () => seen.said.find(({ type }) => type === "session.servers_left_out")
+				yield* until(() => left() !== undefined, "why it has none was said")
+				assert.strictEqual(left()?.text, "browser: no browser was found on this machine.")
 			}),
 		)
 	}, 60_000)

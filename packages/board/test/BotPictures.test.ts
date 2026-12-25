@@ -107,6 +107,10 @@ describe("a picture a bot asks for", () => {
 			refusedAs(() => ask("a", DAY, { prompt: "Something else" })),
 			"IdTaken",
 		)
+		assert.strictEqual(
+			refusedAs(() => ask("a", DAY, { quality: "high" })),
+			"IdTaken",
+		)
 		assert.deepStrictEqual(board.pictures.wanted(), [id])
 		assert.strictEqual(board.pictures.begin(id, DAY)?.id, id)
 		assert.isUndefined(board.pictures.begin(id, DAY))

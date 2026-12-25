@@ -1,7 +1,7 @@
 import type { Board } from "@kira/board/Board"
 import type { PullCommentSeen } from "@kira/board/PullComments"
 import { person } from "@kira/board/Values"
-import { Effect, Layer, Schema } from "effect"
+import { Clock, Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
@@ -118,10 +118,10 @@ describe("what was written on a session's pull request", () => {
 		const sent: Array<ReadonlyArray<string>> = []
 		const sends = SendPullComments.toLayer(
 			Effect.succeed(({ comments }: { readonly comments: ReadonlyArray<string> }) =>
-				Effect.sync(() => {
+				Effect.map(Clock.currentTimeMillis, (now) => {
 					sent.push(comments)
-					const batch = board.pullComments.claim("code_1", comments, person(BEA, Date.now()))
-					board.pullComments.sent(batch?.batch ?? "", Date.now())
+					const batch = board.pullComments.claim("code_1", comments, person(BEA, now))
+					board.pullComments.sent(batch?.batch ?? "", now)
 				}),
 			),
 		)
@@ -134,7 +134,7 @@ describe("what was written on a session's pull request", () => {
 			yield* page.expect(Locator.text("Sent to the agent")).toHaveCount(1)
 			yield* page.expect(pick("grace")).toBeAbsent()
 			yield* page.expect(pick("octocat")).toExist()
-		}).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(layer, sends)), Effect.runPromise)
+		}).pipe(Effect.scoped, Effect.provide([layer, sends]), Effect.runPromise)
 		assert.deepStrictEqual(sent, [["acme/web#7/line:1"]])
 	})
 
