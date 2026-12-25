@@ -31,6 +31,7 @@ import {
 	readdirSync,
 	realpathSync,
 	rmSync,
+	statSync,
 	writeFileSync,
 } from "node:fs"
 import { execFileSync } from "node:child_process"
@@ -46,7 +47,7 @@ import { BrowserError } from "../src/BrowserPipe.ts"
 import { repoOfAddress } from "../src/Origin.ts"
 import type { Bridge, BridgeOptions, Kira, KiraError, MachineSession } from "../src/Bridge.ts"
 import { fakePictures } from "./fakeBridge.ts"
-import { SessionKept, writeKept } from "../src/AcpSessions.ts"
+import { readKept, SessionKept, writeKept } from "../src/AcpSessions.ts"
 import { committedNote, editedNote, FILES_PUT_BACK } from "../src/TurnNotes.ts"
 import { makeLanding, runningHere } from "../src/Landing.ts"
 import { worktreesPath } from "../src/Places.ts"
@@ -940,6 +941,30 @@ describe("the bridge over agent sessions", () => {
 				const kept = keptNow()
 				assert.strictEqual(Option.isSome(kept) ? kept.value.sessionId : undefined, "fake_session_1")
 				assert.strictEqual(Option.isSome(kept) ? kept.value.loadSession : undefined, true)
+			}),
+		)
+	}, 60_000)
+
+	it("lets go the words that waited in a session kira no longer names, and no other's", async () => {
+		await run(
+			Effect.gen(function* () {
+				const door = "https://kira.example"
+				const seen = yield* setUpWith({ door, arranging: agentsOf(() => []) })
+				const waits = [{ text: "a secret plan", attached: [] }]
+				const kept = { sessionId: "agent_1", loadSession: true, lastSeq: 2, mode: "plan" }
+				yield* writeKept("archived", { ...kept, waits, door })
+				yield* writeKept("elsewhere", { ...kept, waits, door: "https://other.example" })
+				// one a connector from before they were kept wrote
+				yield* writeKept("older", kept)
+				yield* seen.bridge.reconcile
+				// it can still be gone on with, once it is restored
+				assert.deepStrictEqual(yield* readKept("archived"), { ...kept, door })
+				assert.deepStrictEqual((yield* readKept("elsewhere"))?.waits, waits)
+				assert.deepStrictEqual(yield* readKept("older"), kept)
+				// only its person's to read
+				const file = join(seen.root, "config", "sessions", "archived.json")
+				assert.strictEqual(statSync(file).mode & 0o777, 0o600)
+				assert.strictEqual(statSync(dirname(file)).mode & 0o777, 0o700)
 			}),
 		)
 	}, 60_000)

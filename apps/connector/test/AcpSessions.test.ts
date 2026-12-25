@@ -345,6 +345,16 @@ describe("how an agent works", () => {
 			}),
 		))
 
+	it("is still so when an earlier try kept only that it failed", () =>
+		run(
+			Effect.gen(function* () {
+				const kept = { sessionId: null, loadSession: false, lastSeq: 1 }
+				const seen = withModes("ok", kept)
+				yield* runAcpSession({ ...(yield* seen.make), begins: { mode: "plan", set: {} } })
+				assert.deepStrictEqual(seen.asked(), ["plan"])
+			}),
+		))
+
 	it("starts nothing where the agent can't work as the session that started it does", () =>
 		run(
 			Effect.gen(function* () {
@@ -914,6 +924,36 @@ describe("a session's runner", () => {
 			back.events.filter((event) => event.text === "the first words"),
 			1,
 		)
+	}, 60_000)
+
+	it("one whose agent can't be run at all is over, with why, and keeps what waited", async () => {
+		const waits = [{ text: "and then this", attached: [] }]
+		const kept: SessionKept = {
+			sessionId: "old",
+			loadSession: true,
+			lastSeq: 4,
+			turning: true,
+			set: { model: "large" },
+			waits,
+		}
+		const seen = world("load", kept)
+		await run(
+			Effect.gen(function* () {
+				yield* Effect.flip(
+					runAcpSession({ ...(yield* seen.make), cwd: join(tmpdir(), "kira-no-such-folder") }),
+				)
+			}),
+		)
+		// said once: left as it was, kira would have it started again at each look
+		assert.deepStrictEqual(seen.told, ["ended"])
+		assert.isTrue(seen.events.some(({ text }) => text.includes("could not be started")))
+		assert.deepStrictEqual(seen.written.at(-1), {
+			sessionId: "old",
+			loadSession: true,
+			set: { model: "large" },
+			waits,
+			lastSeq: 5,
+		})
 	}, 60_000)
 
 	it("a kept session the agent will not load is begun again", async () => {
