@@ -177,7 +177,7 @@ export const CHOICE_HINTS = {
 	pausedConnected: "Paused, its calls are refused until you resume it. It stays signed in.",
 	mayWrite: "Off, it only reads and posts messages, and runs no automation.",
 	trusted: "Off, what it writes is marked as from outside.",
-	mayStartCode: `On, it starts coding sessions on your machine without your approval while it is trusted, up to ${CODE_STARTS} a day.`,
+	mayStartCode: `On, it starts coding sessions on your machine, and says more to those, without your approval while it is trusted, up to ${CODE_STARTS} a day.`,
 } as const
 
 /** A moment, as the page names it: "Dec 11, 9:00 AM". */

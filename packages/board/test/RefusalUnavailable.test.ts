@@ -17,8 +17,7 @@ const SITES = {
 	"packages/board/src/HostedBots.ts": 1,
 	// another backup is being read
 	"packages/board/src/BackupLines.ts": 2,
-	// a machine not connected just now, a session still starting or carrying on
-	"packages/board/src/CodeCarry.ts": 2,
+	// a machine not connected just now, a session still starting
 	"packages/board/src/CodeScriptRuns.ts": 1,
 	"packages/board/src/CodeSessions.ts": 2,
 	"packages/board/src/CodeTerminals.ts": 1,

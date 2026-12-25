@@ -454,7 +454,7 @@ const Get = Tool.make("get", {
 		code: Schema.optional(
 			Schema.String.annotate({
 				description:
-					"A coding session's id, from its address: how it stands, not its terminal. On kira's host also its turn and its agent's latest reply, which are outside words",
+					"A coding session's id, from its address: how it stands, and its agent's latest reply, which is outside words. On kira's host also its turn",
 			}),
 		),
 		conversation: Schema.optional(

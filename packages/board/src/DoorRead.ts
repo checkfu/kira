@@ -43,7 +43,7 @@ import type { DesignAsked } from "./DesignReads.ts"
 import { tokensOf } from "./Canvas.ts"
 import { labelIdsOf } from "./Labels.ts"
 import { dayText, dayWritten } from "./FieldWords.ts"
-import { THREAD_SHOWN, fieldSaid, linkWordOf } from "./DoorSchemas.ts"
+import { THREAD_SHOWN, fieldSaid, linkWordOf, saidOf } from "./DoorSchemas.ts"
 import { linksWhole, tablesNamed } from "./DocLinks.ts"
 import { makeDoorDashboards } from "./DoorDashboards.ts"
 import { askedAfter, askedInFull } from "./DoorAsked.ts"
@@ -1221,6 +1221,12 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 			}
 			const worksOn = session.issue === null ? undefined : board.issues.get(session.issue)
 			const pulls = board.pullRequests.ofSession(session.id)
+			// on a machine kira holds what its agent said, which may quote its person's computer: read by
+			// the agents that act for them alone, and as outside words, as a reply from the host is
+			const reply =
+				session.machine === null || personFor(call.actor) !== session.owner
+					? null
+					: board.code.lastReply(session.id)
 			const code: CodeInFull = {
 				id: session.id,
 				title: session.title,
@@ -1241,8 +1247,11 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 					: {
 							pullRequests: pulls.map(pullRequestLine),
 						}),
+				...(reply === null ? {} : { said: saidOf(reply) }),
 				// what GitHub says is from outside, as anything else that came from there
-				...(board.outside("code_session", session.id).length > 0 || pulls.length > 0
+				...(board.outside("code_session", session.id).length > 0 ||
+				pulls.length > 0 ||
+				reply !== null
 					? { outside: true }
 					: {}),
 			}

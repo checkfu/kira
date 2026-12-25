@@ -108,6 +108,10 @@ const checkedText = (text: string) => {
 	}
 }
 
+/** An agent's words as the agent that reads them is given them: they are never taken for its person's. */
+export const saidByAgent = (name: string, text: string): string =>
+	`[From ${name}, an agent, not from your person.]\n\n${text}`
+
 type Destination = Pick<CodeSession, "owner" | "archived"> &
 	Partial<Pick<CodeSession, "life" | "limitStop">>
 
@@ -228,7 +232,7 @@ export const makeCodeWaiting = (
 					message.id,
 					message.session,
 					message.text,
-					personFor(actor),
+					actor.by,
 					actor.at,
 					message.held ?? null,
 					(message.attached ?? []).length === 0 &&

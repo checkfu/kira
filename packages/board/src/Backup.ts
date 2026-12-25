@@ -315,8 +315,8 @@ const columnsOf = (sql: Sql, table: string) =>
 /**
  * The columns a backup leaves out, of tables it holds. How an agent on a person's machine stands
  * just now is a reading its machine sends again, and what it asks is for that person alone. So is
- * what a setup script wrote there, what they said of it, which was for one start, and that its agent is
- * gone or was asked to carry on.
+ * what a setup script wrote there, and what they said of it, which was for one start. `carry` and
+ * `agent_lost` are columns nothing reads any more.
  */
 export const LEFT_OUT_COLUMNS: Partial<Record<(typeof TABLES)[number], ReadonlyArray<string>>> = {
 	// and the digest of the key a session holds on its machine, which opens kira for that run alone, and

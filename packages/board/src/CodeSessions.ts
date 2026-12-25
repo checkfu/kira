@@ -290,8 +290,7 @@ export const makeCodeSessions = (
 		)[0] ?? { limit: null, effort: null }
 	/**
 	 * Whether something may be said to a session now, refused in words if not:
-	 * only by its owner or their bot, only to a run on the host that has started
-	 * and not ended.
+	 * only by its owner or their bot, only to one that has started and not ended.
 	 */
 	const sayable = (id: string, actor: Actor): void => {
 		const found = existing(id)
@@ -305,10 +304,19 @@ export const makeCodeSessions = (
 			throw refusal("Archived")
 		}
 		if (found.machine !== null) {
-			throw refusal(
-				"BadInput",
-				"This session runs on a machine: only its person types in its terminal.",
-			)
+			if (whereRuns(found) !== "agent") {
+				throw refusal("BadInput", "This session is a terminal: only its person types in it.")
+			}
+			if (!machines.of(found.owner).some((machine) => machine.id === found.machine)) {
+				throw refusal("BadInput", "This session's machine is no longer connected.")
+			}
+			if (isOver(found.life) || found.endAskedAt !== null) {
+				throw refusal("BadInput", "This session has ended.")
+			}
+			if (found.life._tag !== "Terminal") {
+				throw refusal("BadInput", "This session has not started. Say it once it has.")
+			}
+			return
 		}
 		if (runIn(found.life) === null) {
 			throw refusal("BadInput", "This session has no run yet. Say it once it has started.")
@@ -1182,26 +1190,32 @@ export const makeCodeSessions = (
 		slotsTaken: (owner: string, now?: number): number => slotsTaken(owner, now),
 
 		/**
-		 * Something said to a hosted session's agent after it started, by its
-		 * owner's bot: kept only until whoever holds the board sends it to the
-		 * host. Its history says who said something and when, never what.
+		 * Something said to a session's agent after it started, by its owner's bot: kept only until
+		 * it is sent. For one on the host that is whoever holds the board; one on a machine reads it
+		 * as its agent rests, with what its person wrote (`wait`), so it never answers what the agent
+		 * asks. Its history says who said something and when, never what.
 		 */
 		say: (
 			session: string,
 			say: { readonly id: string; readonly text: string },
 			actor: Actor,
 			key: string,
+			wait: (say: { readonly id: string; readonly text: string }) => void,
 		): CodeSession =>
 			existing(
 				records.once(key, () => {
 					sayable(session, actor)
-					sql.run(
-						"INSERT INTO code_says (id, session, text, at) VALUES (?, ?, ?, ?)",
-						say.id,
-						session,
-						say.text,
-						actor.at,
-					)
+					if (existing(session).machine === null) {
+						sql.run(
+							"INSERT INTO code_says (id, session, text, at) VALUES (?, ?, ?, ?)",
+							say.id,
+							session,
+							say.text,
+							actor.at,
+						)
+					} else {
+						wait(say)
+					}
 					records.set("code_session", session, "said", actor.at, actor, key)
 					return session
 				}),
@@ -1587,6 +1601,16 @@ export const makeCodeSessions = (
 				const parsed: unknown = JSON.parse(each.payload)
 				return Schema.is(CodeEvent)(parsed) ? [{ ...parsed, id: `${id}-${each.seq}` }] : []
 			}),
+
+		/** What the agent of a session on a machine last said, whole; null before it has. */
+		lastReply: (id: string): string | null =>
+			rows(
+				sql,
+				Schema.Struct({ text: Schema.String }),
+				`SELECT json_extract(payload, '$.text') AS text FROM session_events
+				WHERE session = ? AND type = 'agent.message' ORDER BY seq DESC LIMIT 1`,
+				id,
+			)[0]?.text ?? null,
 
 		/** Where the turn that a place is in began, by its message, and where the events stand now. */
 		turnAt: (id: string, at: number) => {

@@ -4,7 +4,6 @@ import { makeReadSources } from "./ReadSources.ts"
 import { makeActivity } from "./Activity.ts"
 import { makeAtWork } from "./AtWork.ts"
 import { labelType, makeLabels } from "./Labels.ts"
-import { makeCodeCarry } from "./CodeCarry.ts"
 import { makeCodeScriptRuns } from "./CodeScriptRuns.ts"
 import { makeCodeSetup } from "./CodeSetup.ts"
 import { makeCodeSessionKeys } from "./CodeSessionKeys.ts"
@@ -46,6 +45,7 @@ import { budgetNotice, HELD_REPLY, leftWords, makeBotBudgets, monthOf } from "./
 import type { AtLimit } from "./BotBudgets.ts"
 import { makeBotDelegations } from "./BotDelegations.ts"
 import { makeChatMade } from "./ChatMade.ts"
+import { makeBotFiles } from "./BotFile.ts"
 import { botGroupType, makeBotGroups } from "./BotGroups.ts"
 import { makeBotSuggestions } from "./BotSuggestions.ts"
 import { makeBotTasks, shortOf } from "./BotTasks.ts"
@@ -557,7 +557,6 @@ export const makeBoard = (
 	const code = makeCodeSessions(sql, records, machines, said)
 	const codeKeys = makeCodeSessionKeys(sql)
 	const codeTerminals = makeCodeTerminals(sql, records, code)
-	const codeCarry = makeCodeCarry(sql, records, code, machines.steers)
 	const codeScriptRuns = makeCodeScriptRuns(sql, records, code, projects, machines.steers)
 	const codeSetup = makeCodeSetup(sql, records, code, projects, machines.steers, {
 		nameOf: (owner, machine) =>
@@ -804,6 +803,14 @@ export const makeBoard = (
 	const contacts = makeContacts(sql, records)
 	const bridge = makeBridge(sql, records)
 	const connections = makeConnections(sql, records)
+	const botFiles = makeBotFiles({
+		hosted,
+		automations,
+		watches,
+		skills,
+		connections,
+		groups: botGroups,
+	})
 	const projectTools = makeProjectTools(sql, records, projects, connections)
 	const standing = makeStanding(sql, records)
 	const goBack = makeGoBack(sql, records)
@@ -1690,6 +1697,18 @@ export const makeBoard = (
 			fork,
 			/** Starts one on a machine (see CodeSessions.ts), told its issue when it has one. */
 			start,
+			/** Something an agent says to its person's session (see CodeSessions.ts). */
+			say: (
+				id: string,
+				say: { readonly id: string; readonly text: string },
+				actor: Actor,
+				key: string,
+			): CodeSession =>
+				sql.atomically(() =>
+					code.say(id, say, actor, key, (waits) =>
+						codeWaiting.add({ ...waits, session: id }, actor),
+					),
+				),
 			/** The host said a run is over (see CodeSessions.ts); then what that means for its issue. */
 			finished: (id: string, at: number, why: EndedWhy): CodeSession =>
 				sql.atomically(() => {
@@ -1974,7 +1993,6 @@ export const makeBoard = (
 		},
 		codeTerminals,
 		codeScriptRuns,
-		codeCarry,
 		codeSetup,
 		codeKeys,
 		pins,
@@ -2110,6 +2128,7 @@ export const makeBoard = (
 		handoffs,
 		botAsks,
 		botGroups,
+		botFiles,
 		timeline,
 		conversationRuns,
 

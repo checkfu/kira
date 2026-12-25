@@ -184,7 +184,10 @@ export const makeTalkActs = (core: DoorCore) => {
 					key,
 				)
 				return {
-					done: `Said it to "${session.title}" on kira's host: ${call.link(`/code/${session.id}`)}`,
+					done:
+						session.machine === null
+							? `Said it to "${session.title}" on kira's host: ${call.link(`/code/${session.id}`)}`
+							: `Kept for "${session.title}", which reads it once its agent rests: ${call.link(`/code/${session.id}`)}`,
 				}
 			}
 			case "CodeStart": {
