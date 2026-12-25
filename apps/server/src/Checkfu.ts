@@ -4046,10 +4046,12 @@ export const makeCheckfu = (
 			}
 			/** the sign-ins of its connected apps, each named: the vaults they are in are not the session's */
 			readonly signIns?: ReadonlyArray<SignIn>
+			/** the model it runs on in place of its agent's; null or left out for its agent's */
+			readonly model?: string | null
 		}) =>
 			Effect.gen(function* () {
 				const environment_id = yield* botEnvironmentId
-				const { folder = null } = options
+				const { folder = null, model = null } = options
 				const resources = [
 					...(options.files ?? []).map(({ file, path }) => ({
 						type: "file",
@@ -4084,21 +4086,26 @@ export const makeCheckfu = (
 						HttpClientRequest.setHeader("idempotency-key", options.attempt),
 						HttpClientRequest.bodyJsonUnsafe({
 							agent:
-								options.teammate === undefined
+								options.teammate === undefined && model === null
 									? options.agent
 									: {
 											type: "agent",
 											id: options.agent,
-											// each is the whole list, in place of the agent's own
 											overrides: {
-												mcp_servers: [
-													{
-														type: "url",
-														name: DOOR_SERVER,
-														url: `${options.teammate.door.replace(/\/+$/u, "")}${BOT_DOOR_PATH}`,
-													},
-												],
-												tools: botToolsFor(options.teammate.mode, options.teammate.toolsOff),
+												...(model === null ? {} : { model }),
+												// each is the whole list, in place of the agent's own
+												...(options.teammate === undefined
+													? {}
+													: {
+															mcp_servers: [
+																{
+																	type: "url",
+																	name: DOOR_SERVER,
+																	url: `${options.teammate.door.replace(/\/+$/u, "")}${BOT_DOOR_PATH}`,
+																},
+															],
+															tools: botToolsFor(options.teammate.mode, options.teammate.toolsOff),
+														}),
 											},
 										},
 							environment_id,

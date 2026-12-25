@@ -56,6 +56,7 @@ import {
 import { csvPage, issuesSheet, ROWS_IN_A_SHEET } from "./Csv.ts"
 import type { DesignAsked } from "./DesignReads.ts"
 import { makeDoorFinders } from "./DoorFinders.ts"
+import { priceAsked } from "./DoorModels.ts"
 import { makeDoorRun } from "./DoorRun.ts"
 import { linkAsked } from "./DoorRunCanvases.ts"
 import type { AskedReading } from "./DoorAsked.ts"
@@ -151,9 +152,8 @@ const selfShown = (
 		.join("\n")
 
 /**
- * What a bot asks to change of itself, and what its person is to be asked about the price: null when
- * each model it names is known to cost no more than the one it will run on. One whose price is not known asks too, or it would be a step on the way
- * to a dearer one that nobody was asked about.
+ * What a bot asks to change of itself, and what its person is to be asked about the price of the
+ * models it names (DoorModels.ts); null when there is nothing to ask.
  */
 const selfAsked = (
 	input: unknown,
@@ -168,33 +168,7 @@ const selfAsked = (
 		...(given.model === undefined || given.model === now.model ? [] : [given.model]),
 		...(given.backups ?? []).filter((model) => !now.backups.includes(model)),
 	]
-	if (named.length === 0) {
-		return { given, price: null }
-	}
-	if (models === undefined) {
-		throw refusal("Unavailable", "The agent service couldn't say which models it has just now.")
-	}
-	const [usual] = models.values()
-	const costNow = now.model === null ? usual : models.get(now.model)
-	const prices = named.map((model) => {
-		const cost = models.get(model)
-		if (cost === undefined) {
-			throw refusal(
-				"BadInput",
-				`The agent service has no model ${model}. It has: ${[...models.keys()].slice(0, 50).join(", ")}.`,
-			)
-		}
-		return cost
-	})
-	return {
-		given,
-		price:
-			costNow === undefined || costNow === null || prices.includes(null)
-				? "Not known, so it may cost more than the model it has"
-				: prices.some((cost) => cost !== null && cost > costNow)
-					? "Costs more than the model it has"
-					: null,
-	}
+	return { given, price: priceAsked(named, now.model, models) }
 }
 
 export const makeDoor = (board: Board, hosted = false) => {
@@ -1036,6 +1010,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 								id: made.id,
 								title: made.title,
 								prompt: made.prompt,
+								...(made.model === undefined ? {} : { model: made.model }),
 								on: made.on,
 								runsAs: made.runsAs,
 								// the schedule whole, since TaskChange rewrites it

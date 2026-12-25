@@ -34,6 +34,7 @@ import { RuleTest, testProblem } from "./RuleTests.ts"
 import { columnIn } from "./RowEvents.ts"
 import type { ColumnWords } from "./RowEvents.ts"
 import { fieldAsked, PLACE_WORDS, subjectWords } from "./FieldWords.ts"
+import { Model } from "./HostedBotTypes.ts"
 import { HomeType } from "./Messages.ts"
 import { stillToGive } from "./UnpickedConditions.ts"
 import { Waited } from "./ApprovalsWaiting.ts"
@@ -207,6 +208,7 @@ export const Step = Schema.Union([
 	 * the person the run is for (runsIn "chat", the default) or started as a chat of its own for
 	 * this run ("local"). `bot` names the hosted bot whose chat it is; left out, the automation's
 	 * own. It waits for the bot's answer, as an approval waits: what it said is the step's output.
+	 * With a `model` it is always a chat of its own, on that model: one conversation keeps one model.
 	 */
 	Schema.Struct({
 		kind: Schema.Literal("chat"),
@@ -217,6 +219,7 @@ export const Step = Schema.Union([
 			Schema.withDecodingDefaultType(Effect.succeed("chat" as const)),
 		),
 		queue: Schema.optional(Schema.Literal(true)),
+		model: Schema.optional(Model),
 		next: Next,
 	}),
 	/** A yes or no from the person the run acts as. */

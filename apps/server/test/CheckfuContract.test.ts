@@ -471,6 +471,7 @@ const calls = (host: Checkfu) =>
 		],
 		startChat: [
 			host.startChat(chatted),
+			host.startChat({ ...chatted, model: "house/b" }),
 			host.startChat({
 				...chatted,
 				folder: "memstore_1",

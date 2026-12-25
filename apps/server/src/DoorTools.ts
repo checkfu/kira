@@ -811,6 +811,8 @@ const worded = <A, R>(work: Effect.Effect<A, Refused, R>) =>
 		),
 	)
 
+/** The commands by which a bot names a model, which the board holds to a price. */
+const MODEL_NAMED: ReadonlySet<string> = new Set(["SelfSet", "TaskAdd", "TaskChange"])
 const namesModel = Schema.is(
 	Schema.Union([
 		Schema.Struct({ model: Schema.String }),
@@ -1076,7 +1078,7 @@ export const doorHandlers = (
 	/** The models a bot may change to, read only when one of these commands names one. */
 	const modelsFor = (asked: ReadonlyArray<OneAct>) =>
 		host?.prices !== undefined &&
-		asked.some(({ command, input }) => command === "SelfSet" && namesModel(input))
+		asked.some(({ command, input }) => MODEL_NAMED.has(command) && namesModel(input))
 			? Effect.orElseSucceed(host.prices, () => undefined)
 			: Effect.undefined
 
