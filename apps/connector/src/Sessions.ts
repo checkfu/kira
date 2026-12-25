@@ -31,7 +31,7 @@ const Reply = Schema.Struct({
 	),
 	error: Schema.optionalKey(Schema.Struct({ message: Schema.String })),
 })
-const isReply = Schema.decodeOption(Schema.fromJsonString(Reply))
+const replyOf = Schema.decodeOption(Schema.fromJsonString(Reply))
 /** Why a tool did nothing: the refusal's name, and its words. */
 const refusalOf = Schema.decodeOption(
 	Schema.fromJsonString(Schema.Struct({ refused: Schema.String, reason: Schema.String })),
@@ -60,7 +60,7 @@ const toolCall = (held: ScriptKey, name: string, given: Schema.Json) =>
 			}),
 		),
 		(status, body): Effect.Effect<Answered, KeyCallError> => {
-			const reply = Option.getOrUndefined(isReply(body))
+			const reply = Option.getOrUndefined(replyOf(body))
 			const result = reply?.result
 			if (status !== 200 || result === undefined) {
 				const why = reply?.error?.message ?? (body.length < 200 ? body.trim() : "")
@@ -78,7 +78,7 @@ const toolCall = (held: ScriptKey, name: string, given: Schema.Json) =>
 					refused === "NeedsApproval"
 						? // its last words are for an agent, which is to tell its person: here they read it
 							Effect.succeed({ _tag: "Waits", why: reason.replace(/ Tell them\.$/u, "") })
-						: no(reason, refused === "Unavailable"),
+						: no(reason),
 			})
 		},
 	)
@@ -208,6 +208,8 @@ const Shown = Schema.Struct({
 	id: Schema.String,
 	title: Schema.String,
 	state: Schema.NullOr(Schema.String),
+	/** null on kira's host */
+	machine: Schema.NullOr(Schema.String),
 	unread: Schema.optionalKey(Schema.String),
 	turn: Schema.optionalKey(Schema.String),
 	/** when the host was last asked: two answers from one asking are one look */
@@ -226,21 +228,27 @@ export const showSession = (held: ScriptKey, code: string) =>
 		return { ...(yield* understood(Schema.Struct({ code: Shown }), said)).code, whole: whole.code }
 	})
 
-/** Where a session stands, for one who waits for it. */
-export const standingOf = ({ archived, said, state, turn, unread }: Shown) =>
-	archived || state === "ended" || turn === "ended"
-		? (said ?? null) === null
-			? "failed"
-			: "ended"
-		: unread === "held"
-			? "held"
-			: unread !== undefined
-				? "going"
-				: state === "waiting"
-					? "asks"
-					: state === "idle" || turn === "ready"
-						? "rests"
-						: "going"
+/**
+ * Where a session stands, for one who waits for it: `asks` its person something, was told something
+ * that is `held` until its person sends it, or `failed`, over before its agent said anything.
+ */
+export type Standing = "going" | "rests" | "asks" | "held" | "ended" | "failed"
+
+export const standingOf = (shown: Shown): Standing => {
+	const { archived, machine, said, state, turn, unread } = shown
+	if (archived || state === "ended" || turn === "ended") {
+		// a reply is left out where there is none on a machine, and where the host could not be read
+		const isSilent = said === null || (said === undefined && machine !== null)
+		return isSilent && !archived ? "failed" : "ended"
+	}
+	if (unread !== undefined) {
+		return unread === "held" ? "held" : "going"
+	}
+	if (state === "waiting") {
+		return "asks"
+	}
+	return state === "idle" || turn === "ready" ? "rests" : "going"
+}
 
 /** How long between two looks at a session that is followed. */
 const LOOK_EVERY = "3 seconds"

@@ -46,6 +46,7 @@ import {
 	sinceThen,
 	startSession,
 } from "./Sessions.ts"
+import type { Standing } from "./Sessions.ts"
 import { AGENT, doorOf, keptPath, readKept, signedInAs, signIn } from "./SignIn.ts"
 import type { Kept } from "./SignIn.ts"
 import { randomUUID } from "node:crypto"
@@ -143,14 +144,14 @@ const toldOf = (
 	})
 
 /** Why a session that was followed goes no further by itself; null where it is simply done. */
-const stoppedWords = (standing: string): string | null =>
-	standing === "asks"
-		? "It waits for you to answer it in kira:"
-		: standing === "held"
-			? "What was said to it waits for you to send it in kira, as its machine was away:"
-			: standing === "failed"
-				? "It ended before its agent said anything:"
-				: null
+const STOPPED: Readonly<Record<Standing, string | null>> = {
+	going: null,
+	rests: null,
+	ended: null,
+	asks: "It waits for you to answer it in kira:",
+	held: "What was said to it waits for you to send it in kira:",
+	failed: "It ended before its agent said anything:",
+}
 
 /** The sign-in kept from before. */
 const signedIn = Effect.flatMap(
@@ -207,7 +208,7 @@ const hold = (signed: Kept, { dir }: Going) =>
 				const machine = yield* kira.machine
 				if (machine !== undefined) {
 					// for the session commands alone: a line is held just as well without it
-					yield* Effect.ignore(keepHere(signedIn.door, machine))
+					yield* Effect.ignore(Effect.provideContext(keepHere(signedIn.door, machine), files))
 				}
 				const { line, ended } = yield* dial(yield* signedIn.current)
 				yield* Console.log(`Connected to ${signedIn.door}. Sessions start in ${cwd}.`)
@@ -417,16 +418,21 @@ const cli = runCli<CliError.UserError, Needs>({
 					? Effect.void
 					: Console.log(plainly(shown.said ?? ""))
 			}
-			let printed = ""
-			const { shown, standing } = yield* followSession(held, session, ({ said, whole }) =>
+			// each look that says something new: its line for a script, the new words for a person
+			let last = ""
+			const { shown, standing } = yield* followSession(held, session, (look) =>
 				Effect.suspend(() => {
-					const line = json ? JSON.stringify(whole) : (said ?? "")
-					const fresh = json && line === printed ? "" : sinceThen(json ? "" : printed, line)
-					printed = line === "" ? printed : line
-					return fresh === "" ? Effect.void : Console.log(json ? fresh : plainly(fresh))
+					const { said, state, turn, unread, whole } = look
+					const now = json ? JSON.stringify([state, turn, unread, said]) : (said ?? "")
+					if (now === last || now === "") {
+						return Effect.void
+					}
+					const words = json ? JSON.stringify(whole) : plainly(sinceThen(last, now))
+					last = now
+					return Console.log(words)
 				}),
 			)
-			const why = stoppedWords(standing)
+			const why = STOPPED[standing]
 			return yield* why === null ? Effect.void : notDone(plainly(`${why} ${shown.url}`))
 		}).pipe(saying),
 })
