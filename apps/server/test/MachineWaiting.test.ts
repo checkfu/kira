@@ -136,6 +136,43 @@ describe("a message that waits for an agent on a machine", () => {
 			}),
 	)
 
+	it.effect(
+		"tells an agent that another agent wrote it, and says nothing of its person's own",
+		() =>
+			Effect.gen(function* () {
+				const board = makeBoard(memory())
+				const bot = `agent_${"c".repeat(32)}`
+				board.people.join(ADA, "Ada", person(ADA, 1))
+				board.bots.connect(bot, "Claude", person(ADA, 1), { trusted: true })
+				board.code.host({ id: SESSION, title: "Go", prompt: "Go", model: "m" }, person(ADA, 2), "k")
+				const said: Array<string> = []
+				const waiting = makeMachineWaiting(
+					board,
+					{
+						online: () => Effect.succeed(true),
+						say: (_, __, { text }) =>
+							Effect.sync(() => {
+								said.push(text)
+								return { _tag: "Answered", outcome: "sent" } as const
+							}),
+					},
+					(work) => work,
+				)
+				const agent = { by: bot, kind: "agent", for: ADA, door: "mcp", at: 3 } as const
+				for (const [id, actor] of [
+					["w1", agent],
+					["w2", person(ADA, 4)],
+				] as const) {
+					const row = board.codeWaiting.add({ id, session: SESSION, text: "Run the tests." }, actor)
+					yield* waiting.send("m", row, "pressed")
+				}
+				assert.deepStrictEqual(said, [
+					"[From Claude, an agent, not from your person.]\n\nRun the tests.",
+					"Run the tests.",
+				])
+			}),
+	)
+
 	it("is not taken as sent by a late answer to what was asked before the relay was made again", () => {
 		const sent: Array<string | Uint8Array> = []
 		const lines = linesTo(sent)

@@ -129,6 +129,8 @@ export const SessionPlace = Schema.Union([
 		base: Schema.String.check(Schema.isPattern(/^[0-9a-f]{7,64}$/u)),
 		/** how much its folder takes there, in bytes, once its session ended; left out until it was read */
 		size: Schema.optionalKey(Schema.Int),
+		/** the folders of its repository checked out in it; left out when all of it is */
+		folders: Schema.optionalKey(Schema.Array(PlacePath)),
 		/** why it stayed when its session was archived, or is not whole after it was restored */
 		stays: Schema.optionalKey(Came),
 		/** how its project's archive script went, where it has one */

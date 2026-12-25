@@ -38,7 +38,7 @@ export const hasTools = (graph: Graph): boolean =>
  * Whether a credential is for a server: an app's own sign-in names the server, a secret names the
  * addresses it is sent to, exactly or by prefix. Compared as addresses, never as text.
  */
-export const credentialCovers = (
+const credentialCovers = (
 	auth: {
 		readonly mcp_server_url?: string | undefined
 		readonly scope?: { readonly match: string; readonly targets: ReadonlyArray<string> } | undefined

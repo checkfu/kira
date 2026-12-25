@@ -2,6 +2,7 @@ import type { Board } from "@kira/board/Board"
 import type { PullRequestSeen } from "@kira/board/PullRequests"
 import { HookEvent } from "@kira/board/HookEvents"
 import { GITHUB_HOOK_MOST } from "@kira/board/HookSecret"
+import type { PullCommentSeen, PullVerdict, PullWriter } from "@kira/board/PullComments"
 import { GITHUB_HOOK_PATH } from "@kira/board/ScreensDoor"
 import * as Clock from "effect/Clock"
 import * as Config from "effect/Config"
@@ -120,6 +121,24 @@ const CheckDelivery = Schema.Struct({
 })
 const decodeCheck = Schema.decodeUnknownOption(Schema.fromJsonString(CheckDelivery))
 
+/** Who wrote it, as the host says: `type` is "Bot" for an app. */
+const Writer = Schema.Struct({
+	login: Schema.String,
+	type: Schema.optional(Schema.String),
+})
+/** The parts of a comment's delivery kira reads, on a line of the change or on the pull request. */
+const Comment = Schema.Struct({
+	id: Schema.Int,
+	user: Schema.NullOr(Writer),
+	body: Schema.optional(Schema.NullOr(Schema.String)),
+	html_url: Schema.optional(Schema.NullOr(Schema.String)),
+	author_association: Schema.optional(Schema.String),
+	path: Schema.optional(Schema.NullOr(Schema.String)),
+	/** null once the line it was on changed */
+	line: Schema.optional(Schema.NullOr(Schema.Int)),
+	/** "LEFT" when its line counts in the file as it was before the change */
+	side: Schema.optional(Schema.NullOr(Schema.String)),
+})
 const Repository = Schema.Struct({ full_name: Schema.String })
 /** A repository as an installation names it. */
 const Installed = Schema.Struct({ full_name: Schema.String, private: Schema.Boolean })
@@ -152,10 +171,149 @@ const decodePing = Schema.decodeUnknownOption(
 		}),
 	),
 )
+const Opened = Schema.Struct({ number: Schema.Int, user: Schema.optional(Schema.NullOr(Writer)) })
+const decodeReview = Schema.decodeUnknownOption(
+	Schema.fromJsonString(
+		Schema.Struct({
+			action: Schema.String,
+			review: Schema.Struct({
+				...Comment.fields,
+				state: Schema.String,
+			}),
+			pull_request: Opened,
+			repository: Repository,
+		}),
+	),
+)
+const decodeLineComment = Schema.decodeUnknownOption(
+	Schema.fromJsonString(
+		Schema.Struct({
+			action: Schema.String,
+			comment: Comment,
+			pull_request: Opened,
+			repository: Repository,
+		}),
+	),
+)
+const decodeComment = Schema.decodeUnknownOption(
+	Schema.fromJsonString(
+		Schema.Struct({
+			action: Schema.String,
+			comment: Comment,
+			issue: Schema.Struct({
+				...Opened.fields,
+				/** there only when the issue is a pull request */
+				pull_request: Schema.optional(Schema.Unknown),
+			}),
+			repository: Repository,
+		}),
+	),
+)
+
+const MEMBERS: ReadonlySet<string> = new Set(["OWNER", "MEMBER", "COLLABORATOR"])
+
+const writerOf = (comment: typeof Comment.Type, opened: typeof Opened.Type): PullWriter => {
+	const login = comment.user?.login.toLowerCase()
+	if (login !== undefined && login === opened.user?.login.toLowerCase()) {
+		return "author"
+	}
+	return comment.user?.type === "Bot" || login?.endsWith("[bot]") === true
+		? "bot"
+		: MEMBERS.has(comment.author_association ?? "")
+			? "member"
+			: "other"
+}
+
+/** What was done, in the host's words for each of the three; anything else is not read. */
+const DID: ReadonlyMap<string, PullCommentSeen["did"]> = new Map([
+	["created", "written"],
+	["submitted", "written"],
+	["edited", "edited"],
+	["deleted", "taken_back"],
+	["dismissed", "taken_back"],
+])
+const VERDICTS: ReadonlyMap<string, PullVerdict> = new Map([
+	["approved", "approved"],
+	["changes_requested", "changes_requested"],
+	["commented", "commented"],
+])
+
 /** The events that tell of something written on a pull request. */
 const WRITTEN = ["pull_request_review", "pull_request_review_comment", "issue_comment"] as const
 const isWritten = Schema.is(Schema.Literals(WRITTEN))
 const isHookEvent = Schema.is(HookEvent)
+
+/** One comment or review, read from its delivery: none that can be read, or one kira has no use for. */
+type Written =
+	| { readonly _tag: "Unread" }
+	| { readonly _tag: "Unused" }
+	| { readonly _tag: "Seen"; readonly seen: PullCommentSeen }
+
+/** What was done to one, as the board is told of it; nothing for a thing done that kira has no use for. */
+const seenIn = (
+	kind: string,
+	action: string,
+	comment: typeof Comment.Type,
+	opened: typeof Opened.Type,
+	repo: string,
+	verdict: PullVerdict | null,
+): Written => {
+	const did = DID.get(action)
+	return did === undefined
+		? { _tag: "Unused" }
+		: {
+				_tag: "Seen",
+				seen: {
+					repo,
+					number: opened.number,
+					id: `${kind}:${comment.id}`,
+					author: comment.user?.login ?? "ghost",
+					writer: writerOf(comment, opened),
+					verdict,
+					body: comment.body ?? "",
+					path: comment.path ?? null,
+					// a line of the old file is no line of the new one: the file alone is said
+					line: comment.side === "LEFT" ? null : (comment.line ?? null),
+					url: comment.html_url ?? null,
+					did,
+				},
+			}
+}
+
+const writtenIn = (event: (typeof WRITTEN)[number], text: string): Written => {
+	switch (event) {
+		case "pull_request_review": {
+			return Option.match(decodeReview(text), {
+				onNone: (): Written => ({ _tag: "Unread" }),
+				onSome: ({ action, review, pull_request, repository }) =>
+					seenIn(
+						"review",
+						action,
+						review,
+						pull_request,
+						repository.full_name,
+						VERDICTS.get(review.state.toLowerCase()) ?? "commented",
+					),
+			})
+		}
+		case "pull_request_review_comment": {
+			return Option.match(decodeLineComment(text), {
+				onNone: (): Written => ({ _tag: "Unread" }),
+				onSome: ({ action, comment, pull_request, repository }) =>
+					seenIn("line", action, comment, pull_request, repository.full_name, null),
+			})
+		}
+		case "issue_comment": {
+			return Option.match(decodeComment(text), {
+				onNone: (): Written => ({ _tag: "Unread" }),
+				onSome: ({ action, comment, issue, repository }): Written =>
+					issue.pull_request === undefined
+						? { _tag: "Unused" }
+						: seenIn("comment", action, comment, issue, repository.full_name, null),
+			})
+		}
+	}
+}
 
 export { signedBy }
 
@@ -250,12 +408,18 @@ export const makeGitHubHook = (
 			board.hookEvents.came(from.value.repository.full_name, event)
 		}
 		if (isWritten(event)) {
-			// what was written on a pull request goes to its session's agent no more; kira takes the
-			// delivery and changes nothing
-			if (delivery !== undefined) {
-				board.deliveries.keep("github", delivery, yield* Clock.currentTimeMillis)
+			// kept for its session's page, and told to no agent: its owner sends what they choose
+			const written = writtenIn(event, new TextDecoder().decode(body))
+			if (written._tag === "Unread") {
+				return answer(400, "Not a comment on a pull request")
 			}
-			return answer(200, "Read")
+			const at = yield* Clock.currentTimeMillis
+			const kept = written._tag === "Seen" && board.pullComments.heard(written.seen, at)
+			if (delivery !== undefined) {
+				board.deliveries.keep("github", delivery, at)
+			}
+			yield* told
+			return HttpServerResponse.jsonUnsafe({ kept }, { status: 202 })
 		}
 		if (event === "check_run") {
 			const check = decodeCheck(new TextDecoder().decode(body))

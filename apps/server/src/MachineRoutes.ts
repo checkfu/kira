@@ -21,7 +21,7 @@ import type { FilePatch } from "@kira/board/MachineWords"
 import { isRefused, refusal } from "@kira/board/Refused"
 import { trustOf } from "@kira/board/SessionBase"
 import type { SessionBase } from "@kira/board/SessionBase"
-import { SetupAnswer } from "@kira/board/SetupWords"
+import { foldersOf, SetupAnswer } from "@kira/board/SetupWords"
 import { onGitHub } from "@kira/board/PullRequests"
 import { person } from "@kira/board/Values"
 import type {
@@ -80,7 +80,7 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import { Answered, answerFor, askBoard } from "./Answered.ts"
 import { editWaiting, originalText } from "./WaitingChange.ts"
 import { attachedAsk } from "./AttachedAsk.ts"
-import { sendComments } from "./CommentSending.ts"
+import { sendComments, sendPullComments } from "./CommentSending.ts"
 import type { ModeAsked, PatchAsked, SayAsked, StopAsked } from "./Machine.ts"
 import { makeMachineWaiting } from "./MachineWaiting.ts"
 import { MessagePictures, refusedMessage, UNREAD_MESSAGE } from "./MessagePictures.ts"
@@ -155,6 +155,7 @@ import { onScreen, signedInAs } from "./Callers.ts"
  *                                           { outcome }: "sent", or "queued" until its agent rests
  *   PATCH /api/code/sessions/:id/waiting/:message  edits an unsent instruction
  *   DELETE /api/code/sessions/:id/waiting/:message  takes it back
+ *   POST /api/code/sessions/:id/pull-comments  { ids } the same of those on its pull request
  *   POST /api/code/sessions/:id/comments    { ids, settle? } says those comments on its changes to its
  *                                           agent, once it rests: none is held for it
  *   POST /api/code/sessions/:id/option      { option, value }: its agent's model, or what else it lets be
@@ -375,7 +376,7 @@ const readSetting = Schema.decodeUnknownEffect(
 	]),
 )
 const ACT_ROUTE =
-	/^\/api\/code\/sessions\/([0-9a-z_]{1,64})\/(messages|comments|interrupt|mode|option|end)$/u
+	/^\/api\/code\/sessions\/([0-9a-z_]{1,64})\/(messages|comments|pull-comments|interrupt|mode|option|end)$/u
 const SayRequest = Schema.Struct({
 	text: Schema.String,
 	pictures: Schema.optional(MessagePictures),
@@ -843,11 +844,18 @@ export const makeMachineRoutes = <E, R, BodyE>(
 		readonly base: SessionBase | null
 		readonly project: string | null
 	}) => {
-		const baseBranch =
-			session.project === null ? null : (board.projects.get(session.project)?.base_branch ?? null)
-		return session.base === null && baseBranch === null
+		const project = session.project === null ? undefined : board.projects.get(session.project)
+		const baseBranch = project?.base_branch ?? null
+		const folders = foldersOf(project?.checkout_paths ?? "")
+		return session.base === null && baseBranch === null && folders.length === 0
 			? {}
-			: { start: { base: session.base, baseBranch } }
+			: {
+					start: {
+						base: session.base,
+						baseBranch,
+						...(folders.length === 0 ? {} : { folders }),
+					},
+				}
 	}
 	/** The files its person gave a session that is about to start; nothing to say of one given none. */
 	const filesOf = (session: { readonly id: string; readonly owner: string }) => {
@@ -1674,13 +1682,14 @@ export const makeMachineRoutes = <E, R, BodyE>(
 				const outdated = listed.length > 0 && (yield* hand.outdated(machine))
 				return HttpServerResponse.jsonUnsafe(
 					{
-						waiting: listed.map(({ id: message, text, at: written, state, sendingAt }) => ({
+						waiting: listed.map(({ id: message, text, by, at: written, state, sendingAt }) => ({
 							id: message,
 							text,
 							at: written,
 							state,
 							sendingAt,
 							...(outdated ? { note: UPDATE_TO_SEND } : {}),
+							...(by === email ? {} : { from: board.botName(by) ?? "An agent" }),
 						})),
 					},
 					{ headers: { "cache-control": "private, no-store" } },
@@ -1737,21 +1746,16 @@ export const makeMachineRoutes = <E, R, BodyE>(
 	 * nothing, so comments it turns away are still unsent. Each batch goes under a name of its own,
 	 * which the machine types once.
 	 */
-	const comments = (id: string) =>
+	const comments = (id: string, from: "kira" | "pull") =>
 		Effect.gen(function* () {
-			const email = yield* signedInAs
-			const at = yield* Clock.currentTimeMillis
+			const { actor } = yield* asking
 			const { machine, over } = yield* askBoard(() =>
-				board.code.steered(
-					id,
-					onScreen(board, email, at),
-					"Its terminal is not open yet. Send them once it is.",
-				),
+				board.code.steered(id, actor(), "Its agent has not started yet. Send them once it has."),
 			)
 			if (over) {
 				return yield* new Answered({ status: 409, message: "This session has ended." })
 			}
-			return yield* sendComments(board, id, (text, name) =>
+			const say = (text: string, name: string) =>
 				Effect.map(hand.say(machine, id, { text, mode: "rest", id: name }), (asked) => {
 					const why = sayRefused(asked)
 					return why === null
@@ -1760,8 +1764,10 @@ export const makeMachineRoutes = <E, R, BodyE>(
 								_tag: turnedAway(asked) ? ("TurnedAway" as const) : ("NotKnown" as const),
 								failed: new Answered({ status: 409, message: why }),
 							}
-				}),
-			)
+				})
+			return yield* from === "kira"
+				? sendComments(board, id, say)
+				: sendPullComments(board, id, actor(), say)
 		})
 
 	/** A session on the caller's own machine that has had a terminal, going or over. */
@@ -2061,8 +2067,8 @@ export const makeMachineRoutes = <E, R, BodyE>(
 						? undefined
 						: action === "messages"
 							? message(id)
-							: action === "comments"
-								? comments(id)
+							: action === "comments" || action === "pull-comments"
+								? comments(id, action === "comments" ? "kira" : "pull")
 								: action === "interrupt" || action === "end"
 									? act(id, action)
 									: action === "mode" || action === "option"

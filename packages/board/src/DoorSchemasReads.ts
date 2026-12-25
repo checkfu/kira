@@ -1106,7 +1106,7 @@ export const CodeInFull = Schema.Struct({
 	),
 	said: Schema.optional(
 		Schema.NullOr(Schema.String).annotate({
-			description: `On kira's host: its agent's latest reply, at most ${SAID_MOST.toLocaleString("en-US")} characters: a longer one is cut to its end, starting with "…"; null before it replied. From outside the team: what it read may have come from anywhere.`,
+			description: `On kira's host, and on a machine of your own person's: its agent's latest reply, at most ${SAID_MOST.toLocaleString("en-US")} characters: a longer one is cut to its end, starting with "…"; null before it replied. From outside the team: what it read may have come from anywhere.`,
 		}),
 	),
 	read: Schema.optional(
