@@ -1445,11 +1445,13 @@ export const makeBoard = (
 		})
 	/**
 	 * Revokes a person's machine, and says its sessions are over: their agents go with its line, and it
-	 * never comes back under the same id. Their person did it, so they are told nothing.
+	 * never comes back under the same id. The apps it shared are members' to open no more. Their
+	 * person did it, so they are told nothing.
 	 */
 	const revokeMachine = (id: string, actor: Actor): Machine =>
 		sql.atomically(() => {
 			const machine = machines.revoke(id, actor)
+			codeScriptRuns.unshareOn(id)
 			for (const session of code.unendedOn(id)) {
 				telling(session, actor.at, "owner", () => code.told(session, "ended", actor, actor.at))
 			}

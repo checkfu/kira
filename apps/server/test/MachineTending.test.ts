@@ -1,5 +1,6 @@
 import { makeBoard } from "@kira/board/Board"
 import { person } from "@kira/board/Values"
+import type { Actor } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
 import * as Logger from "effect/Logger"
@@ -51,20 +52,37 @@ describe("keeping the machines in step with the board", () => {
 		}),
 	)
 
-	it.effect("drops the lines of someone who may only look from now on", () =>
-		Effect.gen(function* () {
-			const { board, told, tend } = standing()
-			const BEN = "ben@example.com"
-			board.people.invite(BEN, person(ADA, 1))
-			board.people.join(BEN, "Ben", person(BEN, 1))
-			board.people.setRole(BEN, "owner", person(ADA, 5))
-			yield* tend
-			assert.deepStrictEqual(told, [])
-			board.people.setRole(ADA, "viewer", person(BEN, 6))
-			yield* tend
-			assert.deepStrictEqual(told, [`drop ${MINI.id}`])
-		}),
-	)
+	for (const [became, change] of [
+		["made a viewer", (board, by) => board.setRole(ADA, "viewer", by)],
+		["removed", (board, by) => board.removePerson(ADA, by, "gone")],
+	] satisfies ReadonlyArray<
+		readonly [string, (board: ReturnType<typeof makeBoard>, by: Actor) => unknown]
+	>) {
+		it.effect(`drops the lines of someone ${became}, and those open to an app they shared`, () =>
+			Effect.gen(function* () {
+				const { board, told, tend } = standing()
+				const BEN = "ben@example.com"
+				board.people.invite(BEN, person(ADA, 1))
+				board.people.join(BEN, "Ben", person(BEN, 1))
+				board.people.setRole(BEN, "owner", person(ADA, 5))
+				board.projects.create({ id: "p1", title: "Web", code: true }, person(ADA, 5), "p")
+				board.projects.edit("p1", "run_script", null, "bun dev", person(ADA, 5), "p-run")
+				board.code.edit("m1", "project", null, "p1", person(ADA, 6), "m-p")
+				board.codeScriptRuns.start("m1", "r1", person(ADA, 7), 7, true)
+				board.codeScriptRuns.told("m1", "r1", { _tag: "Going", port: 39_400 })
+				board.codeScriptRuns.share("m1", "r1", true, person(ADA, 8))
+				yield* tend
+				assert.notInclude(told, `drop ${MINI.id}`)
+				change(board, person(BEN, 9))
+				yield* tend
+				yield* tend
+				assert.lengthOf(
+					told.filter((each) => each === `drop ${MINI.id}`),
+					1,
+				)
+			}),
+		)
+	}
 
 	it.effect("tells a machine of a run an agent starts and stops, each once", () =>
 		Effect.gen(function* () {
