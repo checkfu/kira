@@ -7,7 +7,7 @@ import { MIGRATIONS } from "../src/Tables.ts"
 import { person } from "../src/Values.ts"
 import type { Actor } from "../src/Values.ts"
 import { refusedAs } from "./refused.ts"
-import { memory } from "./sqlite.ts"
+import { memory, unmigrated } from "./sqlite.ts"
 
 // How much a bot does without asking: one choice, which its trust and its agent follow.
 
@@ -115,7 +115,7 @@ describe("how much a bot does without asking", () => {
 	})
 
 	it("is what each bot from before did: trusted or never asked is free, not trusted is usual", () => {
-		const sql = memory()
+		const sql = unmigrated()
 		const step = MIGRATIONS.findIndex((entry) =>
 			entry.includes("ADD COLUMN mode TEXT NOT NULL DEFAULT 'free'"),
 		)

@@ -12,7 +12,7 @@ import { migrate, rows } from "../src/Sql.ts"
 import type { Sql } from "../src/Sql.ts"
 import { MIGRATIONS } from "../src/Tables.ts"
 import { person } from "../src/Values.ts"
-import { memory } from "./sqlite.ts"
+import { memory, unmigrated } from "./sqlite.ts"
 
 const ADA = { headers: { [ACTOR_HEADER]: "ada@example.com" } }
 const BEN = { headers: { [ACTOR_HEADER]: "ben@example.com" } }
@@ -169,7 +169,7 @@ describe("the issue prefix can be changed after the workspace is started", () =>
 	})
 
 	it("a workspace from before keeps the prefix its settings held", () => {
-		const sql = memory()
+		const sql = unmigrated()
 		// every step before the one that made the workspace's own table
 		migrate(
 			sql,

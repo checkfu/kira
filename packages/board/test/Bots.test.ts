@@ -3,7 +3,7 @@ import { makeBoard } from "../src/Board.ts"
 import { migrate } from "../src/Sql.ts"
 import { MIGRATIONS } from "../src/Tables.ts"
 import { person } from "../src/Values.ts"
-import { memory } from "./sqlite.ts"
+import { memory, unmigrated } from "./sqlite.ts"
 
 // What was called an agent in the tables is a bot. The names changed and no row did: a
 // workspace made before the rename opens with what it held, and a backup taken before it
@@ -13,7 +13,7 @@ const ADA = "ada@example.com"
 
 describe("bots, renamed from agents", () => {
 	it("a workspace from before the rename keeps its bots, their mentions and their reviewed days", () => {
-		const sql = memory()
+		const sql = unmigrated()
 		// every migration but the rename, as an older kira left the database
 		const at = MIGRATIONS.findIndex((migration) =>
 			migration.includes("ALTER TABLE agents RENAME TO bots"),
