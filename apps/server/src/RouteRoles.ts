@@ -185,6 +185,7 @@ export const ROUTE_ROLES = {
 	"POST /api/code/sessions/:id/browser": "member",
 	"POST /api/code/sessions/:id/messages": "member",
 	"POST /api/code/sessions/:id/comments": "member",
+	"POST /api/code/sessions/:id/pull-comments": "member",
 	"POST /api/code/sessions/:id/merge": "member",
 	"POST /api/code/sessions/:id/leeway": "member",
 	"POST /api/code/sessions/:id/model": "member",
