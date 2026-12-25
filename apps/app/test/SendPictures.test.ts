@@ -1,5 +1,6 @@
-import { Effect, Layer } from "effect"
-import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
+import { Effect, Exit, Fiber, Layer } from "effect"
+import { HttpClient, HttpClientError, HttpClientRequest, HttpClientResponse } from "effect/http"
+import { TestClock } from "effect/testing"
 import { assert, describe, it } from "vitest"
 import { sendToBot } from "../src/bots/ChatSend.ts"
 
@@ -60,5 +61,54 @@ describe("a message to a bot with a picture", () => {
 		}).pipe(Effect.provide(http), Effect.runPromise)
 		const sent = JSON.parse(posted[1]?.body ?? "{}")
 		assert.deepStrictEqual([sent.text, sent.pictures.length, sent.attached.length], ["", 1, 1])
+	})
+})
+
+// The board took a message and its answer was lost: the page said it was not sent, and pressed
+// again it was a second one.
+describe("a message to a bot with no answer", () => {
+	const losing = (misses: number) => {
+		const bodies: Array<{ readonly text: string; readonly said?: string }> = []
+		const client = HttpClient.make((request) =>
+			Effect.suspend(() => {
+				if (request.body._tag === "Uint8Array") {
+					bodies.push(JSON.parse(new TextDecoder().decode(request.body.body)))
+				}
+				return bodies.length <= misses
+					? Effect.fail(
+							new HttpClientError.HttpClientError({
+								reason: new HttpClientError.TransportError({ request }),
+							}),
+						)
+					: Effect.succeed(HttpClientResponse.fromWeb(request, new Response(null, { status: 204 })))
+			}),
+		).pipe(HttpClient.mapRequest(HttpClientRequest.prependUrl("http://kira")))
+		return { bodies, client }
+	}
+	const sending = (client: HttpClient.HttpClient, text: string) =>
+		Effect.gen(function* () {
+			const sent = yield* Effect.forkChild(
+				Effect.exit(sendToBot(client)({ id: "chat_1", text, said: "a1b2.0" })),
+			)
+			yield* TestClock.adjust("30 seconds")
+			return yield* Fiber.join(sent)
+		}).pipe(Effect.scoped, Effect.provide(TestClock.layer()), Effect.runPromise)
+
+	it("goes again by itself, the same one", async () => {
+		const { bodies, client } = losing(2)
+		assert.isTrue(Exit.isSuccess(await sending(client, "Go on")))
+		assert.deepStrictEqual(
+			bodies.map(({ text, said }) => [text, said]),
+			Array.from({ length: 3 }, () => ["Go on", "a1b2.0"]),
+		)
+	})
+
+	it("is said not to have gone after a few seconds, and a yes at once", async () => {
+		const long = losing(100)
+		assert.isTrue(Exit.isFailure(await sending(long.client, "Go on")))
+		assert.lengthOf(long.bodies, 5)
+		const yes = losing(100)
+		assert.isTrue(Exit.isFailure(await sending(yes.client, "Yes.")))
+		assert.lengthOf(yes.bodies, 1)
 	})
 })

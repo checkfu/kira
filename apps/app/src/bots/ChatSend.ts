@@ -2,7 +2,7 @@ import { Effect, Schema } from "effect"
 import { HttpClientRequest } from "effect/http"
 import type { HttpClient } from "effect/http"
 import { HtmlFiles } from "effect/ui/html"
-import { call } from "../CodeRun.ts"
+import { call, callAgain } from "../CodeRun.ts"
 import { sentAs, wordsFor } from "../SentFiles.ts"
 import type { GivenFile } from "../SentFiles.ts"
 import { picturesOf } from "./Pictures.ts"
@@ -78,7 +78,9 @@ export const sendToBot =
 					// the conversation can show it again
 					const given = yield* Effect.forEach(files, (file) => give(http, id, file))
 					const { text: words, attached } = sentAs(wordsFor(text, others.length), given)
-					yield* call(
+					// a yes or a no may have answered an ask: again, with nothing asked, it is a message
+					const isOnce = said !== undefined && !/^(yes|no)[.!]*$/iu.test(words.trim())
+					yield* callAgain(
 						http,
 						HttpClientRequest.post(`/api/bots/chats/${id}/messages`).pipe(
 							HttpClientRequest.bodyJsonUnsafe({
@@ -90,5 +92,6 @@ export const sendToBot =
 							}),
 						),
 						Schema.Unknown,
+						isOnce,
 					)
 				})
