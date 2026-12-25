@@ -46,8 +46,11 @@ const frame = (key: string) =>
 			),
 		),
 	)
-// the remove confirmation's frame is on the page from the start, closed
-const start = () => Effect.map(HtmlScene.make(Members, {}), (s) => s.expectMount(DialogFrame({})))
+// the remove confirmation's frame is on the page from the start, closed; nobody has made a public link
+const start = () =>
+	Effect.map(HtmlScene.make(Members, {}), (s) =>
+		s.expectMount(DialogFrame({})).loaded("links", { on: true, offers: [], links: [] }),
+	)
 const scene = (work: (s: Effect.Success<ReturnType<typeof start>>) => void) =>
 	Effect.runSync(Effect.scoped(Effect.map(start(), work)))
 const loaded = (s: Effect.Success<ReturnType<typeof start>>) =>
