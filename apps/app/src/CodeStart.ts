@@ -28,7 +28,8 @@ import { ConversationPicker } from "./ConversationPicker.ts"
 import { StartFromPicker } from "./StartFromPicker.ts"
 import { startFromOf } from "./StartFromText.ts"
 import type { StartFromRead } from "./StartFromText.ts"
-import { CodeModels, FolderNames, HostCode } from "./CodeRun.ts"
+import { CodeModels, FolderNames, HostCode, unreadWords } from "./CodeRun.ts"
+import type { Unread } from "./CodeRun.ts"
 import { KeepLeeway, LeewayMenu, ReadLeeway } from "./SessionLeeway.ts"
 import { hasAgentService, ModelKeysOf } from "./ModelKeys.ts"
 import { ConnectMachineLink } from "./CodeConnect.ts"
@@ -149,13 +150,16 @@ type Offered =
 	| { readonly _tag: "Unread"; readonly said: string }
 	| { readonly _tag: "NoAgent" }
 
-export const offeredOn = (setup: AsyncResult.AsyncResult<Arranged, string>): Offered => {
+export const offeredOn = (setup: AsyncResult.AsyncResult<Arranged, Unread>): Offered => {
 	const arranged = Option.getOrUndefined(stillOpen(setup))
 	if (arranged === undefined) {
 		return AsyncResult.isFailure(setup)
 			? {
 					_tag: "Unread",
-					said: Option.getOrElse(AsyncResult.error(setup), () => "It didn't say how it is set up."),
+					said: Option.getOrElse(
+						Option.map(AsyncResult.error(setup), unreadWords),
+						() => "It didn't say how it is set up.",
+					),
 				}
 			: { _tag: "Reading" }
 	}

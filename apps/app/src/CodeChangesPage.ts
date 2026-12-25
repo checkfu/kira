@@ -155,7 +155,7 @@ const isAtWork = ({ life }: Pick<CodeSession, "life">): boolean =>
 
 /** The files a turn changed, once they are read: the answer held may still be another turn's. */
 const workOfTurn = (
-	read: AsyncResult.AsyncResult<TurnWorked, string>,
+	read: AsyncResult.AsyncResult<TurnWorked, unknown>,
 	turn: number,
 ): SessionWork | null =>
 	Option.getOrNull(
