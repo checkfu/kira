@@ -5,7 +5,12 @@ import { SECRET_HOSTS_MOST } from "@kira/board/ProjectSecrets"
 // What the forms for a project's repository access and secrets accept, in the words a person can act
 // on. The limits are the agent service's own.
 
-const GOOD = { name: "NPM_TOKEN", value: "npm-9e22-secret", hosts: "registry.npmjs.org" }
+const GOOD = {
+	name: "NPM_TOKEN",
+	value: "npm-9e22-secret",
+	hosts: "registry.npmjs.org",
+	header: "",
+}
 
 describe("a token or a value", () => {
 	it("is eight characters or more with no spaces, and a line break pasted on the end is dropped", () => {
@@ -27,6 +32,13 @@ const why = (change: Partial<typeof GOOD>) => {
 }
 
 describe("a secret", () => {
+	it("travels in a header of its own where one is named, and in none another thing uses", () => {
+		assert.deepInclude(secretFrom({ ...GOOD, header: " X-Api-Key " }), { header: "X-Api-Key" })
+		for (const header of ["Host", "Cookie", "two words"]) {
+			assert.include(why({ header }), "can't carry a secret")
+		}
+	})
+
 	it("is a name, a value and its exact hosts", () => {
 		assert.deepStrictEqual(secretFrom(GOOD), {
 			_tag: "Valid",

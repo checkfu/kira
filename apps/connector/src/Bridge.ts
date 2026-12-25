@@ -39,6 +39,7 @@ import {
 	COMMITS,
 	COMMITS_AT_REST,
 	TAKES_SERVERS,
+	RUNS_BOTS,
 	PULL_WORDS,
 	KEEPS_TURNS,
 	READS_FILES,
@@ -70,6 +71,8 @@ import * as Semaphore from "effect/Semaphore"
 import * as Stream from "effect/Stream"
 import type { ChildProcessSpawner } from "effect/process/ChildProcessSpawner"
 import type { Scope } from "effect/Scope"
+import { dirname, join } from "node:path"
+import { keptPath } from "./SignIn.ts"
 import type { ArchiveScripts } from "./ArchiveScripts.ts"
 import type { Arranging } from "./Arranging.ts"
 import { makeAcp } from "./Acp.ts"
@@ -549,6 +552,7 @@ export const makeBridge = (
 									prompt: session.prompt ?? null,
 									attached: session.attached,
 									soFar: session.fork?.soFar,
+									about: session.bot?.about,
 									lastSeq: session.lastSeq,
 									kept: yield* readKept(session.id).pipe(
 										Effect.provideService(FileSystem.FileSystem, files),
@@ -933,6 +937,34 @@ export const makeBridge = (
 				return NOT_YET
 			})
 
+		/** Where a bot's agent works: a folder of the bot's own beside the sign-in, the same for all its conversations. */
+		const botFolder = (bot: string) => {
+			const folder = join(dirname(keptPath()), "bots", bot)
+			return Effect.as(files.makeDirectory(folder, { recursive: true, mode: 0o700 }), folder)
+		}
+
+		/** The sessions running here that are a bot's. */
+		const bots = new Set<string>()
+		/**
+		 * Ends each bot's agent that kira no longer names: its person took the bot off this machine, or
+		 * put it away. What is not said is read as over here, unlike a coding session, whose work is kept.
+		 */
+		const endBotsBut = (sessions: ReadonlyArray<MachineSession>) => {
+			const wanted = new Set(
+				sessions.flatMap(({ id, bot, state }) =>
+					bot === undefined || state === "ended" ? [] : [id],
+				),
+			)
+			return Effect.forEach(
+				[...bots].filter((session) => !wanted.has(session)),
+				(session) => {
+					bots.delete(session)
+					return acpSessions.end(session)
+				},
+				{ discard: true },
+			)
+		}
+
 		/** Start an agent for every acp session that waits for one. One at a time, so none starts twice. */
 		const reconcile = one.withPermits(1)(
 			Effect.gen(function* () {
@@ -944,6 +976,7 @@ export const makeBridge = (
 				yield* setups.stopBut(
 					new Set(sessions.filter((s) => s.state !== "ended" && !s.ending).map((s) => s.id)),
 				)
+				yield* endBotsBut(sessions)
 				yield* bringBack(live)
 				// an archived session is not among them: the pictures sent to it go
 				yield* pictures?.clearBut(live) ?? Effect.void
@@ -967,6 +1000,22 @@ export const makeBridge = (
 						continue
 					}
 					if (session.state === "ended" || running.has(session.id)) {
+						continue
+					}
+					if (session.bot !== undefined) {
+						bots.add(session.id)
+						yield* botFolder(session.bot.id).pipe(
+							Effect.matchEffect({
+								onFailure: () =>
+									acpSessions.start(
+										session,
+										options.cwd,
+										agents,
+										"This machine could not make this bot's folder. Check that kira's config folder can be written.",
+									),
+								onSuccess: (folder) => acpSessions.start(session, folder, agents),
+							}),
+						)
 						continue
 					}
 					let kept: string | undefined
@@ -1121,6 +1170,7 @@ export const makeBridge = (
 						ATTACHES,
 						SETS_MODE,
 						SETS_OPTIONS,
+						RUNS_BOTS,
 						RUN_LOGS,
 						...(places === undefined ? [] : [NAMES, KEEPS_TURNS, READS_FILES, WRITES_FILES]),
 						...(pictures === undefined ? [] : [FOLLOW_UP_PICTURES]),

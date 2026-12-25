@@ -358,6 +358,9 @@ const tidied = (kept: Look, look: CSSStyleDeclaration) => {
 	}
 }
 
+/** So far across a box is so far across the drawing in it too. */
+const back = (at: string) => (at.endsWith("%") ? `${-Number.parseFloat(at)}%` : "0px")
+
 /** An address that is a drawing's, by its kind or its name. */
 const DRAWING_AT = /^data:image\/svg|^[^?#]*\.svg(?:[?#]|$)/iu
 const LENGTH = /^-?[\d.]+(?:px|%)$/u
@@ -382,8 +385,6 @@ const drawingBehind = (look: CSSStyleDeclaration) => {
 	) {
 		return undefined
 	}
-	// so far across the box is so far across the drawing too
-	const back = (at: string) => (at.endsWith("%") ? `${-Number.parseFloat(at)}%` : "0px")
 	const place: Look = new Map([
 		["position", "absolute"],
 		["left", left],

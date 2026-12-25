@@ -218,6 +218,62 @@ describe("the door, to a bot that lives in kira", () => {
 		assert.strictEqual(await forwarded?.text(), '{"jsonrpc":"2.0","id":1,"method":"tools/list"}')
 	})
 
+	it("passes a script's key on the same way, so many a minute for each key", async () => {
+		const { sent, ask } = setUp(limiters())
+		const call = (key: string) =>
+			ask("/bot/mcp", { method: "POST", headers: { authorization: `Bearer ${key}` }, body: "{}" })
+		const [one, other] = [`ksk_${"0a".repeat(32)}`, `ksk_${"0b".repeat(32)}`]
+		for (let asked = 0; asked < LIMITS.KEY_LIMIT.simple.limit; asked += 1) {
+			assert.strictEqual((await call(one)).status, 200)
+		}
+		assert.strictEqual((await call(one)).status, 429)
+		assert.strictEqual((await call(other)).status, 200)
+		assert.strictEqual(sent.at(-1)?.headers.get("x-kira-bot-key"), other)
+	})
+
+	it("counts a script by a digest of its key, never the key", async () => {
+		const keys: Array<string> = []
+		const { ask } = setUp({
+			KEY_LIMIT: {
+				limit: async ({ key }) => {
+					keys.push(key)
+					return { success: true }
+				},
+			},
+		})
+		const key = `ksk_${"0a".repeat(32)}`
+		await ask("/bot/mcp", { method: "POST", headers: { authorization: `Bearer ${key}` } })
+		assert.lengthOf(keys, 1)
+		assert.notInclude(keys[0] ?? key, key.slice(4))
+	})
+
+	it("passes a script's calls to bots on to a path of the server's own, whole", async () => {
+		const { sent, ask } = setUp(limiters())
+		const key = `ksk_${"0c".repeat(32)}`
+		const answer = await ask("/api/bots/chats/chat_1?after=4&wait=50", {
+			headers: { authorization: `Bearer ${key}`, [ACTOR_HEADER]: "ada@example.com" },
+		})
+		assert.strictEqual(answer.status, 200)
+		const forwarded = sent.at(-1)
+		const { pathname, search } = new URL(forwarded?.url ?? "")
+		assert.strictEqual(`${pathname}${search}`, "/door/bots/chats/chat_1?after=4&wait=50")
+		assert.strictEqual(forwarded?.headers.get("x-kira-bot-key"), key)
+		assert.isNull(forwarded?.headers.get("authorization") ?? null)
+		assert.isNull(forwarded?.headers.get(ACTOR_HEADER) ?? null)
+		await ask("/api/bots/Max/messages", {
+			method: "POST",
+			headers: { authorization: `Bearer ${key}`, "idempotency-key": "one" },
+			body: '{"message":"hi"}',
+		})
+		assert.strictEqual(new URL(sent.at(-1)?.url ?? "").pathname, "/door/bots/Max/messages")
+		assert.strictEqual(sent.at(-1)?.headers.get("idempotency-key"), "one")
+		assert.strictEqual(await sent.at(-1)?.text(), '{"message":"hi"}')
+		// with no key the server hears nothing
+		const heard = sent.length
+		assert.strictEqual((await ask("/api/bots")).status, 401)
+		assert.lengthOf(sent, heard)
+	})
+
 	it("refuses a call with no key, or something else in its place, and the server hears nothing", async () => {
 		const { sent, ask } = setUp()
 		for (const authorization of [undefined, "Bearer nope", `Bearer ${KEY}x`]) {
@@ -386,6 +442,7 @@ const limiters = (): Limiters => ({
 	CALL_LIMIT: counting(LIMITS.CALL_LIMIT.simple.limit),
 	HOOK_LIMIT: counting(LIMITS.HOOK_LIMIT.simple.limit),
 	GUEST_LIMIT: counting(LIMITS.GUEST_LIMIT.simple.limit),
+	KEY_LIMIT: counting(LIMITS.KEY_LIMIT.simple.limit),
 })
 const from = (address: string) => ({ "cf-connecting-ip": address })
 

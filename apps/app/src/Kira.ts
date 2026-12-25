@@ -59,6 +59,7 @@ export {
 	Contacts,
 	RefusalsOf,
 	DisconnectBot,
+	MakeScriptKey,
 	RenameMe,
 	WorkspacePrefixOf,
 	SetPrefix,
@@ -337,6 +338,9 @@ export {
 } from "./kira/Tables.ts"
 export {
 	ConnectionsOf,
+	ConnectionOffersOf,
+	TakeOffered,
+	DeclineOffered,
 	ConnectionAttach,
 	StartConnection,
 	LabelConnection,

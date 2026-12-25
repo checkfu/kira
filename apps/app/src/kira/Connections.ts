@@ -18,6 +18,39 @@ export class ConnectionsOf extends UiRpc.QueryService<ConnectionsOf>()("kira/Con
 	staleTime: "30 seconds",
 }) {}
 
+/** The apps a bot of the reader's has offered to use, and they have not answered or not finished connecting. */
+export class ConnectionOffersOf extends UiRpc.QueryService<ConnectionOffersOf>()(
+	"kira/ConnectionOffers",
+	{ group: Api, client: KiraClient, tag: "ConnectionOffers", staleTime: "10 seconds" },
+) {}
+
+/** Has the bot take the one the workspace has already; answers whether its tools are confirmed. */
+export class TakeOffered extends AppCommand.Service<TakeOffered>()("kira/TakeOffered", {
+	args: { id: Schema.String },
+	success: Schema.Struct({ working: Schema.Boolean }),
+	error: Failure,
+	invalidates: () => [ConnectionsOf, ConnectionOffersOf],
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client, keyed) =>
+				({ id }) =>
+					Effect.map(
+						UiRpc.wrap(keyed((key) => client.ConnectionOfferTake({ id, key }))),
+						({ state }) => ({ working: state === "working" }),
+					),
+		),
+	)
+}
+
+/** Says not now to a bot's offer. */
+export class DeclineOffered extends UiRpc.CommandService<DeclineOffered>()("kira/DeclineOffered", {
+	group: Api,
+	client: KiraClient,
+	tag: "ConnectionOfferDecline",
+	invalidates: () => [ConnectionOffersOf],
+}) {}
+
 /** Gives one of the person's own agents a server, to be checked. Answers the new connection's id. */
 export class StartConnection extends AppCommand.Service<StartConnection>()("kira/StartConnection", {
 	args: {
@@ -40,15 +73,17 @@ export class StartConnection extends AppCommand.Service<StartConnection>()("kira
 		label: Schema.NullOr(Schema.String),
 		/** what the one connected before is called from now on; null leaves it as it is */
 		other: Schema.NullOr(Schema.Struct({ id: Id, label: Schema.String })),
+		/** the bot's offer it is begun for: that bot takes it */
+		offer: Schema.optional(Schema.String),
 	},
 	success: Id,
 	error: Failure,
-	invalidates: () => [ConnectionsOf],
+	invalidates: () => [ConnectionsOf, ConnectionOffersOf],
 }) {
 	static readonly layer = this.toLayer(
 		withClient(
 			(client, keyed, newId) =>
-				({ other, ...connection }) =>
+				({ other, offer, ...connection }) =>
 					Effect.tap(newId("connection"), (id) =>
 						Effect.andThen(
 							other === null
@@ -59,7 +94,9 @@ export class StartConnection extends AppCommand.Service<StartConnection>()("kira
 										),
 									),
 							UiRpc.wrap(
-								keyed((key) => client.ConnectionStart({ connection: { id, ...connection }, key })),
+								keyed((key) =>
+									client.ConnectionStart({ connection: { id, ...connection }, offer, key }),
+								),
 							),
 						),
 					),
@@ -107,7 +144,7 @@ export class ConfirmTools extends AppCommand.Service<ConfirmTools>()("kira/Confi
 	args: { id: Id, was: Schema.String, tools: Schema.Array(Schema.String) },
 	success: Schema.Void,
 	error: Failure,
-	invalidates: () => [ConnectionsOf],
+	invalidates: () => [ConnectionsOf, ConnectionOffersOf],
 }) {
 	static readonly layer = this.toLayer(
 		withClient(
@@ -128,7 +165,7 @@ export class NameTool extends AppCommand.Service<NameTool>()("kira/NameTool", {
 	args: { id: Id, tool: Schema.String },
 	success: Schema.Void,
 	error: Failure,
-	invalidates: () => [ConnectionsOf],
+	invalidates: () => [ConnectionsOf, ConnectionOffersOf],
 }) {
 	static readonly layer = this.toLayer(
 		withClient(
@@ -258,6 +295,9 @@ export class RevokeStanding extends AppCommand.Service<RevokeStanding>()("kira/R
 /** Everything connections need, read and changed. */
 export const ConnectionsData = together(
 	refreshed(ConnectionsOf, "Connections"),
+	refreshed(ConnectionOffersOf, "ConnectionOffers"),
+	held(TakeOffered),
+	held(DeclineOffered),
 	held(StartConnection),
 	held(LabelConnection),
 	held(ConnectionAttach),

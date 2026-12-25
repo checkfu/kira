@@ -84,6 +84,17 @@ export const tellBots = (
 	}
 }
 
+/** Nothing is kept for a connection that ended: its key would be one nobody uses or sees. */
+export const stillConnected = ({ state }: Pick<Connection, "state">) =>
+	state === "disconnected"
+		? Effect.fail(
+				new Answered({
+					status: 409,
+					message: "This connection is disconnected: connect the server again instead.",
+				}),
+			)
+		: Effect.void
+
 /**
  * `checkfu`: undefined where this workspace has no agent service, which is where a key would go. `web`: asks
  * the connection's own server for its tools with the key it was given.
@@ -149,6 +160,7 @@ export const makeConnectionKeyRoutes = (
 	const toChange = (actor: Actor, id: string) =>
 		Effect.gen(function* () {
 			const found = yield* mineFor(actor, id)
+			yield* stillConnected(found.connection)
 			if (found.bot === null && found.connection.ownAccount !== emailOf(actor.by)) {
 				yield* askBoard(() => board.people.needs("admin", actor))
 			}
@@ -239,6 +251,8 @@ export const makeConnectionKeyRoutes = (
 					)
 				}
 			}
+			// disconnected while the service was asked: this key goes too
+			board.hostKeys.kept(found.connection.id)
 			yield* listSignedIn(
 				board,
 				web,

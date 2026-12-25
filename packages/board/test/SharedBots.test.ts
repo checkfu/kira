@@ -654,6 +654,7 @@ const ROWS = {
 		expect: "NeedsApproval",
 	},
 	CodeSay: { input: () => ({ code: "nothing", text: "Hi" }), expect: "NotFound" },
+	CodeRun: { input: () => ({ code: "nothing", do: "start" }), expect: "NotFound" },
 	TaskAdd: {
 		input: () => ({ prompt: "Morning list", cron: "0 9 * * *", timezone: "UTC" }),
 		expect: "NotYours",
@@ -686,6 +687,10 @@ const ROWS = {
 	WatchRemove: { input: () => ({ watch: "watch_1" }), expect: "NotYours" },
 	InstructionsSet: { input: () => ({ text: "Be terse." }), expect: "NotYours" },
 	SelfSet: { input: () => ({ name: "Scout" }), expect: "NotYours" },
+	ConnectionOffer: {
+		input: () => ({ server: "https://tools.example.com/mcp", why: "To read it" }),
+		expect: "NotYours",
+	},
 	SecretAsk: {
 		input: () => ({
 			name: "KEY_A",

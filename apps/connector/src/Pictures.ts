@@ -135,8 +135,12 @@ export const deliverToAgent = (
 		session,
 		text,
 		attached,
+		before,
 		pictures = [],
-	}: Pick<Extract<ToMachine, { _tag: "say" }>, "session" | "text" | "attached" | "pictures">,
+	}: Pick<
+		Extract<ToMachine, { _tag: "say" }>,
+		"session" | "text" | "attached" | "before" | "pictures"
+	>,
 	storage: Pictures | undefined,
 	attempt?: Attempt,
 ) =>
@@ -148,7 +152,7 @@ export const deliverToAgent = (
 		if (paths.length !== pictures.length) {
 			return yield* Effect.fail("incomplete pictures")
 		}
-		const accepted = yield* runner.say(text, attached, paths, attempt)
+		const accepted = yield* runner.say(text, attached, paths, attempt, before)
 		if (accepted === false) {
 			return yield* Effect.fail("not sent")
 		}

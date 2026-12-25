@@ -19,6 +19,7 @@ import {
 	ConversationHit,
 	ConversationInFull,
 	MentionsRead,
+	CatalogRead,
 	IconsRead,
 	CyclesRead,
 	PullsRead,
@@ -51,16 +52,21 @@ import {
 	TableSummary,
 } from "@kira/board/Door"
 import { runIn } from "@kira/board/CodeSessions"
-import type { DoorCall } from "@kira/board/Door"
+import { RUN_LINES_TOLD, runLinesOf } from "@kira/board/Door"
+import type { CodeRunRead, DoorCall } from "@kira/board/Door"
+import type { MachineHand } from "./MachineRoutes.ts"
 import { DESIGN_GUIDE } from "@kira/board/DesignGuide"
 import { asksForIcons, iconsIn, iconsRead, withIcons } from "@kira/board/Icons"
 import { DesignAsked } from "@kira/board/DesignReads"
 import { QuestionAsked } from "@kira/board/Questions"
 import type { HostReading } from "@kira/board/DoorSchemas"
-import { ASKED_WAIT_MOST, AskedInFull, askedAfter, askedSettled } from "@kira/board/DoorAsked"
+import { ASKED_WAIT_MOST, AskedInFull, askedAfter } from "@kira/board/DoorAsked"
 import type { AskedReading } from "@kira/board/DoorAsked"
 import type { StepsRead } from "@kira/board/DoorRuns"
 import type { TraceStep } from "@kira/board/Automations"
+import { HOW_WORDS } from "@kira/board/Catalog"
+import type { Catalog } from "./CatalogRoutes.ts"
+import { askedReading } from "./AskedReading.ts"
 import type { Checkfu } from "./Checkfu.ts"
 import { answerDesign } from "./DesignAnswers.ts"
 import type { CapturePage } from "./CapturePage.ts"
@@ -395,6 +401,12 @@ const Get = Tool.make("get", {
 					'Words an icon is found by, such as arrow: answers names. DesignDraw draws one where an empty svg names it: <svg data-icon="arrow-right"></svg>',
 			}),
 		),
+		catalog: Schema.optional(
+			Schema.String.check(Schema.isMaxLength(100)).annotate({
+				description:
+					"Words of an app's name, such as notes: the apps a person could connect that match, each with the id ConnectionOffer takes. Their names are outside words",
+			}),
+		),
 		issue: Schema.optional(
 			Schema.String.annotate({
 				description:
@@ -454,7 +466,7 @@ const Get = Tool.make("get", {
 		code: Schema.optional(
 			Schema.String.annotate({
 				description:
-					"A coding session's id, from its address: how it stands, and its agent's latest reply, which is outside words. On kira's host also its turn",
+					"A coding session's id, from its address: how it stands, and its agent's latest reply, which is outside words. On kira's host also its turn; on a machine, the run of its project's script and the last it wrote",
 			}),
 		),
 		conversation: Schema.optional(
@@ -541,6 +553,7 @@ const Get = Tool.make("get", {
 		pulls: Schema.optional(PullsRead),
 		library: Schema.optional(LibraryRead),
 		icons: Schema.optional(IconsRead),
+		catalog: Schema.optional(CatalogRead),
 		picture: Schema.optional(PictureShown),
 		board: Schema.optional(BoardShown),
 		design: Schema.optional(DesignRead),
@@ -811,6 +824,15 @@ const worded = <A, R>(work: Effect.Effect<A, Refused, R>) =>
 		),
 	)
 
+const namesApp = Schema.is(Schema.Struct({ app: Schema.String }))
+/** The most apps one answer of get names: past it, more of the name is asked for. */
+const APPS_SHOWN = 20
+const readRunOf = Schema.decodeUnknownOption(
+	Schema.Struct({ code: Schema.String, do: Schema.Literal("start") }),
+)
+
+/** The commands by which a bot names a model, which the board holds to a price. */
+const MODEL_NAMED: ReadonlySet<string> = new Set(["SelfSet", "TaskAdd", "TaskChange"])
 const namesModel = Schema.is(
 	Schema.Union([
 		Schema.Struct({ model: Schema.String }),
@@ -818,13 +840,12 @@ const namesModel = Schema.is(
 	]),
 )
 
-/** ASKED_AGAIN_AFTER: how often a bot that is waited for is looked at again, in ms. */
-const ASKED_AGAIN_AFTER = 2000
-
 /** What the door reads of the agents' host: a hosted session's turn, and the steps of a run there. */
 type DoorHost = Pick<Checkfu, "latest" | "calls"> &
 	Partial<Pick<Checkfu, "prices" | "askedSince">> & {
 		readonly stepsOf?: (checkfuRun: string) => Effect.Effect<ReadonlyArray<TraceStep>, Refused>
+		/** the apps a person could connect, which a bot reads before it offers one */
+		readonly catalog?: Catalog
 	}
 
 /**
@@ -843,6 +864,8 @@ export const doorHandlers = (
 	keep?: Keep,
 	/** lays a page of another site out; without it, DesignCapture is refused */
 	capture?: CapturePage,
+	/** asks a person's machine of the run of a project's script there; without it, no lines are read */
+	runs?: Pick<MachineHand, "runs" | "runLog">,
 ) => {
 	const door = makeDoor(board, hosted)
 	const eyes = looks ?? { look: unseen, save: unseen, measure: unseen, selections: unseen }
@@ -907,6 +930,50 @@ export const doorHandlers = (
 			}
 			return reading
 		})
+	/** The machines that CodeRun is to start a script on, of those that can now. */
+	const runsOnFor = (asked: ReadonlyArray<{ readonly command: string; readonly input: unknown }>) =>
+		runs === undefined
+			? Effect.undefined
+			: Effect.gen(function* () {
+					const machines = new Set<string>()
+					for (const { command, input } of asked) {
+						const code =
+							command === "CodeRun" ? Option.getOrUndefined(readRunOf(input))?.code : undefined
+						const machine = code === undefined ? null : (board.code.get(code)?.machine ?? null)
+						if (machine !== null && !machines.has(machine) && (yield* runs.runs(machine))) {
+							machines.add(machine)
+						}
+					}
+					return machines
+				})
+	/** A session's run with what its machine says of it now: the last lines it wrote, and where it answers. */
+	const runNow = (session: string, run: CodeRunRead): Effect.Effect<CodeRunRead> =>
+		Effect.gen(function* () {
+			const id = board.codeScriptRuns.wanted(session)?.id
+			const machine = board.code.get(session)?.machine ?? null
+			if (
+				runs === undefined ||
+				id === undefined ||
+				machine === null ||
+				run.state === "starting" ||
+				run.state === "asks"
+			) {
+				return run
+			}
+			const asked = yield* runs.runLog(machine, session, {
+				run: id,
+				after: 0,
+				last: RUN_LINES_TOLD,
+			})
+			if (asked._tag !== "Answered") {
+				return { ...run, unread: "Its machine didn't answer just now." }
+			}
+			if (asked.outcome._tag === "Gone") {
+				return run
+			}
+			const { lines, ports } = asked.outcome.log
+			return { ...run, ports: ports.map(({ port }) => port), lines: runLinesOf(lines) }
+		})
 	/** The steps of a run that is on the host, or why they can't be read; nothing for one kira ran itself. */
 	const stepsRead = (id: string | undefined): Effect.Effect<StepsRead | undefined> => {
 		const on = id === undefined ? null : board.automations.hostRunOf(id)
@@ -963,41 +1030,24 @@ export const doorHandlers = (
 			),
 		)
 
-	/**
-	 * A conversation the caller started, read until its bot is done or the wait is over. The caller is
-	 * admitted anew at each look, so one its person turns off meanwhile is answered no more.
-	 */
-	const askedReading = (given: {
+	/** A conversation the caller started with a bot, waited for as they ask; nothing where they name none. */
+	const askedOf = (given: {
 		readonly chat?: string | undefined
 		readonly after?: string | undefined
 		readonly wait?: number | undefined
-	}) =>
-		Effect.gen(function* () {
-			const { chat } = given
-			const read = host?.askedSince
-			if (chat === undefined || read === undefined) {
-				return undefined
-			}
-			const until = (yield* Clock.currentTimeMillis) + (given.wait ?? 0) * 1000
-			let reading: AskedReading | undefined
-			let going = true
-			while (going) {
-				const { life, after } = yield* answerRead("get", ({ actor }) => ({
-					life: board.botAsks.get(chat, actor).life,
-					after: askedAfter(given.after),
-				}))
-				reading =
-					life._tag === "Running"
-						? yield* Effect.orElseSucceed(read(life.run, after), () => undefined)
-						: undefined
-				const left = until - (yield* Clock.currentTimeMillis)
-				going = !askedSettled(life, reading) && left > 0
-				if (going) {
-					yield* Effect.sleep(Math.min(left, ASKED_AGAIN_AFTER))
-				}
-			}
-			return reading
-		})
+	}): Effect.Effect<AskedReading | undefined, typeof DoorRefused.Type> => {
+		const { chat } = given
+		return chat === undefined || host?.askedSince === undefined
+			? Effect.undefined
+			: askedReading(
+					host.askedSince,
+					answerRead("get", ({ actor }) => ({
+						life: board.botAsks.get(chat, actor).life,
+						after: askedAfter(given.after),
+					})),
+					given.wait ?? 0,
+				)
+	}
 
 	/** An answer with the sentence that messages name the agent, when some do: said after the work, so a read of them counts. */
 	const told = <A extends object>(
@@ -1077,9 +1127,52 @@ export const doorHandlers = (
 	/** The models a bot may change to, read only when one of these commands names one. */
 	const modelsFor = (asked: ReadonlyArray<OneAct>) =>
 		host?.prices !== undefined &&
-		asked.some(({ command, input }) => command === "SelfSet" && namesModel(input))
+		asked.some(({ command, input }) => MODEL_NAMED.has(command) && namesModel(input))
 			? Effect.orElseSucceed(host.prices, () => undefined)
 			: Effect.undefined
+
+	/** The apps these commands offer, each read from the agent service's list; one it can't give is left out. */
+	const appsFor = (asked: ReadonlyArray<OneAct>) => {
+		const catalog = host?.catalog
+		const ids = asked.flatMap(({ command, input }) =>
+			command === "ConnectionOffer" && namesApp(input) ? [input.app.trim()] : [],
+		)
+		return catalog === undefined || ids.length === 0
+			? Effect.undefined
+			: Effect.map(
+					Effect.forEach([...new Set(ids)], (id) => Effect.option(catalog.one(id)), {
+						concurrency: 4,
+					}),
+					(read) =>
+						new Map(
+							read.flatMap((found) =>
+								Option.isSome(found) ? [[found.value.id, found.value] as const] : [],
+							),
+						),
+				)
+	}
+	/** The apps that match words, for get; undefined where the list can't be read. */
+	const catalogRead = (words: string | undefined): Effect.Effect<CatalogRead | undefined> =>
+		words === undefined || host?.catalog === undefined
+			? Effect.undefined
+			: Effect.match(host.catalog.list({ query: words.trim() }), {
+					onFailure: () => undefined,
+					onSuccess: (listed) => {
+						if (listed._tag === "Unavailable") {
+							return undefined
+						}
+						const rows = [...listed.popular, ...listed.rows]
+						return {
+							apps: rows.slice(0, APPS_SHOWN).map(({ id, name, domain, how }) => ({
+								id,
+								name,
+								site: domain,
+								signsIn: how === null ? null : HOW_WORDS[how],
+							})),
+							more: rows.length > APPS_SHOWN || listed.next !== null,
+						}
+					},
+				})
 
 	/**
 	 * Runs commands once the pictures and fonts they name by web address are files of the design's.
@@ -1091,7 +1184,12 @@ export const doorHandlers = (
 		work: (ready: ReadonlyArray<OneAct>, caller: DoorCall) => A,
 	) =>
 		Effect.gen(function* () {
-			const caller = { ...(yield* call), models: yield* modelsFor(asked) }
+			const caller = {
+				...(yield* call),
+				models: yield* modelsFor(asked),
+				apps: yield* appsFor(asked),
+				runsOn: yield* runsOnFor(asked),
+			}
 			const commands = yield* Effect.forEach(asked, withItsIcons)
 			if (web === undefined) {
 				return yield* Effect.fromResult(answering(() => work(commands, caller)))
@@ -1161,12 +1259,13 @@ export const doorHandlers = (
 			Effect.gen(function* () {
 				const reading = yield* readingOf(given.code)
 				const steps = yield* stepsRead(given.run)
-				const asked = yield* askedReading(given)
+				const asked = yield* askedOf(given)
 				const words = given.icons
 				const icons =
 					words === undefined ? undefined : yield* Effect.map(ICONS, (set) => iconsRead(set, words))
+				const catalog = yield* catalogRead(given.catalog)
 				const { answer, caller } = yield* answerRead("get", (asking) => ({
-					answer: told(asking, door.get(given, asking, reading, steps, icons, asked)),
+					answer: told(asking, door.get(given, asking, reading, steps, icons, asked, catalog)),
 					caller: asking,
 				}))
 				if (answer.picture !== undefined) {
@@ -1199,6 +1298,10 @@ export const doorHandlers = (
 						answerDesign(board, eyes, design.id, asked, origin, caller.actor),
 					)
 					return { ...answer, design: { ...design, read } }
+				}
+				if (answer.code?.run !== undefined) {
+					const run = yield* runNow(answer.code.id, answer.code.run)
+					return { ...answer, code: { ...answer.code, run } }
 				}
 				const pictures = yield* picturesOf(answer.issue?.key, caller)
 				if (pictures.length > 0) {
@@ -1240,8 +1343,10 @@ export const doorMcp = (
 	keep?: Keep,
 	/** lays a page of another site out; without it, DesignCapture is refused */
 	capture?: CapturePage,
+	/** asks a person's machine of the run of a project's script there; without it, no lines are read */
+	runs?: Pick<MachineHand, "runs" | "runLog">,
 ) => {
-	const handlers = doorHandlers(board, names, hosted, host, bytesOf, looks, keep, capture)
+	const handlers = doorHandlers(board, names, hosted, host, bytesOf, looks, keep, capture, runs)
 	return McpServer.toolkit(DoorTools).pipe(
 		Layer.provide(handlers),
 		Layer.provideMerge(

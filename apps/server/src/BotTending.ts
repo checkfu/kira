@@ -15,7 +15,7 @@ import type { SkillOnHost } from "@kira/board/Skills"
 import { skillFile } from "./SkillFile.ts"
 import { recovering } from "./Recover.ts"
 import { Board, Pulse } from "./Services.ts"
-import { signInsOf } from "./ToolCredentials.ts"
+import { leavingWith, signInsOf } from "./ToolCredentials.ts"
 import type { KeptCredential, SignIn } from "./ToolCredentials.ts"
 import { serverNameOf, WORKSPACE } from "@kira/board/Connections"
 import type { Connection } from "@kira/board/Connections"
@@ -23,6 +23,8 @@ import type { Listed, Refused } from "./McpTools.ts"
 
 /** How many bots, and chats, one look at the board may ask the host about. */
 const BOTS_A_TEND = 5
+/** How many keys to find, and to remove: fewer, so ones the host keeps refusing leave room for the bots. */
+const KEYS_A_TEND = 2
 
 /** How long what a bot's vault holds is believed, unless the bot's row moved (a key was set or taken). */
 const KEYS_KEPT = 60_000
@@ -126,6 +128,7 @@ export const makeBotTending = (
 				| "forks"
 				| "makeTeammateKey"
 				| "dropVault"
+				| "removeKey"
 				| "revokeChannel"
 				| "makeFolder"
 				| "dropFolder"
@@ -133,6 +136,8 @@ export const makeBotTending = (
 				| "archiveAgent"
 				| "archiveAutomation"
 				| "credentials"
+				| "modelsBeside"
+				| "prices"
 		  >
 		| undefined,
 	later: (work: Effect.Effect<void>) => Effect.Effect<void>,
@@ -162,6 +167,7 @@ const tending = (
 				| "forks"
 				| "makeTeammateKey"
 				| "dropVault"
+				| "removeKey"
 				| "revokeChannel"
 				| "makeFolder"
 				| "dropFolder"
@@ -169,6 +175,8 @@ const tending = (
 				| "archiveAgent"
 				| "archiveAutomation"
 				| "credentials"
+				| "modelsBeside"
+				| "prices"
 		  >
 		| undefined,
 	later: (work: Effect.Effect<void>) => Effect.Effect<void>,
@@ -187,6 +195,7 @@ const tending = (
 		effort: work.bot.effort,
 		mode: work.bot.mode,
 		toolsOff: work.bot.toolsOff,
+		secrets: work.secrets,
 		person: board.people.get(work.bot.owner)?.name ?? work.bot.owner,
 		again: work.bot.remadeAt,
 	})
@@ -350,6 +359,66 @@ const tending = (
 			Effect.catch((error) =>
 				Effect.as(
 					Effect.logWarning("bots: a vault could not be dropped", { vault, why: failureOf(error) }),
+					false,
+				),
+			),
+		)
+
+	/** A key or a sign-in the board let go of: removed on the host, then let go here. */
+	const removeKey = (
+		key: ReturnType<TheBoard["hostKeys"]["gone"]>[number],
+	): Effect.Effect<boolean> =>
+		Effect.suspend(() => checkfu.removeKey(key.vault, key.credential)).pipe(
+			Effect.timeout(ASK_FOR),
+			Effect.andThen(Effect.sync(() => board.hostKeys.removed(key))),
+			Effect.as(true),
+			// the host down: the key stays queued, as a vault does
+			Effect.catch((error) =>
+				Effect.as(
+					Effect.logWarning("bots: a key could not be removed", { ...key, why: failureOf(error) }),
+					false,
+				),
+			),
+		)
+
+	/** What a disconnected connection leaves in its vault: found there, and let go of. */
+	const findLeft = (id: string): Effect.Effect<boolean> =>
+		Effect.gen(function* () {
+			const connection = board.connections.get(id)
+			// a bot off the host has no vault: it went whole, or was never made
+			const vault =
+				connection?.state !== "disconnected"
+					? null
+					: connection.owner === WORKSPACE
+						? board.settings.workspaceVaultId()
+						: (board.hosted.onHost(connection.owner)?.vault ?? null)
+			if (connection === undefined || vault === null) {
+				board.hostKeys.found(id, [])
+				return true
+			}
+			const held = yield* checkfu.credentials(vault).pipe(
+				Effect.timeout(ASK_FOR),
+				Effect.catchIf(
+					(error) => forgets(error, [vault]),
+					() => Effect.succeed([]),
+				),
+			)
+			board.hostKeys.found(
+				id,
+				leavingWith(held, connection, board.connections.list(connection.owner)).map((each) => ({
+					vault,
+					credential: each.id,
+				})),
+			)
+			return true
+		}).pipe(
+			// the host down: the connection stays queued, as a vault does
+			Effect.catch((error) =>
+				Effect.as(
+					Effect.logWarning("bots: a connection's keys could not be looked for", {
+						connection: id,
+						why: failureOf(error),
+					}),
 					false,
 				),
 			),
@@ -732,6 +801,26 @@ const tending = (
 			: Effect.map(vaultsWith(vault), (vaults) => signInsIn(told, working, vaults))
 	}
 
+	/**
+	 * Why a chat can't run on the model asked for it alone; null when it can, or none was asked for.
+	 * Its bot's agent holds one provider's key, so another provider's model would be refused or paid by
+	 * somebody else; and what a model with no price costs could not be held to its bot's limit.
+	 */
+	const cannotRunOn = ({ chat, model, ownModel }: UnstartedChat) =>
+		Effect.gen(function* () {
+			if (ownModel === null) {
+				return null
+			}
+			if (!(yield* checkfu.modelsBeside(model)).includes(ownModel)) {
+				return `This bot can't run on ${ownModel}: the agent service doesn't list it, or it is another provider's. Pick another model for this step.`
+			}
+			const at = yield* Clock.currentTimeMillis
+			return board.botBudgets.standing(chat.bot, at)._tag !== "None" &&
+				typeof (yield* checkfu.prices).get(ownModel) !== "number"
+				? `This bot has a monthly limit, and ${ownModel} has no known price to hold to it. Pick another model for this step.`
+				: null
+		}).pipe(Effect.timeout(ASK_FOR))
+
 	/** What a conversation's own session starts with: what its bot keeps and knows for its person now. */
 	const startOf = ({
 		chat,
@@ -743,6 +832,7 @@ const tending = (
 		toolsOff,
 		teammate,
 		door,
+		ownModel,
 	}: UnstartedChat) =>
 		Effect.gen(function* () {
 			const kept = yield* gatherKept(board, checkfu, chat.bot, chat.person)
@@ -756,6 +846,7 @@ const tending = (
 				recalled: board.botRecall.toTell(chat.id, first, yield* Clock.currentTimeMillis),
 				teammate: teammate && door !== null ? { door, mode, toolsOff } : null,
 				signIns: teammate ? [] : yield* signInsNow(chat.bot, vault),
+				model: ownModel,
 			}
 			board.hosted.starting(chat.id, start)
 			return start
@@ -768,7 +859,7 @@ const tending = (
 	const freshSession = (waiting: UnstartedChat) =>
 		Effect.gen(function* () {
 			const { chat, first, sentWith } = waiting
-			const { recalled, teammate, ...start } = waiting.starting ?? (yield* startOf(waiting))
+			const { recalled, teammate, model, ...start } = waiting.starting ?? (yield* startOf(waiting))
 			board.botAsks.going(chat.id, yield* Clock.currentTimeMillis)
 			const run = yield* checkfu.startChat({
 				...start,
@@ -778,6 +869,7 @@ const tending = (
 				...(recalled.length === 0 ? {} : { notes: [{ _tag: "Recalled", notes: recalled }] }),
 				...(sentWith === null ? {} : keptOpening(sentWith)),
 				...(teammate === null ? {} : { teammate }),
+				...(model === null ? {} : { model }),
 			})
 			return { run, after: 0, recalled }
 		}).pipe(
@@ -808,6 +900,12 @@ const tending = (
 				return
 			}
 			const { from } = waiting
+			const unfit = starting === null ? yield* cannotRunOn(waiting) : null
+			if (unfit !== null) {
+				const at = yield* Clock.currentTimeMillis
+				board.hosted.failChat(chat.id, unfit, at)
+				return
+			}
 			if (chat.asideOf !== null && (from === null || !(yield* checkfu.forks))) {
 				const at = yield* Clock.currentTimeMillis
 				board.hosted.failChat(chat.id, NO_ASIDES, at)
@@ -911,6 +1009,12 @@ const tending = (
 			...board.hosted
 				.vaultsGone(BOTS_A_TEND)
 				.map((vault) => [`vault:${vault}`, dropVault(vault)] as const),
+			...board.hostKeys
+				.disconnected(KEYS_A_TEND)
+				.map((id) => [`left:${id}`, findLeft(id)] as const),
+			...board.hostKeys
+				.gone(KEYS_A_TEND)
+				.map((key) => [`host-key:${key.vault}:${key.credential}`, removeKey(key)] as const),
 			...[board.chatChannels, board.projectChat].flatMap((links) =>
 				links
 					.over(BOTS_A_TEND)

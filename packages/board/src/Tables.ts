@@ -3860,6 +3860,59 @@ WHEN old.copy IS NOT NULL BEGIN
 	INSERT OR IGNORE INTO bot_watch_copies_gone (copy) VALUES (old.copy);
 END;
 `,
+	// whether a bot's vault holds a secret of its own: neither its name nor anything of its value, which
+	// the agent service keeps. What it asks before may follow from it (HostedBots.ts, holdsSecrets)
+	`
+ALTER TABLE hosted_bots ADD COLUMN secrets INTEGER NOT NULL DEFAULT 0;
+`,
+	// the keys people made for their own scripts, each a connected app (ScriptKeys.ts): the key's digest,
+	// which no backup holds, so a workspace brought back from one has the app and a key that opens nothing
+	`
+CREATE TABLE script_keys (
+	bot TEXT PRIMARY KEY,
+	digest TEXT UNIQUE
+) STRICT;
+`,
+	// a bot offering to use an app, as a card in its person's chat (ConnectionOffers.ts): the chat it
+	// was in, and the connection its person began for it
+	`
+CREATE TABLE connection_offers (
+	id TEXT PRIMARY KEY,
+	bot TEXT NOT NULL,
+	person TEXT NOT NULL,
+	chat TEXT,
+	app TEXT,
+	name TEXT NOT NULL,
+	address TEXT NOT NULL,
+	why TEXT NOT NULL,
+	asked_at INTEGER NOT NULL,
+	outside INTEGER NOT NULL DEFAULT 0,
+	connection TEXT,
+	ended_at INTEGER,
+	ended TEXT
+) STRICT;
+CREATE INDEX connection_offers_bot ON connection_offers (bot, person, asked_at);
+`,
+	// whether a secret a bot asked for is to be its own, for its commands, not its person's automations
+	`
+ALTER TABLE secret_asks ADD COLUMN own INTEGER NOT NULL DEFAULT 0;
+`,
+	// keys the agent service holds that kira let go of, until the service has removed them, and the
+	// connections whose own have still to be found there (HostKeys.ts). Those disconnected before this
+	// left theirs behind, so they are looked for too
+	`
+CREATE TABLE host_keys_gone (
+	vault TEXT NOT NULL,
+	credential TEXT NOT NULL,
+	PRIMARY KEY (vault, credential)
+) STRICT, WITHOUT ROWID;
+CREATE TABLE connections_gone (connection TEXT PRIMARY KEY) STRICT, WITHOUT ROWID;
+CREATE TRIGGER connections_gone_disconnected AFTER UPDATE OF state ON connections
+WHEN new.state = 'disconnected' BEGIN
+	INSERT OR IGNORE INTO connections_gone (connection) VALUES (new.id);
+END;
+INSERT INTO connections_gone (connection) SELECT id FROM connections WHERE state = 'disconnected';
+`,
 	`
 -- a session its person let start others; the session that started one, and how that one worked, as JSON
 -- (AgentBegins in MachineWords.ts); and the session that asked for a yes

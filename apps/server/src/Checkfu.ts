@@ -39,6 +39,8 @@ import {
 	RUN_GONE,
 } from "@kira/board/CodeFeed"
 import type { CodeEvent, TurnTokens } from "@kira/board/CodeFeed"
+import { FORM_TOOL } from "@kira/board/ServerForms"
+import type { ServerForm } from "@kira/board/ServerForms"
 import type { Graph } from "@kira/board/AutomationGraph"
 import type { NewSecret } from "@kira/board/SecretRefs"
 import * as Cause from "effect/Cause"
@@ -87,6 +89,7 @@ import {
 	HostResource,
 	StoredEvent,
 	codeEventOf,
+	formOf,
 	lostEventOf,
 	readStreamData,
 	saidIn,
@@ -464,6 +467,14 @@ const VaultCredential = Schema.Struct({
 		mcp_server_url: Schema.optional(Schema.String),
 		scope: Schema.optional(
 			Schema.Struct({ match: Schema.String, targets: Schema.Array(Schema.String) }),
+		),
+		/** how it is attached to a request; a header's name and what it holds, {token} among it */
+		send: Schema.optional(
+			Schema.Struct({
+				type: Schema.String,
+				name: Schema.optional(Schema.String),
+				value: Schema.optional(Schema.String),
+			}),
 		),
 	}),
 	archived_at: Schema.optional(Schema.NullOr(Schema.String)),
@@ -904,6 +915,8 @@ export interface HostAsk {
 	readonly input: string
 	/** the server a connected tool belongs to, by the agent's name for it; none for the host's own tools */
 	readonly server?: string
+	/** what the server asks its person to fill in, where that is what the call waits on */
+	readonly form?: ServerForm
 }
 
 /** How long what a host's OpenAPI document says is kept, and how soon one that could not be read is asked again. */
@@ -2178,16 +2191,20 @@ export const makeCheckfu = (
 			)
 
 		/**
-		 * Puts a secret for a project's sessions in its vault: a variable on the machine that holds a
-		 * placeholder, whose token the host adds, outside the machine, to https requests to the hosts
-		 * named and no others. The value is in this one request and nowhere else.
+		 * Puts a secret for the sessions given a vault, a project's or a bot's own, in it: a variable on
+		 * the machine that holds a placeholder, whose token the host adds, outside the machine, to https
+		 * requests to the hosts named and no others. The value is in this one request and nowhere else.
 		 */
-		const addProjectSecret = (
+		const addSecret = (
 			vault: string,
 			secret: {
 				readonly name: string
 				readonly hosts: ReadonlyArray<string>
-				readonly project: string
+				/** the header it travels in, and what comes before it there */
+				readonly header: string
+				readonly before: string
+				/** what kira says of it: which kind it is, and whose */
+				readonly kept: Readonly<Record<string, string>>
 				readonly by: string
 			},
 			value: Redacted.Redacted,
@@ -2197,15 +2214,12 @@ export const makeCheckfu = (
 				HttpClientRequest.post(`/v1/vaults/${vault}/credentials`).pipe(
 					HttpClientRequest.bodyJsonUnsafe({
 						display_name: secret.name,
-						metadata: {
-							kira_key: "project_secret",
-							kira_project: secret.project,
-							kira_set_by: secret.by.slice(0, 100),
-						},
+						metadata: { ...secret.kept, kira_set_by: secret.by.slice(0, 100) },
 						auth: {
 							type: "environment_variable",
 							name: secret.name,
 							allowed_hosts: secret.hosts,
+							send: { type: "header", name: secret.header, value: `${secret.before}{token}` },
 							token: Redacted.value(value),
 						},
 					}),
@@ -2969,7 +2983,11 @@ export const makeCheckfu = (
 							) {
 								calls.set(event.custom_tool_use_id, null)
 							} else if (requested?.has(event.id) && !calls.has(event.id)) {
-								if (
+								const form = formOf(event)
+								const server = event.mcp_server_name ?? undefined
+								if (form !== undefined && server !== undefined) {
+									calls.set(event.id, { id: event.id, tool: FORM_TOOL, input: "", server, form })
+								} else if (
 									event.type === "agent.custom_tool_use" &&
 									event.name !== ASK_TOOL &&
 									event.name !== PROPOSE_PLAN_TOOL
@@ -2984,9 +3002,7 @@ export const makeCheckfu = (
 										id: event.id,
 										tool: event.name ?? "a tool",
 										input: askInput(event.input),
-										...(event.mcp_server_name === null || event.mcp_server_name === undefined
-											? {}
-											: { server: event.mcp_server_name }),
+										...(server === undefined ? {} : { server }),
 									})
 								}
 							}
@@ -3213,6 +3229,8 @@ export const makeCheckfu = (
 					(event) =>
 						event.type === "agent.custom_tool_use" &&
 						event.name === tool &&
+						// a connected server's tool may have the same name: its form is its person's to answer
+						formOf(event) === undefined &&
 						!answered.has(event.id),
 				)
 			})
@@ -3425,10 +3443,14 @@ export const makeCheckfu = (
 			})
 
 		/** All a bot's tools, or the door's alone where the release has no browser or web tools. */
-		const botToolsHere = (mode: BotMode = "free", off: ToolsOff = []) =>
+		const botToolsHere = ({
+			mode = "free",
+			toolsOff = [],
+			secrets = false,
+		}: Partial<BotOnHost> = {}) =>
 			Effect.map(hostCan, ({ botTools: web }) =>
 				web
-					? { tools: botToolsFor(mode, off), doorOnly: false }
+					? { tools: botToolsFor(mode, toolsOff, secrets), doorOnly: false }
 					: { tools: doorTools, doorOnly: true },
 			)
 		const makeBot = (bot: BotOnHost, door: string, key: string) =>
@@ -3445,7 +3467,7 @@ export const makeCheckfu = (
 					url,
 					key,
 				})
-				const { tools, doorOnly } = yield* botToolsHere(bot.mode, bot.toolsOff)
+				const { tools, doorOnly } = yield* botToolsHere(bot)
 				const effort = (yield* hostCan).botEffort ? (bot.effort ?? null) : null
 				const agent = yield* json(
 					Created,
@@ -3947,7 +3969,7 @@ export const makeCheckfu = (
 			},
 		) =>
 			Effect.gen(function* () {
-				const { tools, doorOnly } = yield* botToolsHere(bot.mode, bot.toolsOff)
+				const { tools, doorOnly } = yield* botToolsHere(bot)
 				const change = (version: number, body: AgentChange) =>
 					send(
 						HttpClientRequest.post(`/v1/agents/${agent}`).pipe(
@@ -4046,10 +4068,12 @@ export const makeCheckfu = (
 			}
 			/** the sign-ins of its connected apps, each named: the vaults they are in are not the session's */
 			readonly signIns?: ReadonlyArray<SignIn>
+			/** the model it runs on in place of its agent's; null or left out for its agent's */
+			readonly model?: string | null
 		}) =>
 			Effect.gen(function* () {
 				const environment_id = yield* botEnvironmentId
-				const { folder = null } = options
+				const { folder = null, model = null } = options
 				const resources = [
 					...(options.files ?? []).map(({ file, path }) => ({
 						type: "file",
@@ -4084,21 +4108,26 @@ export const makeCheckfu = (
 						HttpClientRequest.setHeader("idempotency-key", options.attempt),
 						HttpClientRequest.bodyJsonUnsafe({
 							agent:
-								options.teammate === undefined
+								options.teammate === undefined && model === null
 									? options.agent
 									: {
 											type: "agent",
 											id: options.agent,
-											// each is the whole list, in place of the agent's own
 											overrides: {
-												mcp_servers: [
-													{
-														type: "url",
-														name: DOOR_SERVER,
-														url: `${options.teammate.door.replace(/\/+$/u, "")}${BOT_DOOR_PATH}`,
-													},
-												],
-												tools: botToolsFor(options.teammate.mode, options.teammate.toolsOff),
+												...(model === null ? {} : { model }),
+												// each is the whole list, in place of the agent's own
+												...(options.teammate === undefined
+													? {}
+													: {
+															mcp_servers: [
+																{
+																	type: "url",
+																	name: DOOR_SERVER,
+																	url: `${options.teammate.door.replace(/\/+$/u, "")}${BOT_DOOR_PATH}`,
+																},
+															],
+															tools: botToolsFor(options.teammate.mode, options.teammate.toolsOff),
+														}),
 											},
 										},
 							environment_id,
@@ -4661,7 +4690,7 @@ export const makeCheckfu = (
 			findProjectVault,
 			projectVault,
 			addRepoAccess,
-			addProjectSecret,
+			addSecret,
 			capRead,
 			carryOn,
 			goOnWith,
@@ -4856,7 +4885,7 @@ export const makeCheckfu = (
 					],
 					`kira-ask-${ask}`,
 				),
-			/** An answer to the agent's question: the call's result, the words its person gave. */
+			/** An answer to the agent's question, or to a server's form: the call's result, as its person gave it. */
 			answerQuestion: (session: string, ask: string, text: string) =>
 				post(
 					session,

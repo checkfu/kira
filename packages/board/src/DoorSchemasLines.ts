@@ -1,3 +1,4 @@
+import type { CatalogDetail } from "./Catalog.ts"
 import type { Captured } from "./WebPage.ts"
 import type { Unread } from "./FromWeb.ts"
 import { isList, isRecord } from "./JsonValues.ts"
@@ -52,6 +53,7 @@ export const SAID = new Map(
 		purged: "erased it",
 		said: "said something to it",
 		unsent: "dropped something said to it, unsent",
+		run: "started or stopped its project's run script",
 	}),
 )
 
@@ -188,6 +190,10 @@ export interface DoorCall {
 	 * where that is not known; the first is the usual one. Read only for a command that names a model.
 	 */
 	readonly models?: ReadonlyMap<string, number | null> | undefined
+	/** The apps this call's offers name, as the agent service lists them; read only for those. */
+	readonly apps?: ReadonlyMap<string, CatalogDetail> | undefined
+	/** The machines, of those a CodeRun of this call is for, that can run a script now; left out where nobody looked. */
+	readonly runsOn?: ReadonlySet<string> | undefined
 	/** The yes that makes a public link: the digest of its secret, and who said it. Never an agent's. */
 	readonly guest?: { readonly digest: string; readonly by: string } | undefined
 	/** A new record's id. */
@@ -201,10 +207,12 @@ export interface DoorCall {
 			| "doc"
 			| "code"
 			| "say"
+			| "run"
 			| "automation"
 			| "task"
 			| "watch"
 			| "ask"
+			| "offer"
 			| "label"
 			| "milestone"
 			| "cycle"

@@ -35,7 +35,8 @@ import type { Board } from "./Board.ts"
 import { personsOwn } from "./Approvals.ts"
 import { makeDoor } from "./Door.ts"
 import { GUEST_PATH } from "./PublicLinks.ts"
-import { automationHookPath, newHookSecret, newMailSecret } from "./HookSecret.ts"
+import { SCRIPT_KEY_STARTS } from "./Connect.ts"
+import { automationHookPath, digestOf, newHookSecret, newMailSecret } from "./HookSecret.ts"
 import { forFiling } from "./IssueTemplates.ts"
 import { emailOf, personOnly } from "./People.ts"
 import { ADDED_WITH } from "./Records.ts"
@@ -468,6 +469,16 @@ export const handlers = (
 			),
 		BotNames: (_) => acting(() => board.bots.names()),
 		BotDisconnect: ({ id }) => acting((actor) => board.disconnectBot(id, actor)),
+		ScriptKeyMake: ({ name }) =>
+			Effect.gen(function* () {
+				const id = `agent_${(yield* newHookSecret).secret.slice(0, 32)}`
+				const key = `${SCRIPT_KEY_STARTS}${(yield* newHookSecret).secret}`
+				const digest = yield* digestOf(key)
+				return yield* acting((actor) => ({
+					bot: board.scriptKeys.make(id, name, digest, actor),
+					key,
+				}))
+			}),
 		Pulse: (_) => acting(() => board.pulse()),
 		HostedBots: (_) => acting((actor) => board.hosted.of(personFor(actor))),
 		HostedBotsShared: (_) => acting((actor) => board.hosted.sharedWith(personFor(actor))),
@@ -1076,19 +1087,40 @@ export const handlers = (
 				}
 				return found
 			}),
-		ConnectionStart: ({ connection, key }) =>
-			acting((actor) => board.connections.start(connection, actor, key)),
+		ConnectionStart: ({ connection, offer, key }) =>
+			acting((actor) =>
+				board.atomically(() => {
+					const begun = board.connections.start(connection, actor, key)
+					if (offer !== undefined) {
+						board.connectionOffers.begun(offer, begun, actor, key)
+					}
+					return begun
+				}),
+			),
+		ConnectionOffers: ({ bot }) => acting((actor) => board.connectionOffers.of(bot, actor)),
+		ConnectionOfferTake: ({ id, key }) =>
+			acting((actor) => board.connectionOffers.take(id, actor, key)),
+		ConnectionOfferDecline: ({ id }) =>
+			acting((actor) => board.connectionOffers.declined(id, actor)),
 		ConnectionAttach: ({ id, bot, on, key }) =>
 			acting((actor) => board.connections.attach(id, bot, on, actor, key)),
 		ConnectionConfirm: ({ id, was, tools, key }) =>
-			acting((actor) => board.connections.confirm(id, was, tools, actor, key)),
+			acting((actor) => {
+				const confirmed = board.connections.confirm(id, was, tools, actor, key)
+				board.connectionOffers.confirmed(id, actor.at)
+				return confirmed
+			}),
 		ConnectionToolName: ({ id, tool, key }) =>
 			Effect.flatMap(
 				acting((actor) => board.connections.toolToName(id, tool, actor)),
 				(found) =>
 					Effect.flatMap(checkTool(found, tool), (problem) =>
 						problem === null
-							? acting((actor) => board.connections.nameTool(id, tool, actor, key))
+							? acting((actor) => {
+									const named = board.connections.nameTool(id, tool, actor, key)
+									board.connectionOffers.confirmed(id, actor.at)
+									return named
+								})
 							: Effect.fail(refusal("BadInput", problem)),
 					),
 			),
