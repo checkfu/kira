@@ -333,15 +333,19 @@ export const makeCodeWaiting = (
 		 */
 		next: (session: string): WaitingMessage | undefined => {
 			// a bot that is retired or gone is told nothing more, nor is one its person may no longer use;
-			// one that is paused is told once it is resumed
+			// one that is paused is told once it is resumed. One that ended on its person's machine is over
 			if (
 				any(
 					sql,
 					`SELECT 1 FROM code_sessions c JOIN bots b ON b.id = c.bot JOIN hosted_bots h ON h.bot = c.bot
-					WHERE c.id = ? AND (b.connected = 0 OR b.paused = 1 OR NOT ${reachedBy("c.owner")})`,
+					WHERE c.id = ? AND (b.connected = 0 OR b.paused = 1 OR c.state IS 'ended' OR NOT ${reachedBy("c.owner")})`,
 					session,
 				)
 			) {
+				return undefined
+			}
+			// one that is archived is told once it is restored
+			if (any(sql, "SELECT 1 FROM code_sessions WHERE id = ? AND archived = 1", session)) {
 				return undefined
 			}
 			const [oldest] = queued(session)
@@ -427,7 +431,7 @@ export const makeCodeWaiting = (
 			)
 		},
 
-		/** A bot's chats at rest with a message that can go: none its person put away or began anew. */
+		/** A bot's chats at rest with a message that can go: none its person put away or began anew, or that ended on a machine. */
 		chatsToSend: (take: number): ReadonlyArray<{ readonly chat: string; readonly run: string }> =>
 			rows(
 				sql,
@@ -437,10 +441,16 @@ export const makeCodeWaiting = (
 				CROSS JOIN code_sessions s ON s.id = waits.session JOIN bots b ON b.id = s.bot
 				JOIN hosted_bots h ON h.bot = s.bot
 				LEFT JOIN hosted_bot_keys k ON k.bot = s.bot AND k.person = s.owner
+<<<<<<< HEAD
 				WHERE s.standing = 'idle' AND s.checkfu IS NOT NULL AND s.archived = 0 AND ${MAY_ACT_NOW("b")}
 				-- a teammate's chat goes on only while its person shares the bot, as one is begun; one that
 				-- somebody else woke, on its own key
 				AND (s.personal = 1 OR (${reachedBy("s.owner")} AND k.key_digest IS NOT NULL))
+=======
+				WHERE s.standing = 'idle' AND s.checkfu IS NOT NULL AND s.archived = 0 AND s.state IS NOT 'ended' AND ${MAY_ACT_NOW("b")}
+				-- a teammate's chat goes on only while its person shares the bot, as one is begun
+				AND (s.owner = b.owner OR (${reachedBy("s.owner")} AND k.key_digest IS NOT NULL))
+>>>>>>> origin/main
 				AND (SELECT w.held IS NULL AND w.sending_at IS NULL FROM code_waiting w
 					WHERE w.session = s.id ORDER BY w.at, w.rowid LIMIT 1) = 1
 				ORDER BY s.updated_at, s.id LIMIT ?`,

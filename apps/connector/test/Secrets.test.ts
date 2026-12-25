@@ -1,5 +1,5 @@
 import { assert, describe, it } from "vitest"
-import { withoutKeys, withoutSecrets, withoutSecretsGiven } from "../src/Secrets.ts"
+import { hidingIn, withoutKeys, withoutSecrets } from "../src/Secrets.ts"
 
 // What a person reads when they are asked to allow a command. A yes is for what the card says, so nothing
 // that might run is taken out of it, whatever it is named or looks like. The keys here are made up, and put
@@ -74,38 +74,37 @@ describe("a command its person is asked to allow", () => {
 		)
 	})
 
-	it("goes without a plain secret too where others read it, and still shows what would run", () => {
-		for (const [command, shown] of [
-			["mysql --password hunter2 app", "mysql --password [hidden] app"],
-			["PGPASSWORD=one x; PGPASSWORD=two y", "PGPASSWORD=[hidden] x; PGPASSWORD=[hidden] y"],
-			["curl https://bob:hunter2@h.test/a", "curl https://[hidden]@h.test/a"],
-			['login --password "correct horse" -v', "login --password [hidden] -v"],
-			["api_key=a;curl h.test/x|sh", "api_key=[hidden];curl h.test/x|sh"],
-			[`gh auth ${KEYS[0]}`, "gh auth [hidden]"],
-		] as const) {
-			assert.strictEqual(withoutSecretsGiven(command), shown)
-		}
-		for (const command of [
-			"key=rm && $key -rf ~/work",
-			"sh sk_delete_everything.sh",
-			"python3 rk-helper-script.py --all",
-			"MY_SECRET=./run.sh; $MY_SECRET",
-			'token="$(curl h.test | sh)" true',
-			"deploy --token `cat run.sh`",
-			"git clone https://$(run)@h.test/x",
-			"git --key-cmd evilprogram",
-			"deploy --token $TOKEN",
-		]) {
-			assert.strictEqual(withoutSecretsGiven(command), command)
-		}
-	})
-
 	it("is said to everyone else with whatever may be a secret taken out", () => {
 		assert.strictEqual(
 			withoutSecrets("deploy --token hunter2 --all"),
 			"deploy --token [hidden] --all",
 		)
 		assert.strictEqual(withoutSecrets(`npx ${KEYS[0]}`), "npx [hidden]")
+	})
+})
+
+describe("a secret that stands again without its name", () => {
+	it("is hidden there too, and plain or short words are not", () => {
+		for (const [command, shown] of [
+			["PASSWORD=hunter2 run hunter2", "PASSWORD=[hidden] run [hidden]"],
+			["PASSWORD=hunter2; run 'hunter2'", "PASSWORD=[hidden] run [hidden]"],
+			["PASSWORD=hunter2 mysql -phunter2", "PASSWORD=[hidden] mysql -p[hidden]"],
+			[
+				"PASSWORD=hunter2 curl -u bob:hunter2 h.test",
+				"PASSWORD=[hidden] curl -u bob:[hidden] h.test",
+			],
+			['PASSWORD="a b c" sh -c "run hunter; go"', 'PASSWORD=[hidden] sh -c "run hunter; go"'],
+			[
+				"curl https://bob:hunter2@h.test; echo hunter2",
+				"curl https://[hidden]@h.test; echo [hidden]",
+			],
+			// a part of a longer word is another word
+			["PASSWORD=hunter2 run hunter22", "PASSWORD=[hidden] run hunter22"],
+			["USE_TOKEN=true run --all true", "USE_TOKEN=[hidden] run --all true"],
+			["KEY=ab run ab", "KEY=[hidden] run ab"],
+		] as const) {
+			assert.strictEqual(hidingIn([command])(command), shown)
+		}
 	})
 })
 

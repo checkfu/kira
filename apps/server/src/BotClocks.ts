@@ -28,7 +28,7 @@ import { helperClock } from "./HelperClock.ts"
 import { faultOf } from "./HostWhy.ts"
 import { NO_REVIEWING } from "./BotReviewing.ts"
 import type { BotReviewing } from "./BotReviewing.ts"
-import { usedBy } from "./BotUse.ts"
+import { usedBy, usedUnseen } from "./BotUse.ts"
 import { isGone } from "./CodeRuns.ts"
 import { recovering } from "./Recover.ts"
 import type { Clock } from "./Scheduler.ts"
@@ -415,6 +415,7 @@ const botClocksOf = (
 		Effect.sync(() => {
 			if (now - since >= ASK_WAIT + GIVE_UP_AFTER) {
 				board.tasks.told(chat, { _tag: "Unconfirmed" }, now)
+				usedUnseen(board, chat, now)
 			}
 		})
 	const heardOnce = (now: number) => {
@@ -645,6 +646,7 @@ const botClocksOf = (
 								Effect.sync(() => {
 									if (isGone(error) || (!halts(chat) && now - chat.movedAt > GIVE_UP_AFTER)) {
 										board.hosted.stood(chat.chat, "idle", chat.movedAt)
+										usedUnseen(board, chat.chat, now)
 									}
 								}),
 							),

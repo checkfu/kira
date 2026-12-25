@@ -155,3 +155,53 @@ describe("a retired bot's conversation", () => {
 		)
 	})
 })
+
+describe("a conversation on a machine its bot was moved from", () => {
+	it("is read, says it is over, and leads to where the bot is written to", () => {
+		const STUDIO = `machine_${"1".repeat(32)}`
+		const board = makeBoard(memory())
+		board.people.join(BEA, "Bea", person(BEA, 1))
+		board.machines.connect({ id: STUDIO, name: "Studio" }, person(BEA, 2))
+		board.machines.saidRunsBots(STUDIO, true)
+		board.hosted.make({ id: MAX, name: "Max", emoji: "🦊", instructions: "" }, person(BEA, 3), null)
+		board.hosted.made(MAX, { agent: "host-agent", vault: "host-vault", keyDigest: "d1" }, 4)
+		const engine = { machine: STUDIO, tool: "claude", name: "Claude" }
+		board.hosted.edit(MAX, { engine }, person(BEA, 5))
+		board.hosted.startChat(
+			{ id: CHAT, bot: MAX, text: "Sort the report", main: true },
+			person(BEA, 6),
+		)
+		board.botMachines.keyed(CHAT, STUDIO, "k1")
+		board.botMachines.placed(CHAT, STUDIO, 7)
+		const scene = () => HtmlScene.make(BotChatPage, { id: CHAT })
+		const loaded = (s: Effect.Success<ReturnType<typeof scene>>) =>
+			s
+				.loaded("pins", [])
+				.loaded("thinking", false)
+				.loaded("chat", board.hosted.readChat(CHAT, person(BEA, 9)))
+				.loaded("costs", [])
+				.loaded("bots", board.hosted.of(BEA))
+				.loaded("shared", [])
+				.loaded("retired", [])
+				.loaded("approvals", [])
+				.loaded("files", [])
+				.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
+		const shows = (check: (s: ReturnType<typeof loaded>) => void) =>
+			Effect.runSync(Effect.scoped(Effect.map(scene(), (s) => check(loaded(s)))))
+		const box = HtmlLocator.role("textbox", { name: "Message Max" })
+		const over = Locator.text(
+			"This conversation on Studio is over. You can still read it and export it.",
+		)
+		shows((s) => s.expect(box).toExist().expect(over).toBeAbsent())
+		board.hosted.edit(MAX, { engine: null }, person(BEA, 8))
+		shows((s) =>
+			s
+				.expect(over)
+				.toExist()
+				.expect(box)
+				.toBeAbsent()
+				.expect(HtmlLocator.role("link", { name: "Write to Max" }))
+				.toExist(),
+		)
+	})
+})

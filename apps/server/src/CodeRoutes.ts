@@ -237,13 +237,21 @@ const runOf = (session: CodeSession) => {
 		: Effect.succeed(run)
 }
 
-/**
- * Its run, to say something to its agent: not while the session is stopped at its spending limit,
- * when the agent would read none of it.
- */
+/** Its run, to say something to its agent: not while the session is archived. */
+const openRun = (session: CodeSession) =>
+	session.archived
+		? Effect.fail(
+				new Answered({
+					status: 409,
+					message: "This session is archived. Restore it, then send this.",
+				}),
+			)
+		: runOf(session)
+
+/** The same, for what does not wait: not while it is stopped at its spending limit, when the agent would read none of it. */
 const heardRun = (session: CodeSession) =>
 	session.limitStop === null
-		? runOf(session)
+		? openRun(session)
 		: Effect.fail(new Answered({ status: 409, message: LIMIT_STOPPED[session.limitStop] }))
 
 /** What a route answers with: a refusal in its words, the host's fault as the host's, any other fault plainly. */
@@ -465,7 +473,7 @@ export const makeCodeRoutes = (
 	const message = (id: string): Answer =>
 		Effect.gen(function* () {
 			const session = yield* sessionOf(id)
-			const run = yield* runOf(session)
+			const run = yield* openRun(session)
 			const request = yield* HttpServerRequest
 			const body = yield* Effect.mapError(
 				Effect.flatMap(request.json, Schema.decodeUnknownEffect(MessageRequest)),

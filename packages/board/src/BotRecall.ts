@@ -7,7 +7,8 @@ import type { Sql } from "./Sql.ts"
 
 // The notes that bear on what a person just said to a bot, found by its words and told with the
 // message (ToldWith.ts), so a bot that does not look still knows them. Its own notes only in its
-// person's own conversations, never a teammate's nor one that somebody else woke; the shared ones, which every bot reads, in any.
+// person's own conversations, never a teammate's nor one that somebody else woke; the shared ones,
+// which every bot reads, in any.
 //
 // A note told once in a conversation is not told there again until it changes or a day has passed:
 // each one stays in what the agent reads for as long as the conversation lasts. For the same reason

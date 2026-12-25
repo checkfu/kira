@@ -1388,9 +1388,12 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						Effect.sync(() =>
 							[...(previews.get(id) ?? [])].map(([event, text]) => ({ id: event, text })),
 						),
-					/** What a session on a machine said after a place, for the live page to follow. */
-					eventsOf: (id: string, after: number) =>
-						Effect.sync(() => board.code.eventsOf(id, after)),
+					/**
+					 * What a session on a machine said after a place, for the live page to follow. `own`: for its
+					 * person. A Worker from before this asks for nobody's, so it carries nothing that is theirs.
+					 */
+					eventsOf: (id: string, after: number, own?: boolean) =>
+						Effect.sync(() => board.code.eventsOf(id, after, own)),
 					feedSaw: (id: string, item: CodeFeedItem) =>
 						codeFeed === undefined
 							? Effect.void

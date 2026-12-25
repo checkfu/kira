@@ -1,7 +1,9 @@
 import * as Schema from "effect/Schema"
 import { assert, describe, it } from "vitest"
 import { actorOf } from "../src/Bots.ts"
+import { backup } from "../src/Backup.ts"
 import { makeBoard } from "../src/Board.ts"
+import type { CodeEvent } from "../src/CodeFeed.ts"
 import {
 	EVENT_TEXT_MOST,
 	EVENTS_PAGE,
@@ -55,6 +57,9 @@ const board = () => {
 	return made
 }
 
+const sqlPayloads = (sql: ReturnType<typeof memory>) =>
+	sql.all("SELECT payload FROM session_events")
+
 const event = (seq: number, text = "said") => ({
 	seq,
 	id: `e${seq}`,
@@ -94,6 +99,88 @@ describe("code sessions", () => {
 		assert.strictEqual(first.length, EVENTS_PAGE)
 		assert.strictEqual(first[0]?.seq, 9)
 	}, 60_000)
+
+	it("gives what an ask says to its person to nobody else, and keeps it only until the ask is over", () => {
+		const whole = { title: "Terminal", input: "PASSWORD=hunter2 mysql" }
+		const asked = (seq: number, toolId = "t1") => ({
+			...event(seq, "PASSWORD=[hidden] mysql"),
+			type: "agent.tool_use",
+			tool: "Terminal",
+			toolId,
+			gate: "asked" as const,
+			ask: { id: toolId, choices: [], whole },
+		})
+		const rests = { ...event(2, "requires_action"), type: "session.status_idle" }
+		const asking = () => {
+			const sql = memory()
+			const made = makeBoard(sql)
+			made.people.join(ADA, "Ada", person(ADA, 1))
+			made.machines.connect(MINI, person(ADA, 2))
+			made.machines.saidAcp(MINI.id, true)
+			made.code.start(NEW, ada(), "k1")
+			made.code.placed("s1", "agent", ada(), "k2")
+			made.code.said("s1", [asked(1), rests], ada())
+			made.code.told("s1", "waiting", ada(), 11)
+			return { ...made, sql }
+		}
+		const kept = ({ sql }: ReturnType<typeof asking>) =>
+			JSON.stringify(sql.all("SELECT * FROM session_events")).includes("hunter2")
+
+		const open = asking()
+		assert.deepStrictEqual(open.code.eventsOf("s1", 0, true)[0]?.ask?.whole, whole)
+		assert.notInclude(JSON.stringify(open.code.eventsOf("s1", 0)), "hunter2")
+		assert.notInclude(JSON.stringify(sqlPayloads(open.sql)), "hunter2")
+		assert.isTrue(kept(open))
+		for (const reader of [undefined, ADA, BOB]) {
+			assert.notInclude(JSON.stringify(backup(open.sql, reader)), "hunter2")
+		}
+
+		const says = (type: string, more: Partial<CodeEvent> = {}) => ({
+			...event(3, ""),
+			type,
+			...more,
+		})
+		const said = (each: CodeEvent) => (on: ReturnType<typeof asking>) => {
+			on.code.said("s1", [each], ada())
+		}
+		const ways: Record<string, (on: ReturnType<typeof asking>) => void> = {
+			yes: said(says("user.tool_confirmation", { toolId: "t1", gate: "allowed" })),
+			no: said(says("user.tool_confirmation", { toolId: "t1", gate: "denied" })),
+			"its call came to an end": said(says("agent.tool_result", { toolId: "t1" })),
+			stopped: said(says("session.status_idle", { text: "cancelled" })),
+			"told something else": said(says("user.message", { text: "Never mind" })),
+			"its agent died": said(says("session.status_terminated", { text: "gone" })),
+			"the session ended": ({ code }) => void code.told("s1", "ended", ada(12), 12),
+			"the session was archived": ({ code }) =>
+				void code.edit("s1", "archived", false, true, ada(12), "k3"),
+			"the session was deleted": ({ code }) => {
+				code.edit("s1", "archived", false, true, ada(12), "k3")
+				code.purge("s1", ada(13), "k4")
+			},
+			"its machine is gone": ({ machines }) => void machines.revoke(MINI.id, ada(12)),
+		}
+		for (const [way, ends] of Object.entries(ways)) {
+			const on = asking()
+			ends(on)
+			assert.isFalse(kept(on), way)
+		}
+
+		// one of two asks answered leaves the other, and what comes after the end is not kept
+		const two = asking()
+		two.code.said("s1", [asked(3, "t2"), { ...rests, seq: 4 }], ada())
+		two.code.said(
+			"s1",
+			[{ ...event(5, ""), type: "user.tool_confirmation", toolId: "t1", gate: "allowed" }],
+			ada(),
+		)
+		assert.deepStrictEqual(
+			two.code.eventsOf("s1", 0, true).flatMap((each) => (each.ask?.whole ? [each.seq] : [])),
+			[3],
+		)
+		two.code.told("s1", "ended", ada(12), 12)
+		two.code.said("s1", [asked(6, "t3")], ada())
+		assert.isFalse(kept(two))
+	})
 
 	it("is gone with all it left when purged, and a pull request it opened stays, session none", () => {
 		const sql = memory()

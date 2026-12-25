@@ -388,7 +388,12 @@ export type KeyWanted = typeof KeyWanted.Type
 export type ChatKey = "Ready" | "Making" | "Gone"
 
 /** Where a chat on its person's machine runs: the names of the machine and of the tool there. */
-const BotPlace = Schema.Struct({ machine: Schema.String, tool: Schema.String })
+const BotPlace = Schema.Struct({
+	machine: Schema.String,
+	tool: Schema.String,
+	/** it began there and is over: it is read, and not written to. Absent from a server from before this was told */
+	over: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
+})
 
 export const BotChat = Schema.Struct({
 	id: ChatId,
