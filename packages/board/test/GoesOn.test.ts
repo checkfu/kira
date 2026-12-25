@@ -127,6 +127,42 @@ describe("a session that goes on from another", () => {
 		)
 	})
 
+	it("keeps the pull request of a branch named for a session deleted since", () => {
+		const board = resting()
+		const pull = (title: string, at: number) =>
+			board.pullRequests.seen(
+				{
+					repo: "acme/site",
+					number: 7,
+					title,
+					body: "",
+					url: "https://github.com/acme/site/pull/7",
+					state: "open",
+					branch: "kira/m1",
+				},
+				at,
+			)
+		const numbers = (id: string) => board.pullRequests.ofSession(id).map(({ number }) => number)
+		const gone = (id: string, at: number) => {
+			board.code.told(id, "ended", ada(at), at)
+			board.code.edit(id, "archived", false, true, ada(at), `a:${id}`)
+			board.code.purge(id, ada(at), `x:${id}`)
+		}
+		pull("Fix", 6)
+		goOn(board, "m2", "m1")
+		board.code.placed("m2", "t2", ada(21), "m2p")
+		board.code.told("m2", "idle", ada(22), 22)
+		goOn(board, "m3", "m2")
+
+		gone("m1", 30)
+		pull("Fix it", 31)
+		assert.deepStrictEqual(numbers("m3"), [7])
+
+		gone("m2", 32)
+		pull("Fix it all", 33)
+		assert.deepStrictEqual(numbers("m3"), [7])
+	})
+
 	it("elsewhere leaves it as it was, and is told its branch and all that was said before it", () => {
 		const board = resting()
 		const next = goOn(board, "m2", "m1", WIDE)
