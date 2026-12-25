@@ -305,6 +305,8 @@ export const REACH = {
 	HostedBotCopy: { person: "MakeBot" },
 	// a bot takes no bot out of the workspace, itself or another
 	BotFileGet: { person: "MakeBot" },
+	BotFileLook: { person: "MakeBot" },
+	BotFileBring: { person: "MakeBot" },
 	HostedBotEdit: { person: "ChangeBot" },
 	HostedBotRemove: { person: "DisconnectBot" },
 	HostedBotVersions: "read",
