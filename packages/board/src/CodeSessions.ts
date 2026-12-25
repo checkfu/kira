@@ -1063,6 +1063,7 @@ export const makeCodeSessions = (
 		 * A session a chat app started on the host, taken up for the member whose channel it came by: with
 		 * its run already named (the host made it), no prompt of kira's, and nothing for kira to start.
 		 * Taken up again, it answers with the session it made. The server has checked whose channel it is.
+		 * It may spend what its project gives each session: the service is told, as when a limit is changed.
 		 */
 		adopted: (
 			session: {
@@ -1087,9 +1088,10 @@ export const makeCodeSessions = (
 						return before.id
 					}
 					type.check?.("project", session.project)
+					const { limit } = givenBy(session.project)
 					sql.run(
-						`INSERT INTO code_sessions (id, owner, title, prompt, project, harness, model, checkfu, created_at, updated_at)
-						VALUES (?, ?, ?, NULL, ?, ?, ?, ?, ?, ?)`,
+						`INSERT INTO code_sessions (id, owner, title, prompt, project, harness, model, checkfu, spend_limit, created_at, updated_at)
+						VALUES (?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?)`,
 						session.id,
 						personFor(actor),
 						session.title,
@@ -1097,6 +1099,7 @@ export const makeCodeSessions = (
 						HOSTED_HARNESS,
 						session.model,
 						session.run,
+						limit,
 						actor.at,
 						actor.at,
 					)
@@ -1109,6 +1112,7 @@ export const makeCodeSessions = (
 							harness: HOSTED_HARNESS,
 							model: session.model,
 							checkfu: session.run,
+							...(limit === null ? {} : { spend_limit: limit }),
 						},
 						actor,
 						key,

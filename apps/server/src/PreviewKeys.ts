@@ -11,7 +11,7 @@ import * as Schema from "effect/Schema"
  * worth nothing once its run is over, or its person may not look any more.
  */
 
-const Grant = Schema.Struct({
+export const Grant = Schema.Struct({
 	/** a key in an address, taken once a browser comes in; or what that browser then holds */
 	use: Schema.Literals(["enter", "stay"]),
 	session: Schema.String,

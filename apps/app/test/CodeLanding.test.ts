@@ -13,6 +13,8 @@ import {
 	mergeQuestion,
 	mergeWords,
 	nextStep,
+	pushableRepos,
+	repoOfPull,
 } from "../src/CodeLanding.ts"
 import type { Landing, LandingFacts, NextStep } from "../src/CodeLanding.ts"
 
@@ -271,6 +273,102 @@ describe("How a session's work lands", () => {
 		// nobody is left there to fix them: merging asks its owner twice
 		assert.strictEqual(nextStep(open, over, null)._tag, "Merge")
 		assert.strictEqual(nextStep(branch, { ...over, owner: false }, null)._tag, "None")
+	})
+
+	describe("in several repositories", () => {
+		const API = "https://github.com/acme/api"
+		const repos = [
+			{ repo: API, name: "api", base: null },
+			{ repo: REPO, name: "web", base: null },
+			{ repo: "https://github.com/acme/docs", name: "docs", base: null },
+		]
+		const inApi = (state: PullRequest["state"]): PullRequest => ({
+			...pull(state),
+			id: "pr_2",
+			repo: "acme/api",
+			number: 3,
+			url: `${API}/pull/3`,
+		})
+		const landing = (pulls: ReadonlyArray<PullRequest>) =>
+			landingOf({
+				session: { ...onMachine({ ...WORKTREE, path: "/w/code_one" }), repos },
+				project: withVault,
+				changed: 3,
+				paths: ["api/a.ts", "web/a.ts", "notes.txt"],
+				pulls,
+			})
+		const over = { ...AT_REST, onMachine: true, listening: false, over: true }
+
+		it("calls a pull request's repository by its folder, which no other of the session's has", () => {
+			const both = {
+				repos: [...repos, { repo: "https://github.com/ops/web", name: "ops-web", base: null }],
+			}
+			assert.strictEqual(repoOfPull(both, { repo: "acme/web" }), "web")
+			assert.strictEqual(repoOfPull(both, { repo: "ops/web" }), "ops-web")
+			assert.strictEqual(repoOfPull(both, { repo: "else/web" }), "else/web")
+			assert.isNull(repoOfPull({}, { repo: "acme/web" }))
+		})
+
+		it("pushes to none whose pull request is merged or closed", () => {
+			assert.deepStrictEqual(pushableRepos({ repos }, []), ["api", "web", "docs"])
+			assert.deepStrictEqual(pushableRepos({ repos }, [inApi("merged"), pull("open")]), [
+				"web",
+				"docs",
+			])
+			// the newest says how a repository stands
+			assert.include(pushableRepos({ repos }, [inApi("open"), inApi("closed")]) ?? [], "api")
+			assert.isUndefined(pushableRepos({}, [pull("open")]))
+		})
+
+		it("lands each one it changed, and no other", () => {
+			const none = landing([])
+			assert.deepInclude(none, {
+				_tag: "BranchOnly",
+				at: { _tag: "Machine", paths: ["/w/code_one/api", "/w/code_one/web"] },
+			})
+			assert.match(landingWords(none) ?? "", /, in api and web\. .* in each from here/u)
+			assert.deepInclude(nextStep(none, { ...AT_REST, onMachine: true }, null), {
+				_tag: "Pull",
+				repos: ["api", "web"],
+			})
+			assert.match(
+				askForPull("kira/code_one", null, {}, ["api", "web"]),
+				/in each of these repositories, against its default branch: api, web\..* link to the other/u,
+			)
+			// files beside its repositories are nothing to land
+			assert.strictEqual(
+				landingOf({
+					session: { ...onMachine(WORKTREE), repos },
+					project: null,
+					changed: 1,
+					paths: ["notes.txt"],
+					pulls: [],
+				})._tag,
+				"NothingYet",
+			)
+		})
+
+		it("is open while one is, says each, and merges them one by one", () => {
+			const one = landing([inApi("open")])
+			assert.strictEqual(
+				landingWords(one),
+				"Pull request #3 in acme/api is open. None is open for its work in web.",
+			)
+			const both = landing([pull("open", ["lint"]), inApi("open")])
+			assert.strictEqual(
+				landingWords(both),
+				"Pull request #3 in acme/api is open. Pull request #7 in acme/web is open, checks failing.",
+			)
+			assert.deepInclude(nextStep(both, over, null), { _tag: "Merge", pull: inApi("open") })
+			assert.match(
+				JSON.stringify(nextStep(both, AT_REST, null)),
+				/pull request #7 in acme\/web: lint/u,
+			)
+			const half = landing([pull("open"), inApi("merged")])
+			assert.deepInclude(nextStep(half, over, null), { _tag: "Merge", pull: pull("open") })
+			assert.strictEqual(landing([inApi("merged")])._tag, "BranchOnly")
+			assert.strictEqual(landing([pull("merged"), inApi("merged")])._tag, "Merged")
+		})
 	})
 
 	it("once merged and over, is looked over and then put away", () => {

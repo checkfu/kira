@@ -4087,6 +4087,10 @@ ALTER TABLE hosted_bots ADD COLUMN sites TEXT NOT NULL DEFAULT '[]';
 ALTER TABLE projects ADD COLUMN more_repos TEXT;
 ALTER TABLE code_sessions ADD COLUMN repos TEXT;
 `,
+	// whether the agent service was last told that a chat app's link rests, its bot paused or at its limit
+	`
+ALTER TABLE bot_chat_channels ADD COLUMN held INTEGER NOT NULL DEFAULT 0;
+`,
 	// the chat a bot was at work in when it asked for a secret, or for a yes: that one waits on its
 	// person (HostedBotRows.ts). Null for one asked before this, and for a bot in no chat
 	`

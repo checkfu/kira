@@ -49,10 +49,14 @@ const RULES: ReadonlyArray<Rule> = [
 	{ reason: "triggers_dropped", when: [{}], asks: false },
 	{ reason: "not_backed_up", when: [{}], asks: false },
 	{
-		// what a bot said on its own: a task that stopped, and its limit reached
-		// (not nearing it, and not what a limit left waiting)
+		// what a bot said on its own: a task that stopped, its limit reached, and a chat app it no
+		// longer reads (not nearing its limit, and not what a limit left waiting)
 		reason: "bot_said",
-		when: [{ sourceType: "bot_task" }, { sourceType: "bot_limit", keyEnds: ":Reached" }],
+		when: [
+			{ sourceType: "bot_task" },
+			{ sourceType: "bot_limit", keyEnds: ":Reached" },
+			{ sourceType: "bot_link" },
+		],
 		asks: false,
 	},
 	{
