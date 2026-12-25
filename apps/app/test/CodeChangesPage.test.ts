@@ -310,8 +310,8 @@ describe("a session's changes on a page of their own", () => {
 			),
 		)
 		// merged already: its commits still look like work of its own
-		board.projects.create({ id: "p1", title: "Old" }, person(BEA, 2), "p1")
-		board.projects.edit("p1", "repo", null, "https://github.com/acme/old", person(BEA, 2), "p1r")
+		board.projects.create({ id: "p1", title: "Old" }, person(BEA, 2), "old")
+		board.projects.edit("p1", "repo", null, "https://github.com/acme/old", person(BEA, 2), "old:r")
 		const old = { repo: "acme/old", number: 7, url: "https://github.com/acme/old/pull/7" }
 		board.pullRequests.seen(
 			{ ...old, title: "Go", state: "merged", body: "", branch: "kira/code_one" },

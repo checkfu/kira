@@ -68,9 +68,11 @@ const machine = (id: string, name: string, owner: string, online = true) => ({
 const answered = Command.match({ onSuccess: () => "started", onFailure: () => "failed" })
 const scene = (work: (s: Effect.Success<ReturnType<typeof start>>) => void) =>
 	Effect.runSync(Effect.scoped(Effect.map(start(), work)))
-/** The form as it opens for one who never chose what a session may do by itself. */
+/** The form as it opens for one who never chose what a session may do by itself, with nobody named to ask. */
 const opened = (props: Parameters<typeof HtmlScene.make<typeof StartSession>>[1]) =>
-	Effect.map(HtmlScene.make(StartSession, props), (s) => s.resolve(ReadLeeway, "works"))
+	Effect.map(HtmlScene.make(StartSession, props), (s) =>
+		s.resolve(ReadLeeway, "works").loaded("people", []),
+	)
 const start = () => opened({ project: null, from: null })
 /** A project as its own page reads it. */
 const detailOf = (project: Project | undefined) => {
