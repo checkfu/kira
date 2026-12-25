@@ -1196,7 +1196,7 @@ export const doorHandlers = (
 			if (bytesOf === undefined || key === undefined) {
 				return []
 			}
-			const number = Number(/(\d+)$/u.exec(key)?.[1])
+			const number = Number(/(?<!\d)(\d+)$/u.exec(key)?.[1])
 			const [listed] = board.issues.list({ numbers: [number], archived: true }, { take: 1 }).entries
 			const shown = (listed === undefined ? [] : board.files.of("issue", listed.id))
 				.filter((file) => SHOWN_PICTURES.has(file.kind))

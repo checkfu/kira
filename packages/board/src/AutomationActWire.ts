@@ -2,7 +2,8 @@
 // are framed, and the names of its headers. No imports: the graph (AutomationGraph.ts) reads this,
 // and the allowlist (AutomationActs.ts) reads the door's schemas, which read the graph's owner.
 
-const TEMPLATE = /\{\{[^}]*\}\}/u
+// looked for from its end: from each "{{" of a text of them, it would take time by the square of it
+const TEMPLATE = /(?<=\{\{[^}]*)\}\}/u
 
 // How a run's values reach the command. An act step is sent to kira by the agent service as a
 // request: the command and the shape of its input are never in it (the route reads them from the

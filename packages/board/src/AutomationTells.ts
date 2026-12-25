@@ -32,7 +32,7 @@ export const NOTIFY_USUAL: Notify = { on: [], to: { kind: "inbox" } }
 export const WAITING_LONG = 4 * 60 * 60 * 1000
 
 /** A reason as the end of a sentence: without the full stop it may come with. */
-const asEnd = (why: string): string => why.trim().replace(/[.\s]+$/u, "")
+const asEnd = (why: string): string => why.trim().replace(/(?<![.\s])[.\s]+$/u, "")
 
 /** The step a reason opens with, as the runners write it: "set_it: That isn't here." */
 const STEP_OPENING = /^([a-z][a-z0-9_]*): (.+)$/su

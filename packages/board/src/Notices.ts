@@ -347,7 +347,7 @@ export const mentionsIn = (body: string, members: ReadonlyArray<Member>): Readon
 	const emails = new Set(members.map((member) => member.email))
 	const found: Array<{ readonly at: number; readonly email: string }> = []
 	for (const match of body.matchAll(MENTION)) {
-		const email = (match[1] ?? "").replace(/\.+$/u, "").toLowerCase()
+		const email = (match[1] ?? "").replace(/(?<!\.)\.+$/u, "").toLowerCase()
 		if (emails.has(email)) {
 			found.push({ at: match.index, email })
 		}
@@ -360,15 +360,20 @@ export const mentionsIn = (body: string, members: ReadonlyArray<Member>): Readon
  * A body with each member named by name ("@Ada") written as the editor writes a mention, by their
  * email: it is drawn as a mention, and still names them after a rename.
  */
-export const mentionsByEmail = (body: string, members: ReadonlyArray<Member>): string =>
-	namesIn(body, members)
+export const mentionsByEmail = (body: string, members: ReadonlyArray<Member>): string => {
+	let written = ""
+	let from = 0
+	// "@Ada Byron" is not Ada: of two names at one place, the longer
+	const named = namesIn(body, members).toSorted((a, b) => a.at - b.at || b.length - a.length)
+	for (const { at, length, email } of named) {
 		// already written as an email: "@ada@example.com" is left as it is
-		.filter(({ at, length }) => body[at + length] !== "@")
-		.toSorted((a, b) => b.at - a.at)
-		.reduce(
-			(text, { at, length, email }) => `${text.slice(0, at)}@${email}${text.slice(at + length)}`,
-			body,
-		)
+		if (at >= from && body[at + length] !== "@") {
+			written += `${body.slice(from, at)}@${email}`
+			from = at + length
+		}
+	}
+	return written + body.slice(from)
+}
 
 /** What starts a line of a doc's text as a list item, a to-do, a heading or a quote: not its words. */
 const LEAD = /^(?:#{1,6}\s+|>\s*|[-*+]\s+(?:\[[ xX]\]\s+)?|\d+[.)]\s+)/u
