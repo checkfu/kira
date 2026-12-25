@@ -1,4 +1,4 @@
-import { STEP_HELD, stepAskPrefix } from "./Approvals.ts"
+import { cardOf, STEP_HELD, stepAskPrefix } from "./Approvals.ts"
 import type { Approvals } from "./Approvals.ts"
 import { WAITED_USUAL } from "./ApprovalsWaiting.ts"
 import {
@@ -1767,13 +1767,14 @@ export const makeAutomationsCore = (
 					input: JSON.stringify({ run: run.id, node, visit, input, ...branch }),
 					key: `${run.id}:${node}:${visit}:${input}${wait.branch === undefined ? "" : `:${wait.branch}`}`,
 				},
-				shown: [
-					`${automation.title}, run ${run.number}`,
-					`step: ${node.replace(/__ask$/u, "")}`,
-					`for: ${run.forPerson}${run.outside ? " (marked outside)" : ""}`,
-					"",
+				shown: cardOf(
+					[
+						`${automation.title}, run ${run.number}`,
+						["step", node.replace(/__ask$/u, "")],
+						["for", `${run.forPerson}${run.outside ? " (marked outside)" : ""}`],
+					],
 					wait.message,
-				].join("\n"),
+				),
 			},
 			at,
 		)

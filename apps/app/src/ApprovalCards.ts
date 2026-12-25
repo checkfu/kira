@@ -148,7 +148,13 @@ export const saidOf = (approval: HeldCommand): Said => {
 		case "PictureMake":
 			return told(facts(["Costs", fields.get("Costs")], ["Sent to", fields.get("Sent to")]))
 		case "WatchAdd":
-			return told(facts(["Page", fields.get("Page")], ["Read", fields.get("Read")]))
+			return told(
+				facts(
+					["Page", fields.get("Page")],
+					["Read", fields.get("Read")],
+					["Only", fields.get("Only")],
+				),
+			)
 		case "SelfSet":
 			return told(
 				facts(
@@ -190,7 +196,7 @@ export const saidOf = (approval: HeldCommand): Said => {
 			return told([
 				{
 					label: "Changes",
-					value: "Every one it made that day, and still stands",
+					value: "Every one it made that day until it asked, and still stands",
 					href: changesSinceHref(approval.bot, Date.parse(approval.day)),
 				},
 			])
@@ -201,7 +207,11 @@ export const saidOf = (approval: HeldCommand): Said => {
 				return told([
 					...facts(["Machine", machine]),
 					...project,
-					...facts(["Tool", fields.get("Tool")]),
+					...facts(
+						["Repositories", fields.get("Repositories")],
+						["Tool", fields.get("Tool")],
+						["Works as", fields.get("Works as")],
+					),
 				])
 			}
 			const model = fields.get("Model")

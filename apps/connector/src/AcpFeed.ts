@@ -7,6 +7,7 @@ import {
 	PLAN_TOOL,
 } from "@kira/wire/MachineApi"
 import type { ContextUse, TurnTokens } from "@kira/wire/MachineApi"
+import { cutSaying } from "@kira/board/CodeFeed"
 import * as Schema from "effect/Schema"
 import { withoutSecrets } from "./Secrets.ts"
 import type { PermissionAsk, Replayed, Update } from "./Acp.ts"
@@ -106,8 +107,7 @@ const said = (text: string): string => withoutSecrets(text)
 const INPUT_MOST = 4000
 /** A call's input as it was given, its lines kept: joined, a script would read as another one. */
 const inputOf = (text: string): string => {
-	const input = said(text).trim()
-	return input.length > INPUT_MOST ? `${input.slice(0, INPUT_MOST - 1)}…` : input
+	return cutSaying(said(text).trim(), INPUT_MOST)
 }
 
 /** The kinds of answer the page knows a way by; a way of another kind is a yes, once. */
