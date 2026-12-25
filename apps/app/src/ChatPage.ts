@@ -27,6 +27,7 @@ import {
 	Channels,
 	failureText,
 	GetMe,
+	HostedBotsShared,
 	liveProjectsOf,
 	nameOf,
 	People,
@@ -514,8 +515,10 @@ export const ChatPage = Html.component({
 							way: "older" as const,
 						},
 		},
-		// the bots connected now: any of them may listen
+		// the bots connected now, by name, and in its details which of teammates' bots the reader may
+		// have listen here
 		bots: { query: BotNames, args: () => ({}) },
+		shared: { query: HostedBotsShared, args: ({ model }) => (model.details ? {} : undefined) },
 		people: { query: People, args: () => ({}) },
 		// a direct conversation is named by who else is in it
 		me: { query: GetMe, args: () => ({}) },
@@ -816,6 +819,13 @@ export const ChatPage = Html.component({
 			const live = channels.filter((each) => !each.archived)
 			const me = Option.getOrUndefined(stillOpen(h.queries.me))?.email ?? null
 			const now = nowOf(h)
+			const shared = new Set(
+				Option.getOrElse(stillOpen(h.queries.shared), () => []).map((bot) => bot.id),
+			)
+			/** Who may be set to listen: the reader's bots and those shared with them, as the board has it. */
+			const listeners = bots.filter(
+				(bot) => bot.owner === me || shared.has(bot.id) || bot.id === channel?.listener,
+			)
 			/** A row of Chat's own list: a channel by its "#" and name, a direct one by who else is in it. */
 			const row = (each: (typeof live)[number]) =>
 				h.a
@@ -1098,7 +1108,7 @@ export const ChatPage = Html.component({
 																				selected: channel.listener === null ? "" : undefined,
 																			})
 																			.children("None"),
-																		bots.map((bot) =>
+																		listeners.map((bot) =>
 																			h.option
 																				.key(bot.id)
 																				.attrs({
