@@ -1,3 +1,4 @@
+import { isStoredFile } from "@kira/board/StoredFile"
 import { Mount } from "effect/ui"
 import { Positioning } from "effect/ui/kit"
 import * as stylex from "@stylexjs/stylex"
@@ -547,21 +548,27 @@ type Snapshot = { readonly blocks: ReadonlyArray<Block>; readonly selection: Ran
 
 type Stored = { readonly image?: Block["image"]; readonly embed?: Block["embed"] }
 
-/** Pictures and files the app has stored since `before`: each preview's address, with what replaces it. */
+/**
+ * Pictures and files the app has stored since `before`: each preview's address, or that of a picture
+ * brought in from another site, with what replaces it.
+ */
 const storedPictures = (before: ReadonlyArray<Block>, after: ReadonlyArray<Block>) => {
 	const stored = new Map<string, Stored>()
 	let now: Map<string, Block> | undefined
 	for (const b of before) {
-		if (b.image?.uploading !== true && b.embed?.uploading !== true) {
+		const pictured =
+			b.image?.uploading === true || (b.image !== undefined && siteOf(b.image.src) !== undefined)
+		if (!pictured && b.embed?.uploading !== true) {
 			continue
 		}
 		now ??= new Map(after.map((a) => [a.id, a]))
 		const { image, embed } = now.get(b.id) ?? {}
 		if (
-			b.image?.uploading === true &&
+			b.image !== undefined &&
 			image !== undefined &&
 			image.uploading !== true &&
-			image.src !== b.image.src
+			image.src !== b.image.src &&
+			(b.image.uploading === true || isStoredFile(image.src))
 		) {
 			stored.set(b.image.src, { image })
 		}
