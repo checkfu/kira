@@ -348,12 +348,16 @@ export const makeBotTimeline = (
 		}))
 	}
 
-	/** What it was refused, acting for its person: a teammate's conversation with it is theirs. */
+	/**
+	 * What it was refused, acting for its person: a teammate's conversation with it is theirs. A call
+	 * held for a yes was not refused, whatever the door answered it: it is the ask, in `asked`.
+	 */
 	const refused = ({ bot, owner, from, until, take }: Span) =>
 		rows(
 			sql,
 			Refusal,
 			`SELECT seq, at, command, refused FROM refusals WHERE by = ? AND ("for" IS NULL OR "for" = ?) AND at >= ? AND at < ?
+				AND refused <> 'NeedsApproval'
 			ORDER BY at DESC, seq DESC LIMIT ?`,
 			bot,
 			owner,

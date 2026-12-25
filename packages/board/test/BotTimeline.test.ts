@@ -110,6 +110,14 @@ describe("everything a bot did", () => {
 		])
 	})
 
+	it("says a call held for a yes once, as what it asked", () => {
+		const made = board()
+		ask(made, "approval_1", EIGHT)
+		made.refusals.note("IssueFile", "NeedsApproval", max(EIGHT))
+		assert.deepStrictEqual(read(made).did.map(short), ["asked IssueFile asked"])
+		assert.deepStrictEqual(read(made, { kind: "refused" }).did, [])
+	})
+
 	it("is narrowed to one kind, and to one span of time", () => {
 		const made = busy()
 		const of = (asked: Partial<TimelineAsked>) => read(made, asked).did.map(short)

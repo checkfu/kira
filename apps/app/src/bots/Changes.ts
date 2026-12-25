@@ -176,8 +176,8 @@ const typeWord = (type: string): string =>
 
 /** A line on something other than an issue or project itself, in words. */
 export const otherSaid = (line: SessionLine): string => {
-	const what = an(typeWord(line.type))
 	const archived = isArchivedType(line.type) ? ARCHIVED_WHAT[line.type] : undefined
+	const what = an(archived?.(line) ?? typeWord(line.type))
 	switch (line.field) {
 		case "created":
 			// what is said (a message, an update) is posted; anything else is made
@@ -200,6 +200,20 @@ export const otherSaid = (line: SessionLine): string => {
 		case "closed":
 			// a cycle is closed once its last day has passed, and can be opened again
 			return line.now === true ? `closed ${what}` : `opened ${what} again`
+		case "title":
+		case "name":
+			return typeof line.now === "string"
+				? `renamed ${what} to “${line.now}”`
+				: `took ${what}'s name away`
+		case "body":
+			return `edited ${what}'s text`
+		case "icon":
+		case "cover":
+			return `changed ${what}'s ${line.field}`
+		case "home":
+			return `moved ${what}`
+		case "said":
+			return `wrote in ${what}`
 		default:
 			return `edited ${what}`
 	}

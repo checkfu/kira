@@ -538,7 +538,9 @@ export const spoken = (call: ToolCall, tool: string | null = null): ToolCall => 
 	if (saying === null) {
 		return { ...timed, target: targetWords(call.target) }
 	}
-	return { ...timed, label: going(call) ? saying.said[0] : saying.said[1], target: saying.target }
+	// one that failed did not do it, so it never reads "Renamed a doc"; code that failed did run
+	const did = !going(call) && (call.status !== "failed" || saying === CODE_SAID)
+	return { ...timed, label: did ? saying.said[1] : saying.said[0], target: saying.target }
 }
 
 /**

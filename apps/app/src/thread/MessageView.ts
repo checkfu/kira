@@ -84,7 +84,8 @@ const styles = stylex.create({
 		},
 	},
 	content: { display: "flex", flexDirection: "column", gap: 2, minWidth: 0, flexGrow: 1 },
-	meta: { display: "flex", gap: 8, alignItems: "baseline" },
+	// what does not fit beside the name goes under it, whole
+	meta: { display: "flex", flexWrap: "wrap", columnGap: 8, alignItems: "baseline" },
 	author: { fontWeight: 500 },
 	muted: { color: color.muted },
 	runLink: {
