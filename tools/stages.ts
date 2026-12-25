@@ -1,10 +1,10 @@
 import { spawn } from "node:child_process"
 import { randomBytes } from "node:crypto"
 import { appendFileSync, closeSync, mkdirSync, openSync } from "node:fs"
-import { fileURLToPath } from "node:url"
 import { parseArgs } from "node:util"
 import { NodeRuntime, NodeServices } from "@effect/platform-node"
 import { Console, Effect, FileSystem, Option, Schema, Schedule, Stream } from "effect"
+import type { PlatformError } from "effect"
 import { ChildProcess } from "effect/process"
 import { SCENES } from "../apps/app/scenes/index.ts"
 import { EVERYONE, PEOPLE } from "../apps/app/scenes/people.ts"
@@ -89,7 +89,13 @@ const alive = (these: ReadonlyArray<Process>) =>
 
 /** Asks a process to end; one that is gone already has. */
 const end = (pid: number, how: "SIGTERM" | "SIGKILL") =>
-	Effect.ignore(Effect.try(() => process.kill(pid, how)))
+	Effect.ignore(
+		Effect.try({
+			try: () => process.kill(pid, how),
+			catch: (error) =>
+				new LookFailed({ message: `Process ${pid} was not told: ${String(error)}` }),
+		}),
+	)
 
 /** Waits until none of these runs, for so many seconds; answers those that still do. */
 const ended = (these: ReadonlyArray<Process>, seconds: number) =>
@@ -175,11 +181,11 @@ const start = (sceneName: string) =>
 		const held = yield* Effect.sync(() => {
 			mkdirSync(folderOf(name), { recursive: true })
 			const log = openSync(logOf(name), "a")
-			const child = spawn(
-				process.execPath,
-				[fileURLToPath(import.meta.url), "hold", name, sceneName],
-				{ cwd: ROOT, detached: true, stdio: ["ignore", log, log] },
-			)
+			const child = spawn(process.execPath, [import.meta.filename, "hold", name, sceneName], {
+				cwd: ROOT,
+				detached: true,
+				stdio: ["ignore", log, log],
+			})
 			child.unref()
 			closeSync(log)
 			return child
@@ -266,7 +272,11 @@ const list = Effect.gen(function* () {
 
 const { positionals } = parseArgs({ allowPositionals: true })
 const [first, second, third] = positionals
-const main =
+const main: Effect.Effect<
+	void,
+	LookFailed | PlatformError.PlatformError | Schema.SchemaError,
+	NodeServices.NodeServices
+> =
 	first === undefined
 		? Console.log(USAGE)
 		: first === "list"

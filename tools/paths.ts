@@ -158,6 +158,31 @@ const posting = (body: string) =>
 		headers: [],
 	})
 
+/** Writes in the channel a page has open, and sends it. */
+const write = async (from: Page, said: string) => {
+	await from.getByPlaceholder("Message the channel").click()
+	await from.keyboard.type(said)
+	await from.keyboard.press("Enter")
+}
+
+/** Sends a message from a person's page past every button of it; answers what the server said. */
+const post = async (from: Page, body: string) =>
+	from.evaluate(async (said) => {
+		const answer = await fetch("/api/rpc", {
+			method: "POST",
+			headers: { "content-type": "application/ndjson" },
+			body: `${said}\n`,
+		})
+		return answer.text()
+	}, posting(body))
+
+/** Opens an address in a page, and waits until `ready` is seen and the page is at rest. */
+const opened = async (on: Page, address: string, ready: Locator) => {
+	await on.goto(address, { timeout: 120_000 })
+	await ready.first().waitFor({ state: "visible", timeout: 60_000 })
+	await settled(on)
+}
+
 const PATHS: ReadonlyArray<Path> = [
 	{
 		name: "files an issue, and it is there after a reload",
@@ -233,11 +258,6 @@ const PATHS: ReadonlyArray<Path> = [
 					document.documentElement.dataset["stayed"] = "yes"
 				})
 			}
-			const write = async (from: Page, said: string) => {
-				await from.getByPlaceholder("Message the channel").click()
-				await from.keyboard.type(said)
-				await from.keyboard.press("Enter")
-			}
 			await write(milo, "Milo is here.")
 			await seen(page.getByText("Milo is here."))
 			await seen(vera.getByText("Milo is here."))
@@ -250,15 +270,6 @@ const PATHS: ReadonlyArray<Path> = [
 				)
 			}
 			// the same words asked of the server itself, past every button: a member's are taken
-			const post = async (from: Page, body: string) =>
-				from.evaluate(async (said) => {
-					const answer = await fetch("/api/rpc", {
-						method: "POST",
-						headers: { "content-type": "application/ndjson" },
-						body: `${said}\n`,
-					})
-					return answer.text()
-				}, posting(body))
 			const taken = await post(milo, "Milo, past the page.")
 			must(taken.includes('"Success"'), `A member was refused: ${taken}`)
 			await seen(page.getByText("Milo, past the page."))
@@ -972,11 +983,6 @@ const main = Effect.gen(function* () {
 					threw.push(line.text())
 				}
 			})
-			const opened = async (on: Page, address: string, ready: Locator) => {
-				await on.goto(address, { timeout: 120_000 })
-				await ready.first().waitFor({ state: "visible", timeout: 60_000 })
-				await settled(on)
-			}
 			try {
 				await alone(() =>
 					path.walk({

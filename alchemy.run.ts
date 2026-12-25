@@ -203,6 +203,7 @@ export default Alchemy.Stack(
 				: yield* Cloudflare.Worker("As", {
 						main: "tools/As.worker.ts",
 						compatibility: { date: COMPATIBILITY_DATE, flags: ["global_fetch_strictly_public"] },
+						observability: WORKER_LOGS,
 						env: {
 							ASSETS: app,
 							KIRA: server,

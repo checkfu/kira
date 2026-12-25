@@ -64,7 +64,8 @@ The scene's owner, an admin, a member, a viewer and somebody who was removed are
 
 ```sh
 echo '{"_tag":"Request","id":"1","tag":"Me","payload":null,"headers":[]}' |
-	curl -s http://viewer.localhost:1355/api/rpc -H 'content-type: application/ndjson' --data-binary @-
+	curl -s http://viewer.localhost:1355/api/rpc -H 'origin: http://viewer.localhost:1355' \
+		-H 'content-type: application/ndjson' --data-binary @-
 ```
 
 Everything listens on this machine alone, and no deployment has such an address: `tools/As.worker.ts` is made only by a local run. The door sends a person to the owner's address to sign an agent in; put theirs in its place to do it as them.

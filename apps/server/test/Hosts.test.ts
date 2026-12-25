@@ -16,6 +16,8 @@ const WORKERS: ReadonlyArray<readonly [string, boolean]> = [
 	["apps/door/src/Door.worker.ts", false],
 	["apps/door/src/Preview.worker.ts", false],
 	["apps/app/worker.ts", false],
+	// a local stage's alone (apps/app/test/AsWorker.test.ts holds that no deploy makes it)
+	["tools/As.worker.ts", false],
 ]
 
 const HOSTED = ["apps/server/src/Workspace.ts", "apps/server/src/Machine.ts"]

@@ -55,7 +55,7 @@ jobs:
       - run: |
           node tools/stages.ts chat > one.json & node tools/stages.ts issues > two.json; wait
           cat one.json two.json
-          ask() { echo '{"_tag":"Request","id":"1","tag":"Me","payload":null,"headers":[]}' | curl -s "$(jq -r ".people.$2.app" $1)/api/rpc" -H 'content-type: application/ndjson' --data-binary @- | cut -c1-240; echo; }
+          ask() { echo '{"_tag":"Request","id":"1","tag":"Me","payload":null,"headers":[]}' | curl -s "$(jq -r ".people.$2.app" $1)/api/rpc" -H "origin: $(jq -r ".people.$2.app" $1)" -H 'content-type: application/ndjson' --data-binary @- | cut -c1-240; echo; }
           for who in owner admin member viewer removed; do ask one.json $who; ask two.json $who; done
           node tools/stages.ts list | jq -c '[.name,.up]'
           node tools/stages.ts stop "$(jq -r .name one.json)"
