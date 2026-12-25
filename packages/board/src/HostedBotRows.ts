@@ -15,7 +15,7 @@ import {
 	Model,
 	changedSince,
 } from "./HostedBotTypes.ts"
-import { MachineFoldersText, machineFoldersOf } from "./MachineFolders.ts"
+import { letsMore, MachineFoldersText, machineFoldersOf } from "./MachineFolders.ts"
 import { emailOf, personOnly } from "./People.ts"
 import type { RecordType } from "./Records.ts"
 import { refusal } from "./Refused.ts"
@@ -364,6 +364,19 @@ export const hostedBotType = (
 			}
 		} else if (owned?.stay === "retired") {
 			throw refusal("NotFound", RETIRED_FIRST)
+		}
+	},
+	// others may have changed what it is told since that line: writing unasked is given on its page alone
+	checkChange: (record, field, to, back) => {
+		if (
+			field === "machine_folders" &&
+			back === true &&
+			letsMore(machineFoldersOf(String(record[field])), machineFoldersOf(String(to)))
+		) {
+			throw refusal(
+				"NotAllowedHere",
+				"An undo can't let it change files without asking. Set that on its page, under Folders on your computer.",
+			)
 		}
 	},
 	follow: (record, field, to, actor) => {
