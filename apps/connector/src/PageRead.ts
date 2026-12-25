@@ -46,7 +46,7 @@ const ACTED = new Set([
 	"treeitem",
 ])
 /** What is said of one, where it is so. */
-const STATES = ["checked", "disabled", "expanded", "selected", "required"]
+const STATES = new Set(["checked", "disabled", "expanded", "selected", "required"])
 
 /** The most of a page an agent is given at once. */
 const READ_MOST = 40_000
@@ -57,7 +57,7 @@ const wordOf = (word: PageNode["name"]) =>
 const actedOn = (node: PageNode, role: string, name: string): string => {
 	const value = wordOf(node.value)
 	const states = (node.properties ?? []).flatMap(({ name: state, value: is }) =>
-		STATES.includes(state) && (is.value === true || is.value === "true") ? [state] : [],
+		STATES.has(state) && (is.value === true || is.value === "true") ? [state] : [],
 	)
 	return [
 		`[${node.backendDOMNodeId}] ${role}`,

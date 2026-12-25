@@ -3294,6 +3294,6 @@ const turnView = <M, R = never>(
 					...(reverted === undefined ? {} : { reverted }),
 				}),
 			putBack,
-			lands !== undefined && LandingLine(h, lands, "transcript"),
+			lands !== undefined && LandingLine(h, lands, "dock"),
 		)
 }

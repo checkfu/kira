@@ -1328,12 +1328,7 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 			const via =
 				first === undefined || first.by === session.owner ? undefined : board.botName(first.by)
 			const person = nameOf(session.owner)
-			const askedInOf = (id: string | null, at: Pick<DoorCall, "link">) => {
-				const asked = id === null ? undefined : askedOf(id, at)
-				return asked?.place === undefined
-					? null
-					: { by: asked.by, in: asked.place.in, url: asked.place.url }
-			}
+			const asking = session.askedIn === null ? undefined : askedOf(session.askedIn, call)
 			const worksOn = session.issue === null ? undefined : board.issues.get(session.issue)
 			const pulls = board.pullRequests.ofSession(session.id)
 			// on a machine kira holds what its agent said, which may quote its person's computer: read by
@@ -1358,7 +1353,10 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 						.find((machine) => machine.id === session.machine)?.name ?? null,
 				tool: session.harness,
 				startedBy: via === undefined ? person : `${person} via ${via}`,
-				askedIn: askedInOf(session.askedIn, call),
+				askedIn:
+					asking?.place === undefined
+						? null
+						: { by: asking.by, in: asking.place.in, url: asking.place.url },
 				archived: session.archived,
 				url: call.link(`/code/${session.id}`),
 				...(personFor(call.actor) === session.owner ? unreadIn(session.id, call) : {}),

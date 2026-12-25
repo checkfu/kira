@@ -127,7 +127,7 @@ describe("a machine's data line", () => {
 	it.live("shows the browser of the session kira names, and no other", () =>
 		Effect.gen(function* () {
 			const { channels, sockets } = yield* joined(1)
-			const signal = new AbortController().signal
+			const signal = yield* Effect.abortSignal
 			assert.strictEqual(
 				yield* refusal(channels.socket({ _tag: "Browser", session: "s2" }, null, signal)),
 				"This session has no browser here",
@@ -164,7 +164,7 @@ describe("a machine's data line", () => {
 				started.resolve()
 			})
 			const { channels, sockets } = yield* joined(port)
-			const signal = new AbortController().signal
+			const signal = yield* Effect.abortSignal
 			const watching = (person: string) =>
 				Effect.gen(function* () {
 					const { channel, made } = yield* Effect.promise(() =>
@@ -430,7 +430,7 @@ describe("what passes between a reader's browser and the app", () => {
 	it("keeps an address of the app's own on it, though its path looks like another", () => {
 		for (const [to, sent] of [
 			["http://localhost:39400//evil.example/x?y=1", "/.//evil.example/x?y=1"],
-			["http://127.0.0.1:39400/\\\\evil.example", "/.///evil.example"],
+			[String.raw`http://127.0.0.1:39400/\\evil.example`, "/.///evil.example"],
 		] as const) {
 			const [[, location] = ["", ""]] = answeredWith(39_400, ["Location", to], false)
 			assert.strictEqual(location, sent)

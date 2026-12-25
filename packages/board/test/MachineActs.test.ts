@@ -21,7 +21,7 @@ const OTHER = "chat_00000002"
 const T0 = Date.UTC(2026, 11, 14, 8, 0)
 const ada = (at = T0) => person(ADA, at)
 
-const refusedAs = (work: () => unknown): string => {
+const refusedAs = (work: () => void): string => {
 	try {
 		work()
 		return "none"
@@ -260,6 +260,17 @@ describe("a bot in a folder on its person's computer", () => {
 		assert.deepStrictEqual(b.hosted.edit(MAX, { emoji: "X" }, person(BOB, T0)).machineFolders, [])
 	})
 
+	it("is nothing a teammate's conversation reaches, even once the bot is shared no more", () => {
+		const { door, call } = setUp("always")
+		const readFor = (who: string) =>
+			door.act(
+				{ command: "MachineRead", input: { folder: "App", path: "a.md" }, key: who },
+				call(T0, who),
+			)
+		assert.throws(() => readFor(BOB), "You have no folder on your person's computer")
+		assert.isDefined(readFor(ADA).machineAct)
+	})
+
 	it("stops at once: shared, its folder taken away or the computer disconnected", () => {
 		const ends: ReadonlyArray<(made: ReturnType<typeof setUp>) => void> = [
 			({ b }) => b.hosted.edit(MAX, { shared: true }, ada()),
@@ -350,6 +361,29 @@ describe("a bot in a folder on its person's computer", () => {
 		b.machineActs.tidy(T0 + 6 * 60_000)
 		assert.include(b.machineActs.said(lost), "may have been done")
 		assert.deepStrictEqual(b.machineActs.wanted(), [])
+	})
+
+	it("keeps what a bot did for 90 days and no longer, whether or not it does more, and not past its bot", () => {
+		const day = 24 * 3_600_000
+		const { sql, b, read } = setUp()
+		const kept = () => sql.all("SELECT id FROM bot_machine_acts").length
+		const id = read().machineAct ?? ""
+		b.machineActs.begin(id, T0)
+		b.machineActs.settled(id, { _tag: "Done", said: "Old" }, T0)
+		assert.strictEqual(b.machineActs.nextDue(T0 + 1), T0 + day)
+		b.machineActs.tidy(T0 + day)
+		assert.strictEqual(b.machineActs.nextDue(T0 + day), T0 + 90 * day)
+		b.machineActs.tidy(T0 + 90 * day - 1)
+		assert.strictEqual(kept(), 1)
+		b.machineActs.tidy(T0 + 90 * day)
+		assert.strictEqual(kept(), 0)
+		assert.isNull(b.machineActs.nextDue(T0 + 90 * day))
+
+		read("again")
+		assert.strictEqual(kept(), 1)
+		b.disconnectBot(MAX, ada(T0 + 1))
+		b.deleteBot(MAX, ada(T0 + 2))
+		assert.strictEqual(kept(), 0)
 	})
 
 	it("puts a file back for its person alone, once, and lists both in what the bot did", () => {

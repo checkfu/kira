@@ -45,7 +45,7 @@ const setUp = () => {
 		)
 	return { board, open }
 }
-const refused = (act: () => unknown): string => {
+const refused = (act: () => void): string => {
 	try {
 		act()
 		return "none"
@@ -54,7 +54,7 @@ const refused = (act: () => unknown): string => {
 	}
 }
 /** The words of a refusal; "" where there was none. */
-const refusedWith = (act: () => unknown): string => {
+const refusedWith = (act: () => void): string => {
 	try {
 		act()
 		return ""

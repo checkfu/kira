@@ -15,6 +15,9 @@ describe("why a machine could not use a folder or a repository", () => {
 			other_repo: "That folder is for another repo.",
 			not_kept:
 				"This machine could not read or write the file it keeps this in (folders.json or agents.json, beside its sign-in). Nothing was changed.",
+			bot_here: "This bot still runs on this machine. Nothing was deleted.",
+			not_deleted:
+				"This machine could not delete all of that folder. Delete what is left there yourself, or try again.",
 		})
 		assert.strictEqual(PATH_WORDS, "A folder starts with / or ~/.")
 	})

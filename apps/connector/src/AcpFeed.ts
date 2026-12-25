@@ -9,7 +9,7 @@ import {
 } from "@kira/wire/MachineApi"
 import type { ContextUse, TurnTokens } from "@kira/wire/MachineApi"
 import * as Schema from "effect/Schema"
-import { withoutPlainSecrets, withoutSecrets } from "./Secrets.ts"
+import { withoutKeys, withoutSecrets, withoutSecretsGiven } from "./Secrets.ts"
 import type { PermissionAsk, Replayed, Update } from "./Acp.ts"
 
 // An agent's sayings as kira's feed carries them. The types are the very ones a
@@ -50,7 +50,7 @@ interface ToolSaid {
 	readonly kind: string
 	/** what it runs or opens, as the agent last said it */
 	readonly input: string
-	/** the same as its person is asked by it */
+	/** the same as it was given, for an ask about it */
 	readonly asked: string
 	/** the diffs already said, by their file */
 	readonly saidPaths: Set<string>
@@ -111,8 +111,8 @@ const said = (text: string): string => withoutSecrets(text)
 const INPUT_MOST = 4000
 /** A call's input as it was given, its lines kept: joined, a script would read as another one. */
 const inputOf = (text: string): string => cutSaying(said(text).trim(), INPUT_MOST)
-/** The same where its person is asked: what a shell would run is never taken out of it. */
-const askedOf = (text: string): string => cutSaying(withoutPlainSecrets(text).trim(), INPUT_MOST)
+/** The most of it where its person is asked: they say yes to what they read. */
+const ASK_SHOWN_MOST = 20_000
 
 /** The kinds of answer the page knows a way by; a way of another kind is a yes, once. */
 const isWay = Schema.is(
@@ -172,7 +172,10 @@ const changeOf = (diff: {
 export const make = (
 	place: FeedPlace,
 	now: () => string = () => new Date().toISOString(),
+	/** who reads its asks: only its person, as in a bot's conversation, or everybody in the workspace */
+	readBy: "person" | "everyone" = "everyone",
 ): AcpFeed => {
+	const askable = readBy === "person" ? withoutKeys : withoutSecretsGiven
 	let seq = place.seq
 	let buffer: string | null = null
 	const tools = new Map<string, ToolSaid>()
@@ -275,7 +278,7 @@ export const make = (
 					const title = said(update.title ?? known?.title ?? "")
 					const kind = KIND_OF.get(update.kind ?? known?.kind ?? "other") ?? "other"
 					const input = inputOf(update.rawInput ?? "") || (known?.input ?? "")
-					const asked = askedOf(update.rawInput ?? "") || (known?.asked ?? "")
+					const asked = (update.rawInput ?? "").trim() || (known?.asked ?? "")
 					// the call is said once, at its first word; a later word only changes it
 					const output = update.output ?? known?.output ?? null
 					const finished = update.status === "completed" || update.status === "failed"
@@ -377,16 +380,29 @@ export const make = (
 			// the gathered words are said before the ask: the reply comes before what it waits on
 			const spoken = flush()
 			const call = ask.toolCallId === null ? undefined : tools.get(ask.toolCallId)
+			// all that a yes would run: what the ask says, else what its call last said
+			const whole = (ask.rawInput ?? "").trim() || call?.asked || ask.title
+			const shown = askable(whole)
 			const meta = {
 				toolCallId: ask.toolCallId,
-				title: withoutPlainSecrets(ask.title),
+				title: askable(ask.title),
 				kind: call?.kind ?? "execute",
 			}
+			const isCut = shown.length > ASK_SHOWN_MOST
+			// a yes to what is not all shown is for that once; to a command cut short there is none here
+			const isWhole = !isCut && shown === whole && meta.title === ask.title
+			const choices = ask.options
+				.map(wayOf)
+				.filter(
+					({ kind }) =>
+						kind.startsWith("reject") ||
+						isWhole ||
+						(kind === "allow_once" && (!isCut || meta.kind === "write")),
+				)
 			asks.set(ask.id, meta)
 			const card = event({
 				type: FEED_TYPES.toolUse,
-				// all that a yes would run: what the ask says, else what its call last said
-				text: askedOf(ask.rawInput ?? "") || call?.asked || meta.title,
+				text: cutSaying(shown, ASK_SHOWN_MOST),
 				tool: meta.title,
 				// the gate lands on the card of the call it belongs to
 				toolId: meta.toolCallId ?? `ask_${String(ask.id)}`,
@@ -396,7 +412,7 @@ export const make = (
 				gate: "asked",
 				// the ask by its id, and the agent's own ways to answer it: the page words and
 				// orders them the same for every agent, and sends the one its person picks back
-				ask: { id: String(ask.id), choices: ask.options.map(wayOf) },
+				ask: { id: String(ask.id), choices },
 			})
 			// the turn rests on the ask until it is answered: the page says it needs its person
 			const rests = event({

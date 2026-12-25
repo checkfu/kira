@@ -181,7 +181,7 @@ export const SESSION_SERVER = "kira_session"
 export const botServer = (bot: string): string =>
 	`kira_bot_${bot
 		.toLowerCase()
-		.replace(/[^a-z0-9]/gu, "")
+		.replaceAll(/[^a-z0-9]/gu, "")
 		.slice(-12)}`
 
 /** The tool servers a session is given at its start: kira's own, and its project's. */

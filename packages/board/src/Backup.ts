@@ -369,6 +369,12 @@ const HIDDEN_CHANNELS = `(SELECT id FROM channels WHERE NOT ${readable.channel("
 /** What was said in them. */
 const HIDDEN_MESSAGES = `(SELECT id FROM messages WHERE home_type = 'channel' AND home IN ${HIDDEN_CHANNELS})`
 
+/** The notices of ?1, but for those of a direct conversation they are no longer in. */
+const OWN_NOTICES = `person = ?1 AND NOT (subject_type = 'channel' AND subject IN ${HIDDEN_CHANNELS})`
+
+/** The conversations ?1 may read: a coding session's is everyone's, a chat with a bot its person's alone. */
+const READ_CONVERSATIONS = `(SELECT s.id FROM code_sessions AS s WHERE ${mayReadConversation("s", "?1")})`
+
 /**
  * What a person's own backup leaves out: the direct conversations they are not in, and every
  * row that is of one (what was said there, its files, emoji, follows, marks, notices and lines of
@@ -385,8 +391,15 @@ export const HELD_BACK: Partial<Record<(typeof TABLES)[number], string>> = {
 	emoji: `message NOT IN ${HIDDEN_MESSAGES}`,
 	links: `NOT (source_type = 'message' AND source IN ${HIDDEN_MESSAGES}) AND NOT (target_type = 'message' AND target IN ${HIDDEN_MESSAGES})`,
 	bot_reply_pins: "person = ?1",
-	// what was said in a chat with a bot is its person's alone; in a coding session, everyone's
-	said: `session IN (SELECT s.id FROM code_sessions AS s WHERE ${mayReadConversation("s", "?1")})`,
+	// a chat with a bot, all that was said and asked for in it and what waits to be said, is its person's
+	code_sessions: `id IN ${READ_CONVERSATIONS}`,
+	session_events: `session IN ${READ_CONVERSATIONS}`,
+	code_waiting: `session IN ${READ_CONVERSATIONS}`,
+	said: `session IN ${READ_CONVERSATIONS}`,
+	// and so is what they told a bot to do or to look for, and what it asked them for
+	bot_tasks: "person = ?1",
+	bot_watches: "person = ?1",
+	secret_asks: "person = ?1",
 	bot_reply_reactions: "person = ?1",
 	bot_sections: "person = ?1",
 	bot_voices: "person = ?1",
@@ -394,8 +407,9 @@ export const HELD_BACK: Partial<Record<(typeof TABLES)[number], string>> = {
 	stars: `NOT (record_type = 'channel' AND record IN ${HIDDEN_CHANNELS})`,
 	follows: `NOT (subject_type = 'channel' AND subject IN ${HIDDEN_CHANNELS}) AND NOT (subject_type = 'message' AND subject IN ${HIDDEN_MESSAGES})`,
 	read_marks: `NOT (subject_type = 'channel' AND subject IN ${HIDDEN_CHANNELS}) AND NOT (subject_type = 'message' AND subject IN ${HIDDEN_MESSAGES})`,
-	notices: `NOT (subject_type = 'channel' AND subject IN ${HIDDEN_CHANNELS})`,
-	notice_causes: `notice NOT IN (SELECT id FROM notices WHERE subject_type = 'channel' AND subject IN ${HIDDEN_CHANNELS}) AND NOT (source_type = 'message' AND source IN ${HIDDEN_MESSAGES})`,
+	// what waits in an inbox is its person's alone: a line of it may hold what their bot answered
+	notices: OWN_NOTICES,
+	notice_causes: `notice IN (SELECT id FROM notices WHERE ${OWN_NOTICES}) AND NOT (source_type = 'message' AND source IN ${HIDDEN_MESSAGES})`,
 	// a skill is the workspace's once a person saved it; a draft is its person's alone
 	skills: SKILL_SEEN_BY("?1"),
 	skill_files: `digest IN (SELECT json_extract(file.value, '$.digest') FROM skills, json_each(skills.files) AS file WHERE ${SKILL_SEEN_BY("?1")})`,

@@ -412,6 +412,10 @@ const kiraToolYes = (server: string, { title, kind, options }: PermissionAsk): s
  * there. A bot reads words others wrote, so it works in no other, and an agent without it can't run
  * one: left to itself an agent may begin in a way that asks nothing. A way that is only read-only is
  * not it: it runs the commands that read, anywhere on the machine, with no ask.
+ *
+ * An adapter may still begin in the way its person's own settings name, whatever a session is told to
+ * read of them. Beside the rules to ask (`BOT_SESSION`), setting this is all that keeps a bot out of a
+ * way that accepts what it does: once the session is open, and again before each turn.
  */
 const ASKS_FIRST = "default"
 
@@ -607,7 +611,11 @@ export const runAcpSession = (
 			Ref.update(has, (last) => Math.max(last, seq)),
 		).pipe(Effect.catch(({ message }) => failed(new AcpRefused({ message, tail: "" }))))
 		const seed = yield* Ref.get(has)
-		const feed = makeFeed({ seq: seed + 1, id: options.session }, now)
+		const feed = makeFeed(
+			{ seq: seed + 1, id: options.session },
+			now,
+			options.about === undefined ? "everyone" : "person",
+		)
 		const opened =
 			loaded ??
 			earlier?.opened ??

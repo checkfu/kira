@@ -1244,7 +1244,7 @@ and say what waits', '0 9 * * 1-5', 'UTC', 0, 'conversation', 0, 1, 1800000, 4, 
 		const step = MIGRATIONS.findIndex((entry) => entry.includes("DELETE FROM code_script_runs"))
 		assert.isAbove(step, 0)
 		migrate(sql, MIGRATIONS.slice(0, step))
-		const states: Readonly<Record<string, string>> = {
+		const states = {
 			in_terminal: '{"_tag":"Going","terminal":"t9","port":55000,"address":null}',
 			going: '{"_tag":"Going","port":55010}',
 			over: '{"_tag":"Over","why":"exited","code":1,"output":"terminal: none"}',

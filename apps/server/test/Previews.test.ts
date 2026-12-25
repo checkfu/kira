@@ -116,7 +116,7 @@ describe("a running app shown on another device", () => {
 				for (const to of [
 					"https://evil.example/",
 					"//evil.example/",
-					"/\\evil.example/",
+					String.raw`/\evil.example/`,
 					"http://[",
 				]) {
 					assert.strictEqual((yield* come(yield* enter(LOOKS, to))).to, `${at}/`, to)

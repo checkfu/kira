@@ -86,8 +86,10 @@ export const canRunBots = ({ command }: KeptAgent): boolean => ASKS_BEFORE_EACH.
  * are those that start something nobody is asked about, such as a helper elsewhere, a timer, or a word
  * to another session. Of the ones it has, each that runs or changes something, or asks the web, has a
  * rule to ask, which goes before any that allows, one of the machine's own managed settings too. A read
- * outside its folder is asked about as no rule allows it; files that usually hold keys, wherever they
- * are. A sandbox would let a command past the rule for the shell, so it doesn't here.
+ * outside its folder is asked about as no rule allows it, but the agent's makers say so of most files
+ * only: so files that usually hold keys have a rule, wherever they are, and so do the folders agents
+ * keep their other conversations in, which are their person's. A sandbox would let a command past the
+ * rule for the shell, so it doesn't here.
  */
 export const BOT_SESSION = {
 	claudeCode: {
@@ -140,6 +142,11 @@ export const BOT_SESSION = {
 						"Read(~/.netrc)",
 						"Read(~/.npmrc)",
 						"Read(~/.git-credentials)",
+						"Read(~/.claude/**)",
+						"Read(~/.claude.json)",
+						"Read(~/.codex/**)",
+						"Read(//tmp/**)",
+						"Read(//private/tmp/**)",
 						"Read(//**/.env)",
 						"Read(//**/.env.*)",
 						"Read(//**/.dev.vars*)",
@@ -222,6 +229,7 @@ export const writeAgents = (agents: ReadonlyArray<KeptAgent>) =>
 
 /** Why an agent was not added. */
 class AgentNotAdded extends Data.TaggedError("AgentNotAdded")<{ readonly message: string }> {}
+const no = (message: string) => new AgentNotAdded({ message })
 
 const VARIABLE = /^[A-Za-z_]\w*$/u
 
@@ -256,7 +264,6 @@ export interface Adding {
 /** Adds an agent beside those here, with what is set for it: a second account of one, for example. */
 export const addAgent = ({ name: typed, runs, env }: Adding) =>
 	Effect.gen(function* () {
-		const no = (message: string) => new AgentNotAdded({ message })
 		const here = yield* readAgents
 		const name = typed.trim()
 		if (name === "" || name.length > 80) {

@@ -290,7 +290,7 @@ describe("a tool call's input, as its card shows it", () => {
 	})
 
 	it("writes out a character nobody would see", () => {
-		assert.strictEqual(readingOf('{"command": "ls \\u202e# tuo"}'), "ls ⟨U+202E⟩# tuo")
+		assert.strictEqual(readingOf(String.raw`{"command": "ls \u202e# tuo"}`), "ls ⟨U+202E⟩# tuo")
 	})
 
 	it("is as it is when it isn't JSON", () => {

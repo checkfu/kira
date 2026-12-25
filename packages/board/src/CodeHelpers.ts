@@ -58,6 +58,8 @@ export const helperWords = (
 	return `"${title}", a session you started, ${how} get with code "${id}" reads how it stands and its latest reply.`
 }
 
+const baseText = (base: CodeSession["base"]) => (base === null ? null : writeBase(base))
+
 export const makeCodeHelpers = (
 	sql: Sql,
 	code: { readonly get: (id: string) => CodeSession | undefined },
@@ -134,13 +136,12 @@ export const makeCodeHelpers = (
 			actor: Actor,
 		): CodeSession | undefined => {
 			leading(id, actor)
-			const from = (base: CodeSession["base"]) => (base === null ? null : writeBase(base))
 			return of(id).find(
 				(helper) =>
 					helper.prompt === asked.prompt &&
 					helper.title === asked.title &&
 					helper.issue === asked.issue &&
-					from(helper.base) === from(asked.base) &&
+					baseText(helper.base) === baseText(asked.base) &&
 					actor.at - helper.createdAt < SAME_START &&
 					!helper.archived &&
 					helper.endAskedAt === null &&

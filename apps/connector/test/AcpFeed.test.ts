@@ -9,6 +9,9 @@ import { decodesAsCodeEvent, FEED_TYPES, make } from "../src/AcpFeed.ts"
 
 const at = { seq: 1, id: "e" }
 
+/** A key made up for these tests, put together so that nothing takes it for a real one. */
+const KEY = `ghp_${"aB3d".repeat(9)}`
+
 describe("the ACP feed mapping", () => {
 	it("the person's words open a turn as user.message", () => {
 		const feed = make(at)
@@ -271,8 +274,8 @@ describe("the ACP feed mapping", () => {
 		// a line of a script stays a line, and a cut one says so
 		const script = `echo one\nrm -rf ${"x".repeat(500)} /last`
 		expect(feed.ask({ ...asking, id: 3, rawInput: script })[0]?.text).toBe(script)
-		expect(feed.ask({ ...asking, id: 4, rawInput: "y".repeat(9000) })[0]?.text).toBe(
-			`${"y".repeat(3999)}…\n(5,001 more characters are not shown)`,
+		expect(feed.ask({ ...asking, id: 4, rawInput: "y".repeat(30_000) })[0]?.text).toBe(
+			`${"y".repeat(19_999)}…\n(10,001 more characters are not shown)`,
 		)
 	})
 
@@ -282,20 +285,41 @@ describe("the ACP feed mapping", () => {
 			id: 9002,
 			sessionId: "s",
 			toolCallId: "call_8",
-			title: "Read token=CardMarker",
+			title: `Read token=${KEY}`,
 			options: [{ id: "allow_once", name: "Allow once" }],
 		})
 		const card = events[0]
 		expect(card?.text).toBe("Read token=[hidden]")
 		expect(card?.tool).toBe(card?.text)
-		expect(JSON.stringify(events)).not.toContain("CardMarker")
+		expect(JSON.stringify(events)).not.toContain(KEY)
 		expect(card?.ask?.id).toBe("9002")
 		expect(card?.ask?.choices[0]?.id).toBe("allow_once")
 		expect(feed.answered(9002, "allow_once", "allow_once")[0]?.toolId).toBe("call_8")
 	})
 
+	it("shows a plain secret to a bot's person alone, and to nobody else in a coding session", () => {
+		const options = [
+			{ id: "once", name: "Allow", kind: "allow_once" },
+			{ id: "always", name: "Always allow", kind: "allow_always" },
+		]
+		const rawInput = "mysql --password hunter2 app"
+		const asked = (readBy?: "person") =>
+			make(at, undefined, readBy).ask({
+				id: 1,
+				sessionId: "s",
+				toolCallId: null,
+				title: rawInput,
+				rawInput,
+				options,
+			})
+		expect(asked("person")[0]?.text).toBe(rawInput)
+		expect(JSON.stringify(asked())).not.toContain("hunter2")
+		expect(asked()[0]?.text).toBe("mysql --password [hidden] app")
+		expect(asked()[0]?.ask?.choices.map(({ id }) => id)).toEqual(["once"])
+	})
+
 	it("shows its person all that a yes would run, whatever name it is given to", () => {
-		const feed = make(at)
+		const feed = make(at, undefined, "person")
 		const card = (rawInput: string) =>
 			feed.ask({
 				id: 1,
@@ -316,9 +340,9 @@ describe("the ACP feed mapping", () => {
 			expect(card(command)?.text).toBe(command)
 			expect(card(command)?.tool).toBe(command)
 		}
-		// a plain value still goes, and so do a key's own lines
-		expect(card("deploy --token hunter2 --all")?.text).toBe("deploy --token [hidden] --all")
-		const line = "A".repeat(64)
+		// a key still goes, and so do a private key's own lines
+		expect(card(`deploy --token ${KEY} --all`)?.text).toBe("deploy --token [hidden] --all")
+		const line = "aB3d".repeat(16)
 		expect(card(`-----BEGIN PRIVATE KEY-----\n${line}\n-----END PRIVATE KEY-----`)?.text).toBe(
 			"-----BEGIN PRIVATE KEY-----\n[hidden]\n-----END PRIVATE KEY-----",
 		)
@@ -338,6 +362,24 @@ describe("the ACP feed mapping", () => {
 			options: [],
 		})
 		expect(asked[0]?.text).toBe('token="$(run)" true')
+	})
+
+	it("offers no lasting yes to what is not all shown, and none here to a command cut short", () => {
+		const options = [
+			{ id: "once", name: "Allow", kind: "allow_once" },
+			{ id: "always", name: "Always allow", kind: "allow_always" },
+			{ id: "no", name: "Deny", kind: "reject_once" },
+		]
+		const ways = (rawInput: string, kind: "execute" | "edit" = "execute") => {
+			const feed = make(at)
+			feed.update({ _tag: "tool_call", id: "c1", title: "Terminal", kind, rawInput })
+			const asking = { id: 1, sessionId: "s", toolCallId: "c1", title: "Terminal", options }
+			return feed.ask(asking)[0]?.ask?.choices.map(({ id }) => id)
+		}
+		expect(ways("make build")).toEqual(["once", "always", "no"])
+		expect(ways(`deploy --token ${KEY}`)).toEqual(["once", "no"])
+		expect(ways(`echo ${"y".repeat(20_000)}; rm -rf ~/work`)).toEqual(["no"])
+		expect(ways("y".repeat(30_000), "edit")).toEqual(["once", "no"])
 	})
 
 	it("the ask lands on the call it belongs to, and the answer says its gate", () => {
@@ -410,10 +452,10 @@ describe("the ACP feed mapping", () => {
 			id: 1,
 			sessionId: "s",
 			toolCallId: null,
-			title: "run with GITHUB_TOKEN=ghp_abcdefghijklmnop1234567890",
+			title: `run with GITHUB_TOKEN=${KEY}`,
 			options: [{ id: "allow_once", name: "Allow once" }],
 		})
-		expect(asks.at(-1)?.text).not.toContain("ghp_abcdefghijklmnop1234567890")
+		expect(JSON.stringify(asks)).not.toContain(KEY)
 	})
 
 	it("every event the mapping makes decodes as the board's own CodeEvent", () => {

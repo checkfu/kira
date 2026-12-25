@@ -60,6 +60,9 @@ import type { AutomationsCore } from "./AutomationsCore.ts"
 const readYes = Schema.decodeUnknownOption(Schema.fromJsonString(RunYes))
 const writeYes = Schema.encodeSync(Schema.fromJsonString(RunYes))
 
+/** Whether this is asked by, or for, somebody other than the person the run acts as. */
+const byAnother = (runsAs: string, actor: Actor): boolean => emailOf(personFor(actor)) !== runsAs
+
 export const automationsRuns = (core: AutomationsCore) => {
 	const {
 		read,
@@ -105,8 +108,6 @@ export const automationsRuns = (core: AutomationsCore) => {
 		!any(sql, "SELECT 1 FROM automation_runs WHERE id = ? AND steps_kept = 0", run)
 	const setYes = (run: string, yes: RunYes) =>
 		sql.run("UPDATE automation_runs SET yes = ? WHERE id = ?", writeYes(yes), run)
-	/** Whether this is asked by, or for, somebody other than the person the run acts as. */
-	const byAnother = (runsAs: string, actor: Actor): boolean => emailOf(personFor(actor)) !== runsAs
 	return {
 		/** A run, by its id. */
 		/** Where a run is: see `RunLife`. */

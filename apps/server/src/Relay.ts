@@ -243,6 +243,19 @@ export interface ConversationsOf extends BranchesOf {
 	readonly agent: string
 }
 
+/** Ends a page's view, with why. */
+const end = (page: PageLine, reason: string) => {
+	toPage(page, { _tag: "ended", reason })
+	page.close(reason)
+}
+/** The machine keeps shells: the page hears it is there, and is shown its own. */
+const show = (machine: MachineLine, page: PageLine) => {
+	toPage(page, { _tag: "state", online: true })
+	if (page.size !== null) {
+		open(machine, page, page.size)
+	}
+}
+
 /** What is asked of a machine's setup: a change, or null to read it, and the project's name. */
 export interface Arranging {
 	readonly change: ArrangeChange | null
@@ -303,18 +316,6 @@ export const makeRelay = (lines: Lines, first: number) => {
 			: does(machine)
 				? undefined
 				: ({ _tag: "Outdated" } as const)
-	}
-	/** Ends a page's view, with why. */
-	const end = (page: PageLine, reason: string) => {
-		toPage(page, { _tag: "ended", reason })
-		page.close(reason)
-	}
-	/** The machine keeps shells: the page hears it is there, and is shown its own. */
-	const show = (machine: MachineLine, page: PageLine) => {
-		toPage(page, { _tag: "state", online: true })
-		if (page.size !== null) {
-			open(machine, page, page.size)
-		}
 	}
 	const gone = () => {
 		for (const ask of asking.keys()) {

@@ -75,6 +75,8 @@ const KIND = {
 	Run: "run",
 } as const satisfies Record<MachineAsk["act"]["_tag"], ActKind>
 const whatOf = (act: MachineAsk["act"]): string => (act._tag === "Run" ? act.command : act.path)
+const same = (one: string, other: string) => one.trim().toLowerCase() === other.trim().toLowerCase()
+
 /** An act's id: the machine takes letters and digits alone, and keeps what a write replaced under it. */
 const named = (words: string): string =>
 	`machineact_${digestOf(words).slice(0, 16)}${digestOf(`act:${words}`).slice(0, 16)}`
@@ -151,8 +153,6 @@ export const makeMachineActs = (
 				"You have no folder on your person's computer. They give a bot of theirs one on its page, and a bot shared with teammates uses none.",
 			)
 		}
-		const same = (one: string, other: string) =>
-			one.trim().toLowerCase() === other.trim().toLowerCase()
 		const [folder, ...more] = folders.filter(
 			(each) =>
 				(same(each.name, asked) || each.project === asked) &&
@@ -201,7 +201,6 @@ export const makeMachineActs = (
 		act: FolderAct,
 		at: number,
 	): void => {
-		sql.run("DELETE FROM bot_machine_acts WHERE at < ?", at - ACT_KEPT)
 		sql.run(
 			`INSERT INTO bot_machine_acts (id, bot, person, machine, project, folder, kind, what, act, undoes, state, at)
 			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'asked', ?)`,
@@ -384,21 +383,23 @@ export const makeMachineActs = (
 			beat()
 		},
 
-		/** When there is something to do: one to ask for, an answer that is lost, or words to let go of. */
+		/** When there is something to do: one to ask for, an answer that is lost, or what to let go of. */
 		nextDue: (now: number): number | null => {
 			const [due] = rows(
 				sql,
 				Schema.Struct({ at: Schema.NullOr(Schema.Int) }),
-				`SELECT MIN(CASE state WHEN 'asked' THEN ?1 WHEN 'sent' THEN begun_at + ?2 ELSE done_at + ?3 END) AS at
-				FROM bot_machine_acts WHERE state IN ('asked', 'sent') OR (state = 'done' AND said IS NOT NULL)`,
+				`SELECT MIN(CASE WHEN state = 'asked' THEN ?1 WHEN state = 'sent' THEN begun_at + ?2
+					WHEN state = 'done' AND said IS NOT NULL THEN done_at + ?3 ELSE at + ?4 END) AS at
+				FROM bot_machine_acts`,
 				now,
 				LOST_AFTER,
 				SAID_KEPT,
+				ACT_KEPT,
 			)
 			return due?.at ?? null
 		},
 
-		/** Gives up on answers that are lost, and lets go of what a computer answered a day ago. */
+		/** Gives up on answers that are lost, and lets go of what a computer answered a day ago and of old acts. */
 		tidy: (now: number): void => {
 			sql.run(
 				"UPDATE bot_machine_acts SET state = 'unsure', act = NULL, done_at = ?1 WHERE state = 'sent' AND begun_at + ?2 <= ?1",
@@ -408,6 +409,11 @@ export const makeMachineActs = (
 			sql.run(
 				"UPDATE bot_machine_acts SET said = NULL WHERE state = 'done' AND done_at + ? <= ?",
 				SAID_KEPT,
+				now,
+			)
+			sql.run(
+				"DELETE FROM bot_machine_acts WHERE state NOT IN ('asked', 'sent') AND at + ? <= ?",
+				ACT_KEPT,
 				now,
 			)
 		},

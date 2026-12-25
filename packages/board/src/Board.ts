@@ -426,7 +426,7 @@ export const makeBoard = (
 	const retireBot = (id: string, actor: Actor, key: string): void => {
 		records.edit("hosted_bot", id, "retired_at", null, actor.at, actor, key)
 	}
-	const siblings = makeBotSiblings(sql, hosted, retireBot)
+	const siblings = makeBotSiblings(sql, hosted, retireBot, bots.mayActUnasked)
 	const botHelpers = makeBotHelpers(sql, hosted, handoffs, botBudgets.stopped, () => records.beat())
 	// what a bot keeps between conversations: its person's alone
 	const botReactions = makeBotReactions(sql, hosted)
@@ -2830,9 +2830,9 @@ export const makeBoard = (
 
 		/**
 		 * Deletes a retired bot for good, which nothing undoes: its tasks, its watches, what it
-		 * remembers and its connections go, and the host lets go of its agent and its keys. Its name
-		 * stays on what it did, and each person's conversations with it stay readable, though what was
-		 * kept of them here for search goes.
+		 * remembers, its connections and the list of what it did on its person's computer go, and the
+		 * host lets go of its agent and its keys. Its name stays on what it did, and each person's
+		 * conversations with it stay readable, though what was kept of them here for search goes.
 		 */
 		deleteBot: (id: string, actor: Actor): void =>
 			sql.atomically(() => {
@@ -2857,6 +2857,7 @@ export const makeBoard = (
 					"main_bots",
 					"bot_learning",
 					"bot_programs",
+					"bot_machine_acts",
 					"connection_offers",
 				]) {
 					sql.run(`DELETE FROM ${table} WHERE bot = ?`, id)

@@ -627,7 +627,7 @@ export const makeBridge = (
 									// an agent that is not among this machine's runs none, and the session says so
 									command: runs?.command ?? null,
 									env: runs?.env,
-									agentName: session.agent ?? null,
+									agentName: runs?.name ?? session.agent ?? null,
 									refusal,
 									cwd,
 									conversation: session.conversation,

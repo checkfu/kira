@@ -18,13 +18,14 @@ const ask = {
 		{ id: "once", name: "Allow", kind: "allow_once" as const },
 	],
 }
-const props: {
+interface Asked {
 	readonly session: string
 	readonly ask: typeof ask
 	readonly title: string
 	readonly input: string
 	readonly owner: string | null
-} = {
+}
+const props: Asked = {
 	session: SESSION,
 	ask,
 	title: "Run rm -rf build",
@@ -35,7 +36,7 @@ const asked = Command.match({ onSuccess: () => "done", onFailure: () => "failed"
 const pick = (choice: string) => ({ _tag: "RequestedPick", choice }) as const
 
 const scene = (
-	more: Partial<typeof props & { standing: "Waiting" | "Allowed" | "Denied" | "Unanswered" }>,
+	more: Partial<Asked & { standing: "Waiting" | "Allowed" | "Denied" | "Unanswered" }>,
 	work: (s: Effect.Success<ReturnType<typeof HtmlScene.make<typeof AgentApproval>>>) => void,
 ) =>
 	Effect.runSync(
@@ -104,6 +105,15 @@ describe("what an agent that is not in a terminal asks about its call", () => {
 		assert.strictEqual(
 			inFullOf({ title: "Terminal", input: "ls \u202E# tuo" })[0]?.value,
 			"ls ⟨U+202E⟩# tuo",
+		)
+		// what only looks like a space, and an end pushed out of sight
+		assert.strictEqual(
+			inFullOf({ title: "Terminal", input: `ls\u00A0a${"\n".repeat(200)}rm -rf build` })[0]?.value,
+			"ls⟨U+00A0⟩a\n⟨199 empty lines⟩\nrm -rf build",
+		)
+		assert.strictEqual(
+			inFullOf({ title: "Terminal", input: `ls${" ".repeat(3000)}; rm -rf build` })[0]?.value,
+			"ls⟨3000 spaces⟩; rm -rf build",
 		)
 	})
 

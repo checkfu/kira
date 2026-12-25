@@ -1461,11 +1461,15 @@ export const BotChatPage = Html.component({
 							stopLabel: "Stop now",
 							disabledReason:
 								lookingWords(lookingOf(h)) ??
-								(life._tag === "Starting" || life._tag === "NotStarted"
-									? `Wait for ${name} to start.`
-									: bot?.paused === true
-										? pausedWords(name, mine)
-										: null),
+								(life._tag === "NotStarted"
+									? unmade && !mine
+										? `${name} didn't start.`
+										: `${name} didn't start. Try again above.`
+									: life._tag === "Starting"
+										? `Wait for ${name} to start.`
+										: bot?.paused === true
+											? pausedWords(name, mine)
+											: null),
 							commands: [
 								// asked of a conversation that has begun, and never beside another side question
 								...(chat.run === null || chat.asideOf !== null || chat.place

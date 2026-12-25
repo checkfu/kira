@@ -1096,7 +1096,7 @@ export const makeBotGroups = (
 					if (kept === undefined || groupOfChat(sql, named) !== undefined) {
 						throw refusal(
 							"BadInput",
-							"That conversation is the caller's own with that bot, and not in one with several bots already.",
+							"Name a conversation of your own with that bot, one that isn't with several bots already.",
 						)
 					}
 					if (hosted.onMachine(named)) {

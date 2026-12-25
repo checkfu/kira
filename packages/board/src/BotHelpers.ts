@@ -75,6 +75,14 @@ export interface OpenHelper extends HelperShown {
 	readonly atRest: boolean
 }
 
+/** What asking for helpers would come to. */
+interface HelperPlan {
+	readonly to: ReadonlyArray<HostedBot>
+	readonly depth: number
+	/** the conversation their work was asked in */
+	readonly chat: string
+}
+
 /** Helpers their bot has not been told of yet. */
 export interface OpenSet {
 	readonly id: string
@@ -172,7 +180,7 @@ export const makeBotHelpers = (
 		person: string,
 		pieces: ReadonlyArray<Piece>,
 		at: number,
-	): { readonly to: ReadonlyArray<HostedBot>; readonly depth: number; readonly chat: string } => {
+	): HelperPlan => {
 		if (pieces.length < HELPERS_LEAST || pieces.length > HELPERS_MOST) {
 			throw refusal(
 				"BadInput",
