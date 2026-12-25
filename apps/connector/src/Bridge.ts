@@ -309,6 +309,10 @@ const noRepoFolderWords = (repo: string): string =>
 const noneOfItWords = (name: string): string =>
 	`git could not make a folder of ${name} for this session, so none was kept of its other repositories either. Check that repository's folder on this machine, then start a new session.`
 
+/** What a person is told where the session would have had to work in their own checkout. */
+const NOT_HOUSED =
+	"git could not give this session a folder of its own on this machine, so its agent was not started: it would have changed the files of your own checkout. The machine may have been too busy, or the folder this session had was removed. Check the repository there, then start a new session."
+
 /** What a person is told where this machine's own list of folders can't be read. */
 const FOLDERS_UNREAD =
 	"This machine could not read its project folder settings. Check the connector log for repair instructions."
@@ -1171,7 +1175,9 @@ export const makeBridge = (
 					return { place: { _tag: "Folder", path: folder } as const, cwd: folder }
 				}
 				return session.fork === undefined
-					? yield* places.house(session.id, folder, session.start)
+					? yield* places
+							.house(session.id, folder, session.start)
+							.pipe(Effect.catchTag("NotHoused", () => Effect.succeed(NOT_HOUSED)))
 					: ((yield* places.fork(session.id, session.fork)) ?? NO_FORK)
 			})
 

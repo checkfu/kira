@@ -292,7 +292,9 @@ export const makeSessionPlaces = (machine: Machine) => {
 							const housed =
 								repo === undefined
 									? undefined
-									: yield* places.house(key, repo.folder, repo.start, at)
+									: yield* places
+											.house(key, repo.folder, repo.start, at)
+											.pipe(Effect.catchTag("NotHoused", () => Effect.succeed(undefined)))
 							return housed?.place._tag === "Worktree" ? housed : undefined
 						}),
 					)

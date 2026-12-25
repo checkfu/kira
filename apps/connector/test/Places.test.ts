@@ -16,6 +16,7 @@ import {
 } from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
+import type { Git } from "../src/Places.ts"
 import { branchOf, filesOf, holdsSecret, makePlaces, worktreesPath } from "../src/Places.ts"
 import { here } from "./machine.ts"
 
@@ -259,6 +260,56 @@ describe("where a session works", () => {
 			// and for an id that is no plain name, whatever the folder
 			expect((yield* places.house("../x", plain)).place._tag).toBe("Folder")
 			expect(yield* places.open).toEqual([])
+		}),
+	)
+
+	/** git here, where one that is asked this says nothing in time, after doing what it was asked. */
+	const slowAt =
+		(step: string): Git =>
+		(cwd, args, more) =>
+			Effect.map(here.git(cwd, args, more), (answer) =>
+				args.join(" ").startsWith(step) ? { code: -1, out: "" } : answer,
+			)
+
+	for (const step of ["rev-parse --show-toplevel", "rev-parse --verify", "worktree add"]) {
+		it.effect(`never in the person's own checkout when git is too slow at ${step}`, () =>
+			Effect.gen(function* () {
+				const { repo } = scratch()
+				const slow = makePlaces({ ...here, git: slowAt(step) })
+				const refused = yield* Effect.flip(slow.house("code_a", join(repo, "app")))
+				expect(refused._tag).toBe("NotHoused")
+				// nothing of it is left, so the same start can be made once git answers
+				expect(yield* slow.open).toEqual([])
+				expect(sh(repo, "branch", "--list", "kira/*")).toBe("")
+				expect(sh(repo, "worktree", "list")).not.toContain("code_a")
+				const { place } = yield* makePlaces(here).house("code_a", repo)
+				expect(place._tag).toBe("Worktree")
+			}),
+		)
+	}
+
+	it.effect("in a folder that is no repository where git can't be asked at all", () =>
+		Effect.gen(function* () {
+			const { root } = scratch()
+			const plain = join(root, "plain")
+			mkdirSync(plain)
+			const { place } = yield* makePlaces({ ...here, git: slowAt("") }).house("code_a", plain)
+			expect(place).toEqual({ _tag: "Folder", path: plain })
+		}),
+	)
+
+	it.effect("never in the checkout once its own folder was removed, and its branch stays", () =>
+		Effect.gen(function* () {
+			const { repo } = scratch()
+			const places = makePlaces(here)
+			const { cwd } = yield* places.house("code_a", repo)
+			writeFileSync(join(cwd, "new.txt"), "new\n")
+			sh(cwd, "add", ".")
+			sh(cwd, "commit", "-q", "-m", "its work")
+			const work = sh(cwd, "rev-parse", "HEAD")
+			rmSync(cwd, { recursive: true, force: true })
+			expect((yield* Effect.flip(places.house("code_a", repo)))._tag).toBe("NotHoused")
+			expect(sh(repo, "rev-parse", "kira/code_a")).toBe(work)
 		}),
 	)
 

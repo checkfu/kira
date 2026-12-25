@@ -21,6 +21,7 @@ import type {
 	FilesWant,
 	TurnWant,
 } from "@kira/wire/MachineApi"
+import * as Data from "effect/Data"
 import * as Effect from "effect/Effect"
 import type * as FileSystem from "effect/FileSystem"
 import { ChildProcess } from "effect/process"
@@ -91,6 +92,15 @@ export interface GitAnswer {
 	readonly err?: string
 }
 export { filesOf, SAID_TOO_MUCH }
+/** The code of a git that could not run, or was not done in time: it said nothing of what it was asked. */
+const UNHEARD = -1
+
+/**
+ * A session's folder is in a repository, and git would not make a worktree of it. It is not started:
+ * the folder itself is its person's own checkout.
+ */
+class NotHoused extends Data.TaggedError("NotHoused") {}
+
 export type Git = (
 	cwd: string,
 	args: ReadonlyArray<string>,
@@ -703,7 +713,8 @@ export const makePlaces = (machine: Machine) => {
 
 	/**
 	 * Makes a worktree on a new branch, with these folders of its repository in it or, for null, all
-	 * of it. Answers the folders it has, or nothing when git would not make it: then none is left.
+	 * of it. Answers the folders it has, or nothing when git would not make it: then none is left. A
+	 * branch or a folder that is there already holds somebody's work, and is neither taken nor removed.
 	 */
 	const makeWorktree = (
 		{ top, path, branch }: Pick<Kept, "top" | "path" | "branch">,
@@ -711,6 +722,17 @@ export const makePlaces = (machine: Machine) => {
 		folders: ReadonlyArray<string> | null,
 	) =>
 		Effect.gen(function* () {
+			const held = yield* run(top, ["rev-parse", "--verify", "--quiet", `refs/heads/${branch}`])
+			// git answers 1 for a branch that is not there
+			if (held.code !== 1 || (yield* isThere(path))) {
+				return undefined
+			}
+			// made just now, and nobody's yet
+			const takeBack = Effect.gen(function* () {
+				yield* run(top, ["worktree", "remove", "--force", "--force", path])
+				yield* run(top, ["branch", "-D", branch])
+				return undefined
+			})
 			const added = yield* run(top, [
 				"worktree",
 				"add",
@@ -720,8 +742,9 @@ export const makePlaces = (machine: Machine) => {
 				path,
 				from,
 			])
+			// one that was not done in time has made the branch, and may have made the folder
 			if (added.code !== 0) {
-				return undefined
+				return yield* takeBack
 			}
 			if (folders === null || (yield* fill(run, path, folders))) {
 				return { folders }
@@ -729,10 +752,17 @@ export const makePlaces = (machine: Machine) => {
 			if (yield* fillWhole(run, path)) {
 				return { folders: null }
 			}
-			// made just now, and nobody's yet
-			yield* run(top, ["worktree", "remove", "--force", path])
-			yield* run(top, ["branch", "-D", branch])
-			return undefined
+			return yield* takeBack
+		})
+
+	/** Whether this folder is in a repository, by looking: for when git can't be asked. */
+	const inRepository = (folder: string): Effect.Effect<boolean> =>
+		Effect.gen(function* () {
+			if (yield* isThere(join(folder, ".git"))) {
+				return true
+			}
+			const above = dirname(folder)
+			return above === folder ? false : yield* inRepository(above)
 		})
 
 	/**
@@ -1031,7 +1061,7 @@ export const makePlaces = (machine: Machine) => {
 		/**
 		 * The place for a session about to start in `folder`, and the folder its terminal
 		 * starts in. A worktree made for it before (the start is being tried again) is used
-		 * again. Anything that keeps a worktree from being made leaves it in the folder.
+		 * again. It is left in the folder only where there is nothing to make a worktree of.
 		 */
 		house: (
 			session: string,
@@ -1039,12 +1069,15 @@ export const makePlaces = (machine: Machine) => {
 			start?: MachineStart,
 			/** where its worktree goes; left out for a folder of its own beside the others */
 			at?: string,
-		): Effect.Effect<{
-			readonly place: SessionPlace
-			readonly cwd: string
-			/** said when it did not begin where it was asked to */
-			readonly note?: string
-		}> =>
+		): Effect.Effect<
+			{
+				readonly place: SessionPlace
+				readonly cwd: string
+				/** said when it did not begin where it was asked to */
+				readonly note?: string
+			},
+			NotHoused
+		> =>
 			Effect.gen(function* () {
 				const inFolder = { place: { _tag: "Folder", path: folder } as const, cwd: folder }
 				if (!isKey(session)) {
@@ -1057,6 +1090,12 @@ export const makePlaces = (machine: Machine) => {
 				const top = yield* run(folder, ["rev-parse", "--show-toplevel"])
 				const base = yield* run(folder, ["rev-parse", "--verify", "HEAD^{commit}"])
 				const prefix = yield* run(folder, ["rev-parse", "--show-prefix"])
+				if (
+					[top, base, prefix].some(({ code }) => code === UNHEARD) &&
+					(yield* inRepository(folder))
+				) {
+					return yield* new NotHoused()
+				}
 				// no repository, or one with no commit yet: there is nothing to branch from
 				if (top.code !== 0 || base.code !== 0 || prefix.code !== 0 || line(top) === "") {
 					return inFolder
@@ -1075,7 +1114,7 @@ export const makePlaces = (machine: Machine) => {
 					asked.length === 0 ? null : within === "" ? asked : [...new Set([...asked, within])],
 				)
 				if (made === undefined) {
-					return inFolder
+					return yield* new NotHoused()
 				}
 				const fellBack =
 					beginning.fellBack ??
