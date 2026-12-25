@@ -378,6 +378,32 @@ export const FilesTold = Schema.Union([
 ])
 export type FilesTold = typeof FilesTold.Type
 
+/** The most shells a session may have open at once on its machine. */
+export const SHELLS_MOST = 8
+/** A shell's id, made by the page that opens it: asked for again, it is the same one. */
+export const ShellId = Schema.String.check(Schema.isPattern(/^shell_[0-9a-z]{16,40}$/u))
+
+/** What a session's person asks of the shells in its folder. */
+export const ShellsWant = Schema.Union([
+	Schema.TaggedStruct("List", {}),
+	Schema.TaggedStruct("Open", { shell: ShellId }),
+	Schema.TaggedStruct("Close", { shell: ShellId }),
+])
+export type ShellsWant = typeof ShellsWant.Type
+
+/**
+ * What the machine answers: the session's shells as they are now, the oldest first; `Off` where its
+ * owner has not allowed terminals from kira, which only they can, on the machine itself; or why not.
+ */
+export const ShellsTold = Schema.Union([
+	Schema.TaggedStruct("Off", {}),
+	Schema.TaggedStruct("Shells", {
+		shells: Schema.Array(ShellId).check(Schema.isMaxLength(SHELLS_MOST)),
+	}),
+	Schema.TaggedStruct("Not", { why: Schema.String.check(Schema.isMaxLength(300)) }),
+])
+export type ShellsTold = typeof ShellsTold.Type
+
 /** The most that is kept of what a session's terminal showed, in bytes: its end, about a quarter of a megabyte. */
 export const SHOWN_MOST = 262_144
 
