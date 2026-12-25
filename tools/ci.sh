@@ -64,7 +64,12 @@ own_type_errors() {
 	echo "::error title=In this branch's own files::${own:-none}"
 }
 
-# the type check of the app apart from the rest: the app's takes twice as long as all the others
+# the app's types take twice as long as all the others', and its lint as long as its types: on main
+# those two have a machine, and the other types follow the short lint on the machine beside it
+lane_app_types() {
+	lane "bun run typecheck app --budget"
+}
+
 lane_types() {
 	local status=0
 	lane "bun run typecheck app --budget | tee -a $types" "bun run typecheck --except app --budget | tee -a $types" || status=1
@@ -109,6 +114,14 @@ lane_lint_and_conformance() {
 	local status=0
 	lane_lint_rest || status=1
 	conformance || status=1
+	return "$status"
+}
+
+# the types last: they need up to 5 GB, which is free once the specs beside them are done
+lane_lint_conformance_and_types() {
+	local status=0
+	lane_lint_and_conformance || status=1
+	lane "bun run typecheck --except app --budget" || status=1
 	return "$status"
 }
 
@@ -163,8 +176,8 @@ case "$part" in
 "changed board") tests packages/board 1/1 changed ;;
 "test server, door, connector") small_packages test ;;
 "changed server, door, connector") small_packages changed ;;
-"types and app lint") together lane_types lane_app_lint ;;
-"lint rest, specs, conformance") together lane_lint_and_conformance lane_tests_lint specs ;;
+"app types and lint") together lane_app_types lane_app_lint ;;
+"other types and lint, specs, conformance") together lane_lint_conformance_and_types lane_tests_lint specs ;;
 "types, lint, conformance") together lane_types lane_lint_changed_and_conformance ;;
 *)
 	echo "No part is called $part" >&2
