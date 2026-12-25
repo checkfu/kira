@@ -3803,6 +3803,10 @@ ALTER TABLE connections ADD COLUMN label TEXT;
 	`
 ALTER TABLE public_links ADD COLUMN kept_at INTEGER;
 `,
+	// the folders of its repository a project's sessions check out (SetupWords.ts); null is all of it
+	`
+ALTER TABLE projects ADD COLUMN checkout_paths TEXT;
+`,
 	// whether a bot's vault holds a secret of its own: neither its name nor anything of its value, which
 	// the agent service keeps. What it asks before may follow from it (HostedBots.ts, holdsSecrets)
 	`
