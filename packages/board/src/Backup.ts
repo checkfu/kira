@@ -264,8 +264,19 @@ const HIDDEN_CHANNELS = `(SELECT id FROM channels WHERE NOT ${readable.channel("
 /** What was said in them. */
 const HIDDEN_MESSAGES = `(SELECT id FROM messages WHERE home_type = 'channel' AND home IN ${HIDDEN_CHANNELS})`
 
+/** The notices of ?1, but for those of a direct conversation they are no longer in. */
+const OWN_NOTICES = `person = ?1 AND NOT (subject_type = 'channel' AND subject IN ${HIDDEN_CHANNELS})`
+
+/** The chats with a bot that ?1 may not read: everyone's but their own. A coding session is everyone's. */
+const HIDDEN_CHATS = "(SELECT id FROM code_sessions WHERE bot IS NOT NULL AND owner <> ?1)"
+
+/** The bots whose instructions ?1 is shown: theirs, and those live that `to` offers them. */
+const shownBots = (to: string) =>
+	`(SELECT h.bot FROM hosted_bots AS h JOIN bots AS b ON b.id = h.bot WHERE b.owner = ?1 OR (b.connected = 1 AND ${to}))`
+
 /**
- * What a person's own backup leaves out: the direct conversations they are not in, and every
+ * What a person's own backup leaves out: what a teammate alone is shown (their chats with bots, what
+ * they told a bot to do, their inbox, a bot they don't share), the direct conversations they are not in, and every
  * row that is of one (what was said there, its files, emoji, follows, marks, notices and lines of
  * history); what others said of the files on their own machines, and which files they looked at.
  * The whole workspace is the deployer's dump, and the database's.
@@ -282,8 +293,18 @@ const HELD_BACK: Partial<Record<(typeof TABLES)[number], string>> = {
 	stars: `NOT (record_type = 'channel' AND record IN ${HIDDEN_CHANNELS})`,
 	follows: `NOT (subject_type = 'channel' AND subject IN ${HIDDEN_CHANNELS}) AND NOT (subject_type = 'message' AND subject IN ${HIDDEN_MESSAGES})`,
 	read_marks: `NOT (subject_type = 'channel' AND subject IN ${HIDDEN_CHANNELS}) AND NOT (subject_type = 'message' AND subject IN ${HIDDEN_MESSAGES})`,
-	notices: `NOT (subject_type = 'channel' AND subject IN ${HIDDEN_CHANNELS})`,
-	notice_causes: `notice NOT IN (SELECT id FROM notices WHERE subject_type = 'channel' AND subject IN ${HIDDEN_CHANNELS}) AND NOT (source_type = 'message' AND source IN ${HIDDEN_MESSAGES})`,
+	// a chat with a bot is its person's alone, and so is what they told a bot to do or to look for
+	code_sessions: `id NOT IN ${HIDDEN_CHATS}`,
+	code_waiting: `session NOT IN ${HIDDEN_CHATS}`,
+	session_events: `session NOT IN ${HIDDEN_CHATS}`,
+	bot_tasks: "person = ?1",
+	bot_watches: "person = ?1",
+	secret_asks: "person = ?1",
+	// what a bot is told: for its person, all where it is shared, and all where it is a template
+	hosted_bots: `bot IN ${shownBots("(h.shared = 1 OR h.offered = 1)")}`,
+	// what waits in an inbox is its person's alone
+	notices: OWN_NOTICES,
+	notice_causes: `notice IN (SELECT id FROM notices WHERE ${OWN_NOTICES}) AND NOT (source_type = 'message' AND source IN ${HIDDEN_MESSAGES})`,
 	// a skill is the workspace's once a person saved it; a draft is its person's alone
 	skills: SKILL_SEEN_BY("?1"),
 	// a bot's notes are its person's alone, and so is the old memory doc they came from
@@ -313,7 +334,7 @@ const HELD_BACK: Partial<Record<(typeof TABLES)[number], string>> = {
 	bot_group_turns: "grp IN (SELECT id FROM bot_groups WHERE person = ?1)",
 	docs: readable.memoryDoc("docs.id", "?1"),
 	doc_versions: readable.memoryDoc("doc_versions.doc", "?1"),
-	changes: `${readable.change("changes", "?1")} AND NOT (changes.type = 'doc' AND ${readable.memoryDoc("changes.record", "?1")} IS NOT TRUE) AND NOT (changes.type = 'skill' AND EXISTS (SELECT 1 FROM skills WHERE skills.id = changes.record AND NOT ${SKILL_SEEN_BY("?1")}))`,
+	changes: `${readable.change("changes", "?1")} AND NOT (changes.type = 'doc' AND ${readable.memoryDoc("changes.record", "?1")} IS NOT TRUE) AND NOT (changes.type = 'skill' AND EXISTS (SELECT 1 FROM skills WHERE skills.id = changes.record AND NOT ${SKILL_SEEN_BY("?1")})) AND NOT (changes.type = 'code_session' AND changes.record IN ${HIDDEN_CHATS}) AND NOT (changes.type = 'hosted_bot' AND changes.record NOT IN ${shownBots("h.shared = 1")})`,
 	// comments on what is on a person's machine are theirs
 	code_comments: readable.comment("code_comments", "?1"),
 	// which files someone looked at is their own
