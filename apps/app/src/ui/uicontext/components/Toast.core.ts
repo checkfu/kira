@@ -32,6 +32,9 @@ export const offerOf = (toast: ListedToast): ToastActionOffer | undefined =>
  */
 export const ACTION_TOAST_TIMEOUT = 15_000
 
+/** The `timeout` of a toast with someone's words in it, or an offer of lost work: it stays until closed. */
+export const UNTIL_CLOSED = 0
+
 export interface ToastInput {
 	/** names the toast, so a later toast with the same id replaces it: build it from domain data */
 	readonly id: string

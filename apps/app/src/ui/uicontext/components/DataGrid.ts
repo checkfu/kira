@@ -29,7 +29,7 @@ import { EmptyState } from "./EmptyState.ts"
 import { sx, liveRegion, visuallyHidden } from "./Sx.ts"
 import "./Truncated.ts"
 import { motionStyles } from "./Motion.ts"
-import { closeToast, onToastAction, showToast, ToastProvider } from "./Toast.ts"
+import { UNTIL_CLOSED, closeToast, onToastAction, showToast, ToastProvider } from "./Toast.ts"
 import { tint } from "./tints.stylex.ts"
 import {
 	color,
@@ -2334,6 +2334,7 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 								title: t($, "table.couldnTVerbEvery", { verb: "save" }),
 								description: `1 cell left out: 1 ${left.where}. Yours was: ${words}`,
 								variant: "danger",
+								timeout: UNTIL_CLOSED,
 								action: { label: "Copy", event: copyWordsEvent(model.nonce) },
 							}),
 						)
@@ -2482,6 +2483,7 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 									title: t($, "table.couldnTVerbEvery", { verb }),
 									description: said,
 									variant: "danger",
+									...(yours !== "" && { timeout: UNTIL_CLOSED }),
 								}),
 							)
 						}

@@ -32,7 +32,12 @@ import { Page } from "../ui/uicontext/components/AppFrame.ts"
 import { localeSource } from "../ui/uicontext/components/Locale.ts"
 import { Shape } from "../ui/uicontext/components/canvas/Scene.ts"
 import { Avatar } from "../ui/uicontext/components/Glyph.ts"
-import { onToastAction, showToast, ToastProvider } from "../ui/uicontext/components/Toast.ts"
+import {
+	UNTIL_CLOSED,
+	onToastAction,
+	showToast,
+	ToastProvider,
+} from "../ui/uicontext/components/Toast.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { FileMenu } from "../design/FileMenu.ts"
@@ -363,6 +368,7 @@ const WhiteboardPageShown = Html.component({
 						id: "board:lost-words",
 						title: lostWords(text),
 						variant: "danger",
+						timeout: UNTIL_CLOSED,
 						action: { label: "Copy words", event: lostWordsEvent($.props.id), detail: [text] },
 					}),
 				),

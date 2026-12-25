@@ -2,7 +2,12 @@ import { Schema } from "effect"
 import { Command, Component, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { CopyText } from "./Clipboard.ts"
-import { onToastAction, showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
+import {
+	UNTIL_CLOSED,
+	onToastAction,
+	showToast,
+	ToastProvider,
+} from "./ui/uicontext/components/Toast.ts"
 
 // Words a person typed that the board would not keep, and that no field holds any more: said once,
 // with the words themselves and a way to copy them.
@@ -24,6 +29,7 @@ export const lostWordsToast = (lost: {
 		variant: "danger",
 		...(lost.words !== null && {
 			description: `You wrote: “${lost.words}”`,
+			timeout: UNTIL_CLOSED,
 			action: { label: "Copy", event: COPY_WORDS, detail: [lost.words] },
 		}),
 	})

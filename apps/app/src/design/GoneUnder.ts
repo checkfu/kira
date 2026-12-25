@@ -1,7 +1,7 @@
 import type { CanvasChange } from "@kira/board/Designs"
 import { Schema } from "effect"
 import { listed } from "../ScheduleWords.ts"
-import { showToast } from "../ui/uicontext/components/Toast.ts"
+import { UNTIL_CLOSED, showToast } from "../ui/uicontext/components/Toast.ts"
 import type { Layer } from "./StageTypes.ts"
 import { labelOf } from "./LayerLabels.ts"
 
@@ -78,6 +78,7 @@ export const goneToast = (design: string, gone: ReadonlyArray<Gone>) => {
 		id: `layers:gone:${gone.map(({ id }) => id).join()}`,
 		title: `${listed(gone.map(({ name }) => `“${name}”`))} ${one ? "was" : "were"} deleted while you were working on ${one ? "it" : "them"}. Your work is kept inside.`,
 		variant: "danger",
+		timeout: UNTIL_CLOSED,
 		action: {
 			label: one ? "Bring it back" : "Bring them back",
 			event: broughtBackEvent(design),
