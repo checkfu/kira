@@ -226,7 +226,7 @@ if (!existsSync("node_modules/.bin/oxlint") || !existsSync("packages/board/node_
 const answers = await Promise.all(
 	PARTS.map(async ({ name, mend, find }) => {
 		// a part that cannot even start has found something
-		const found = await find().catch((error: unknown) => String(error))
+		const found = await find().catch(String)
 		return { name, mend, found }
 	}),
 )
