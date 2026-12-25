@@ -42,7 +42,7 @@ const WHY = Locator.text(
 )
 /** The list's own words, said when the page passes none. */
 const CAUGHT_UP = Locator.text("You're all caught up.")
-const HELD = HtmlLocator.role("link", { name: /Archive an issue: KIR-1/u })
+const HELD = HtmlLocator.role("link", { name: /Take the column Size in Leads/u })
 
 /** Bea's workspace with no notice; with `waiting`, a bot's command held for her yes. */
 const seeded = (waiting: boolean) =>
@@ -56,9 +56,9 @@ const seeded = (waiting: boolean) =>
 				bot: MAX,
 				for: BEA,
 				day: new Date().toISOString().slice(0, 10),
-				why: "It archives an issue.",
-				held: { command: "IssueArchive", input: JSON.stringify({ issue: "KIR-1" }), key: "k1" },
-				shown: "IssueArchive\nissue: KIR-1",
+				why: "It takes a column off.",
+				held: { command: "TableRemoveColumn", input: "{}", key: "k1" },
+				shown: "Table: Leads\nTakes: the column Size",
 			},
 			Date.now(),
 		)

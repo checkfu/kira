@@ -65,8 +65,8 @@ const ask = (
 	made: Made,
 	id: string,
 	at: number,
-	command = "IssueFile",
-	shown = "IssueFile\ntitle: Fix the login page",
+	command = "TableRemoveColumn",
+	shown = "Table: Leads\nTakes: the column Size",
 ) =>
 	made.approvals.ask(
 		{
@@ -105,7 +105,7 @@ describe("an ask for a yes that nobody answers", () => {
 			change: "approval_waiting",
 			name: "Max",
 			approval: "y1",
-			asked: "File an issue: Fix the login page",
+			asked: "Take the column Size in Leads",
 			may_answer: "Any member",
 		})
 	})

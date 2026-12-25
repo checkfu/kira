@@ -124,7 +124,7 @@ const bot = (
 
 /** A command of Max's that the board holds for its person's yes. */
 const heldCommand =
-	(id: string, title: string, command = "IssueFile") =>
+	(id: string, title: string, command = "TableRemoveColumn") =>
 	(board: Board) => {
 		if (board.bots.get(MAX) === undefined) {
 			board.bots.connect(MAX, "Max", person(BEA, 1))
@@ -137,7 +137,7 @@ const heldCommand =
 				day: "1970-01-01",
 				why: "It has made a lot today.",
 				held: { command, input: JSON.stringify({ title }), key: id },
-				shown: `${command}\ntitle: ${title}`,
+				shown: `Table: Leads\nTakes: ${title}`,
 			},
 			1,
 		)
@@ -164,8 +164,9 @@ const APP: Connection = {
 }
 const READ_OUT = [
 	"Max is waiting for your yes.",
-	"File an issue: Fix the login page",
-	"title: Fix the login page",
+	"Take the column Size in Leads",
+	"Table: Leads",
+	"Takes: the column Size",
 	"Say allow or deny. I am listening.",
 ]
 const SAID_ALLOW = "You said allow. Say yes to allow it, or no to hear it again. I am listening."
@@ -354,7 +355,7 @@ describe("an approval in a call", () => {
 	const OVER = stage([at(1, "over", "Hello.")])
 
 	it("is read out, said back and only then sent, with no microphone while the call speaks", async () => {
-		const { board, layer, sent } = bot(null, [], heldCommand("appr", "Fix the login page"))
+		const { board, layer, sent } = bot(null, [], heldCommand("appr", "the column Size"))
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(OVER, {})
 			yield* TestHost.settle
@@ -372,13 +373,13 @@ describe("an approval in a call", () => {
 			yield* say("Yes.")
 			assert.strictEqual(board.approvals.get("appr")?.answeredBy, BEA)
 			assert.lengthOf(told, 1)
-			assert.include(told[0] ?? "", "I approved your request (File an issue: Fix the login page).")
+			assert.include(told[0] ?? "", "I approved your request (Take the column Size in Leads).")
 			assert.deepStrictEqual(sent, [], "what was said to it is no message")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
 	it("is denied by a no and a yes to it, and read out again after anything else", async () => {
-		const { board, layer } = bot(null, [], heldCommand("appr", "Fix the login page"))
+		const { board, layer } = bot(null, [], heldCommand("appr", "the column Size"))
 		await Effect.gen(function* () {
 			yield* HtmlPlay.make(OVER, {})
 			yield* TestHost.settle
@@ -398,7 +399,7 @@ describe("an approval in a call", () => {
 	})
 
 	it("is left to the screen after two answers that are none, and the call goes on", async () => {
-		const { board, layer, sent } = bot(null, [], heldCommand("appr", "Fix the login page"))
+		const { board, layer, sent } = bot(null, [], heldCommand("appr", "the column Size"))
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(OVER, {})
 			yield* TestHost.settle
@@ -417,7 +418,7 @@ describe("an approval in a call", () => {
 	})
 
 	it("is never heard for an answer when it was not read to its end", async () => {
-		const { board, layer } = bot(null, [], heldCommand("appr", "Fix the login page"))
+		const { board, layer } = bot(null, [], heldCommand("appr", "the column Size"))
 		await Effect.gen(function* () {
 			yield* HtmlPlay.make(OVER, {})
 			yield* TestHost.settle

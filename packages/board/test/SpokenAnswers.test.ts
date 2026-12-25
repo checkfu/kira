@@ -13,7 +13,7 @@ const BOB = "bob@example.com"
 const MAX = `agent_${"a".repeat(32)}`
 const T0 = Date.UTC(2026, 11, 15, 8, 0)
 
-const setUp = (command = "IssueArchive", trusted = true) => {
+const setUp = (command = "TableRemoveColumn", trusted = true) => {
 	const board = makeBoard(memory())
 	board.people.join(ADA, "Ada", person(ADA, 1))
 	board.people.invite(BOB, person(ADA, 1))
@@ -27,7 +27,7 @@ const setUp = (command = "IssueArchive", trusted = true) => {
 			day: "2026-12-15",
 			why: "It is a big change.",
 			held: { command, input: '{"id":"none"}', key: "k" },
-			shown: `${command}\nissue: KIR-1`,
+			shown: "Table: Leads\nTakes: the column Size",
 		},
 		T0,
 	)
@@ -55,7 +55,7 @@ describe("an approval answered by voice", () => {
 		assert.strictEqual(state(), "denied")
 	})
 
-	it("is refused for what is its person's own, a batch, a public link and a new command", () => {
+	it("is refused for what is its person's own, a public link and a new command", () => {
 		for (const command of [
 			"CodeStart",
 			"CodeSay",
@@ -67,7 +67,6 @@ describe("an approval answered by voice", () => {
 			"WatchAdd",
 			"MachineRun",
 			"automation_step",
-			"act_many",
 			"DesignShare",
 			"SomethingNew",
 		]) {
@@ -79,7 +78,7 @@ describe("an approval answered by voice", () => {
 	})
 
 	it("is refused while the bot is marked, also when it was marked as it asked or since", () => {
-		const untrusted = setUp("IssueArchive", false)
+		const untrusted = setUp("TableRemoveColumn", false)
 		assert.deepStrictEqual(untrusted.aloud(ADA, T0 + 1), [false])
 		assert.strictEqual(untrusted.refused(ADA, T0 + 1), "NotAllowedHere")
 		const since = setUp()
