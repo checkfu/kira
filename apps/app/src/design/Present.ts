@@ -16,6 +16,8 @@ import { DRAWN_RULES, DRAWN_WORDS } from "@kira/board/LookDocument"
 
 // Present: a page's top frames over the whole window, one at a time.
 
+const NARROW = "@media (max-width: 639px)"
+
 const styles = stylex.create({
 	// the presentation covers the whole window, its bar above the frame shown
 	present: {
@@ -29,7 +31,9 @@ const styles = stylex.create({
 	},
 	bar: {
 		display: "flex",
+		flexWrap: "wrap",
 		alignItems: "center",
+		justifyContent: "flex-end",
 		gap: 8,
 		paddingBlock: 8,
 		paddingInline: 16,
@@ -37,7 +41,17 @@ const styles = stylex.create({
 		fontSize: 13,
 		borderBottom: "1px solid rgb(255 255 255 / 0.08)",
 	},
-	name: { flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis" },
+	/** on a phone the choices leave it no room, so it stands over them, with Done beside it */
+	name: {
+		order: -2,
+		flexGrow: 1,
+		flexBasis: { default: 0, [NARROW]: "calc(100% - 80px)" },
+		minWidth: 0,
+		overflow: "hidden",
+		textOverflow: "ellipsis",
+		whiteSpace: "nowrap",
+	},
+	done: { order: { default: 0, [NARROW]: -1 } },
 	picker: { width: "auto", maxWidth: "38vw", minWidth: 0 },
 	frame: { flex: 1, width: "100%", borderWidth: 0 },
 })
@@ -435,7 +449,7 @@ export const Present = <M>(
 								})
 								.on("click", options.to.pressed("ArrowRight"))
 								.children("→"),
-							Button(h, { size: "sm", emphasis: "ghost" })
+							Button(h, { size: "sm", emphasis: "ghost", style: styles.done })
 								.on("click", options.to.closed())
 								.children("Done"),
 						),
