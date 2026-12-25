@@ -1,6 +1,5 @@
 import { Schema } from "effect"
 import type { Bots } from "./Bots.ts"
-import { shortOf } from "./BotTasks.ts"
 import { FolderAct } from "./FolderWords.ts"
 import type { FolderActAsked, FolderActTold } from "./FolderWords.ts"
 import type { HostedBots } from "./HostedBots.ts"
@@ -10,6 +9,7 @@ import { DOES_WORK, emailOf, personOnly } from "./People.ts"
 import { refusal } from "./Refused.ts"
 import { Flag, any, rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
+import { digestOf } from "./TextDigest.ts"
 import type { Actor } from "./Values.ts"
 import { Email } from "./Values.ts"
 
@@ -30,10 +30,10 @@ const SAID_KEPT = 24 * 60 * 60_000
 /** How long an act is kept at all. */
 const ACT_KEPT = 90 * 24 * 60 * 60_000
 
-const ActKind = Schema.Literals(["read", "write", "run", "put_back"])
+export const ActKind = Schema.Literals(["read", "write", "run", "put_back"])
 type ActKind = typeof ActKind.Type
 /** `unsure`: the computer was asked, and nobody knows what came of it. */
-const ActState = Schema.Literals(["asked", "sent", "done", "refused", "unsure"])
+export const ActState = Schema.Literals(["asked", "sent", "done", "refused", "unsure"])
 type ActState = typeof ActState.Type
 
 const Row = Schema.Struct({
@@ -72,6 +72,11 @@ const KIND = {
 	Run: "run",
 } as const satisfies Record<MachineAsk["act"]["_tag"], ActKind>
 const whatOf = (act: MachineAsk["act"]): string => (act._tag === "Run" ? act.command : act.path)
+/** An act's id: the machine takes letters and digits alone, and keeps what a write replaced under it. */
+const named = (words: string): string =>
+	`machineact_${digestOf(words).slice(0, 16)}${digestOf(`act:${words}`).slice(0, 16)}`
+/** The same key again for the same thing is the same act. */
+const idOf = (key: string, { act }: MachineAsk): string => named(`${key}\n${actText(act)}`)
 
 export const makeMachineActs = (
 	sql: Sql,
@@ -130,7 +135,7 @@ export const makeMachineActs = (
 		)
 
 	/** The folder a bot means, where it may do this kind of thing; refused in words where it may not. */
-	const allowed = ({ folder: named, machine, act }: MachineAsk, actor: Actor) => {
+	const allowed = ({ folder: asked, machine, act }: MachineAsk, actor: Actor) => {
 		const person = actor.for === null ? "" : emailOf(actor.for)
 		const folders = foldersNow(actor.by, person)
 		if (folders.length === 0) {
@@ -143,7 +148,7 @@ export const makeMachineActs = (
 			one.trim().toLowerCase() === other.trim().toLowerCase()
 		const [folder, ...more] = folders.filter(
 			(each) =>
-				(same(each.name, named) || each.project === named) &&
+				(same(each.name, asked) || each.project === asked) &&
 				(machine === undefined ||
 					each.machine === machine ||
 					same(machineName(each.machine), machine)),
@@ -207,15 +212,6 @@ export const makeMachineActs = (
 			row.id,
 		)
 
-	/** The act a key asked for already, refused where the key was for another. */
-	const found = (key: string, { act }: MachineAsk): string | undefined => {
-		const before = get(`machineact_${shortOf(key)}`)
-		if (before !== undefined && (before.kind !== KIND[act._tag] || before.what !== whatOf(act))) {
-			throw refusal("IdTaken")
-		}
-		return before?.id
-	}
-
 	return {
 		/** The folders a bot is told it has, for the person it acts for. */
 		folders: (bot: string, person: string) =>
@@ -226,7 +222,8 @@ export const makeMachineActs = (
 				writes,
 			})),
 
-		found,
+		/** Whether this was asked for already, under the same key. */
+		has: (key: string, ask: MachineAsk): boolean => get(idOf(key, ask)) !== undefined,
 
 		/**
 		 * Whether the bot may ask for this now, before anybody is asked: where, and whether its person
@@ -240,7 +237,7 @@ export const makeMachineActs = (
 					"You read words from outside today, or have an app that brings them, so you can't use your person's computer. Tell them what you need there.",
 				)
 			}
-			if (!isAttended(actor.by, person)) {
+			if (actor.run !== undefined || !isAttended(actor.by, person)) {
 				throw refusal(
 					"NotAllowedHere",
 					"You use your person's computer only while they are in a conversation with you and nothing else of yours is at work. Say in your answer what you need there.",
@@ -248,7 +245,9 @@ export const makeMachineActs = (
 			}
 			return {
 				folder: folder.name,
+				project: folder.project,
 				machine: machineName(folder.machine),
+				machineId: folder.machine,
 				asks:
 					ask.act._tag === "Run" ||
 					hosted.get(actor.by)?.mode === "careful" ||
@@ -259,13 +258,12 @@ export const makeMachineActs = (
 		/** An act that may go: its person said yes, or need not. The same key again is the same act. */
 		ask: (key: string, ask: MachineAsk, actor: Actor): string =>
 			sql.atomically(() => {
-				const before = found(key, ask)
-				if (before !== undefined) {
-					return before
+				const id = idOf(key, ask)
+				if (get(id) !== undefined) {
+					return id
 				}
 				// read again after a yes, which may come a day later
 				const { folder, person } = allowed(ask, actor)
-				const id = `machineact_${shortOf(key)}`
 				insert(
 					{
 						id,
@@ -298,7 +296,7 @@ export const makeMachineActs = (
 				insert(
 					{
 						...wrote,
-						id: `machineact_${shortOf(`${id}:back:${actor.at}`)}`,
+						id: named(`${id}:back:${actor.at}`),
 						kind: "put_back",
 						undoes: id,
 					},
@@ -393,27 +391,50 @@ export const makeMachineActs = (
 			)
 		},
 
+		/** What a bot did there for its person in a span of time, the newest first, for its timeline. */
+		did: (
+			bot: string,
+			person: string,
+			{ from, until, take }: { readonly from: number; readonly until: number; readonly take: number },
+		) =>
+			rows(
+				sql,
+				Row,
+				`SELECT ${COLUMNS} FROM bot_machine_acts WHERE bot = ? AND person = ? AND at >= ? AND at < ?
+				ORDER BY at DESC, id DESC LIMIT ?`,
+				bot,
+				person,
+				from,
+				until,
+				take,
+			).map((row) => ({
+				id: row.id,
+				at: row.at,
+				kind: row.kind,
+				what: row.what,
+				folder: row.folder,
+				machine: machineName(row.machine),
+				state: row.state,
+				why: row.state === "refused" ? row.said : null,
+				undoable: isUndoable(row),
+			})),
+
 		isGoing: (id: string): boolean => {
 			const state = get(id)?.state
 			return state === "asked" || state === "sent"
 		},
 
-		/** What came of an act, in words for the bot that asked for it, and no other. */
-		said: (id: string, actor: Actor): string => {
+		/** What came of an act, in words for the bot that asked for it. */
+		said: (id: string): string | undefined => {
 			const asked = get(id)
-			if (
-				asked === undefined ||
-				asked.bot !== actor.by ||
-				actor.for === null ||
-				asked.person !== emailOf(actor.for)
-			) {
-				throw refusal("NotFound", "You asked for nothing under that id.")
+			if (asked === undefined) {
+				return undefined
 			}
 			const on = machineName(asked.machine)
 			switch (asked.state) {
 				case "asked":
 				case "sent":
-					return `${on} has not answered yet. get with machineAct (${id}) waits for it.`
+					return `${on} has not answered yet. Send the same again, with the same key, to hear what came of it: it is not done twice.`
 				case "refused":
 					return `Not done. ${asked.said ?? ""}`.trim()
 				case "unsure":

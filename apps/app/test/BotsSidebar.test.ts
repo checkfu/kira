@@ -297,6 +297,7 @@ describe("what a conversation's row says", () => {
 		pictures: false,
 		mayManage: false,
 		engine: null,
+machineFolders: [],
 		backups: [],
 		skills: [],
 	}

@@ -106,6 +106,7 @@ import { makeProjectSecretRoutes } from "./ProjectSecretRoutes.ts"
 import { makeBotSecretRoutes } from "./BotSecretRoutes.ts"
 import { makeModelKeyRoutes } from "./ModelKeyRoutes.ts"
 import { makePictureKeyRoutes } from "./PictureKeyRoutes.ts"
+import { makeMachineActing } from "./MachineActing.ts"
 import { makePictureMaking } from "./PictureMaking.ts"
 import { makeGuestGate, makeLinkRoutes } from "./LinkRoutes.ts"
 import { makePushRoutes } from "./PushRoutes.ts"
@@ -377,6 +378,12 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 							.getByName(machine)
 							.shells(session, want)
 							.pipe(Effect.orElseSucceed(() => ({ _tag: "Unanswered" }) as const)),
+					// one that failed on the way may have been done
+					folderAct: (machine, asked) =>
+						machines
+							.getByName(machine)
+							.folderAct(asked)
+							.pipe(Effect.orElseSucceed(() => ({ _tag: "Unanswered" }) as const)),
 					// one that could not be told looks by itself, or when it is back
 					pick: (machine, session, want) =>
 						machines
@@ -546,6 +553,13 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					sealing,
 					keepBytes,
 					behind("workspace: making a bot's picture behind an answer died"),
+					Effect.suspend(() => tell),
+				)
+				// and what bots do in their person's folders, which that person's computer is asked for
+				const machineActs = makeMachineActing(
+					board,
+					hand,
+					behind("workspace: asking a computer for a bot's act behind an answer died"),
 					Effect.suspend(() => tell),
 				)
 				// chats with bots that live in kira: their runs are on the same host
@@ -792,7 +806,10 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						tendMachines,
 						Effect.andThen(
 							tendRuns,
-							Effect.andThen(tendBots, Effect.andThen(pictures.tend, tendNames)),
+							Effect.andThen(
+tendBots,
+Effect.andThen(pictures.tend, Effect.andThen(machineActs.tend, tendNames)),
+),
 						),
 					),
 				)
@@ -867,6 +884,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					pushes: pushes.clock,
 					gitHub: [gitHubApp.clock, lends.clock],
 					pictures: pictures.clock,
+					machineActs: machineActs.clock,
 					backups: backupClock(board, backupRecord, keepBackup, tell),
 					files: fileCopies.clock,
 					settle,
@@ -996,6 +1014,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						still === undefined ? undefined : makeCapturePage(webReads, still),
 						hand,
 						pictures,
+						machineActs,
 					),
 				).pipe(Effect.orDie)
 				const machineCalls = yield* gate.calls.pipe(Effect.orDie)

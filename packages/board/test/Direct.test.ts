@@ -271,6 +271,7 @@ const ROWS = {
 	},
 	BotSuggestions: { none: "what a bot suggests to its person" },
 	BotSuggestionAnswer: { none: "what a bot suggests to its person" },
+	MachineActPutBack: { none: "a file a bot wrote on its person's own computer" },
 	BotCheckIn: { none: "bots" },
 	BotCheckInSet: { none: "bots" },
 	BotLearning: { none: "bots" },

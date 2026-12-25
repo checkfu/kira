@@ -371,6 +371,11 @@ export interface MachineHand {
 		want: FilesWant,
 	) => Effect.Effect<LandAnswer<FilesTold>>
 	/** Lists the shells in a session's folder, opens one or closes one. */
+	/** Does one thing for a bot in a folder of its person's on that computer. */
+	readonly folderAct: (
+		machine: string,
+		asked: FolderActAsked,
+	) => Effect.Effect<LandAnswer<FolderActTold>>
 	readonly shells: (
 		machine: string,
 		session: string,
@@ -710,6 +715,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 		turns: () => Effect.succeed({ _tag: "Offline" }),
 		files: () => Effect.succeed({ _tag: "Offline" }),
 		shells: () => Effect.succeed({ _tag: "Offline" }),
+		folderAct: () => Effect.succeed({ _tag: "Offline" }),
 		runLog: () => Effect.succeed({ _tag: "Offline" }),
 		pick: () => Effect.succeed({ _tag: "Offline" }),
 		branches: () => Effect.succeed({ _tag: "Offline" }),

@@ -48,6 +48,7 @@ const bot = (id: string, name: string): HostedBot => ({
 	pictures: false,
 	mayManage: false,
 	engine: null,
+machineFolders: [],
 	backups: [],
 	skills: [],
 })

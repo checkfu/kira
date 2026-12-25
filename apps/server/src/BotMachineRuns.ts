@@ -128,7 +128,7 @@ export const withMachineRuns = <H extends Host>(board: Board, on: H, hand: Hand)
 	const nothing = () => Effect.succeed([])
 	const notThere = () => Effect.fail(notTaken(NOT_THERE))
 
-	const message: Host["message"] = (run, text, pictures = [], once, whileRunning, sent, notes) => {
+	const send: Host["message"] = (run, text, pictures = [], once, whileRunning, sent, notes) => {
 		const chat = chatOfMachineRun(run)
 		if (chat === null) {
 			return host.message(run, text, pictures, once, whileRunning, sent, notes)
@@ -159,6 +159,12 @@ export const withMachineRuns = <H extends Host>(board: Board, on: H, hand: Hand)
 					}),
 		}).pipe(Effect.as("asked" as const))
 	}
+	/** Whose words these are is for the caller to say, once they went: until then they are nobody's. */
+	const message: Host["message"] = (run, ...rest) =>
+		Effect.suspend(() => {
+			board.hosted.wordGoes(run)
+			return send(run, ...rest)
+		})
 
 	return {
 		...on,

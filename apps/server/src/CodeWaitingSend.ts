@@ -50,6 +50,9 @@ const deliver = (
 	}).pipe(
 		Effect.map(() => {
 			board.codeWaiting.delivered(message.id)
+			if (message.sentWith?.kira === undefined) {
+				board.hosted.spoke(message.session)
+			}
 			return "sent" as const
 		}),
 		Effect.catch((error) =>

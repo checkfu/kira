@@ -691,6 +691,7 @@ export const handlers = (
 		BotSuggestions: ({ bot }) => acting((actor) => board.botSuggestions.of(bot, actor)),
 		BotSuggestionAnswer: ({ id, answer }) =>
 			acting((actor) => board.botSuggestions.answer(id, answer, actor)),
+		MachineActPutBack: ({ act }) => acting((actor) => board.machineActs.putBack(act, actor)),
 		BotCheckIn: ({ bot }) => acting((actor) => board.botSuggestions.checkIn(bot, actor)),
 		BotCheckInSet: ({ bot, on, timezone }) =>
 			acting((actor) => board.botSuggestions.setCheckIn(bot, on, timezone, actor)),

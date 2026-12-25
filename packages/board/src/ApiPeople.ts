@@ -194,6 +194,12 @@ export class BotSuggestionAnswer extends Rpc.make("BotSuggestionAnswer", {
 	error: Refused,
 }) {}
 
+/** Has a file one of the caller's bots wrote on their computer put back as it was before. */
+export class MachineActPutBack extends Rpc.make("MachineActPutBack", {
+	payload: { act: Schema.String },
+	error: Refused,
+}) {}
+
 /** Whether a bot is the caller's main bot, which checks in with them on weekday mornings. */
 export class BotCheckIn extends Rpc.make("BotCheckIn", {
 	payload: { bot: BotId },
@@ -1076,6 +1082,7 @@ export const PeopleCalls = RpcGroup.make(
 	BotNoteProposalAnswer,
 	BotSuggestions,
 	BotSuggestionAnswer,
+	MachineActPutBack,
 	BotCheckIn,
 	BotCheckInSet,
 	BotLearning,

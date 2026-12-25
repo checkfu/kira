@@ -76,6 +76,7 @@ import type { CapturePage } from "./CapturePage.ts"
 import { makeFromWeb } from "./FromWeb.ts"
 import type { Keep } from "./FromWeb.ts"
 import type { Looks } from "./Looks.ts"
+import type { MachineActing } from "./MachineActing.ts"
 import type { PictureMaking } from "./PictureMaking.ts"
 import { stand, standingOf } from "./CodeRuns.ts"
 import { asking, isRefused, refusal } from "@kira/board/Refused"
@@ -215,6 +216,19 @@ const Whoami = Tool.make("whoami", {
 			).annotate({
 				description:
 					"Only for a bot whose person lets it set up their other bots: each of them, with the start of what it should do. get with bot reads one whole; BotMake, BotChange and BotRetire each ask your person.",
+			}),
+		),
+		machineFolders: Schema.optional(
+			Schema.Array(
+				Schema.Struct({
+					folder: Schema.String,
+					project: Schema.String,
+					machine: Schema.String,
+					writes: FolderWrites,
+				}),
+			).annotate({
+				description:
+					"Only for a bot whose person gave it folders on their own computer: each one's name, its project's id, the computer, and whether you may write there: no (only read), each (each write waits for their yes) or always (writes don't wait). MachineRead, MachineWrite and MachineRun work there, a command always on their yes.",
 			}),
 		),
 		spend: Schema.optional(
@@ -750,6 +764,11 @@ const Act = Tool.make("act", {
 		picture: Schema.optional(
 			Schema.String.annotate({ description: "After PictureMake: the picture's id" }),
 		),
+		machineAct: Schema.optional(
+			Schema.String.annotate({
+				description: "After MachineRead, MachineWrite and MachineRun: its id",
+			}),
+		),
 		code: Schema.optional(
 			Schema.String.annotate({
 				description:
@@ -920,6 +939,8 @@ export const doorHandlers = (
 	runs?: OnMachines,
 	/** makes the pictures bots ask for, and waits for one */
 	pictures?: Pick<PictureMaking, "said">,
+	/** has done what bots ask of their person's computer, and waits for one */
+	machineActs?: Pick<MachineActing, "said">,
 ) => {
 	const door = makeDoor(board, hosted)
 	const eyes = looks ?? { look: unseen, save: unseen, measure: unseen, selections: unseen }
@@ -1423,12 +1444,18 @@ export const doorHandlers = (
 		act: (given) =>
 			Effect.flatMap(
 				withBrought([given], ([one], caller) => told(caller, door.act(one ?? given, caller))),
-				(answer) =>
-					answer.picture === undefined || pictures === undefined
+				(answer) => {
+					// what takes a while is waited for here, and answered with what came of it
+					const going =
+						answer.picture === undefined
+							? answer.machineAct === undefined
+								? undefined
+								: machineActs?.said(answer.machineAct)
+							: pictures?.said(answer.picture)
+					return going === undefined
 						? Effect.succeed(answer)
-						: Effect.map(pictures.said(answer.picture), (done) =>
-								done === undefined ? answer : { ...answer, done },
-							),
+						: Effect.map(going, (done) => (done === undefined ? answer : { ...answer, done }))
+				},
 			),
 		act_many: ({ commands }) =>
 			withBrought(commands, (ready, caller) => ({
@@ -1458,6 +1485,8 @@ export const doorMcp = (
 	runs?: OnMachines,
 	/** makes the pictures bots ask for, and waits for one */
 	pictures?: Pick<PictureMaking, "said">,
+	/** has done what bots ask of their person's computer, and waits for one */
+	machineActs?: Pick<MachineActing, "said">,
 ) => {
 	const handlers = doorHandlers(
 		board,
@@ -1470,6 +1499,7 @@ export const doorMcp = (
 		capture,
 		runs,
 		pictures,
+		machineActs,
 	)
 	return McpServer.toolkit(DoorTools).pipe(
 		Layer.provide(handlers),

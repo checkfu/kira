@@ -45,6 +45,18 @@ export const HELD_WORDS: Readonly<
 		many: () => "change what it should do",
 	},
 	PictureMake: { does: "make a picture", many: (n) => `make ${n} pictures` },
+	MachineRead: {
+		does: "read a file on your computer",
+		many: (n) => `read ${n} files on your computer`,
+	},
+	MachineWrite: {
+		does: "write a file on your computer",
+		many: (n) => `write ${n} files on your computer`,
+	},
+	MachineRun: {
+		does: "run a command on your computer",
+		many: (n) => `run ${n} commands on your computer`,
+	},
 	WatchAdd: { does: "watch a page", many: (n) => `watch ${n} pages` },
 	DesignShare: {
 		does: "make a public link to a design",
@@ -231,6 +243,12 @@ export const askedFor = ({ command, shown }: Pick<Approval, "command" | "shown">
 				many === undefined ? does : `split work among ${many} helpers that run at once`,
 			)
 		}
+		case "MachineRead":
+		case "MachineWrite": {
+			const file = onlyField("File", head)
+			return sentence(file === undefined ? does : `${does}: ${file}`)
+		}
+		case "MachineRun":
 		case "PictureMake":
 			return sentence(`${does}${askedQuote(said)}`)
 		case "InstructionsSet":

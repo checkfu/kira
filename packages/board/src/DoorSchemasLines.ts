@@ -98,6 +98,8 @@ export interface ActAnswer {
 	readonly chat?: string
 	/** after PictureMake: the picture's id */
 	readonly picture?: string
+	/** after MachineRead, MachineWrite and MachineRun: the act's id */
+	readonly machineAct?: string
 	/** after CodeStart and CodeSay: the session's id, which CodeSay and get's code take */
 	readonly code?: string
 }
@@ -524,6 +526,8 @@ export type Done = {
 	readonly chat?: string
 	/** after PictureMake: the picture's id */
 	readonly picture?: string
+	/** after MachineRead, MachineWrite and MachineRun: the act's id */
+	readonly machineAct?: string
 	/** after CodeStart and CodeSay: the session's id */
 	readonly code?: string
 }

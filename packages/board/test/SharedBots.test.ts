@@ -682,6 +682,13 @@ const ROWS = {
 		input: () => ({ name: "Harbour", prompt: "A harbour" }),
 		expect: "NotAllowedHere",
 	},
+	// a bot works in no folder of its person's computer for a teammate, nor of the teammate's
+	MachineRead: { input: () => ({ folder: "App" }), expect: "NotAllowedHere" },
+	MachineWrite: {
+		input: () => ({ folder: "App", path: "a.md", text: "a" }),
+		expect: "NotAllowedHere",
+	},
+	MachineRun: { input: () => ({ folder: "App", command: "ls" }), expect: "NotAllowedHere" },
 	// a teammate's chat may propose a note, which waits for the teammate's own yes
 	Propose: { input: () => ({ path: "ben.md", text: "Ben's" }), expect: "NeedsApproval" },
 	Remember: { input: () => ({ path: "ben.md", text: "Ben's" }), expect: "NotYours" },

@@ -69,6 +69,8 @@ const short = (did: BotDid): string => {
 			return `asked ${did.command} ${did.state}`
 		case "Reviewed":
 			return `reviewed ${did.tool} ${did.state}`
+		case "OnMachine":
+			return `${did.kind} ${did.what} ${did.state}`
 	}
 }
 const ask = (made: Made, id: string, at: number, who = ADA) =>

@@ -407,6 +407,9 @@ export const makeBots = (
 		},
 		/** What marked a bot's session of that day, if anything has. */
 		marked,
+		/** Whether words from outside may have reached the bot that day, whatever its person trusts it with. */
+		heardOutside: (bot: string, at: number): boolean =>
+			marked(bot, at) !== undefined || readsOutside(bot),
 		/** Every connected bot, by its name and person only, in the order they were connected. */
 		names: (): ReadonlyArray<BotName> => {
 			// numbered among every connection its person made of its app, gone ones too

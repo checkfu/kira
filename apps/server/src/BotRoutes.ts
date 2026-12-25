@@ -369,6 +369,7 @@ export const makeBotRoutes = (
 			const at = yield* Clock.currentTimeMillis
 			yield* askBoard(() => {
 				along.told()
+				board.hosted.spoke(id)
 				board.hosted.touched(id, at)
 				board.tasks.goesOn(id, at)
 			})
@@ -503,6 +504,7 @@ export const makeBotRoutes = (
 				// an agent on its person's machine is told only yes or no: why is said to it after
 				if (!body.allow && why !== "" && board.hosted.onMachine(id)) {
 					yield* checkfu.message(run, why, [], undefined, "steer")
+					board.hosted.spoke(id)
 				}
 			}
 			const at = yield* Clock.currentTimeMillis
