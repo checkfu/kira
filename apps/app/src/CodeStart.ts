@@ -50,6 +50,7 @@ import {
 import { reposOf } from "@kira/board/ProjectRepos"
 import { hostedUse } from "@kira/board/ProjectTools"
 import { notOnMachines, serverKey, toolServersIn } from "@kira/board/ToolServers"
+import { UPDATE_CONNECTOR } from "@kira/wire/ConnectorInstall"
 import { appNameOf } from "@kira/board/Connections"
 import type { Connection } from "@kira/board/Connections"
 import type { Failure } from "./kira/Client.ts"
@@ -169,7 +170,7 @@ const givesBrowser = (setup: AsyncResult.AsyncResult<Arranged, unknown>): boolea
 const noAgentWords = (machine: string, why: "reading" | "no_agents"): string =>
 	why === "reading"
 		? `Still reading how ${machine} is set up. Try again in a moment.`
-		: `${machine} offers no agent to run this: its connector needs an update. Run the connect command there again.`
+		: `${machine} offers no agent to run this: its connector needs an update. ${UPDATE_CONNECTOR}`
 
 /** What a session on a machine starts on: an agent of the machine's, by its id. */
 const Runs = Schema.TaggedStruct("Agent", { id: Schema.String })

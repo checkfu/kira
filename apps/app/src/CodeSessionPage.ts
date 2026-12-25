@@ -170,6 +170,7 @@ import { handOf, HandoffCard, LiveFrame } from "./BrowserPane.ts"
 import { onNarrow } from "./Narrow.ts"
 import { CodeSessionSeen } from "./CodeSessionSeen.ts"
 import { AskForPullDialog } from "./PullForm.ts"
+import { UPDATE_CONNECTOR } from "@kira/wire/ConnectorInstall"
 import { PullWords } from "@kira/wire/Machine"
 import { askForPull, LandingLine, landingOf, nextStep } from "./CodeLanding.ts"
 import type { Landing } from "./CodeLanding.ts"
@@ -260,7 +261,7 @@ const TIGHT_QUERY = "(max-width: 1099px)"
 
 /** In the place of how its agent works, where its machine's connector is from before it could say. */
 export const OLDER_CONNECTOR = (machine: string) =>
-	`To choose how it works, update the connector on ${machine}: run the connect command there again.`
+	`To choose how it works, update the connector on ${machine}. ${UPDATE_CONNECTOR}`
 
 /** The chip of a session that stops to ask its person, and what it says in full. */
 export const ASKS_CHIP = "Asks first"
