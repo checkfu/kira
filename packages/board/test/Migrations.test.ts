@@ -1406,6 +1406,6 @@ and say what waits', '0 9 * * 1-5', 'UTC', 0, 'conversation', 0, 1, 1800000, 4, 
 		const { standing } = makeBoard(sql)
 		const call = { bot: "bot", connection: "link", tool: "post", input: {}, marked: false }
 		const used = new Set(Array.from({ length: 6 }, () => standing.use(call, 5)?.id))
-		assert.deepStrictEqual([...used].toSorted(), ["kept", "undone_and_back"])
+		assert.sameMembers([...used], ["kept", "undone_and_back"])
 	})
 })
