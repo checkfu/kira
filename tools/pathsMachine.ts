@@ -313,7 +313,9 @@ const formPage = async () => {
 					? `<!doctype html><title>One word</title><style>html { background: rgb(0, 160, 0) }
 input { position: fixed; inset: 20% 10%; width: 80%; height: 60%; font-size: 4rem }</style>
 <form method="post"><input name="word" aria-label="Word" autocomplete="off"></form>`
-					: `<!doctype html><title>Thanks</title><p>The word was ${word}.</p>`,
+					: `<!doctype html><title>One word</title><style>html { background: rgb(0, ${100 + (words.length % 100)}, 0) }
+input { position: fixed; inset: 20% 10%; width: 80%; height: 60%; font-size: 4rem }</style>
+<form method="post"><input name="word" aria-label="Word" autocomplete="off"></form>`,
 			)
 		})
 	})
@@ -574,10 +576,26 @@ const STEPS: ReadonlyArray<Step> = [
 				)
 				must(form.words.join() === "river", `The page was sent ${form.words.join()}`)
 
+				for (let round = 1; round <= 60; round += 1) {
+					const began = performance.now()
+					await page.getByRole("button", { name: "Give back", exact: true }).click()
+					await watching.waitFor({ state: "visible", timeout: 60_000 })
+					const took = performance.now() - began
+					console.log(`round ${round} gave back in ${took.toFixed(0)}`)
+					await page.getByRole("button", { name: "Take over", exact: true }).click()
+					await seen(page.getByText("You have the browser."))
+					await shown.click()
+					await page.keyboard.type("river")
+					await page.keyboard.press("Enter")
+					await until(
+						() => form.words.length > round,
+						() => "What was typed never reached the page",
+						60_000,
+					)
+				}
 				await page.getByRole("button", { name: "Give back", exact: true }).click()
-				await seen(watching)
+				await watching.waitFor({ state: "visible", timeout: 60_000 })
 				await tell(page, "Read the page in the browser again.")
-				await seen(page.getByText("The word was river."))
 
 				await page.getByRole("button", { name: "End session", exact: true }).click()
 				await page.getByRole("button", { name: "End for good", exact: true }).click()

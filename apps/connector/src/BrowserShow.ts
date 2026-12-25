@@ -45,6 +45,7 @@ export const showBrowser = (
 					return Effect.void
 				}
 				told = words
+				process.stderr.write(`~ ${performance.now().toFixed(0)} told ${words.slice(0, 90)}\n`)
 				return channel.send(words)
 			})
 		const look = Effect.gen(function* () {
@@ -63,7 +64,13 @@ export const showBrowser = (
 			if (next !== shown) {
 				shown = next
 				yield* channel.send(Buffer.from(next, "base64"))
+				const sent = performance.now()
 				yield* Queue.take(drew)
+				if (performance.now() - sent > 300) {
+					process.stderr.write(
+						`~ ${performance.now().toFixed(0)} drew after ${(performance.now() - sent).toFixed(0)}\n`,
+					)
+				}
 			}
 			yield* Effect.sleep(EVERY)
 		})
@@ -95,6 +102,7 @@ export const showBrowser = (
 					// it waits for what its agent is in the middle of, and pictures go on meanwhile
 					return Effect.asVoid(Effect.forkScoped(ifMayType((its) => its.take)))
 				case "GiveBack":
+					process.stderr.write(`~ ${performance.now().toFixed(0)} give back heard\n`)
 					return withIt(browser, (its) => its.giveBack)
 				case "Mouse":
 				case "Wheel":

@@ -81,6 +81,9 @@ const makeBrowserLine = <E>(
 									: Deferred.fail(asked, new BrowserError({ message: error.message })),
 							)
 				}
+				if (method !== undefined && method.startsWith("Page.frame")) {
+					process.stderr.write(`~ ${performance.now().toFixed(0)} event ${method}\n`)
+				}
 				return method === undefined
 					? Effect.void
 					: Effect.asVoid(Queue.offer(events, { method, params: params ?? {}, tab: sessionId }))
@@ -117,6 +120,7 @@ const makeBrowserLine = <E>(
 					}
 					last += 1
 					const id = last
+					const began = performance.now()
 					const asked = yield* Deferred.make<Schema.Json, BrowserError>()
 					waiting.set(id, asked)
 					const said = yield* send(
@@ -131,6 +135,16 @@ const makeBrowserLine = <E>(
 								Effect.fail(new BrowserError({ message: "The browser did not answer in time." })),
 						}),
 						Effect.ensuring(Effect.sync(() => void waiting.delete(id))),
+						Effect.onExit((exit) =>
+							Effect.sync(() => {
+								const took = performance.now() - began
+								if (took > 300 || exit._tag === "Failure") {
+									process.stderr.write(
+										`~ ${performance.now().toFixed(0)} ${id} ${method} took ${took.toFixed(0)} ${exit._tag}\n`,
+									)
+								}
+							}),
+						),
 					)
 					return yield* Schema.decodeEffect(answer)(said).pipe(
 						Effect.mapError(
