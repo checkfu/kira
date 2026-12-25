@@ -69,8 +69,10 @@ const Threaded = Schema.Struct({
 export const makePullRoutes = (
 	board: Pick<Board, "bots" | "pullComments" | "pullRequests">,
 	people: Pick<GitHubPeople, "tokenOf">,
-	/** to read a repository's pull requests and their files with: the workspace's app's */
+	/** the workspace's app's: to read a repository's pull requests with */
 	tokenFor: ReadToken,
+	/** and a file in it. Asked for apart, so an app without this right still shows the rest of the page */
+	contentsFor: ReadToken,
 ) => {
 	const member = memberCalling(board)
 	const keptOf = ({ owner, name, number }: OfPull) =>
@@ -231,7 +233,7 @@ export const makePullRoutes = (
 					unkeptAnswer,
 					declared(
 						Effect.flatMap(looked(params), ({ repo, number }) =>
-							Effect.mapError(fileOfPull(tokenFor, repo, number, query), unread),
+							Effect.mapError(fileOfPull(tokenFor, contentsFor, repo, number, query), unread),
 						),
 						"pulls: reading a file failed",
 					),

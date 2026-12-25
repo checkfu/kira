@@ -80,6 +80,7 @@ import {
 	CodeModels,
 } from "./CodeRun.ts"
 import { TurnLayers } from "./CodeTurns.ts"
+import { ShellLayers } from "./TerminalShells.ts"
 import { ConversationsThere } from "./ConversationsThere.ts"
 import { MachineBranches } from "./MachineBranches.ts"
 import { PullLayers } from "./PullAtHost.ts"
@@ -163,6 +164,8 @@ export const askedOver = <E, R>(client: Layer.Layer<KiraClient, E, R>) => {
 		TurnLayers,
 		// running a project's run script in a session on a person's machine
 		RunLayers,
+		// terminals in a session's folder on its person's machine: listed, opened, closed
+		ShellLayers,
 		// whether a repository can be seen, asked as a workspace is made
 		CheckRepo.layer,
 		// sending to a session, ending it, starting it again: from its page or a thread
