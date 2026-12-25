@@ -1298,27 +1298,26 @@ export const StartSession = Html.component({
 						return $.evolve({ outcome: refused(request, error ?? "Couldn't start the session.") })
 					}
 					// the first words went; a file that could not is said, so nobody thinks it was read
-					if ($.model.notGiven.length > 0) {
-						const named = $.model.notGiven.map((each) => `${each.name} (${each.why})`).join("; ")
-						return $.evolve({ outcome: accepted(request), held: [], notGiven: [] })
-							.send(
-								ToastProvider,
-								showToast({
-									id: "code-start-files",
-									title: `Not attached: ${named}`,
-									timeout: 12_000,
-								}),
-							)
-							.emit(StartSessionEvents.Started({ id }))
-					}
+					const named = $.model.notGiven.map((each) => `${each.name} (${each.why})`).join("; ")
+					const done =
+						named === ""
+							? $.evolve({ outcome: accepted(request) })
+							: $.evolve({ outcome: accepted(request), held: [], notGiven: [] }).send(
+									ToastProvider,
+									showToast({
+										id: "code-start-files",
+										title: `Not attached: ${named}`,
+										timeout: 12_000,
+									}),
+								)
 					// the words written after Send are kept where the session's box reads its draft, before
-					// the page moves there: the move drops this box, not them
+					// the page moves there: the move drops this box, not them. Kept at once: what is typed while
+					// they rested would be in neither
 					const key = keptAs($.queries.me, `code:${id}`).draftKey
-					const done = $.evolve({ outcome: accepted(request) })
 					return $.model.typed.trim() === "" || key === undefined
 						? done.emit(StartSessionEvents.Started({ id }))
 						: done.run(
-								KeepDraft.make({ key, text: $.model.typed }).pipe(
+								KeepDraft.make({ key, text: $.model.typed, now: true }).pipe(
 									Command.as(StartSessionMessage.Carried({ id })),
 								),
 							)

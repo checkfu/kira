@@ -328,7 +328,7 @@ const carry = (
 	const key = keptAs(me, `bot-chat:${id}`).draftKey
 	return typed.trim() === "" || key === undefined
 		? openChat(id)
-		: KeepDraft.make({ key, text: typed }).pipe(Command.as(BotMessage.Carried({ id })))
+		: KeepDraft.make({ key, text: typed, now: true }).pipe(Command.as(BotMessage.Carried({ id })))
 }
 
 /** A kept draft let go of: none to let go of until the person is known. */

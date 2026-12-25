@@ -1452,7 +1452,7 @@ describe("words written while a chat starts", () => {
 				.childEmit(Composer, box, { _tag: "Drafted", text: "cat e2" })
 				.resolve(StartBotChat, STARTED)
 				.expectExact(
-					KeepDraft.make({ key: `${BEA}:bot-chat:${CHAT}`, text: "cat e2" }).pipe(
+					KeepDraft.make({ key: `${BEA}:bot-chat:${CHAT}`, text: "cat e2", now: true }).pipe(
 						Command.as("carried"),
 					),
 				)
