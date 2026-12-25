@@ -400,13 +400,37 @@ const linesNaming = (text: string, members: ReadonlyArray<Member>): ReadonlyMap<
  * of history in the same transaction as the change: whoever the change
  * concerns hears of it then, or the change doesn't happen.
  */
+/** What a notice, `n`, is about: one of these, by the kind of its subject. */
+const SUBJECTS = `LEFT JOIN issues ON n.subject_type = 'issue' AND issues.id = n.subject
+	LEFT JOIN projects ON n.subject_type = 'project' AND projects.id = n.subject
+	LEFT JOIN channels ON n.subject_type = 'channel' AND channels.id = n.subject
+	LEFT JOIN docs ON n.subject_type = 'doc' AND docs.id = n.subject
+	LEFT JOIN data_rows ON n.subject_type = 'row' AND data_rows.id = n.subject
+	LEFT JOIN automations ON n.subject_type = 'automation' AND automations.id = n.subject
+	LEFT JOIN bots AS subject_bots ON n.subject_type = 'bot' AND subject_bots.id = n.subject
+	-- a session's own notice; a chat with a bot is a session too, and tells through its bot
+	LEFT JOIN code_sessions AS told_sessions ON n.subject_type = 'code_session' AND told_sessions.id = n.subject AND told_sessions.bot IS NULL`
+/** The last cause of a notice, `n`, that the inbox keeps, and the line of history behind it. */
+const LAST = `JOIN notice_causes AS last ON last.notice = n.id AND last.seq = (
+		SELECT MAX(seq) FROM notice_causes
+		WHERE notice = n.id AND live = 1 AND ${inboxKeepsSql("n", "notice_causes")})
+	LEFT JOIN changes AS latest ON latest.seq = last.seq`
 /**
- * The rows a person's inbox holds, newest first: past the take, the newest are the ones
- * that stay, so the list reads oldest first and the newest never fall off the end.
+ * The notices a person's inbox holds, each with when it was last caused: nothing more is read of
+ * them, as somebody who never clears theirs holds thousands and is shown the newest.
  */
-/** The rows the inbox holds, newest first: past the take, the newest are the ones that stay. */
-const inboxRowsSql = (take: number): string => {
-	return `SELECT 'notice' AS kind, n.id, n.subject_type AS subjectType, n.subject, n.snoozed_until AS snoozedUntil,
+const HELD = `SELECT n.id, COALESCE(last.at, latest.at) AS at
+	FROM notices AS n
+	-- only what the inbox holds (InboxRules.ts): at least one live kept cause
+	${LAST}
+	${SUBJECTS}
+	WHERE n.person = ?1 AND n.state != 'done'
+		-- a direct conversation's notices only while the person may read it
+		AND (channels.id IS NULL OR ${readable.channel("channels", "?2")})
+		AND COALESCE(issues.archived, projects.archived, channels.archived, docs.archived, data_rows.archived, automations.archived, told_sessions.archived, 1 - subject_bots.connected, CASE n.subject_type WHEN 'workspace' THEN 0 END) = 0`
+
+/** The rows of these notices, oldest first. */
+const INBOX_ROWS = `SELECT 'notice' AS kind, n.id, n.subject_type AS subjectType, n.subject, n.snoozed_until AS snoozedUntil,
 		COALESCE(issues.title, projects.title, channels.title, docs.title, row_tables.title, automations.title, told_by.name, told_sessions.title, CASE n.subject_type WHEN 'workspace' THEN 'Backup' END) AS title, issues.number AS number, docs.kind AS subjectKind, n.state,
 		MIN(${rankOf("c")}) AS reason, ${rankOf("last")} AS latest,
 		EXISTS (SELECT 1 FROM notice_causes AS ask_c
@@ -439,36 +463,16 @@ const inboxRowsSql = (take: number): string => {
 	JOIN notice_causes AS c ON c.notice = n.id AND c.live = 1 AND ${inboxKeepsSql("n", "c")}
 	LEFT JOIN changes AS caused ON caused.seq = c.seq
 	LEFT JOIN read_marks AS read_mark ON read_mark.person = n.person AND read_mark.subject_type = n.subject_type AND read_mark.subject = n.subject
-	LEFT JOIN issues ON n.subject_type = 'issue' AND issues.id = n.subject
-	LEFT JOIN projects ON n.subject_type = 'project' AND projects.id = n.subject
-	LEFT JOIN channels ON n.subject_type = 'channel' AND channels.id = n.subject
-	LEFT JOIN docs ON n.subject_type = 'doc' AND docs.id = n.subject
-	LEFT JOIN data_rows ON n.subject_type = 'row' AND data_rows.id = n.subject
+	${SUBJECTS}
 	LEFT JOIN data_tables AS row_tables ON row_tables.id = data_rows.table_id
-	LEFT JOIN automations ON n.subject_type = 'automation' AND automations.id = n.subject
 	LEFT JOIN hosted_bots AS told_by ON n.subject_type = 'bot' AND told_by.bot = n.subject
-	LEFT JOIN bots AS subject_bots ON n.subject_type = 'bot' AND subject_bots.id = n.subject
-	-- a session's own notice; a chat with a bot is a session too, and tells through its bot
-	LEFT JOIN code_sessions AS told_sessions ON n.subject_type = 'code_session' AND told_sessions.id = n.subject AND told_sessions.bot IS NULL
-	JOIN notice_causes AS last ON last.notice = n.id AND last.seq = (
-		SELECT MAX(seq) FROM notice_causes
-		WHERE notice = n.id AND live = 1 AND ${inboxKeepsSql("n", "notice_causes")})
-	LEFT JOIN changes AS latest ON latest.seq = last.seq
+	${LAST}
 	LEFT JOIN messages ON last.source_type = 'message' AND messages.id = last.source
 	LEFT JOIN updates ON last.source_type = 'update' AND updates.id = last.source
 	LEFT JOIN suggestions ON last.source_type = 'suggestion' AND suggestions.id = last.source
-	WHERE n.person = ?1 AND n.state != 'done'
-		-- only what the inbox holds (InboxRules.ts): at least one live kept cause
-		AND EXISTS (
-			SELECT 1 FROM notice_causes AS kept
-			WHERE kept.notice = n.id AND kept.live = 1 AND ${inboxKeepsSql("n", "kept")})
-		-- a direct conversation's notices only while the person may read it
-		AND (channels.id IS NULL OR ${readable.channel("channels", "?2")})
-		AND COALESCE(issues.archived, projects.archived, channels.archived, docs.archived, data_rows.archived, automations.archived, told_sessions.archived, 1 - subject_bots.connected, CASE n.subject_type WHEN 'workspace' THEN 0 END) = 0
+	WHERE n.id IN (SELECT value FROM json_each(?))
 		GROUP BY n.id
-		ORDER BY at DESC, n.id DESC
-		LIMIT ${take}`
-}
+		ORDER BY at ASC, n.id ASC`
 
 export const makeNotices = (sql: Sql) => {
 	const members = () =>
@@ -1233,25 +1237,30 @@ export const makeNotices = (sql: Sql) => {
 		 * sleep is listed as it is: the inbox has no sleep.
 		 */
 		inbox: (person: string, reader = person): Inbox => {
-			const entries = rows(
+			// past the take, the newest are the ones that stay
+			const held = rows(
 				sql,
-				InboxRow,
-				`SELECT * FROM (${inboxRowsSql(INBOX_TAKE)}) ORDER BY at ASC, id ASC`,
+				Schema.Struct({ id: Schema.Int, total: Schema.Int }),
+				`SELECT id, COUNT(*) OVER () AS total FROM (${HELD}) ORDER BY at DESC, id DESC LIMIT ?`,
 				person,
 				reader,
-			).map((row) => ({
-				...row,
-				kind: "notice" as const,
-				reason: RANK[row.reason] ?? "reply",
-				latest: RANK[row.latest] ?? "reply",
-				reasons: row.reasons
-					.split(",")
-					.filter((rank) => rank !== "")
-					.map(Number)
-					.toSorted((a, b) => a - b)
-					.map((rank) => RANK[rank] ?? "reply"),
-				asks: row.asks === 1,
-			}))
+				INBOX_TAKE,
+			)
+			const entries = rows(sql, InboxRow, INBOX_ROWS, JSON.stringify(held.map(({ id }) => id))).map(
+				(row) => ({
+					...row,
+					kind: "notice" as const,
+					reason: RANK[row.reason] ?? "reply",
+					latest: RANK[row.latest] ?? "reply",
+					reasons: row.reasons
+						.split(",")
+						.filter((rank) => rank !== "")
+						.map(Number)
+						.toSorted((a, b) => a - b)
+						.map((rank) => RANK[rank] ?? "reply"),
+					asks: row.asks === 1,
+				}),
+			)
 			return {
 				entries,
 				// what automations tell is among the entries now; a page from before reads none here
@@ -1259,14 +1268,7 @@ export const makeNotices = (sql: Sql) => {
 				unread: {
 					// how many rows the inbox holds: the rail's number, past the take the list shows.
 					// Nothing shows read state.
-					all:
-						rows(
-							sql,
-							Schema.Struct({ total: Schema.Int }),
-							`SELECT COUNT(*) AS total FROM (${inboxRowsSql(-1)})`,
-							person,
-							reader,
-						)[0]?.total ?? entries.length,
+					all: held[0]?.total ?? 0,
 					mention: entries.filter((entry) => entry.reasons.includes("mention")).length,
 					assigned: entries.filter((entry) => entry.reasons.includes("assigned")).length,
 					bots: entries.filter((entry) => toldByBots(entry.subjectType)).length,

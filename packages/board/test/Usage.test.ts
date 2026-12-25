@@ -113,6 +113,59 @@ describe("what the workspace used", () => {
 		assert.deepInclude(own, { cost: null, input: 70, output: 30, ownPlan: 1, uncounted: 0 })
 	})
 
+	it("counts once what two runs spent in one session, for the run that was told first", () => {
+		const { sql, board, read } = setUp()
+		sql.run(
+			`INSERT INTO automation_runs (id, automation, number, version, cause, trigger_key, for_person, budget, dry, state, ended_how, created_at, started_at, ended_at)
+			VALUES ('r0', 'auto_b', 1, 1, 'manual', 'r0', ?, 100, 0, 'ended', 'done', ?, ?, ?)`,
+			BEN,
+			NOW,
+			NOW,
+			NOW,
+		)
+		board.runSpends.most("r0", "elsewhere", 70_000)
+		const of = () => read("automation").lines.map(({ id, cost }) => [id, micros(cost)])
+		assert.deepStrictEqual(of(), [
+			[null, 1_601_000],
+			["auto_a", 370_000],
+		])
+		// the most that was read of it is what it spent
+		board.runSpends.most("r0", "elsewhere", 80_000)
+		assert.deepStrictEqual(of(), [
+			[null, 1_601_000],
+			["auto_a", 300_000],
+			["auto_b", 80_000],
+		])
+	})
+
+	it("adds up each of the reader's own days, as a chart of the same does", () => {
+		const { board } = setUp()
+		// kept on the day before yesterday by UTC, and on a later day where it is already past midnight
+		board.costs.keep("code_1", [
+			{ turn: 3, micros: 20_000, unpriced: 0, at: NOW - 2 * DAY + 11.5 * 60 * 60_000 },
+			{ turn: 4, micros: null, unpriced: 1, at: NOW - 5 * DAY },
+		])
+		for (const offset of [0, 60, -600]) {
+			const { days } = board.usage({ period: "month", by: "model", offset }, person(ADA, NOW))
+			assert.deepStrictEqual(
+				days,
+				board
+					.ask(
+						questionOf({
+							view: "lake_spend",
+							bucket: "day",
+							measure: { sum: "amount" },
+							order: "label",
+						}),
+						NOW,
+						offset,
+					)
+					.map(({ label, value }) => ({ day: label, amount: value })),
+			)
+			assert.isAbove(days.length, 2)
+		}
+	})
+
 	it("keeps to its period", () => {
 		const { board, read } = setUp()
 		board.costs.keep("code_1", [
