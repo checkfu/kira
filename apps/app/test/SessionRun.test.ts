@@ -180,7 +180,7 @@ describe("a project's run script in a session", () => {
 	})
 
 	it("offers nothing on somebody else's machine", async () => {
-		const { asked, layers } = page(going("run_one"), { owner: ADA })
+		const { asked, layers } = page({ ...going("run_one"), yours: false }, { owner: ADA })
 		await Effect.gen(function* () {
 			const play = yield* HtmlPlay.make(Stage, {})
 			yield* play.expect(HtmlLocator.role("heading", { name: "Fix the login bug" })).toExist()

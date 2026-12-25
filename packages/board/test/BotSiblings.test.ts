@@ -164,8 +164,8 @@ describe("a bot that sets up its person's other bots", () => {
 
 	it("always waits for a yes, whatever mode the bot that asks is in", () => {
 		const { b, door, call, waiting } = setUp()
-		for (const mode of ["careful", "usual", "reviewed", "free"] as const) {
-			b.hosted.edit(MAX, { mode }, person(ADA, 5))
+		for (const [at, mode] of (["careful", "usual", "reviewed", "free"] as const).entries()) {
+			b.hosted.edit(MAX, { mode }, person(ADA, 5 + at))
 			for (const ask of [
 				{ command: "BotMake", input: NOTES, key: `m-${mode}` },
 				{ command: "BotChange", input: { bot: "Owl", name: "Heron" }, key: `c-${mode}` },

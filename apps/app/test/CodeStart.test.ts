@@ -328,6 +328,8 @@ describe("starting a session", () => {
 							browser: true,
 						}).pipe(answered),
 					)
+					.resolve(StartCode, { id: "code_1" })
+					.emitted(StartSessionEvents.Started({ id: "code_1" }))
 			})
 		}
 	})
@@ -1215,7 +1217,7 @@ describe("a Local session of a project asks where its repository is on that mach
 				s.expect(Locator.text("Studio has no folder of acme/api, acme/docs yet", { exact: false }))
 					.toExist()
 					.click(gives)
-					.click(HtmlLocator.role("checkbox", { name: "Give it acme/docs too" }))
+					.childEmit(KitCheckbox, at("docs"), { _tag: "Toggled", checked: false })
 					.childEmit(Composer, "start", sent)
 					.expectExact(arranging({ _tag: "Clone", project: at("api"), repo: at("api") }))
 					.resolve(ArrangeMachine, { _tag: "Stands", arrangement: SET_UP.arrangement })

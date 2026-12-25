@@ -638,7 +638,7 @@ describe("the bridge over agent sessions", () => {
 				assert.isFalse(heard.told.some(([, state]) => state === "waiting"))
 				// no worktree and no folder of its person's: its own, beside the sign-in
 				assert.deepStrictEqual(heard.housed, [])
-				assert.isTrue(existsSync(join(root, "config", "bots", bot.id, "ran-here")))
+				assert.isTrue(existsSync(join(heard.root, "config", "bots", bot.id, "ran-here")))
 			}),
 		)
 	}, 60_000)
