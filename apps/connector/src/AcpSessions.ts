@@ -33,7 +33,7 @@ import type { AgentServer } from "./ToolServers.ts"
 import type { AcpError, AcpFactory, KiraTools, PermissionAsk, Update } from "./Acp.ts"
 import { AcpRefused, PLAN_USED_UP, wantsSignIn } from "./Acp.ts"
 import { fromBefore, make as makeFeed } from "./AcpFeed.ts"
-import { BOT_ASKS } from "./Agents.ts"
+import { BOT_SESSION, opensApart } from "./Agents.ts"
 import { withoutSecrets } from "./Secrets.ts"
 import { keptPath } from "./SignIn.ts"
 import { botNote } from "./TurnNotes.ts"
@@ -539,6 +539,15 @@ export const runAcpSession = (
 			Effect.catch(failed),
 		)
 
+		if (options.about !== undefined && !opensApart(about.version)) {
+			return yield* failed(
+				new AcpRefused({
+					message: `${agent}'s adapter on this machine is too old to run a bot: it may let it do what your own settings allow. Update it, then try again.`,
+					tail: "",
+				}),
+			)
+		}
+
 		// where the agent's session is, before anything reads from it: a kept one is loaded where the
 		// agent can, and begun again where it refuses (its own word); a lost or dead agent is not a refusal
 		const kept = options.kept
@@ -568,7 +577,7 @@ export const runAcpSession = (
 		)
 		/** said with the first turn, and not again as the agent is started again */
 		let left = isNew ? servers.left : []
-		const meta = options.about === undefined ? undefined : BOT_ASKS
+		const meta = options.about === undefined ? undefined : BOT_SESSION
 		const keptId = about.loadSession ? (kept?.sessionId ?? null) : null
 		const loaded =
 			keptId === null

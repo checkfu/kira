@@ -26,7 +26,6 @@ import { refusal } from "./Refused.ts"
 import { keepWith, KeptWithColumn } from "./SentWith.ts"
 import { any, Flag, rows } from "./Sql.ts"
 import type { Bind, Sql } from "./Sql.ts"
-import { digestOf } from "./TextDigest.ts"
 import { Email } from "./Values.ts"
 import type { Actor } from "./Values.ts"
 import {
@@ -191,6 +190,18 @@ export const makeHostedBots = (
 		...(hasUnconfirmed(sql, bot.id) ? { programsWait: true as const } : {}),
 	})
 	/**
+	 * What a change of a bot's is called in its history, where who asked gave it no name: told apart
+	 * from every other by its place there, as the same setting may be saved twice in one moment.
+	 */
+	const named = (what: string, id: string, actor: Actor): string => {
+		const [last] = rows(
+			sql,
+			Schema.Struct({ seq: Schema.Int }),
+			"SELECT COALESCE(MAX(seq), 0) AS seq FROM changes",
+		)
+		return `${actor.by}:bot-${what}:${actor.at}:${id}:${last?.seq ?? 0}`
+	}
+	/**
 	 * Whoever may use a bot may change what it is told, so what its person let it do unasked on their
 	 * own computer is asked again from now on: its folders' files, and the tools of its programs there.
 	 * In the write that shares it, and never given back by one that stops (`checkChange`, for undo).
@@ -199,7 +210,7 @@ export const makeHostedBots = (
 		const was = row(id)?.machineFolders ?? machineFoldersText([])
 		const to = machineFoldersText(askingEach(machineFoldersOf(was)))
 		if (to !== was) {
-			changed(id, "machine_folders", was, to, actor, `${actor.by}:bot-asks:${actor.at}:${id}`)
+			changed(id, "machine_folders", was, to, actor, named("asks", id, actor))
 		}
 		confirmAgain(sql, id)
 	}
@@ -619,7 +630,7 @@ export const makeHostedBots = (
 					to: string | null | undefined,
 				) => {
 					if (to !== undefined && to !== was) {
-						changed(id, field, was, to, actor, `${actor.by}:bot-${field}:${actor.at}:${id}`)
+						changed(id, field, was, to, actor, named(field, id, actor))
 					}
 				}
 				set("name", before.name, edit.name)
@@ -630,15 +641,7 @@ export const makeHostedBots = (
 				if (edit.tools !== undefined) {
 					const off = toolsOffText(switched(toolsOffOf(before.toolsOff), edit.tools))
 					if (off !== before.toolsOff) {
-						// named by what is off too: two switches may be flipped in one moment
-						changed(
-							id,
-							"tools_off",
-							before.toolsOff,
-							off,
-							actor,
-							`${actor.by}:bot-tools:${actor.at}:${id}:${off}`,
-						)
+						changed(id, "tools_off", before.toolsOff, off, actor, named("tools", id, actor))
 					}
 				}
 				if (edit.pictures !== undefined && edit.pictures !== (before.pictures === 1)) {
@@ -648,7 +651,7 @@ export const makeHostedBots = (
 						before.pictures,
 						edit.pictures ? 1 : 0,
 						actor,
-						`${actor.by}:bot-pictures:${actor.at}:${id}`,
+						named("pictures", id, actor),
 					)
 				}
 				if (edit.sites !== undefined) {
@@ -658,15 +661,7 @@ export const makeHostedBots = (
 					}
 					const text = sitesText(sites)
 					if (text !== before.sites) {
-						// named by the list too: two of its websites may be changed in one moment
-						changed(
-							id,
-							"sites",
-							before.sites,
-							text,
-							actor,
-							`${actor.by}:bot-sites:${actor.at}:${id}:${digestOf(text)}`,
-						)
+						changed(id, "sites", before.sites, text, actor, named("sites", id, actor))
 					}
 				}
 				set("backups", before.backups, backupsKept(edit.backups))
@@ -693,14 +688,13 @@ export const makeHostedBots = (
 						withFolder(machineFoldersOf(before.machineFolders), edit.machineFolder, before.owner),
 					)
 					if (to !== before.machineFolders) {
-						// named by what it has now too: two folders may be given in one moment
 						changed(
 							id,
 							"machine_folders",
 							before.machineFolders,
 							to,
 							actor,
-							`${actor.by}:bot-folders:${actor.at}:${id}:${digestOf(to)}`,
+							named("folders", id, actor),
 						)
 					}
 				}
@@ -712,16 +706,11 @@ export const makeHostedBots = (
 						before.mayManage,
 						edit.mayManage ? 1 : 0,
 						actor,
-						`${actor.by}:bot-manages:${actor.at}:${id}`,
+						named("manages", id, actor),
 					)
 				}
 				if (edit.instructions !== undefined) {
-					tell(
-						before,
-						edit.instructions.trim(),
-						actor,
-						`${actor.by}:bot-instructions:${actor.at}:${id}`,
-					)
+					tell(before, edit.instructions.trim(), actor, named("instructions", id, actor))
 				}
 				if (edit.publish === true && before.draft !== null) {
 					if (before.draft !== before.instructions) {
@@ -731,7 +720,7 @@ export const makeHostedBots = (
 							before.instructions,
 							before.draft,
 							actor,
-							`${actor.by}:bot-publish:${actor.at}:${id}`,
+							named("publish", id, actor),
 						)
 					}
 					sql.run("UPDATE hosted_bots SET draft = NULL WHERE bot = ?", id)
@@ -740,14 +729,7 @@ export const makeHostedBots = (
 					sql.run("UPDATE hosted_bots SET draft = NULL WHERE bot = ?", id)
 				}
 				if (edit.limit !== undefined && edit.limit !== before.limit) {
-					changed(
-						id,
-						"spend_limit",
-						before.limit,
-						edit.limit,
-						actor,
-						`${actor.by}:bot-limit:${actor.at}:${id}`,
-					)
+					changed(id, "spend_limit", before.limit, edit.limit, actor, named("limit", id, actor))
 				}
 				if (edit.purpose !== undefined) {
 					sql.run("UPDATE hosted_bots SET purpose = ? WHERE bot = ?", edit.purpose.trim(), id)

@@ -41,6 +41,13 @@ const triage: Definition = {
 	bot: BOT,
 	budget: 100,
 }
+/** Its first step alone: with no web request, nothing it reads by itself is from outside. */
+const asksOnly: Definition = {
+	...triage,
+	steps: {
+		read: { kind: "agent", prompt: "Read {{trigger.body.title}}.", next: null },
+	},
+}
 const delivered = { title: "Crash", who: { name: "Bea" }, token: "whsec_123", n: 2 }
 const ran = {
 	id: "a1.1",
@@ -210,7 +217,7 @@ describe("running it again", () => {
 	})
 
 	it("counts words a teammate changed as from outside, and nobody else's", () => {
-		const made = ended()
+		const made = ended("done", asksOnly)
 		// one of Ada's own: nothing from outside in it
 		made.automations.admit(
 			"a1",

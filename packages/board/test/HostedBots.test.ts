@@ -550,6 +550,28 @@ describe("bots that live in kira", () => {
 		assert.isTrue(titleOf(long).endsWith("…"))
 		assert.isAtMost(titleOf(long).length, 81)
 	})
+
+	it("keeps every change of a setting that is saved more than once in one moment", () => {
+		const b = board()
+		b.hosted.make(NEW, person(ADA, 2), DOOR)
+		const now = person(ADA, 6)
+		for (const name of ["Maxine", "Max", "Maxine"]) {
+			b.hosted.edit(MAX, { name }, now)
+		}
+		for (const limit of [100, 200]) {
+			b.hosted.edit(MAX, { limit }, now)
+		}
+		assert.strictEqual(b.hosted.get(MAX)?.name, "Maxine")
+		const fields = b.history("hosted_bot", MAX).map(({ field }) => field)
+		assert.lengthOf(
+			fields.filter((field) => field === "name"),
+			3,
+		)
+		assert.lengthOf(
+			fields.filter((field) => field === "spend_limit"),
+			2,
+		)
+	})
 })
 
 /** A chat with its run, in one of the states a run can be in. */
