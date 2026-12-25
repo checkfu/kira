@@ -1,5 +1,7 @@
 import { describe, expect, it } from "@effect/vitest"
+import * as Deferred from "effect/Deferred"
 import * as Effect from "effect/Effect"
+import * as Fiber from "effect/Fiber"
 import { execFileSync } from "node:child_process"
 import {
 	chmodSync,
@@ -287,6 +289,32 @@ describe("where a session works", () => {
 			}),
 		)
 	}
+
+	it.effect("in a folder of its own at the next try when it was cut off while git made one", () =>
+		Effect.gen(function* () {
+			const { repo } = scratch()
+			const made = yield* Deferred.make<void>()
+			const cutOff = makePlaces({
+				...here,
+				git: (cwd, args, more) =>
+					args[0] === "worktree" && args[1] === "add"
+						? here
+								.git(cwd, args, more)
+								.pipe(
+									Effect.andThen(Deferred.succeed(made, undefined)),
+									Effect.andThen(Effect.never),
+								)
+						: here.git(cwd, args, more),
+			})
+			const housing = yield* Effect.forkScoped(cutOff.house("code_a", repo))
+			yield* Deferred.await(made)
+			yield* Fiber.interrupt(housing)
+			expect(sh(repo, "branch", "--list", "kira/*")).toBe("")
+			expect(sh(repo, "worktree", "list")).not.toContain("code_a")
+			const { place } = yield* makePlaces(here).house("code_a", repo)
+			expect(place._tag).toBe("Worktree")
+		}),
+	)
 
 	it.effect("in a folder that is no repository where git can't be asked at all", () =>
 		Effect.gen(function* () {
