@@ -118,7 +118,7 @@ describe("a bot that sets up its person's other bots", () => {
 		const { b, door, call, yes } = setUp()
 		b.hosted.edit(
 			MAX,
-			{ tools: [{ tool: "web", on: false }], limit: 5_000_000, mode: "free" },
+			{ tools: [{ tool: "web", on: false }], limit: 5_000_000, mode: "free", pictures: true },
 			person(ADA, 5),
 		)
 		refusedAs(() => door.act({ command: "BotMake", input: NOTES, key: "k" }, call()))
@@ -126,6 +126,13 @@ describe("a bot that sets up its person's other bots", () => {
 		const made = b.hosted.of(ADA).find(({ name }) => name === "Notes")
 		assert.deepInclude(made, { toolsOff: ["web"], mode: "careful", mayWrite: false })
 		assert.strictEqual(b.botBudgets.limitOf(made?.id ?? ""), 5_000_000)
+		// pictures spend the workspace's money: off for it too, and only its person turns them on
+		assert.isFalse(made?.pictures)
+		assert.strictEqual(
+			refusedAs(() => b.hosted.edit(made?.id ?? "", { pictures: true }, call().actor)),
+			"PeopleOnly",
+		)
+		assert.isFalse(b.hosted.get(made?.id ?? "")?.pictures)
 	})
 
 	it("always waits for a yes, whatever mode the bot that asks is in", () => {
