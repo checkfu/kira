@@ -9,7 +9,7 @@ import type { Board } from "@kira/board/Board"
 import { NewRun } from "@kira/board/CodeScriptRuns"
 import { NewSessionTerminal } from "@kira/board/CodeTerminals"
 import { HOSTED_HARNESS, SHOWN_MOST, shownKey, stateIn, terminalIn } from "@kira/board/CodeSessions"
-import type { ForkedFrom } from "@kira/board/CodeSessions"
+import type { ForkedFrom, GoesOn } from "@kira/board/CodeSessions"
 import { ACTOR_HEADER } from "@kira/board/Handlers"
 import { NewMachine } from "@kira/board/Machines"
 import { ArrangeChange } from "@kira/board/MachineArranging"
@@ -59,6 +59,7 @@ import type {
 	FilesTold,
 	FilesWant,
 	MachineArchiving,
+	MachineSession,
 	TurnTold,
 	TurnWant,
 } from "@kira/wire/MachineApi"
@@ -870,6 +871,15 @@ export const makeMachineRoutes = <E, R, BodyE>(
 						soFar: board.code.soFar(forked.session, forked.at),
 					},
 				}
+	/** What a session that goes on from another begins with, told until its agent has started. */
+	const goesOnOf = ({
+		id,
+		goesOn,
+	}: {
+		readonly id: string
+		readonly goesOn: GoesOn | null
+	}): Pick<MachineSession, "goesOn"> =>
+		goesOn === null ? {} : { goesOn: { ...goesOn, told: board.code.toldOf(id) ?? "" } }
 	/** Its own machine's word only: a session on another machine is not this one's to speak of. */
 	const own = (session: string, machine: string) => {
 		if (board.code.get(session)?.machine !== machine) {
@@ -911,6 +921,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 											: {}),
 										...(terminalIn(session.life) === null ? startOf(session) : {}),
 										...(terminalIn(session.life) === null ? forkOf(session) : {}),
+										...(terminalIn(session.life) === null ? goesOnOf(session) : {}),
 										...(terminalIn(session.life) === null ? filesOf(session) : {}),
 										...(terminalIn(session.life) === null &&
 										session.sentWith?.attached !== undefined

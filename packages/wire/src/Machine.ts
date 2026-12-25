@@ -482,6 +482,9 @@ export const KEEPS_TURNS = "keeps_turns"
 /** What a connector says it can do: read the files in a session's worktree for its owner. */
 export const READS_FILES = "reads_files"
 
+/** What a connector says it can do: start a session that goes on from another, in its folder where that is there. */
+export const GOES_ON = "goes_on"
+
 /** What a connector says it can do: run a project's run script in a session, and stop it. */
 export const RUNS = "runs"
 

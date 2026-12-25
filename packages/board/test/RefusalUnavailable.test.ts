@@ -22,7 +22,7 @@ const SITES = {
 	"packages/board/src/CodeTerminals.ts": 1,
 	// the board could not be read just now
 	"packages/board/src/DataTables.ts": 1,
-	"packages/board/src/Handlers.ts": 2,
+	"packages/board/src/Handlers.ts": 4,
 	// the agent service could not be reached just now
 	"packages/board/src/Door.ts": 1,
 	"apps/server/src/Workspace.ts": 2,

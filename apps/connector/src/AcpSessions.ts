@@ -23,7 +23,6 @@ import { PLAN_USED_UP, wantsSignIn } from "./Acp.ts"
 import { make as makeFeed } from "./AcpFeed.ts"
 import { withoutSecrets } from "./Secrets.ts"
 import { keptPath } from "./SignIn.ts"
-import { forkedNote } from "./TurnNotes.ts"
 
 // An agent session that is not in a terminal: the agent speaks the protocol
 // over its stdio, and this carries its words to kira as feed events, and the
@@ -145,8 +144,8 @@ interface AcpRunnerOptions {
 	readonly prompt: string | null
 	/** what kira read of what the first words name, for the agent (Attached.ts) */
 	readonly attached?: ReadonlyArray<AttachedItem> | undefined
-	/** what was said in the session this one was made from, for the agent; left out for any other */
-	readonly soFar?: string | undefined
+	/** said to the agent ahead of the first words, and never shown: what it is told of an earlier session */
+	readonly before?: string | undefined
 	/** what a previous run kept: the agent's session, its resume word, and the feed's last place */
 	readonly kept: SessionKept | null
 	readonly lastSeq?: number | undefined
@@ -870,7 +869,7 @@ export const runAcpSession = (
 			yield* Queue.offer(waiting, {
 				text: first,
 				attached: options.attached ?? [],
-				...(options.soFar === undefined ? {} : { before: forkedNote(options.soFar) }),
+				...(options.before === undefined ? {} : { before: options.before }),
 			})
 		}
 

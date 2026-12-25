@@ -841,6 +841,21 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 											(up) => new Set(ids.filter((_, at) => up[at] === true)),
 										),
 									hosted: checkfu !== undefined,
+									goingOn: {
+										takesUp: (machine) =>
+											machines
+												.getByName(machine)
+												.goesOn()
+												.pipe(Effect.orElseSucceed(() => false)),
+										saidIn: (run) =>
+											checkfu === undefined
+												? Effect.fail(
+														refusal("NotAllowedHere", "This workspace has no agent service."),
+													)
+												: Effect.mapError(checkfu.wordsSaid(run, null), (error) =>
+														refusal("Unavailable", hostWords(error)),
+													),
+									},
 									stepsOf: (checkfuRun) =>
 										checkfu === undefined
 											? Effect.fail(
