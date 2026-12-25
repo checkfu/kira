@@ -63,9 +63,9 @@ export const MACHINE_LINE = "machine"
 export const PAGE_LINE = "page"
 /** The machine's data line, and what a gate let through to be opened on it (@kira/wire/DataLine). */
 export const DATA_LINE_UP = "data"
-export const CHANNEL_LINE = "channel"
+const CHANNEL_LINE = "channel"
 /** What a channel opens, as JSON, URI-encoded: a header takes no other letters. */
-export const OPEN_HEADER = "x-kira-open"
+const OPEN_HEADER = "x-kira-open"
 
 /** What the server's gate asks of a machine's object, to open this on the machine's data line. */
 export const openHeaders = (open: Open) => ({
