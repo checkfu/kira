@@ -557,33 +557,34 @@ export const applyChanges = (
 	changes: ReadonlyArray<CanvasChange>,
 ): ReadonlyArray<Shape> => edited(shapes, changes).now
 
-/** The turned groups something was changed in, or in what they hold: the outermost of each. */
+/** The turned groups something was changed in, or taken out of: the outermost of each, before and after. */
 const turnsMet = (
 	before: ReadonlyArray<Shape>,
 	after: ReadonlyArray<Shape>,
 ): ReadonlySet<string> => {
 	const met = new Set<string>()
-	if (!after.some((s) => s.kind === "group" && (s.rotation ?? 0) !== 0)) {
+	const turnedIn = (s: Shape) => s.kind === "group" && (s.rotation ?? 0) !== 0
+	if (!before.some(turnedIn) && !after.some(turnedIn)) {
 		return met
 	}
-	const was = new Map(before.map((s) => [s.id, s]))
-	const { byId } = indexScene(after)
-	const meet = (id: string | null) => {
-		const group = turnedGroupOver(byId, id)
-		if (group !== undefined) {
-			met.add(group)
+	const was = indexScene(before).byId
+	const now = indexScene(after).byId
+	const meet = (id: string) => {
+		for (const byId of [was, now]) {
+			const group = turnedGroupOver(byId, id)
+			if (group !== undefined) {
+				met.add(group)
+			}
 		}
 	}
 	for (const s of after) {
-		const old = was.get(s.id)
-		if (old !== s) {
+		if (was.get(s.id) !== s) {
 			meet(s.id)
-			meet(old === undefined ? null : parentOf(old))
 		}
 	}
 	for (const s of before) {
-		if (!byId.has(s.id)) {
-			meet(parentOf(s))
+		if (!now.has(s.id)) {
+			meet(s.id)
 		}
 	}
 	return met

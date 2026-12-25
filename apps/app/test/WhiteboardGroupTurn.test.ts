@@ -274,6 +274,20 @@ describe("a turned group", () => {
 		stands(twice.shapes, old, { b: { x: 10, y: 90 } }, ["arrow"])
 	})
 
+	it("put together again after someone moved something that was in it stays level", () => {
+		const { read, send } = kept()
+		const start = read()
+		const mine = commandCanvas({ ...canvasState(start), selection: ["g"] }, "ungroup", "n")
+		send(start, mine.shapes)
+		send(mine.shapes, moved(mine.shapes, "b", 10, 90))
+		const theirs = settle(read())
+		const history = carriedOver(mine.history, mine.shapes, theirs, alike)
+		const once = undo({ shapes: theirs, selection: [], history })
+		assert.isTrue(once.shapes.some((s) => s.id === "g"))
+		assert.deepStrictEqual(turns(once.shapes), [])
+		stands(once.shapes, old, { b: { x: 10, y: 90 } }, ["arrow"])
+	})
+
 	it("undone from the board's history goes back as it was seen, with what changed since left", () => {
 		const { board, read, send } = kept()
 		const start = read()
