@@ -171,6 +171,7 @@ const NOT_MOVES = {
 		"what a conversation was told of its bot's instructions: the bot's own state is not changed",
 	toolsHeld:
 		"what its connected apps' tools are, as its agent was told them: the bot's own state is not changed",
+	appsHeld: "a read: which servers those tools are on",
 	nameToTell: "a read: its name, when a conversation has not heard it",
 	nameTold: "what a conversation was told of its bot's name: the bot's own state is not changed",
 	mayTell: "a read: the bot, for whoever may change what it is told",

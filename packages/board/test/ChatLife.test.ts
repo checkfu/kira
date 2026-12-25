@@ -141,6 +141,7 @@ const NOT_MOVES = {
 		"what a conversation was told of its bot's instructions: where the chat stands is not changed",
 	toolsHeld:
 		"what its connected apps' tools are, as its agent was told them: where the chat stands is not changed",
+	appsHeld: "a read: which servers those tools are on",
 	toolsToTell: "a read: its connected apps' tools, when a conversation has not heard them",
 	toolsTold:
 		"what a conversation was told of its bot's tools: where the chat stands is not changed",
