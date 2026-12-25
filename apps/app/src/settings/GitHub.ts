@@ -16,8 +16,14 @@ import { NotLoaded } from "../NotLoaded.ts"
 import { Button, ButtonLink } from "../ui/uicontext/components/Button.ts"
 import { ConfirmDialog } from "../ui/uicontext/components/Dialog.ts"
 import { FormField, Input } from "../ui/uicontext/components/FormControls.ts"
+import { localeSource } from "../ui/uicontext/components/locale/key.ts"
+import { labels as wordsOf } from "../ui/uicontext/components/locale/labels.ts"
+import type { LabelSource } from "../ui/uicontext/components/locale/labels.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
+import { githubLabels } from "./locale/en/github.ts"
 import { failed, header, part, row } from "./parts.ts"
+
+const { t: say } = wordsOf(githubLabels)
 
 const isOrganization = Schema.is(Organization)
 
@@ -39,16 +45,17 @@ const Message = UiSchema.TaggedEnum({
 type App = NonNullable<GitHubConnection["app"]>
 
 /** How the app stands, in words. */
-const standing = (app: App, who: string): string =>
+const standing = (from: LabelSource, app: App, who: string): string =>
 	app.lost
-		? "GitHub no longer has this app, or this deployment can't open its key. Pull requests don't reach kira by it. Disconnect it here, then connect again."
+		? say(from, "settings.github.lost")
 		: app.repos.length === 0
-			? "It isn't on any repository yet. Choose them on GitHub."
-			: `Connected by ${who}. Pull requests and their checks reach kira as they change.`
+			? say(from, "settings.github.noRepos")
+			: say(from, "settings.github.connected", { name: who })
 
 /** Connects the workspace to GitHub by an app of its own, and shows which repositories it is on. */
 export const GitHub = Html.component({
 	name: "SettingsGitHub",
+	reads: { locale: localeSource },
 	model: Schema.Struct({
 		organization: Schema.String,
 		leaving: Schema.Boolean,
@@ -71,7 +78,7 @@ export const GitHub = Html.component({
 			PressedConnect: () => {
 				const typed = $.model.organization.trim()
 				if (typed !== "" && !isOrganization(typed)) {
-					return $.evolve({ error: "That isn't an organization's name on GitHub." })
+					return $.evolve({ error: say($, "settings.github.badOrganization") })
 				}
 				return $.evolve({ leaving: true, error: null }).run(
 					LeaveForGitHub.make({ organization: typed === "" ? null : typed }).pipe(
@@ -118,18 +125,14 @@ export const GitHub = Html.component({
 		}),
 	view: (h, model) => {
 		const found = Option.getOrUndefined(AsyncResult.value(h.queries.connection))
-		const words = header(
-			h,
-			"GitHub",
-			"Pull requests and their checks show on the issues and sessions they belong to.",
-		)
+		const words = header(h, say(h, "settings.github.title"), say(h, "settings.github.lede"))
 		if (found === undefined) {
 			return h.div
 				.attrs(sx(part.section))
 				.children(
 					...words,
 					AsyncResult.isFailure(h.queries.connection) &&
-						NotLoaded(h, { key: "not-loaded", props: { what: "the GitHub connection" } }),
+						NotLoaded(h, { key: "not-loaded", props: { what: say(h, "settings.github.what") } }),
 				)
 		}
 		const { app, cannot, you, byHand } = found
@@ -139,17 +142,13 @@ export const GitHub = Html.component({
 			.attrs(sx(part.sections))
 			.on("submit", Message.PressedConnect(), { preventDefault: true })
 			.children(
-				h.p
-					.attrs(sx(part.lede))
-					.children(
-						"kira makes an app of this workspace's own on GitHub, and nobody else's service is in between. GitHub shows you what it may do before it is made, then asks which repositories it is for.",
-					),
+				h.p.attrs(sx(part.lede)).children(say(h, "settings.github.makes")),
 				FormField(
 					h,
 					{
 						id: "github-organization",
-						label: "Organization",
-						description: "Whose repositories it is for. Leave it empty for your own account.",
+						label: say(h, "settings.github.organization"),
+						description: say(h, "settings.github.organizationHint"),
 					},
 					(attrs) =>
 						Input(h)
@@ -160,7 +159,9 @@ export const GitHub = Html.component({
 				h.div.children(
 					Button(h, { tone: "primary", type: "submit" })
 						.disabled(model.leaving)
-						.children(model.leaving ? "Going to GitHub…" : "Connect GitHub"),
+						.children(
+							say(h, model.leaving ? "settings.github.leaving" : "settings.github.connect"),
+						),
 				),
 			)
 		return h.div.attrs(sx(part.section)).children(
@@ -170,14 +171,14 @@ export const GitHub = Html.component({
 					? h.p.attrs(sx(part.empty)).children(cannot)
 					: ask === null
 						? connect
-						: h.p.attrs(sx(part.empty)).children(`Not connected. ${ask}`)
+						: h.p.attrs(sx(part.empty)).children(`${say(h, "settings.github.notConnected")} ${ask}`)
 				: h.div
 						.attrs(sx(part.card))
 						.children(
 							row(
 								h,
 								app.name,
-								hint(standing(app, nameOf(peopleOf(h.queries.people), app.madeBy))),
+								hint(standing(h, app, nameOf(peopleOf(h.queries.people), app.madeBy))),
 								null,
 							),
 						),
@@ -188,31 +189,33 @@ export const GitHub = Html.component({
 						!app.lost &&
 							ButtonLink(h, app.install, { size: "sm", emphasis: "outline" })
 								.attrs({ target: "_blank", rel: "noreferrer" })
-								.children("Choose repositories"),
+								.children(say(h, "settings.github.choose")),
 						ask === null &&
 							Button(h, { size: "sm", emphasis: "ghost" })
 								.on("click", Message.PressedForget())
-								.children("Disconnect"),
+								.children(say(h, "settings.github.disconnect")),
 					),
 			app !== null &&
 				!app.lost &&
 				h.div.attrs(sx(part.card)).children(
 					row(
 						h,
-						"You on GitHub",
+						say(h, "settings.github.you"),
 						hint(
 							you === null
-								? "Sign in as yourself, so what you write on a pull request from kira is posted under your name and never the app's."
-								: `Signed in as ${you}. What you write on a pull request from kira is posted under this name.`,
+								? say(h, "settings.github.signInHint")
+								: say(h, "settings.github.signedIn", { name: you }),
 						),
 						you === null
 							? Button(h, { size: "sm", emphasis: "outline" })
 									.disabled(model.leaving)
 									.on("click", Message.PressedSignIn())
-									.children(model.leaving ? "Going to GitHub…" : "Sign in")
+									.children(
+										say(h, model.leaving ? "settings.github.leaving" : "settings.github.signIn"),
+									)
 							: Button(h, { size: "sm", emphasis: "ghost" })
 									.on("click", Message.PressedSignOut())
-									.children("Sign out"),
+									.children(say(h, "settings.github.signOut")),
 					),
 				),
 			failed(h, model.error),
@@ -226,26 +229,18 @@ export const GitHub = Html.component({
 							row(
 								h,
 								repo.name,
-								hint(
-									repo.used
-										? "A project is on it."
-										: "No project is on it, so its pull requests aren't kept. Give a project this repository.",
-								),
+								hint(repo.used ? say(h, "settings.github.used") : say(h, "settings.github.unused")),
 								null,
 							),
 						),
 					),
-			byHand &&
-				h.p
-					.attrs(sx(part.lede))
-					.children("Webhooks set up by hand with the deployment's own secret are heard as well."),
+			byHand && h.p.attrs(sx(part.lede)).children(say(h, "settings.github.byHand")),
 			ConfirmDialog(h, {
 				key: "forget-github",
 				open: model.forgetting,
-				title: "Disconnect GitHub?",
-				description:
-					"kira deletes the app's key and everyone's own sign-in, and stops hearing from its repositories. Pull requests it knows stay as they are. The app itself stays on GitHub until its owner deletes it there.",
-				confirmLabel: "Disconnect",
+				title: say(h, "settings.github.forget"),
+				description: say(h, "settings.github.forgetHint"),
+				confirmLabel: say(h, "settings.github.disconnect"),
 				onCancel: Message.ClosedForget(),
 				onConfirm: Message.Forget(),
 			}),
