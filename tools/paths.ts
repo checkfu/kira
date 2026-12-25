@@ -632,7 +632,8 @@ const PATHS: ReadonlyArray<Path> = [
 			await open("/settings/models", add)
 			await checked("settings: AI models")
 			await add.click()
-			const key = page.locator("input[type=password]")
+			// the page behind it has a field of the same name, for pictures
+			const key = page.getByRole("dialog", { name: "OpenAI key" }).getByLabel("OpenAI key")
 			await seen(key)
 			await checked("add a model key")
 			await page.keyboard.press("Escape")
@@ -818,6 +819,17 @@ const compared = (kept: Counts, now: Counts) => {
 	return { worse, better }
 }
 
+/** Hears a promise that failed with nobody waiting for it: Node would end the whole run for one. */
+let strayed: (why: unknown) => void = () => {}
+process.on("unhandledRejection", (why) => strayed(why))
+
+/** Does the work, and fails it for a promise it left behind that failed: the ones after it still run. */
+const alone = async (work: () => Promise<void>) => {
+	const stray = Promise.withResolvers<never>()
+	strayed = stray.reject
+	await Promise.race([work(), stray.promise])
+}
+
 const main = Effect.gen(function* () {
 	if (![...SERVER, ...PATHS].some(named)) {
 		return yield* new LookFailed({ message: `No path is called that.\n${USAGE}` })
@@ -844,7 +856,7 @@ const main = Effect.gen(function* () {
 			}
 		})
 	for (const { name, holds } of SERVER.filter(named)) {
-		yield* tried(name, () => holds(at))
+		yield* tried(name, () => alone(() => holds(at)))
 	}
 	// a checker that finds nothing anywhere proves nothing: it is shown a page that breaks two rules first
 	yield* tried("the accessibility checker finds what is wrong", async () => {
@@ -880,18 +892,20 @@ const main = Effect.gen(function* () {
 				}
 			})
 			try {
-				await path.walk({
-					page,
-					...at,
-					open: async (address, ready) => {
-						await page.goto(at.app + address, { timeout: 120_000 })
-						await ready.first().waitFor({ state: "visible", timeout: 60_000 })
-						await settled(page)
-					},
-					checked: async (name) => {
-						counts.set(name, await breaks(page))
-					},
-				})
+				await alone(() =>
+					path.walk({
+						page,
+						...at,
+						open: async (address, ready) => {
+							await page.goto(at.app + address, { timeout: 120_000 })
+							await ready.first().waitFor({ state: "visible", timeout: 60_000 })
+							await settled(page)
+						},
+						checked: async (name) => {
+							counts.set(name, await breaks(page))
+						},
+					}),
+				)
 				must(threw.length === 0, `The page threw:\n${threw.join("\n")}`)
 			} catch (error) {
 				mkdirSync(OUT, { recursive: true })

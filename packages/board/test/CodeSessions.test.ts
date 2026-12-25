@@ -194,13 +194,14 @@ describe("code sessions", () => {
 		code.start(NEW, ada(), "k1")
 		code.said("s1", [event(1)], ada())
 		sql.run("INSERT INTO code_says (id, session, text, at) VALUES ('say1', 's1', 'hi', 1)")
+		sql.run("INSERT INTO host_silences (session, since) VALUES ('s1', 1)")
 		sql.run(
 			"INSERT INTO code_changes (id, repo, number, title, url, state, session, opened_at, at) VALUES ('c1', 'r', 1, 't', 'u', 'open', 's1', 1, 1)",
 		)
 		refused("BadInput", () => code.purge("s1", ada(), "k2"))
 		code.edit("s1", "archived", false, true, ada(), "k3")
 		code.purge("s1", ada(), "k4")
-		for (const table of ["code_sessions", "session_events", "code_says"]) {
+		for (const table of ["code_sessions", "session_events", "code_says", "host_silences"]) {
 			assert.strictEqual(sql.all(`SELECT 1 FROM ${table}`).length, 0, table)
 		}
 		assert.deepStrictEqual(sql.all("SELECT id, session FROM code_changes"), [

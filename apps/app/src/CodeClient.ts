@@ -1,3 +1,4 @@
+import { UNREACHED } from "./kira/Client.ts"
 import { CodeApi } from "@kira/wire/CodeApi"
 import type { CodeRefused } from "@kira/wire/CodeApi"
 import { Context, Layer } from "effect"
@@ -19,7 +20,7 @@ export class CodeClient extends Context.Service<CodeClient, HttpApiClient.ForApi
  * words when it refused, and that it could not be reached when it was not heard.
  */
 export const refusalWords = (error: CodeRefused | HttpApiClientError.HttpApiClientError): string =>
-	refused(error) ? error.error : "Couldn't reach the server."
+	refused(error) ? error.error : UNREACHED
 
 const refused = (
 	error: CodeRefused | HttpApiClientError.HttpApiClientError,

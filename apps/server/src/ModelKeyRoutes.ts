@@ -109,7 +109,8 @@ const refusedAnswer = (
 	}
 	return new Answered({
 		status: 502,
-		message: `The agent service wouldn't keep it (${error.status}).${paste}`,
+		message: `The agent service wouldn't do that. Whoever runs this workspace can see why in kira's log.${paste}`,
+		hostStatus: error.status,
 	})
 }
 

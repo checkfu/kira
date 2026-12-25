@@ -39,6 +39,9 @@ export const unknownCall = (exit: RpcMessage.ExitEncoded<unknown, unknown>): boo
 			).includes(UNKNOWN_CALL),
 	)
 
+/** What a page says of an ask that never came to the workspace, or whose answer never came back. */
+export const UNREACHED = "Couldn't reach the workspace. Check your connection and try again."
+
 /** What a page is told when the server failed a call for a reason of its own. */
 export const SERVER_FAILED =
 	"Something went wrong on the server. Try again in a moment, or reload the page if it keeps happening."

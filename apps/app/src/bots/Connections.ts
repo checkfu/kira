@@ -372,7 +372,7 @@ export const Connections = Html.component({
 				// what stands open says it itself
 				failed === null || open !== null
 					? h.div.attrs({ hidden: "" })
-					: InlineNotice(h, { tone: "danger", text: failed }),
+					: InlineNotice(h, { tone: "danger", text: failed, comesIntoView: true }),
 				h.h2.attrs(sx(styles.section)).children("Connected"),
 				connections === undefined
 					? loading(h, h.queries.connections)

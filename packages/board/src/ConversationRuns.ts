@@ -417,6 +417,15 @@ export const makeConversationRuns = (sql: Sql, beat: () => void = () => undefine
 					at,
 					chat,
 				)
+				if (since < at) {
+					// tried since before the service came back, its answer is waited for from now (HostAway.ts)
+					sql.run(
+						`INSERT INTO host_silences (session, spoke_at) VALUES (?, ?)
+						ON CONFLICT (session) DO UPDATE SET spoke_at = excluded.spoke_at`,
+						chat,
+						at,
+					)
+				}
 			})
 			beat()
 		},

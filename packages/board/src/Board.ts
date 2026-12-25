@@ -11,6 +11,7 @@ import { makeCodeSessionKeys } from "./CodeSessionKeys.ts"
 import { codeCommentType, makeCodeComments } from "./CodeComments.ts"
 import { makeCodeWaiting } from "./CodeWaiting.ts"
 import { makeCosts } from "./Costs.ts"
+import { makeHostSilence } from "./HostAway.ts"
 import { makeRunSpends } from "./RunSpends.ts"
 import { rowStepProblem } from "./RowSteps.ts"
 import { makeMilestones, milestoneType } from "./Milestones.ts"
@@ -177,7 +178,7 @@ import { docPath } from "./DocLinks.ts"
 import { docType, makeDocs } from "./Docs.ts"
 import type { DocListed } from "./Docs.ts"
 import { ADDED_WITH, makeRecords, postedWith, stands } from "./Records.ts"
-import type { Inside } from "./Records.ts"
+import type { ChangesOf, Inside } from "./Records.ts"
 import { isRefused, refusal } from "./Refused.ts"
 import type { RefusalTag } from "./Refused.ts"
 import { makeSpendLimits } from "./SpendLimits.ts"
@@ -629,6 +630,7 @@ export const makeBoard = (
 		() => records.beat(),
 	)
 	const costs = makeCosts(sql, () => records.beat())
+	const hostSilence = makeHostSilence(sql)
 	const conversations = makeSaid(sql)
 	const botLearning = makeBotLearning(sql, {
 		bots,
@@ -1020,6 +1022,7 @@ export const makeBoard = (
 			readonly catchUp?: boolean | undefined
 		},
 		actor: Actor,
+		on = true,
 	): string => {
 		// Only a suggestion restores the same automation after Undo.
 		const identity =
@@ -1069,7 +1072,9 @@ export const makeBoard = (
 			actor,
 			`auto:${id}:draft:${actor.at}`,
 		)
-		automations.turnOnMadeByBot(id, emailOf(person), actor, `auto:${id}:on:${actor.at}`)
+		if (on) {
+			automations.turnOnMadeByBot(id, emailOf(person), actor, `auto:${id}:on:${actor.at}`)
+		}
 		return id
 	}
 	/** Gives a bot just made what it does on its own: the tasks and watches of what it was made from. */
@@ -2022,6 +2027,7 @@ export const makeBoard = (
 				}),
 		},
 		costs,
+		hostSilence,
 		/** What was said in coding sessions and chats with bots, kept for search. */
 		said: conversations,
 		runSpends,
@@ -2562,12 +2568,8 @@ export const makeBoard = (
 		line: records.line,
 		/** Changes after a position, everywhere or one caller's in a window. */
 		/** The workspace's history after a position, held back where the reader may not read it. */
-		changesSince: (
-			after: number | undefined,
-			take: number,
-			reader: string,
-			of?: { readonly by: string; readonly from: number; readonly until: number },
-		) => records.since(after, take, of, { where: readable.change("changes"), binds: [reader] }),
+		changesSince: (after: number | undefined, take: number, reader: string, of?: ChangesOf) =>
+			records.since(after, take, of, { where: readable.change("changes"), binds: [reader] }),
 		/** What an issue, a project or a doc shows as its activity, whole (Activity.ts). */
 		activity: activity.whole,
 		/** The same a page at a time, as pages and agents read it. */
@@ -2628,19 +2630,33 @@ export const makeBoard = (
 					const theirs = person(task.person, at)
 					const passed = task.once && (task.nextAt === null || task.nextAt <= at)
 					if (hosted.get(task.bot) !== undefined && !passed) {
-						const id = botSchedule(
-							{ kind: "move", id: task.id },
-							{
-								bot: task.bot,
-								person: task.person,
-								words: task.prompt,
-								cron: task.cron,
-								timezone: task.timezone,
-								once: task.once ? (task.nextAt ?? undefined) : undefined,
-								catchUp: task.catchUp,
-							},
-							theirs,
-						)
+						const move = (on: boolean): string =>
+							sql.atomically(() =>
+								botSchedule(
+									{ kind: "move", id: task.id },
+									{
+										bot: task.bot,
+										person: task.person,
+										words: task.prompt,
+										cron: task.cron,
+										timezone: task.timezone,
+										once: task.once ? (task.nextAt ?? undefined) : undefined,
+										catchUp: task.catchUp,
+									},
+									theirs,
+									on,
+								),
+							)
+						let id: string
+						try {
+							id = move(true)
+						} catch (error) {
+							// its bot is paused, say: it comes off, and its page says why it can't be on
+							if (!isRefused(error) || error.tag !== "NotAllowedHere") {
+								throw error
+							}
+							id = move(false)
+						}
 						if (task.paused) {
 							automations.turnOff(id, theirs, `moved:${task.id}:off`)
 						}

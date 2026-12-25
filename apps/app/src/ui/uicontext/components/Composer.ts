@@ -676,6 +676,7 @@ type ComposerProps = {
 	readonly recall?: ReadonlyArray<string> | undefined
 	readonly modes?: ReadonlyArray<{ readonly id: string; readonly label: string }> | undefined
 	readonly mode?: string | undefined
+	readonly refusalOver?: boolean | undefined
 }
 
 /**

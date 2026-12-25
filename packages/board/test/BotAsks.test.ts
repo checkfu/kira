@@ -191,6 +191,20 @@ describe("an app talking to a bot in kira", () => {
 		assert.deepStrictEqual(board.codeWaiting.chatsToSend(5), [{ chat, run: "run_1" }])
 	})
 
+	it("takes more for one that waits for the agent service, and none for one that will not begin", () => {
+		const { board, ask, say } = world()
+		const { chat = "" } = ask({ bot: "Max", message: "Go" }, "k1")
+		board.hosted.failChat(chat, "It isn't answering.", DAY + 1, true)
+		say({ chat, message: "More" }, "k2", DAY + 2)
+		assert.strictEqual(board.codeWaiting.list(chat, person(ADA, DAY + 2)).length, 1)
+		// a day on it is given up on
+		board.hosted.tryWaiting("oldest", DAY + 25 * 3_600_000)
+		assert.strictEqual(
+			refused(() => say({ chat, message: "Still there?" }, "k3", DAY + 25 * 3_600_000)),
+			"BadInput",
+		)
+	})
+
 	it("marks the bot before it reads an untrusted app's words, never for a trusted one's", () => {
 		const { board, ask } = world()
 		const trusted = ask({ bot: "Max", message: "Go" }, "k1").chat ?? ""

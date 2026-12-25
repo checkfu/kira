@@ -20,6 +20,8 @@ const CHATS_LOOKED_AT = 200
 export const BUDGET_AGAIN_AFTER = 60_000
 /** How long until a conversation with something to send, whose bot was not at rest, is asked about again. */
 export const SEND_AGAIN_AFTER = 5000
+/** What an ask that failed counts for at least: more than a minute until the next. */
+const SEND_FAILED_LEAST = 5
 
 /** The host has the budget no more, or archived it, which nothing puts right: it is made again. */
 const isOver = (error: CheckfuError) => isGone(error) || error.status === 409
@@ -187,7 +189,11 @@ const botBudgetClockOf = (
 					Effect.sync(() =>
 						sendTried.set(chat, {
 							at: now,
-							failures: failedAgain(sendTried.get(chat)?.failures ?? 0, error),
+							// with nobody there to ask, a few seconds on is too soon
+							failures: Math.max(
+								SEND_FAILED_LEAST,
+								failedAgain(sendTried.get(chat)?.failures ?? 0, error),
+							),
 						}),
 					),
 					Effect.logWarning("bots: what waited could not be sent", { chat, ...faultOf(error) }),

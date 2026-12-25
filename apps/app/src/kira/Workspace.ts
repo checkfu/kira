@@ -13,6 +13,7 @@ import {
 	together,
 	held,
 	refreshed,
+	UNREACHED,
 } from "./Client.ts"
 import { IssueCounts, IssueGet, ProjectGet, Issues, Projects } from "./Issues.ts"
 
@@ -77,7 +78,7 @@ export class JoinWorkspace extends AppCommand.Service<JoinWorkspace>()("kira/Joi
 			(client) =>
 				({ name, prefix }) =>
 					settledBy(client.Join(prefix === undefined ? { name } : { name, prefix }), (error) =>
-						refusalWords(error, "Couldn't reach the workspace. Try again."),
+						refusalWords(error, UNREACHED),
 					),
 		),
 	)

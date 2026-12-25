@@ -8,7 +8,7 @@ import { AppCommand } from "../AppCommand.ts"
 import { Asked, askedAtRest, BUSY, ended, failureOf, IDLE, isBusy } from "../Asked.ts"
 import { refusalWords } from "../CodeClient.ts"
 import { ago } from "../Dates.ts"
-import { problemOf } from "../kira/Client.ts"
+import { problemOf, UNREACHED } from "../kira/Client.ts"
 import { lookingOf, lookingSource } from "../Looking.ts"
 import { nowOf, nowSource } from "../Now.ts"
 import { bytesWords } from "../SizeWords.ts"
@@ -44,7 +44,7 @@ export class DropKeptFile extends AppCommand.Service<DropKeptFile>()("kira/DropK
 								: Effect.map(problemOf(response), (said) => said ?? "It couldn't be deleted."),
 						),
 						Effect.map((error) => ({ error })),
-						Effect.orElseSucceed(() => ({ error: "Couldn't reach the workspace. Try again." })),
+						Effect.orElseSucceed(() => ({ error: UNREACHED })),
 					),
 		),
 	)

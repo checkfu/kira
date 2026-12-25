@@ -7,6 +7,7 @@ import { BotId, MAY_ACT_NOW } from "./Bots.ts"
 import { RUNS_IN_NEW, RunsIn, runIdOf, runMessage } from "./ConversationRuns.ts"
 import type { ConversationRuns } from "./ConversationRuns.ts"
 import { hasShortGap, isZone, nextSlot, parseCron } from "./Cron.ts"
+import { FAILED_FOR_GOOD, HOST_AWAY_MOST } from "./HostAway.ts"
 import { BOT_MESSAGE_MOST, titleOf } from "./HostedBots.ts"
 import type { HostedBots } from "./HostedBots.ts"
 import type { Notices } from "./Notices.ts"
@@ -408,6 +409,9 @@ export const shortOf = (text: string) => {
 /** How much of a task's words a notice about it quotes: the whole line fits an inbox's excerpt. */
 const QUOTED = 40
 
+/** Why a time of a task is skipped while an earlier one waits for the agent service. */
+const HOST_AWAY = "the agent service was away, and an earlier time still waits for it"
+
 /** What its person is told when a task set for one time was missed: there is no next time. */
 const missedOnceWords = (task: { readonly prompt: string }, why: string): string => {
 	const words = task.prompt.trim().replaceAll(/\s+/gu, " ")
@@ -513,6 +517,13 @@ export const makeBotTasks = (
 				? AT_LIMIT
 				: null
 	const task = (id: string) => rows(sql, TaskRow, `${TASK_SELECT} WHERE id = ?`, id)[0]
+	/** Whether a chat of this task's could not begin for the agent service's being away, and may yet. */
+	const waitsForHost = (id: string): boolean =>
+		any(
+			sql,
+			"SELECT 1 FROM code_sessions WHERE task = ? AND checkfu IS NULL AND archived = 0 AND away_at IS NOT NULL",
+			id,
+		)
 	/**
 	 * How a run went, counted for its task: it stopped short, and that is one more in a row; it
 	 * answered, and the count begins again. Three in a row pause the task, and tell its person.
@@ -840,6 +851,25 @@ export const makeBotTasks = (
 			beat()
 		},
 
+		/** A time of a task was never put to its bot, and is over. One set for a time has no next: its person is told. */
+		neverSent: (id: string, slot: number, why: string, at: number): void => {
+			const found = task(id)
+			if (found?.once !== 1) {
+				return
+			}
+			notices.fromBotTask(
+				{
+					person: found.person,
+					bot: found.bot,
+					task: id,
+					said: missedOnceWords(found, why),
+					key: `bot_task:${id}:missed:${slot}`,
+				},
+				at,
+			)
+			beat()
+		},
+
 		/** The latest times a task ran, newest first: each with its chat, to read what the bot said. */
 		history: (id: string, actor: Actor): ReadonlyArray<TaskRun> => {
 			const found = ownTask(id, actor)
@@ -865,7 +895,7 @@ export const makeBotTasks = (
 					told: Schema.Int,
 					updatedAt: Schema.Int,
 				}),
-				`SELECT id AS chat, created_at AS at, failure, woken_at AS wokenAt, told, updated_at AS updatedAt FROM code_sessions
+				`SELECT id AS chat, created_at AS at, ${FAILED_FOR_GOOD("code_sessions")} AS failure, woken_at AS wokenAt, told, updated_at AS updatedAt FROM code_sessions
 				WHERE task = ? ORDER BY created_at DESC, id LIMIT ?`,
 				id,
 				TASK_RUNS_SHOWN,
@@ -972,7 +1002,9 @@ export const makeBotTasks = (
 							: undefined
 					// nor does one run whose bot is stopped at its monthly limit: the host would end it at once
 					const stopped = runs ? stops(each, conversation, now) : null
-					if (missed || idle !== null || stopped !== null) {
+					// nor one whose last time still waits for the agent service: it begins once, not once for each
+					const waits = conversation === undefined && waitsForHost(each.id) ? HOST_AWAY : null
+					if (missed || idle !== null || stopped !== null || waits !== null) {
 						conversationRuns.skipped(
 							{
 								id: `${runIdOf("task", each.id, slot)}-missed`,
@@ -983,7 +1015,7 @@ export const makeBotTasks = (
 								slot,
 								title: titleOf(each.prompt),
 							},
-							missed ? "missed while kira was away" : (idle ?? stopped ?? AT_LIMIT),
+							missed ? "missed while kira was away" : (idle ?? stopped ?? waits ?? AT_LIMIT),
 							now,
 						)
 						// one set for a time has no next time: its person is told it did not run
@@ -1020,7 +1052,8 @@ export const makeBotTasks = (
 								person: each.person,
 								slot,
 								// as long as it is to the next time, which it would otherwise run over
-								patience: life.nextAt === null ? 3_600_000 : Math.max(60_000, life.nextAt - slot),
+								patience:
+									life.nextAt === null ? HOST_AWAY_MOST : Math.max(60_000, life.nextAt - slot),
 								title: titleOf(each.prompt),
 								text: runMessage(
 									"task",
@@ -1132,6 +1165,28 @@ export const makeBotTasks = (
 				AND (named_at IS NOT NULL OR issue IS NOT NULL)`,
 				bot,
 			),
+
+		/**
+		 * Who, other than its person, has a bot at work now: whoever wrote the messages it was woken for,
+		 * and whoever gave it an issue. Its door can't tell one such chat from another, so of all of them.
+		 */
+		wokenBy: (bot: string): ReadonlyArray<string> =>
+			rows(
+				sql,
+				Schema.Struct({ who: Schema.String }),
+				`SELECT m.author AS who FROM code_sessions c
+				JOIN bot_mentions n ON n.bot = c.bot AND n.at <= c.named_at AND (n.seen_at IS NULL OR n.seen_at >= c.created_at)
+				JOIN messages m ON m.id = n.message
+				WHERE c.bot = ?1 AND c.personal = 0 AND c.woken_at IS NOT NULL AND c.failure IS NULL AND m.author <> c.owner
+				UNION
+				SELECT COALESCE(g.on_behalf, g.by) FROM code_sessions c
+				JOIN changes g ON g.seq = (SELECT MAX(seq) FROM changes
+					WHERE type = 'issue' AND record = c.issue AND field = 'delegate' AND at <= c.created_at)
+				WHERE c.bot = ?1 AND c.personal = 0 AND c.woken_at IS NOT NULL AND c.failure IS NULL
+					AND COALESCE(g.on_behalf, g.by) <> c.owner
+				ORDER BY 1`,
+				bot,
+			).map(({ who }) => who),
 
 		/**
 		 * Whether any chat kira woke its bot in (a task's time, a coding session it started stopping)
@@ -1488,7 +1543,7 @@ export const makeBotTasks = (
 			rows(
 				sql,
 				CodeFollowRow,
-				`SELECT f.code, f.chat, ch.checkfu AS chatRun, f.created_at AS startedAt, c.title, c.checkfu AS run, c.failure,
+				`SELECT f.code, f.chat, ch.checkfu AS chatRun, f.created_at AS startedAt, c.title, c.checkfu AS run, ${FAILED_FOR_GOOD("c")} AS failure,
 					c.archived, ch.bot, ch.owner, COALESCE(p.name, ch.owner) AS person, c.bot AS handed,
 					(SELECT name FROM hosted_bots WHERE bot = c.bot) AS handedTo
 				FROM bot_code AS f

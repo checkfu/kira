@@ -6,8 +6,10 @@ import type { ChatStart, HostedBotWork, KeyWanted, UnstartedChat } from "@kira/b
 import * as Clock from "effect/Clock"
 import * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
+import { isAway } from "./HostAway.ts"
 import { keptOpening } from "./HostMessages.ts"
 import { forgets } from "./Checkfu.ts"
+import { bareSystem } from "./CheckfuTools.ts"
 import type { BotOnHost, Checkfu } from "./Checkfu.ts"
 import { gatherKept, keptToGive } from "./KeptFiles.ts"
 import { agentConnections, digestOfConnections } from "./AgentConnections.ts"
@@ -43,18 +45,26 @@ const KEY_GONE = "No key stands for this server on the agent service, and it ask
 /** How long the host may take to make a bot, or start a chat, before it counts as unreachable. */
 const ASK_FOR = Duration.seconds(45)
 
-/** What the host answered, in words its person can read. */
-const failureOf = (error: {
+interface HostFailure {
 	readonly _tag: string
 	readonly message?: string
+	readonly status?: number
 	readonly unanswered?: true
-}) =>
-	error._tag === "CheckfuError"
-		? error.unanswered === true && error.message !== undefined
-			? error.message
-			: `The agent service answered: ${error.message ?? "an error"}`
-		: error._tag === "TimeoutError"
-			? "The agent service didn't answer in time."
+}
+
+/** Whether the host was only away: what it was asked for is asked again by itself (BotClocks.ts). */
+const wasAway = (error: HostFailure): boolean =>
+	error._tag === "TimeoutError" ||
+	(error._tag === "CheckfuError" &&
+		error.status !== undefined &&
+		isAway({ status: error.status, ...(error.unanswered ? { unanswered: true } : {}) }))
+
+/** What the host answered, in words its person can read. */
+const failureOf = (error: HostFailure) =>
+	wasAway(error)
+		? "The agent service isn't answering. kira tries again by itself until it does."
+		: error._tag === "CheckfuError"
+			? `The agent service answered: ${error.message ?? "an error"}`
 			: "The agent service couldn't be reached."
 
 /**
@@ -268,8 +278,9 @@ const tending = (
 									? tellConnections(work)
 									: Effect.void,
 							),
-							Effect.andThen(
-								Effect.sync(() =>
+							Effect.andThen(Clock.currentTimeMillis),
+							Effect.andThen((at) =>
+								Effect.sync(() => {
 									board.hosted.heard(
 										id,
 										work.asOf,
@@ -281,8 +292,9 @@ const tending = (
 											work.bot.effort,
 											work.bot.name,
 										),
-									),
-								),
+									)
+									board.hosted.tryWaiting("all", at)
+								}),
 							),
 						),
 					),
@@ -327,13 +339,15 @@ const tending = (
 			const secrets = yield* holdsOwn(made.vault)
 			const at = yield* Clock.currentTimeMillis
 			board.hosted.made(id, { ...made, keyDigest }, at)
+			// the host is back, if it was away: what waited for it goes too
+			board.hosted.tryWaiting("all", at)
 			if (secrets) {
 				board.hosted.holdsSecrets(id, true, at)
 			}
 		}).pipe(
 			Effect.catch((error) =>
 				Effect.flatMap(Clock.currentTimeMillis, (at) =>
-					Effect.sync(() => board.hosted.failed(work.bot.id, failureOf(error), at)),
+					Effect.sync(() => board.hosted.failed(work.bot.id, failureOf(error), at, wasAway(error))),
 				),
 			),
 			orRecorded("bots: tending a bot died", (why, at) =>
@@ -368,11 +382,12 @@ const tending = (
 				)
 				.pipe(Effect.timeout(ASK_FOR))
 			board.hosted.keyMade(wanted.bot, wanted.person, { vault, keyDigest })
+			board.hosted.tryWaiting("all", yield* Clock.currentTimeMillis)
 		}).pipe(
 			Effect.catch((error) =>
 				Effect.flatMap(Clock.currentTimeMillis, (at) =>
 					Effect.sync(() =>
-						board.hosted.keyFailed(wanted.bot, wanted.person, failureOf(error), at),
+						board.hosted.keyFailed(wanted.bot, wanted.person, failureOf(error), at, wasAway(error)),
 					),
 				),
 			),
@@ -866,6 +881,27 @@ const tending = (
 		}).pipe(Effect.timeout(ASK_FOR))
 
 	/**
+	 * What a bot is told in a teammate's conversation, or one that somebody else woke. Its agent's own
+	 * words are for its person's: they tell it of notes and tasks, and name the tools of their apps.
+	 */
+	const toldInPlace = (id: string, person: string): { readonly system?: string } => {
+		const bot = board.hosted.get(id)
+		const nameOf = (email: string) => board.people.get(email)?.name || email
+		return bot === undefined
+			? {}
+			: {
+					system: bareSystem({
+						name: bot.name,
+						instructions: bot.instructions,
+						toolsOff: bot.toolsOff,
+						sites: bot.sites,
+						owner: nameOf(bot.owner),
+						person: bot.owner === person ? null : nameOf(person),
+					}),
+				}
+	}
+
+	/**
 	 * What a conversation's own session starts with: what its bot keeps and knows for its person now. One
 	 * that somebody else woke is told and given none of that, and holds the door alone.
 	 */
@@ -896,7 +932,10 @@ const tending = (
 				folder,
 				files: [...files, ...keptToGive(kept, files.length)],
 				recalled: board.botRecall.toTell(chat.id, first, yield* Clock.currentTimeMillis),
-				teammate: alone && door !== null ? { door, mode, toolsOff, pagesHeld } : null,
+				teammate:
+					alone && door !== null
+						? { door, mode, toolsOff, pagesHeld, ...toldInPlace(chat.bot, chat.person) }
+						: null,
 				signIns: alone ? [] : yield* signInsNow(chat.bot, vault),
 				model: ownModel,
 			}
@@ -987,6 +1026,7 @@ const tending = (
 			const at = yield* Clock.currentTimeMillis
 			board.hosted.attach(chat.id, run, at, after)
 			board.botRecall.told(chat.id, recalled, at)
+			board.hosted.tryWaiting("all", at)
 		}).pipe(
 			// the host no longer knows its bot's agent or vault: the bot is made again, and the chat
 			// waits for it, unfailed. Forgotten again soon after, the bot fails and says so
@@ -1024,7 +1064,7 @@ const tending = (
 			),
 			Effect.catch((error) =>
 				Effect.flatMap(Clock.currentTimeMillis, (at) =>
-					Effect.sync(() => board.hosted.failChat(chat.id, failureOf(error), at)),
+					Effect.sync(() => board.hosted.failChat(chat.id, failureOf(error), at, wasAway(error))),
 				),
 			),
 			orRecorded("bots: starting a chat died", (why, at) =>

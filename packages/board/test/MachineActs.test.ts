@@ -258,6 +258,15 @@ describe("a bot in a folder on its person's computer", () => {
 		// they never read where it works, nor by changing what is theirs to change
 		assert.deepStrictEqual(b.hosted.sharedWith(BOB)[0]?.machineFolders, [])
 		assert.deepStrictEqual(b.hosted.edit(MAX, { emoji: "X" }, person(BOB, T0)).machineFolders, [])
+		// nor in its history, which they may read the rest of, as the bot may in a chat of theirs
+		const fieldsRead = (reader: string) =>
+			b
+				.changesSince(undefined, 100, reader)
+				.flatMap((line) => (line.type === "hosted_bot" ? [line.field] : []))
+		assert.include(fieldsRead(ADA), "machine_folders")
+		assert.include(fieldsRead(BOB), "emoji")
+		assert.notInclude(fieldsRead(BOB), "machine_folders")
+		assert.notInclude(fieldsRead(MAX), "machine_folders")
 	})
 
 	it("is nothing a teammate's conversation reaches, even once the bot is shared no more", () => {

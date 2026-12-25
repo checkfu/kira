@@ -1149,19 +1149,20 @@ describe("A hosted session's page", () => {
 		await seen(modeLayer({}), false, false)
 	})
 
-	it("says what it cost so far, at least that, or that it is not known, and nothing before a turn ends", async () => {
-		const turn = { turn: 1, micros: 420_000, unpriced: 0, at: 1 }
-		const stories: ReadonlyArray<
-			readonly ["working" | "idle", ReadonlyArray<TurnCost>, string | null]
-		> = [
-			["idle", [turn], "Cost $0.42"],
-			["idle", [{ ...turn, unpriced: 1 }], "Cost at least $0.42"],
-			["idle", [{ ...turn, micros: null, unpriced: 1 }], "Cost not known"],
-			["working", [], null],
-			// at work again, what its turns before cost still stands
-			["working", [turn], "Cost $0.42"],
-		]
-		for (const [standing, turns, says] of stories) {
+	const turn = { turn: 1, micros: 420_000, unpriced: 0, at: 1 }
+	const stories: ReadonlyArray<
+		readonly ["working" | "idle", ReadonlyArray<TurnCost>, string | null]
+	> = [
+		["idle", [turn], "Cost $0.42"],
+		["idle", [{ ...turn, unpriced: 1 }], "Cost at least $0.42"],
+		["idle", [{ ...turn, micros: null, unpriced: 1 }], "Cost not known"],
+		["working", [], null],
+		// at work again, what its turns before cost still stands
+		["working", [turn], "Cost $0.42"],
+	]
+	// a page each: five of them take longer than one test may
+	for (const [standing, turns, says] of stories) {
+		it(`says what it cost so far, ${standing}: ${says ?? "nothing before a turn ends"}`, async () => {
 			const { layer } = hosted(BEA, false, "running", (board) => {
 				board.code.stood("code_one", standing, Date.now())
 				board.costs.keep("code_one", turns)
@@ -1182,8 +1183,8 @@ describe("A hosted session's page", () => {
 				Effect.provide([layer, serverOf(Layer.succeed(HttpClient.HttpClient, silent))]),
 				Effect.runPromise,
 			)
-		}
-	})
+		})
+	}
 
 	it("says what it cost to everyone who can open it, not only its own person", async () => {
 		const { layer } = hosted(ADA, false, "running", (board) => {

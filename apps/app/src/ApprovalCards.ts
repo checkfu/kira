@@ -455,7 +455,7 @@ export const answerWords = (
 ) => {
 	const what = `your request (${askedFor(approval)})`
 	return yes
-		? `I approved ${what}. ${settled} Carry on from there.`
+		? `I approved ${what}. ${settled.replace(/(?<![.!?])$/u, ".")} Carry on from there.`
 		: `I said no to ${what}: nothing ran. Go another way, or ask me what I'd rather.`
 }
 

@@ -2,7 +2,8 @@ import type { ProjectSecretShown } from "@kira/board/ProjectSecrets"
 import * as Effect from "effect/Effect"
 import type * as Redacted from "effect/Redacted"
 import { Answered } from "./Answered.ts"
-import type { Checkfu, CheckfuError } from "./Checkfu.ts"
+import { serviceFailed } from "./RouteAnswers.ts"
+import type { Checkfu } from "./Checkfu.ts"
 
 // The secrets a vault gives the machine of every session that is given the vault: a project's, or a
 // bot's own. The agent service is the one place they are, name and value: what is here reads its
@@ -12,15 +13,12 @@ import type { Checkfu, CheckfuError } from "./Checkfu.ts"
 export const UNREAD =
 	"That can't be saved. A value is 8 characters or more with no spaces; a secret is named as a variable is (capitals, digits and underscores) and has at least one exact host to be sent to. A header of its own is a name such as X-Api-Key."
 
-/** The agent service did not keep or let go of one: its status alone, since its words can repeat what it was sent. */
-export const unkept = (failed: CheckfuError): Answered =>
-	new Answered({
-		status: 502,
-		message:
-			failed.status >= 400 && failed.status < 500
-				? `The agent service wouldn't keep it (${failed.status}).`
-				: `The agent service couldn't be reached (${failed.status}), so nothing was saved: try again.`,
-	})
+/** The agent service did not keep or let go of one. Its words can repeat what it was sent, so they are not said. */
+export const unkept = serviceFailed({
+	refused:
+		"The agent service refused that. If you are saving a secret, check its name, hosts and header.",
+	undone: "saved",
+})
 
 type Service = Pick<Checkfu, "credentials" | "addSecret" | "replaceSecret" | "removeKey">
 type Kept = Effect.Success<ReturnType<Service["credentials"]>>[number]

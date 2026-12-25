@@ -1,3 +1,4 @@
+import { SESSION_ENDED } from "@kira/board/CodeSessions"
 import { filesBackIn } from "@kira/board/FilesBack"
 import type { Board } from "@kira/board/Board"
 import type { FilesBack, FilesBackDone, FilesBackOffer } from "@kira/board/FilesBack"
@@ -140,7 +141,7 @@ export const makeSessionTurns = <R>(needs: {
 	/** The caller, once the session is theirs and may go on: files are put back for an agent that goes on. */
 	const going = (session: string) =>
 		Effect.flatMap(needs.machineOf(session), ({ over, actor }) =>
-			over ? not("This session has ended.") : Effect.succeed(actor),
+			over ? not(SESSION_ENDED) : Effect.succeed(actor),
 		)
 	/** The checkpoint its machine keeps from before the turn that ended at a place. */
 	const before = (session: string, turn: number) =>

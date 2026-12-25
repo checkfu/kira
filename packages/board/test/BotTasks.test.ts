@@ -770,10 +770,10 @@ describe("a bot named in kira's chat", () => {
 		const { b, say, door } = withNote()
 		say("m1", ADA, MONDAY_8)
 		say("m2", BOB, MONDAY_8 + 1)
-		assert.sameMembers(b.tasks.wakeNamed(MONDAY_8 + 1), [
-			namedChatId(MAX, MONDAY_8, true),
-			namedChatId(MAX, MONDAY_8 + 1, false),
-		])
+		assert.sameMembers(
+			[...b.tasks.wakeNamed(MONDAY_8 + 1)],
+			[namedChatId(MAX, MONDAY_8, true), namedChatId(MAX, MONDAY_8 + 1, false)],
+		)
 		const read = (bare: boolean) =>
 			door
 				.get(
@@ -1539,6 +1539,20 @@ describe("an old task", () => {
 		assert.deepStrictEqual(copy.automations.get(id), before)
 		assert.deepStrictEqual(copy.automations.ofBot(MAX, MONDAY_8 + 2), [])
 		assert.lengthOf(copy.tasks.of(MAX, ADA), 2)
+	})
+
+	it("comes off, with the others moved as they stood, where its bot is paused", () => {
+		const { copy } = restored()
+		copy.bots.set(MAX, "paused", true, person(ADA, MONDAY_8 + 1))
+		assert.strictEqual(copy.movedTasks(MONDAY_8 + 2), 2)
+		assert.deepStrictEqual(
+			copy.automations.ofBot(MAX, MONDAY_8 + 2).map(({ prompt, on }) => [prompt, on]),
+			[
+				[MORNINGS.prompt, false],
+				[MORNINGS.prompt, false],
+			],
+		)
+		assert.deepStrictEqual(copy.tasks.of(MAX, ADA), [])
 	})
 
 	it("is moved into its bot's automations as it stood, all but a check-in and a passed one-time one", () => {

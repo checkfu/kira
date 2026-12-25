@@ -22,6 +22,7 @@ const OWN = "sesn_own"
 const THEIRS = "sesn_theirs"
 const ASIDE = "sesn_aside"
 const CODING = "sesn_coding"
+const MORNING = Date.UTC(2026, 11, 14, 8)
 
 /** Ada's bot Max, made on the host, with a chat of Ada's and one of Ben's on host sessions. */
 const setUp = (
@@ -83,7 +84,8 @@ describe("a bot's conversations and a change to its agent", () => {
 	it.effect("gives one of its person's that somebody else woke the tools a teammate's has", () =>
 		Effect.gen(function* () {
 			const { board, log, guarded, bot } = setUp()
-			const now = Date.now()
+			yield* TestClock.setTime(MORNING)
+			const now = yield* Clock.currentTimeMillis
 			board.channels.create({ id: "c1", title: "general" }, person(ADA, now), "c1")
 			board.messages.post(
 				{ id: "m1", homeType: "channel", home: "c1", body: `@${MAX} hello` },

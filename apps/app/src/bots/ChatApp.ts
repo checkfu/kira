@@ -11,7 +11,7 @@ import { Asked, BUSY, ended, failureOf, IDLE, isBusy, withoutFailure } from "../
 import { ChatAppClient } from "../ChatAppClient.ts"
 import { askAnAdmin, GetMe, People } from "../Kira.ts"
 import { ChatAppOf } from "../kira/ChatApps.ts"
-import { problemOf } from "../kira/Client.ts"
+import { problemOf, UNREACHED } from "../kira/Client.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { FormField, Input, Select } from "../ui/uicontext/components/FormControls.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
@@ -52,7 +52,7 @@ const sending = (http: HttpClient.HttpClient, request: HttpClientRequest.HttpCli
 				: Effect.map(problemOf(response), (said) => said ?? "That couldn't be linked."),
 		),
 		Effect.map((error) => ({ error })),
-		Effect.orElseSucceed(() => ({ error: "Couldn't reach the workspace. Try again." })),
+		Effect.orElseSucceed(() => ({ error: UNREACHED })),
 	)
 
 const Id = Schema.String.check(Schema.isPattern(/^[A-Za-z0-9][A-Za-z0-9._-]{0,255}$/u))

@@ -876,9 +876,14 @@ export const BotsSidebar = Html.component({
 				conversations.length === 0 &&
 					AsyncResult.isSuccess(h.queries.chats) &&
 					AsyncResult.isSuccess(h.queries.bots) &&
+					!AsyncResult.isInitial(h.queries.shared) &&
 					h.p
 						.attrs({ role: "status", ...sx(styles.none) })
-						.children("No bots yet. Make one in Your bots."),
+						.children(
+							shared.length === 0
+								? "No bots yet. Make one in Your bots."
+								: "No conversations yet. Start one with New conversation.",
+						),
 			),
 			h.nav.attrs({ "aria-label": "All bots", ...sx(styles.foot) }).children(
 				sidebarLink(h, {

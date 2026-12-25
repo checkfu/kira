@@ -7,6 +7,7 @@ import { confirmAgain, hasUnconfirmed } from "./BotPrograms.ts"
 import { isHalted, isOver, reachedBy, readBy } from "./BotReach.ts"
 import { BotId, trustOf } from "./Bots.ts"
 import { isZone } from "./Cron.ts"
+import { HOST_AWAY_MOST, NEVER_BEGAN, WAITS_ON_HOST, WORDS_WAIT_MOST } from "./HostAway.ts"
 import type { TaskHappened } from "./BotTasks.ts"
 import type { Bot } from "./Bots.ts"
 import { Sites, SITES_MOST, sitesAfter, sitesOf, sitesText } from "./BotSites.ts"
@@ -97,6 +98,13 @@ const notALane = (chat: string) =>
 const leftBy = (table: "bot_folders" | "bot_kept_files") =>
 	`EXISTS (SELECT 1 FROM people AS p WHERE p.state = 'removed' AND p.removed_at <= ?1
 		AND p.email IN (${table}.person, (SELECT owner FROM bots WHERE id = ${table}.bot)))`
+
+/** Whether the bot of a row of this table is still its person's here: what is retired waits for nothing. */
+const HERE = (table: string) =>
+	`EXISTS (SELECT 1 FROM bots AS b WHERE b.id = ${table}.bot AND b.connected = 1)`
+/** A conversation that could not begin for the agent service's being away. */
+const CHAT_WAITS_ON_HOST = `bot IS NOT NULL AND checkfu IS NULL AND machine IS NULL AND archived = 0
+	AND ${WAITS_ON_HOST} AND ${HERE("code_sessions")}`
 
 /** Backup models as the record holds them. */
 const backupsKept = (backups: Backups | undefined) =>
@@ -570,6 +578,47 @@ export const makeHostedBots = (
 		}
 	}
 
+	/**
+	 * `away`: the agent service was not there to begin it, which is all that is wrong: it is tried
+	 * again by itself (`tryWaiting`). Not an automation's, whose step has failed by then.
+	 */
+	const failChat = (id: string, why: string, at: number, away = false) => {
+		const waits =
+			away &&
+			!any(sql, "SELECT 1 FROM bot_conversation_runs WHERE chat = ? AND source = 'automation'", id)
+		// a task's that had not failed before: the host may refuse the same one again
+		const [task] = rows(
+			sql,
+			Schema.Struct({ bot: Schema.String, person: Schema.String, task: Schema.String }),
+			`SELECT bot, owner AS person, task FROM code_sessions
+			WHERE id = ? AND bot IS NOT NULL AND checkfu IS NULL AND task IS NOT NULL AND (failure IS NULL OR away_at IS NOT NULL)`,
+			id,
+		)
+		sql.run(
+			// tried again by itself, it keeps its place in the list
+			`UPDATE code_sessions SET failure = ?1, updated_at = CASE WHEN away_at IS NULL THEN ?2 ELSE updated_at END,
+				away_at = ?3
+			WHERE id = ?4 AND bot IS NOT NULL AND checkfu IS NULL`,
+			(away && !waits ? NEVER_BEGAN : why).slice(0, 500),
+			at,
+			waits ? at : null,
+			id,
+		)
+		if (task !== undefined && !waits) {
+			happened({ ...task, chat: id }, "task_failed", at)
+		}
+		beat()
+	}
+	/** When what waits for the agent service to be back was last tried, the longest ago; null when nothing waits. */
+	const waitsOnHost = (): number | null =>
+		rows(
+			sql,
+			Schema.Struct({ at: Schema.NullOr(Schema.Int) }),
+			`SELECT MIN(at) AS at FROM (
+				SELECT MIN(away_at) AS at FROM hosted_bots WHERE ${WAITS_ON_HOST} AND ${HERE("hosted_bots")}
+				UNION ALL SELECT MIN(away_at) FROM hosted_bot_keys WHERE key_digest IS NULL AND ${WAITS_ON_HOST} AND ${HERE("hosted_bot_keys")}
+				UNION ALL SELECT MIN(away_at) FROM code_sessions WHERE ${CHAT_WAITS_ON_HOST})`,
+		)[0]?.at ?? null
 	return {
 		get,
 
@@ -1109,10 +1158,11 @@ export const makeHostedBots = (
 			beat()
 		},
 		/** The host refused the bot, or couldn't be reached to make it. Its person can try again. */
-		failed: (id: string, why: string, at: number) => {
+		failed: (id: string, why: string, at: number, away = false) => {
 			sql.run(
-				"UPDATE hosted_bots SET failure = ?, updated_at = ? WHERE bot = ?",
+				"UPDATE hosted_bots SET failure = ?, away_at = ?, updated_at = ? WHERE bot = ?",
 				why.slice(0, 500),
+				away ? at : null,
 				at,
 				id,
 			)
@@ -1136,7 +1186,7 @@ export const makeHostedBots = (
 				const tooSoon = again !== null && at - again < REMADE_AGAIN_AFTER
 				sql.run(
 					`UPDATE hosted_bots SET agent = NULL, vault = NULL, key_digest = NULL, applied = NULL, behind = 0, secrets = 0,
-						failure = ?, remade_at = ?, updated_at = ? WHERE bot = ?`,
+						failure = ?, away_at = NULL, remade_at = ?, updated_at = ? WHERE bot = ?`,
 					tooSoon ? HOST_FORGOT_AGAIN : null,
 					tooSoon ? again : at,
 					at,
@@ -1247,17 +1297,19 @@ export const makeHostedBots = (
 		 * The host would not make a teammate's key: their waiting chats say why, and trying one
 		 * again (`retryChat`) asks for the key again.
 		 */
-		keyFailed: (bot: string, person: string, why: string, at: number) => {
+		keyFailed: (bot: string, person: string, why: string, at: number, away = false) => {
 			sql.atomically(() => {
 				sql.run(
-					"UPDATE hosted_bot_keys SET failure = ? WHERE bot = ? AND person = ? AND key_digest IS NULL",
+					"UPDATE hosted_bot_keys SET failure = ?, away_at = ? WHERE bot = ? AND person = ? AND key_digest IS NULL",
 					why.slice(0, 500),
+					away ? at : null,
 					bot,
 					emailOf(person),
 				)
 				// only the chats that wait on this key: never its person's own
 				sql.run(
-					`UPDATE code_sessions SET failure = ?1, updated_at = ?2
+					`UPDATE code_sessions SET failure = ?1,
+						updated_at = CASE WHEN away_at IS NULL THEN ?2 ELSE updated_at END, away_at = ?5
 					WHERE bot = ?3 AND owner = ?4 AND personal = 0 AND checkfu IS NULL AND failure IS NULL AND archived = 0
 						AND EXISTS (SELECT 1 FROM hosted_bot_keys k
 							WHERE k.bot = ?3 AND k.person = ?4 AND k.key_digest IS NULL)`,
@@ -1265,6 +1317,7 @@ export const makeHostedBots = (
 					at,
 					bot,
 					emailOf(person),
+					away ? at : null,
 				)
 			})
 			beat()
@@ -1754,7 +1807,7 @@ export const makeHostedBots = (
 		 */
 		attach: (id: string, run: string, at: number, after = 0) => {
 			sql.run(
-				`UPDATE code_sessions SET checkfu = ?, starting = NULL, feed_after = ?, failure = NULL, standing = 'working', updated_at = ?,
+				`UPDATE code_sessions SET checkfu = ?, starting = NULL, feed_after = ?, failure = NULL, away_at = NULL, standing = 'working', updated_at = ?,
 					made_with = (SELECT applied FROM hosted_bots WHERE bot = code_sessions.bot),
 					key_vault = COALESCE(
 						(SELECT p.key_vault FROM code_sessions p WHERE p.id = code_sessions.aside_of),
@@ -1828,9 +1881,11 @@ export const makeHostedBots = (
 					madeWith: Schema.NullOr(Schema.String),
 					applied: Schema.NullOr(Schema.String),
 				}),
-				// those are on the service: one on its person's machine never has them
+				// those are on the service: one on its person's machine never has them, nor has a teammate's
+				// or one somebody else woke
 				`SELECT c.made_with AS madeWith, h.applied FROM code_sessions c
-				JOIN hosted_bots h ON h.bot = c.bot WHERE c.id = ? AND c.machine IS NULL`,
+				JOIN hosted_bots h ON h.bot = c.bot
+				WHERE c.id = ? AND c.machine IS NULL AND c.personal = 1`,
 				chat,
 			)
 			const made =
@@ -1875,24 +1930,42 @@ export const makeHostedBots = (
 			)
 		},
 		/** The host wouldn't start its run. Its person can try again. */
-		failChat: (id: string, why: string, at: number) => {
-			// a task's that had not failed before: the host may refuse the same one again
-			const [task] = rows(
+		failChat,
+		waitsOnHost,
+		/**
+		 * What waits for the agent service is begun again, by losing its failure: the one tried the
+		 * longest ago, to see whether the service is back, or everything once it is. A conversation that
+		 * waited too long, a task's sooner than words somebody wrote, fails for good.
+		 */
+		tryWaiting: (which: "oldest" | "all", now: number): void => {
+			for (const { id } of rows(
 				sql,
-				Schema.Struct({ bot: Schema.String, person: Schema.String, task: Schema.String }),
-				`SELECT bot, owner AS person, task FROM code_sessions
-				WHERE id = ? AND bot IS NOT NULL AND checkfu IS NULL AND task IS NOT NULL AND failure IS NULL`,
-				id,
-			)
-			sql.run(
-				"UPDATE code_sessions SET failure = ?, updated_at = ? WHERE id = ? AND bot IS NOT NULL AND checkfu IS NULL",
-				why.slice(0, 500),
-				at,
-				id,
-			)
-			if (task !== undefined) {
-				happened({ ...task, chat: id }, "task_failed", at)
+				Schema.Struct({ id: Schema.String }),
+				`SELECT id FROM code_sessions WHERE ${CHAT_WAITS_ON_HOST}
+				AND created_at < ?1 - CASE WHEN task IS NULL THEN ${WORDS_WAIT_MOST} ELSE ${HOST_AWAY_MOST} END`,
+				now,
+			)) {
+				failChat(id, NEVER_BEGAN, now)
 			}
+			const oldest = waitsOnHost()
+			if (oldest === null) {
+				return
+			}
+			const upTo = which === "all" ? now : oldest
+			sql.atomically(() => {
+				sql.run(
+					`UPDATE hosted_bots SET failure = NULL WHERE ${WAITS_ON_HOST} AND away_at <= ? AND ${HERE("hosted_bots")}`,
+					upTo,
+				)
+				sql.run(
+					`UPDATE hosted_bot_keys SET failure = NULL WHERE key_digest IS NULL AND ${WAITS_ON_HOST} AND away_at <= ? AND ${HERE("hosted_bot_keys")}`,
+					upTo,
+				)
+				sql.run(
+					`UPDATE code_sessions SET failure = NULL WHERE ${CHAT_WAITS_ON_HOST} AND away_at <= ?`,
+					upTo,
+				)
+			})
 			beat()
 		},
 		retryChat: (id: string, actor: Actor) => {

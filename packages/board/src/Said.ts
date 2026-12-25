@@ -219,7 +219,8 @@ export const makeSaid = (sql: Sql) => {
 				// again at once is not written, as each word written is put in the search's index too
 				let size = 0
 				const from = said.findLastIndex(([, , , text]) => {
-					size += [...text].length
+					// counted as the database's length() counts below, an emoji as one
+					size += Array.from(text).length
 					return size > SAID_IN_ONE_MOST
 				})
 				for (const line of said.slice(from + 1)) {
