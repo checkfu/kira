@@ -278,7 +278,7 @@ export const ALL_A_PAGE = 200
 export const Failure = Schema.Union([Refused, UiRpc.UiRpcError])
 
 /** Whether a call never got its answer: the network, or the server ending it part way. */
-const unreached = (failure: typeof Failure.Type): boolean =>
+export const unreached = (failure: typeof Failure.Type): boolean =>
 	failure._tag === "UiRpcError" &&
 	(failure.kind === "StatusCodeError"
 		? (failure.status ?? 500) >= 500 || failure.status === 429

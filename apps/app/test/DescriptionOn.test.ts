@@ -15,6 +15,8 @@ import { keptAs } from "../src/Drafts.ts"
 import { EditIssue, GetMe, IssueGet } from "../src/Kira.ts"
 import { Refused } from "@kira/board/Refused"
 import { filePickerLayer } from "../src/ui/uicontext/components/FilePicker.core.ts"
+import type { Line } from "./cutLine.ts"
+import { overLine } from "./cutLine.ts"
 import { BEA, world } from "./world.ts"
 
 // A record's description is read, or edited: these follow it from one to the other and back, on
@@ -978,6 +980,33 @@ describe("a description two people have open", () => {
 		}).pipe(
 			Effect.scoped,
 			Effect.provide(Layer.merge(services(layer), answering)),
+			Effect.runPromise,
+		)
+	})
+
+	// SEEN: back online after more than 16 seconds, the words waited on Retry though the page had
+	// said they would be sent
+	it("written with no connection, goes by itself once there is one, however long that took", async () => {
+		const { board, layer } = made("Old words")
+		const line: Line = { is: "cut" }
+		const edits = Layer.fresh(EditIssue.layer).pipe(Layer.provide(overLine(line, "IssueEdit")))
+		await Effect.gen(function* () {
+			const page = yield* opened
+			yield* page.click(read)
+			yield* page.type(field, "Written offline")
+			for (let second = 0; second < 90; second += 1) {
+				yield* TestClock.adjust("1 second")
+				yield* TestHost.settle
+			}
+			assert.deepStrictEqual(writesOf(board), [])
+			yield* page.expect(HtmlLocator.role("button", { name: "Retry" })).toBeAbsent()
+			line.is = "up"
+			yield* TestClock.adjust("4 seconds")
+			yield* TestHost.settle
+			assert.deepStrictEqual(writesOf(board), ["Written offline"])
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(Layer.provideMerge(edits, services(layer))),
 			Effect.runPromise,
 		)
 	})

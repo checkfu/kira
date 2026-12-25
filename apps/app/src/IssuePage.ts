@@ -49,6 +49,7 @@ import type { OwnKeys, OwnPageKey } from "./ui/uicontext/components/OwnKeys.ts"
 import { keyFor, ownPresses } from "./ui/uicontext/components/OwnKeys.ts"
 import { listFields, originalField, parentField, today } from "./fields.ts"
 import { CopyText } from "./Clipboard.ts"
+import { lostWordsToast } from "./LostWords.ts"
 import { CopyLink } from "./CopyLink.ts"
 import { StarButton } from "./Stars.ts"
 import { recordMore } from "./RecordMore.ts"
@@ -173,6 +174,8 @@ const IssuePageMessage = UiSchema.TaggedEnum({
 	TitlePaused: { id: Schema.String },
 	/** the save a pause sent was not kept: `was` is the title it was typed over again */
 	TitleNotKept: { id: Schema.String, was: Schema.String, reason: Schema.String },
+	/** the title typed was not kept, and its field no longer holds it */
+	TitleLost: { id: Schema.String, words: Schema.String, reason: Schema.String },
 	/** Enter in the title: a title has one line, and the description is next */
 	EnteredTitle: {},
 	/** a coding session is to be started on this issue: Code's start, with the issue in it */
@@ -618,10 +621,12 @@ export const IssuePage = Html.component({
 								onFailure: (failure) =>
 									failure._tag === "Refused" && failure.tag === "Changed"
 										? IssuePageMessage.TitleOvertaken({ id, words: line })
-										: stay
+										: // an issue archived meanwhile shows its title as text: no field is left to hold it
+											stay && !(failure._tag === "Refused" && failure.tag === "Archived")
 											? IssuePageMessage.TitleNotKept({ id, was, reason: failureText(failure) })
-											: IssuePageMessage.EditSettled({
-													request: ON_ITS_PAGE,
+											: IssuePageMessage.TitleLost({
+													id,
+													words: line,
 													reason: failureText(failure),
 												}),
 							}),
@@ -695,6 +700,11 @@ export const IssuePage = Html.component({
 						typed?._tag === "Typing" ? titled(id, { ...typed, saw: was }) : $.evolve({})
 					).evolve({ error: reason })
 				},
+				TitleLost: ({ id, words, reason }) =>
+					$.evolve({ typing: doneTyping(id, "title") }).send(
+						ToastProvider,
+						lostWordsToast({ id: `issue:${id}:title`, what: "the title", words, reason }),
+					),
 				// theirs is kept and shown; the words refused go back in the field, or the newer
 				// ones if the person has typed on since
 				TitleOvertaken: ({ id, words }) =>

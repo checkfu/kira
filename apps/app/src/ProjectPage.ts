@@ -7,6 +7,7 @@ import { NoSuchPage } from "./NoSuchPage.ts"
 import { dayLabel } from "./Dates.ts"
 import { ownPresses } from "./ui/uicontext/components/OwnKeys.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
+import { lostWordsToast } from "./LostWords.ts"
 import { AttachmentsOn } from "./AttachmentsOn.ts"
 import { DocsOn } from "./DocsOn.ts"
 import { HOOK_EVENTS } from "@kira/board/HookEvents"
@@ -147,6 +148,12 @@ const ProjectPageMessage = UiSchema.TaggedEnum({
 	TitlePaused: {},
 	/** the save a pause sent was not kept: `was` is the name it was typed over again */
 	TitleNotKept: { was: Schema.String, reason: Schema.String },
+	/** a name or a repository typed was not kept, and its field no longer holds it */
+	WordsLost: {
+		field: Schema.Literals(["title", "repo"]),
+		words: Schema.String,
+		reason: Schema.String,
+	},
 	ChangedRepo: { repo: Schema.String },
 	EditSettled: { request: Schema.String, reason: Schema.NullOr(Schema.String) },
 	/** Restore, in the archived project's banner */
@@ -510,10 +517,16 @@ export const ProjectPage = Html.component({
 						onFailure: (failure) =>
 							failure._tag === "Refused" && failure.tag === "Changed" && to !== null
 								? ProjectPageMessage.Overtaken({ field, words: to })
-								: ProjectPageMessage.EditSettled({
-										request: ON_ITS_PAGE,
-										reason: failureText(failure),
-									}),
+								: to === null
+									? ProjectPageMessage.EditSettled({
+											request: ON_ITS_PAGE,
+											reason: failureText(failure),
+										})
+									: ProjectPageMessage.WordsLost({
+											field,
+											words: to,
+											reason: failureText(failure),
+										}),
 					}),
 				),
 			)
@@ -576,11 +589,28 @@ export const ProjectPage = Html.component({
 									onFailure: (failure) =>
 										failure._tag === "Refused" && failure.tag === "Changed"
 											? ProjectPageMessage.Overtaken({ field: "title", words: line })
-											: ProjectPageMessage.TitleNotKept({ was, reason: failureText(failure) }),
+											: // a project archived meanwhile shows its name as text: no field is left to hold it
+												failure._tag === "Refused" && failure.tag === "Archived"
+												? ProjectPageMessage.WordsLost({
+														field: "title",
+														words: line,
+														reason: failureText(failure),
+													})
+												: ProjectPageMessage.TitleNotKept({ was, reason: failureText(failure) }),
 								}),
 							),
 						)
 			},
+			WordsLost: ({ field, words, reason }) =>
+				$.evolve({ typing: ({ [field]: _, ...t }) => t }).send(
+					ToastProvider,
+					lostWordsToast({
+						id: `project:${$.props.id}:${field}`,
+						what: field === "title" ? "the name" : "the repository",
+						words,
+						reason,
+					}),
+				),
 			TitleNotKept: ({ was, reason }) =>
 				$.evolve({
 					typing: (t) =>
