@@ -102,17 +102,17 @@ describe("how a bot stands to its monthly limit", () => {
 describe("a bot's monthly limit", () => {
 	it("is its person's alone to set, with history and Undo, and the service hears of each", () => {
 		const { b, limited } = setUp()
-		assert.deepStrictEqual(b.botBudgets.untold(9), [])
+		assert.deepStrictEqual(b.botBudgets.untold(NINE, 9), [])
 		b.hosted.edit(MAX, { limit: FIVE }, ada(NINE))
 		const line = b.line(b.lastLine())
 		assert.deepInclude(line, { type: "hosted_bot", field: "spend_limit", was: null, now: FIVE })
 		// what the agent is told has not changed
 		assert.isFalse(b.hosted.get(MAX)?.behind)
-		assert.deepStrictEqual(b.botBudgets.untold(9), [
-			{ bot: MAX, name: "Max", agent: AGENT, limit: FIVE, budget: null },
+		assert.deepStrictEqual(b.botBudgets.untold(NINE, 9), [
+			{ bot: MAX, name: "Max", agent: AGENT, limit: FIVE, less: 0, budget: null },
 		])
 		limited(FIVE, 0, NINE + 1)
-		assert.deepStrictEqual([b.botBudgets.untold(9), b.botBudgets.unwanted(9)], [[], []])
+		assert.deepStrictEqual([b.botBudgets.untold(NINE, 9), b.botBudgets.unwanted(9)], [[], []])
 		b.undo(line?.seq ?? 0, ada(NINE + 2), "u1")
 		assert.deepStrictEqual(b.botBudgets.unwanted(9), [{ bot: MAX, agent: AGENT, budget: "bdg_1" }])
 		// not a teammate's, and not the bot's own to raise
@@ -204,7 +204,7 @@ describe("a bot's monthly limit", () => {
 		assert.deepStrictEqual(
 			[
 				b.botBudgets.unwanted(9).map((each) => each.agent),
-				b.botBudgets.untold(9).map((e) => e.agent),
+				b.botBudgets.untold(NINE, 9).map((e) => e.agent),
 			],
 			[[AGENT], ["agent_host_2"]],
 		)

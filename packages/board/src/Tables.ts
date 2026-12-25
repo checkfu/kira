@@ -4434,4 +4434,8 @@ INSERT INTO side_costs (session, purpose, day, micros, unpriced, at)
 	SELECT session, purpose, at / 86400000, micros, unpriced, at FROM side_costs_before;
 DROP TABLE side_costs_before;
 `,
+	// how much less than its limit the agent service was told for a bot: what its pictures cost this month
+	`
+ALTER TABLE bot_budgets ADD COLUMN less INTEGER NOT NULL DEFAULT 0;
+`,
 ]
