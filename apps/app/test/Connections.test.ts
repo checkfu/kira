@@ -126,6 +126,39 @@ describe("the connections screen", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("asks what to call each account as a second is connected at one address, and renames one", async () => {
+		const server = "https://mail.example.com/mcp"
+		const { board, layer } = world((made) => {
+			made.connections.start({ id: "c1", owner: "workspace", server }, person(BEA, 3), "k-c1")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Add a server by its address" }))
+			const address = HtmlLocator.label("Server address")
+			const mine = HtmlLocator.label("Name this account")
+			const before = HtmlLocator.label("Name the mail.example.com account connected before")
+			// another app is asked for no name
+			yield* page.type(address, "https://other.example.com/mcp")
+			yield* page.expect(mine).toHaveCount(0)
+			yield* page.type(address, server)
+			yield* page.type(mine, "The club")
+			yield* page.click(HtmlLocator.role("button", { name: "Connect" }))
+			yield* page.expect(Locator.text("Say what to call each account", { exact: false })).toExist()
+			yield* page.type(before, "Work")
+			yield* page.click(HtmlLocator.role("button", { name: "Connect" }))
+			yield* page.expect(Locator.text("mail.example.com · The club")).toExist()
+			yield* page.expect(Locator.text("mail.example.com · Work")).toExist()
+			assert.sameMembers(
+				board.connections.list().map(({ label }) => label),
+				["Work", "The club"],
+			)
+			yield* page.click(HtmlLocator.role("button", { name: `${server} · Work, Checking` }))
+			yield* page.change(HtmlLocator.label("Account name"), "Office")
+			yield* page.expect(Locator.text("mail.example.com · Office")).toExist()
+			assert.strictEqual(board.connections.get("c1")?.label, "Office")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("says before connecting where a key goes and that it is never shown again", async () => {
 		const { layer } = world((made) => {
 			made.bots.connect(BOT, "Claude", person(BEA, 2))

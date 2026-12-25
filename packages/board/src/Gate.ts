@@ -219,6 +219,7 @@ export const REACH = {
 	DesignEdit: {
 		act: [
 			"DesignDraw",
+			"DesignCapture",
 			"DesignChange",
 			"DesignDuplicate",
 			"DesignRemove",
@@ -557,6 +558,7 @@ export const REACH = {
 	ConnectionStart: { person: "Connection" },
 	ConnectionConfirm: { person: "Connection" },
 	ConnectionToolName: { person: "Connection" },
+	ConnectionLabel: { person: "Connection" },
 	ConnectionBringsOutside: { person: "Connection" },
 	ConnectionAttach: { person: "Connection" },
 	ToolPolicySet: { person: "Connection" },

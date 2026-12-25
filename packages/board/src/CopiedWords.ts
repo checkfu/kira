@@ -121,6 +121,21 @@ const COPIED_FROM = "data-copied-from"
 export const copiedHtml = (html: string, design: string): string =>
 	html.replace(/^<[a-z]+/u, (tag) => `${tag} ${COPIED_FROM}="${design}"`)
 
+/** What a page of another site carries in its HTML once it is laid out: every word of it is a stranger's. */
+const FROM_WEB = "<!--kira:from-web-->"
+export const webHtml = (html: string): string => `${FROM_WEB}${html}`
+
+/** Where HTML that is pasted came from: the designs it says it was copied from, and whether the web. */
+export const PastedFrom = Schema.Struct({
+	designs: Schema.Array(Schema.String),
+	web: Schema.Boolean,
+})
+export type PastedFrom = typeof PastedFrom.Type
+export const pastedFrom = (html: string): PastedFrom => ({
+	designs: copiedFromIn(html),
+	web: html.includes(FROM_WEB),
+})
+
 const COPIED = new RegExp(`${COPIED_FROM}="([\\w-]{1,200})"`, "gu")
 /** The designs some pasted HTML says it was copied from. */
 export const copiedFromIn = (html: string): ReadonlyArray<string> =>
@@ -128,11 +143,12 @@ export const copiedFromIn = (html: string): ReadonlyArray<string> =>
 
 /**
  * Who pastes what was copied from these designs or whiteboards: marked outside where what is drawn
- * on one of them is. Only a label on what is drawn: the paste is made all the same. An agent's
+ * on one of them is, or where it is a page of another site. Only a label on what is drawn: the paste is made all the same. An agent's
  * session is marked by what it reads, so this is for people.
  */
-export const pasting = (sql: Sql, from: ReadonlyArray<string>, actor: Actor): Actor =>
+export const pasting = (sql: Sql, { designs, web }: PastedFrom, actor: Actor): Actor =>
 	actor.kind === "person" &&
-	[...new Set(from)].some((doc) => wordsFromOutside(sql, "doc", doc, ["canvas"]).length > 0)
+	(web ||
+		[...new Set(designs)].some((doc) => wordsFromOutside(sql, "doc", doc, ["canvas"]).length > 0))
 		? { ...actor, outside: true }
 		: actor

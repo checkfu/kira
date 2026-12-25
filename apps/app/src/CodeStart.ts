@@ -46,6 +46,7 @@ import {
 } from "./Kira.ts"
 import { hostedUse } from "@kira/board/ProjectTools"
 import { notOnMachines, serverKey, toolServersIn } from "@kira/board/ToolServers"
+import { appNameOf } from "@kira/board/Connections"
 import type { Connection } from "@kira/board/Connections"
 import type { Failure } from "./kira/Client.ts"
 import { FAULTS, isPath, PATH_WORDS, cloneFolder } from "./MachineFolder.ts"
@@ -730,7 +731,11 @@ const offeredTools = (
 				? connections.find(({ id }) => id === server.connection)
 				: undefined
 		const name =
-			server._tag === "Program" ? server.name : URL.parse(connection?.server ?? "")?.hostname
+			server._tag === "Program"
+				? server.name
+				: connection === undefined
+					? undefined
+					: appNameOf(connection)
 		if (!server.on || name === undefined || project === undefined) {
 			return []
 		}

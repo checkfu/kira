@@ -6,14 +6,30 @@ import type { Sql } from "./Sql.ts"
 import type { Actor } from "./Values.ts"
 import { personFor } from "./Values.ts"
 
-// How the app is for one person, on every device they sign in on: the keys they changed.
+// How the app is for one person, on every device they sign in on: the keys they changed,
+// and the colors they picked.
 
 /** A person's keys: each shortcut they changed, by its id, with the key it has for them. */
 const Keys = Schema.Record(Schema.String, Schema.String)
 
+/** "#1a2b3c", in small letters. */
+const Hex = Schema.String.check(Schema.isPattern(/^#[0-9a-f]{6}$/u))
+
+/** A theme of a person's own: the colors they picked, which the app works its others out from. */
+export const OwnTheme = Schema.Struct({
+	/** off, it is kept for when they want it again */
+	on: Schema.Boolean,
+	background: Hex,
+	text: Hex,
+	accent: Hex,
+})
+export type OwnTheme = typeof OwnTheme.Type
+
 export const Preferences = Schema.Struct({
 	/** only what differs from the app's own keys, so a new or changed default still reaches them */
 	keys: Keys,
+	/** absent until they make one */
+	theme: Schema.optionalKey(OwnTheme),
 })
 export type Preferences = typeof Preferences.Type
 
@@ -24,18 +40,23 @@ const Short = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(60))
 export const PreferencesChange = Schema.Struct({
 	/** the shortcuts to change, each with its new key, or null for the app's own again */
 	keys: Schema.optional(Schema.Record(Short, Schema.NullOr(Short))),
+	theme: Schema.optional(OwnTheme),
 })
 export type PreferencesChange = typeof PreferencesChange.Type
 
 /** More shortcuts than the app has: past it, something other than a person is writing. */
 export const KEYS_MOST = 300
 
-const Row = Schema.Struct({ keys: Schema.fromJsonString(Keys) })
+const Row = Schema.Struct({
+	keys: Schema.fromJsonString(Keys),
+	theme: Schema.NullOr(Schema.fromJsonString(OwnTheme)),
+})
 
 export const makePreferences = (sql: Sql) => {
 	const of = (person: string): Preferences => {
-		const [row] = rows(sql, Row, "SELECT keys FROM person_settings WHERE person = ?", person)
-		return { keys: row?.keys ?? {} }
+		const [row] = rows(sql, Row, "SELECT keys, theme FROM person_settings WHERE person = ?", person)
+		const theme = row?.theme ?? null
+		return { keys: row?.keys ?? {}, ...(theme === null ? {} : { theme }) }
 	}
 	return {
 		of,
@@ -44,7 +65,9 @@ export const makePreferences = (sql: Sql) => {
 		set: (change: PreferencesChange, actor: Actor): Preferences => {
 			personOnly("Preferences", actor)
 			const person = personFor(actor)
-			const changed = { ...of(person).keys, ...change.keys }
+			const before = of(person)
+			const changed = { ...before.keys, ...change.keys }
+			const theme = change.theme ?? before.theme
 			const keys = Object.fromEntries(
 				Object.entries(changed).flatMap(([id, key]) => (key === null ? [] : [[id, key]])),
 			)
@@ -52,10 +75,11 @@ export const makePreferences = (sql: Sql) => {
 				throw refusal("TooMany")
 			}
 			sql.run(
-				`INSERT INTO person_settings (person, keys) VALUES (?, ?)
-				ON CONFLICT DO UPDATE SET keys = excluded.keys`,
+				`INSERT INTO person_settings (person, keys, theme) VALUES (?, ?, ?)
+				ON CONFLICT DO UPDATE SET keys = excluded.keys, theme = excluded.theme`,
 				person,
 				JSON.stringify(keys),
+				theme === undefined ? null : JSON.stringify(theme),
 			)
 			return of(person)
 		},

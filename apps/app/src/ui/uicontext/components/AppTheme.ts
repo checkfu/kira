@@ -25,6 +25,7 @@ import {
 	state,
 	status,
 	stroke,
+	syntax,
 	typography,
 	weight,
 } from "./tokens.stylex.ts"
@@ -72,6 +73,8 @@ export interface AppThemeOptions {
 	readonly status?: Partial<Record<StatusToken, ColorValue>>
 	readonly priority?: Partial<Record<PriorityToken, ColorValue>>
 	readonly choice?: Partial<Record<ChoiceToken, ColorValue>>
+	/** code in color, by the kind of word */
+	readonly syntax?: Partial<Record<Tokens<typeof syntax>, ColorValue>>
 	readonly font?: Partial<Record<FontToken, string>>
 	readonly signal?: Partial<Record<Tokens<typeof signal>, ColorValue>>
 	/** font stacks: sans, mono, serif */
@@ -166,6 +169,7 @@ export const createAppTheme = (options: AppThemeOptions): AppTheme => {
 	write(status, options.status)
 	write(priority, options.priority)
 	write(choice, options.choice)
+	write(syntax, options.syntax)
 	write(signal, { ...accentSignals(options), ...options.signal })
 	write(font, options.font)
 	// font.sans and font.mono are the family group's stacks under their first names: set both
