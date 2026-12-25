@@ -2,6 +2,7 @@ import type { BotLibrary } from "@kira/board/BotLibrary"
 import type { BotChat } from "@kira/board/HostedBots"
 import * as Effect from "effect/Effect"
 import { hostWords } from "./Checkfu.ts"
+import { isGone } from "./CodeRuns.ts"
 import type { CheckfuError, makeCheckfu, SavedOutputs } from "./Checkfu.ts"
 
 // The files a bot saved for its person over their conversations with it, read from the agents'
@@ -47,7 +48,7 @@ const firstSaved = <A>(all: ReadonlyArray<A>, key: (one: A) => string): Readonly
 const libraryOf = (checkfu: Checkfu, chat: BotChat) => {
 	const from = { chat: chat.id, title: chat.title, bot: chat.bot }
 	if (chat.run === null) {
-		return Effect.succeed({ files: [], skipped: [], unread: [] })
+		return Effect.succeed({ files: [], skipped: [], unread: [], gone: 0 })
 	}
 	return outputsKept(checkfu, chat.run).pipe(
 		Effect.map(({ saves, more }) => ({
@@ -69,10 +70,17 @@ const libraryOf = (checkfu: Checkfu, chat: BotChat) => {
 			unread: more
 				? [{ ...from, why: "It is long, so the files of its first runs are not listed." }]
 				: [],
+			gone: 0,
 		})),
 		// one conversation that can't be read leaves the others' files listed, and is said by name
 		Effect.catch((error) =>
-			Effect.succeed({ files: [], skipped: [], unread: [{ ...from, why: hostWords(error) }] }),
+			Effect.succeed({
+				files: [],
+				skipped: [],
+				...(isGone(error)
+					? { unread: [], gone: 1 }
+					: { unread: [{ ...from, why: hostWords(error) }], gone: 0 }),
+			}),
 		),
 	)
 }
@@ -91,6 +99,7 @@ export const libraryFrom = (
 			files: read.flatMap((one) => one.files).toSorted((a, b) => b.at - a.at),
 			skipped: read.flatMap((one) => one.skipped),
 			unread: read.flatMap((one) => one.unread),
+			gone: read.reduce((sum, one) => sum + one.gone, 0),
 			next: start + LIBRARY_CHATS < chats.length ? start + LIBRARY_CHATS : null,
 		}),
 	)
