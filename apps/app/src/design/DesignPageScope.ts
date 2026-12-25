@@ -45,7 +45,7 @@ import { arranged, FIRST_VIEW, loneFrame } from "./Stage.ts"
 import { fitBounds, zoomAt, stepZoom } from "../ui/uicontext/components/canvas/Camera.ts"
 import { placeBetween } from "@kira/board/Body"
 import { FAR_NUDGE } from "./Nudge.ts"
-import { goneUnder } from "./GoneUnder.ts"
+import { goneOf, goneUnder } from "./GoneUnder.ts"
 import type { PixelChoice } from "./Pixels.ts"
 import { KeepPixels } from "./Pixels.ts"
 import { atWidths, keyedAt, seenAt, triedOn, tryingOf } from "./LayerWidths.ts"
@@ -1085,13 +1085,21 @@ export const scopeOf = ($: PageUpdate) => {
 	const paste = (home: { readonly parent: string } | { readonly page: string }, html: string) =>
 		$.evolve({ error: null, steps: cleared }).run(pasting(home, html))
 	const pasting = (home: { readonly parent: string } | { readonly page: string }, html: string) => {
+		const goneInside = (there: ReadonlyArray<string>) =>
+			"parent" in home ? goneOf([home.parent], canvas?.layers ?? [], there) : []
 		const parts =
 			html.length < FEW_WORDS ? undefined : inParts(engineCanvas(canvas), home, html, minted)
 		if (parts !== undefined) {
 			return DrawInParts.make({ id: $.props.id, calls: parts.calls, pasted: parts.pasted }).pipe(
 				Command.match({
-					onSuccess: (refused) =>
-						DesignPageMessage.DrewInParts({ layer: parts.tops[0] ?? null, refused }),
+					onSuccess: ({ refused, there }) => {
+						const gone = goneInside(there)
+						return DesignPageMessage.DrewInParts({
+							layer: gone.length === 0 ? (parts.tops[0] ?? null) : null,
+							refused,
+							gone,
+						})
+					},
 					onFailure: (failure) =>
 						DesignPageMessage.Added({ layer: null, reason: failureText(failure) }),
 				}),
@@ -1099,8 +1107,15 @@ export const scopeOf = ($: PageUpdate) => {
 		}
 		return PasteCanvas.make({ id: $.props.id, home, html }).pipe(
 			Command.match({
-				onSuccess: (done) =>
-					DesignPageMessage.Added({ layer: done.layers[0] ?? null, reason: null }),
+				onSuccess: ({ layers, there }) => {
+					const gone = goneInside(there)
+					return DesignPageMessage.Added({
+						// what nobody sees is not picked
+						layer: gone.length === 0 ? (layers[0] ?? null) : null,
+						reason: null,
+						gone,
+					})
+				},
 				onFailure: (failure) =>
 					DesignPageMessage.Added({ layer: null, reason: failureText(failure) }),
 			}),

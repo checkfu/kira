@@ -5,7 +5,8 @@ import { TestClock } from "effect/testing"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
-import { EditCanvas } from "../src/Kira.ts"
+import { DrawInParts, EditCanvas, PasteCanvas } from "../src/Kira.ts"
+import { Track } from "../src/design/StageTrack.ts"
 import type { Line } from "./cutLine.ts"
 import { overLine } from "./cutLine.ts"
 import { File } from "./designFile.ts"
@@ -102,4 +103,52 @@ describe("a design's edits while the board can't be reached", () => {
 			Effect.runPromise,
 		)
 	})
+
+	// SEEN: pasted offline into a frame a teammate deleted meanwhile, it was kept there unsaid. What
+	// is too much for one drawing goes another way (DrawInParts)
+	for (const [what, tag, html] of [
+		["a paste", "DesignPaste", "<p>Pasted words</p>"],
+		[
+			"a big paste, drawn in parts",
+			"DesignEdit",
+			`<div>${"<p>Many words</p>".repeat(300)}</div>`.repeat(4),
+		],
+	] as const) {
+		it(`say it of ${what} too`, async () => {
+			const { board, layer } = seeded()
+			const line: Line = { is: "up" }
+			const command = tag === "DesignPaste" ? PasteCanvas.layer : DrawInParts.layer
+			const sent = Layer.fresh(command).pipe(Layer.provide(overLine(line, tag)))
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(File, {})
+				yield* page.expect(HtmlLocator.role("button", { name: "Card" })).toExist()
+				line.is = "cut"
+				yield* page.mounted(Track, { _tag: "Pasted", html, near: "card" })
+				yield* TestClock.adjust("2 seconds")
+				board.designs.edit(
+					"f",
+					0,
+					[{ id: "gone", _tag: "SetLayer", layer: "card", slot: "deleted", value: "1" }],
+					person(BEA, 6),
+				)
+				line.is = "up"
+				yield* TestClock.adjust("15 seconds")
+				yield* TestHost.settle
+				assert.isTrue(
+					[...board.designs.canvas("f").layers.values()].some((each) => each.parent === "card"),
+				)
+				yield* page
+					.expect(Locator.text("“Card” was deleted while you were", { exact: false }))
+					.toExist()
+				yield* page.click(HtmlLocator.role("button", { name: "Bring it back" }))
+				yield* TestClock.adjust("2 seconds")
+				yield* TestHost.settle
+				assert.strictEqual(board.designs.canvas("f").layers.get("card")?.deleted, false)
+			}).pipe(
+				Effect.scoped,
+				Effect.provide(Layer.provideMerge(sent, layer).pipe(Layer.provideMerge(TestClock.layer()))),
+				Effect.runPromise,
+			)
+		})
+	}
 })

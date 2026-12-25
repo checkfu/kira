@@ -184,7 +184,11 @@ export class AddPage extends AppCommand.Service<AddPage>()("kira/AddPage", {
 /** Draws HTML with inline styles at the end of a page or a frame: a paste, or a copy of a layer. */
 export class PasteCanvas extends AppCommand.Service<PasteCanvas>()("kira/PasteCanvas", {
 	args: { id: Id, home: CanvasHome, html: Schema.String },
-	success: CanvasPasted,
+	success: Schema.Struct({
+		...CanvasPasted.fields,
+		/** the layers that stand after it, read when it went into one of them; none for a page */
+		there: Schema.Array(Schema.String),
+	}),
 	error: Failure,
 	invalidates: ({ id }) => edited(id),
 }) {
@@ -193,13 +197,28 @@ export class PasteCanvas extends AppCommand.Service<PasteCanvas>()("kira/PasteCa
 			withClient(
 				(client, keyed) =>
 					({ id, home, html }) =>
-						keyed((key) => landing([id], client.DesignPaste({ id, home, html, key }))),
+						keyed((key) =>
+							landing(
+								[id],
+								Effect.flatMap(client.DesignPaste({ id, home, html, key }), (pasted) =>
+									"parent" in home
+										? Effect.map(client.DesignGet({ id, since: 0 }), ({ layers }) => ({
+												...pasted,
+												there: layers.map((layer) => layer.id),
+											}))
+										: Effect.succeed({ ...pasted, there: [] }),
+								),
+							),
+						),
 			),
 		),
 	).pipe(Layer.provide(InOrder.layer))
 }
 
-/** Draws what is too much for one call, a call after another; answers how many changes were refused. */
+/**
+ * Draws what is too much for one call, a call after another; answers how many changes were refused,
+ * and the layers that stand after the last.
+ */
 export class DrawInParts extends AppCommand.Service<DrawInParts>()("kira/DrawInParts", {
 	args: {
 		id: Id,
@@ -207,7 +226,7 @@ export class DrawInParts extends AppCommand.Service<DrawInParts>()("kira/DrawInP
 		/** where what is drawn was copied from, when it was */
 		pasted: Schema.optional(PastedFrom),
 	},
-	success: Schema.Finite,
+	success: Schema.Struct({ refused: Schema.Finite, there: Schema.Array(Schema.String) }),
 	error: Failure,
 	invalidates: ({ id }) => edited(id),
 }) {
@@ -219,18 +238,20 @@ export class DrawInParts extends AppCommand.Service<DrawInParts>()("kira/DrawInP
 						landing(
 							[id],
 							Effect.map(
-								Effect.forEach(calls, (ops) =>
+								Effect.forEach(calls, (ops, at) =>
 									client.DesignEdit({
 										id,
-										since: Number.MAX_SAFE_INTEGER,
+										since: at === calls.length - 1 ? 0 : Number.MAX_SAFE_INTEGER,
 										ops,
 										...(pasted === undefined ? {} : { pasted }),
 									}),
 								),
-								(answers) =>
-									answers
+								(answers) => ({
+									refused: answers
 										.flatMap(({ outcomes }) => outcomes)
 										.filter((outcome) => outcome !== "applied" && outcome !== "nothing").length,
+									there: (answers.at(-1)?.layers ?? []).map((layer) => layer.id),
+								}),
 							),
 						),
 			),

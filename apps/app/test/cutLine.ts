@@ -18,6 +18,7 @@ const lost = new RpcClientError.RpcClientError({
 export const overLine = <
 	Tag extends
 		| "DesignEdit"
+		| "DesignPaste"
 		| "RowAdd"
 		| "RowCells"
 		| "RowsPaste"
