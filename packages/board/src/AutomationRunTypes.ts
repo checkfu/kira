@@ -327,6 +327,7 @@ export const automationRunType = (): RecordType => ({
 	table: "automation_runs",
 	fields: {},
 	facts: ["state", "ended_how", "spent", "checkfu_run", "waiting_on", "stop_by"],
+	neverPutAway: true,
 })
 
 /** What a run started with, as its page shows it; `theirs`, from a server before every member read it. */

@@ -59,8 +59,11 @@ export interface Actor {
 	readonly via?: string
 }
 
-/** One line of a record's history. A record's page also reads what its milestone was called then. */
-export type ActivityLine = Change & Partial<Pick<ChangeListed, "called">>
+/**
+ * One line of a record's history. A record's page also reads what its milestone was called then, and
+ * whether the board offers an undo of it.
+ */
+export type ActivityLine = Change & Partial<Pick<ChangeListed, "called" | "undo">>
 
 /** An issue as lists show it. */
 export type Issue = IssueListed

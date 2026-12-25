@@ -3,7 +3,7 @@ import { A_BOT_MOST, SKILL_TEXT_MOST, SKILL_WHEN_MOST, skillWrong } from "@kira/
 import type { Skill, SkillLine } from "@kira/board/Skills"
 import type { SkillImportAsked } from "@kira/board/SkillImport"
 import { SkillsImported } from "@kira/board/SkillImport"
-import type { Change } from "@kira/board/Values"
+import type { Change, ChangeOffered } from "@kira/board/Values"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { Command, Component, Router, UiSchema } from "effect/ui"
@@ -557,7 +557,7 @@ export const Skills = Html.component({
 		}
 		const reading = (
 			skill: Skill,
-			history: ReadonlyArray<Change>,
+			history: ReadonlyArray<ChangeOffered>,
 			over: Skill | null,
 			cautions: ReadonlyArray<{ readonly path: string; readonly what: string }>,
 		) => {
@@ -569,7 +569,6 @@ export const Skills = Html.component({
 			)
 			// a person's own words are saved as they are made: one with a source was brought in
 			const brought = skill.source !== null && !skill.by.startsWith("agent_")
-			const undone = new Set(history.flatMap((line) => line.undoes ?? []))
 			return h.section.attrs({ "aria-label": skill.name, ...sx(styles.open) }).children(
 				h.h2.attrs(sx(styles.title)).children(skill.name),
 				h.p.attrs(sx(part.hint)).children(skill.when),
@@ -684,7 +683,7 @@ export const Skills = Html.component({
 									!looking &&
 										line.field !== "created" &&
 										line.undoes === null &&
-										!undone.has(line.seq) &&
+										line.undo &&
 										Button(h, { size: "sm", emphasis: "ghost" })
 											.attrs({
 												"aria-label": `Undo: ${actorName(actors, line)} ${didWords(line, brought)}`,

@@ -3,7 +3,8 @@ import type { Links } from "./Links.ts"
 import type { Milestones } from "./Milestones.ts"
 import type { Records } from "./Records.ts"
 import type { Suggestions } from "./Suggestions.ts"
-import { Change } from "./Values.ts"
+import { ChangeOffered } from "./Values.ts"
+import type { Change } from "./Values.ts"
 
 // What happened to an issue, a project or a doc, as its page lists it: its own lines of history and
 // those of what hangs on it, in the order they were made. A history is kept for good, so a page reads
@@ -18,7 +19,7 @@ const TEXT_LISTED = 2000
 
 /** A line of history as a list shows it. */
 export const ChangeListed = Schema.Struct({
-	...Change.fields,
+	...ChangeOffered.fields,
 	/** a text in `was` or `now` was too long to list: what is there is its beginning */
 	cut: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 	/** a milestone's line: what it was called then, which only its earlier lines say */
@@ -96,7 +97,7 @@ export const makeActivity = (
 	/** Each milestone's line with what it was called then. */
 	const withNames = (lines: ReadonlyArray<Change>): ReadonlyArray<ChangeListed> => {
 		const names = new Map<string, string | null>()
-		return lines.map((line) => {
+		return records.withUndo(lines).map((line) => {
 			const was = listed(line.was)
 			const now = listed(line.now)
 			const cut = JSON.stringify([was, now]).length < JSON.stringify([line.was, line.now]).length

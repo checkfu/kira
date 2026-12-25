@@ -70,6 +70,7 @@ export const workspaceType = (sql: Sql): RecordType => ({
 	name: "workspace",
 	table: WORKSPACE,
 	fields: { prefix: Prefix },
+	neverPutAway: true,
 	// a change, and an undo of it, puts its prefix among those the workspace has had
 	follow: (_row, field, to) => {
 		if (field === "prefix") {

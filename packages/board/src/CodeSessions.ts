@@ -82,6 +82,7 @@ import {
 	RUNS_ON_THE_HOST,
 	Row,
 	STILL_THERE,
+	STOPPED,
 	Unsaid,
 	WAITING_LOOKED_AT,
 	WAITS_TO_START,
@@ -1588,7 +1589,7 @@ export const makeCodeSessions = (
 		stopped: (id: string, actor: Actor, key: string): void => {
 			records.once(key, () => {
 				stoppable(id, actor)
-				records.noted("code_session", id, "stopped", null, null, actor, key)
+				records.noted("code_session", id, STOPPED, null, null, actor, key)
 				return id
 			})
 		},
