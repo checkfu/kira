@@ -11,8 +11,8 @@ import type { DoorCall } from "../src/Door.ts"
 import { ACTOR_HEADER, DOOR_URL_HEADER, handlers, PLAIN_HEADERS, served } from "../src/Handlers.ts"
 import { FIRST_PAGE } from "../src/Designs.ts"
 import { digestOf } from "../src/HookSecret.ts"
-import { dayOf, person } from "../src/Values.ts"
 import { rows } from "../src/Sql.ts"
+import { dayOf, person } from "../src/Values.ts"
 import { memory } from "./sqlite.ts"
 
 // An agent asks to show a design to people outside. A person says yes, and the link is theirs: the
@@ -176,7 +176,7 @@ describe("a public link an agent asks for", () => {
 				{ commands: [{ command: "DesignShare", input: { design: "home" } }] },
 				call(),
 			)
-			assert.deepInclude(many[0], { refused: "NeedsApproval" })
+			assert.include(many[0], { refused: "NeedsApproval" })
 			yield* answered(false)
 			assert.strictEqual(why("DesignShare", { version: 1 }), "NotFound")
 			board.publicLinks.turn(false)

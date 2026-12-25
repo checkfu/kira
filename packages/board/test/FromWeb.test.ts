@@ -53,6 +53,24 @@ describe("pictures and fonts named by a web address", () => {
 		)
 	})
 
+	it("goes through HTML once, however much of it is left open", () => {
+		const many = 100_000
+		const before = performance.now()
+		for (const style of [
+			`url(${" ".repeat(many)}x x`,
+			"url(".repeat(many),
+			"url(&quot;".repeat(many),
+		]) {
+			assert.deepStrictEqual(picturesIn(`<p style="background:${style}">`), [])
+		}
+		// tried again from each place, any one of these alone is minutes
+		assert.isBelow(performance.now() - before, 20_000)
+		assert.deepStrictEqual(
+			picturesIn('<p style="a:url( &quot;/a b.png&quot; ) url( /c.png ) url(&quot;/d.png&quot;)">'),
+			["/a b.png", "/c.png", "/d.png"],
+		)
+	})
+
 	it("goes by a file's first bytes, not its name", () => {
 		assert.strictEqual(kindOfBytes(of(0xff, 0xd8, 0xff, 0xe0), "picture"), "image/jpeg")
 		assert.strictEqual(kindOfBytes(text("wOF2...."), "font"), "font/woff2")

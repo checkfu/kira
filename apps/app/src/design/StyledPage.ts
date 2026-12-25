@@ -1,7 +1,10 @@
 import { Effect, Schema } from "effect"
 import { UiSchema } from "effect/ui"
 import { resolveGiven } from "@kira/board/ResolveGiven"
-import { WEB_PAGE_PATH, WEB_PICTURE_PATH, WebPage, wholeAddress } from "@kira/board/WebPage"
+import { WEB_PAGE_PATH, WEB_PICTURE_PATH, WebPage } from "@kira/board/WebPage"
+import { webHtml } from "@kira/board/CopiedWords"
+import { cleaned, CUT, isBare, webDocument } from "@kira/board/WebPageLaid"
+import { wholeAddress } from "@kira/board/WholeAddress"
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
 import { AppCommand } from "../AppCommand.ts"
 import { call } from "../CodeRun.ts"
@@ -53,7 +56,6 @@ export const leftOut = (left: ReadonlyArray<string>): string | undefined => {
 const WINDOW = { width: 1280, height: 900 }
 /** How long the frame has to lay the page out. */
 const LAID_OUT_WITHIN = "10 seconds"
-const POLICY = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:"
 
 const DRAWN_BY_SCRIPT =
 	"That page draws itself with scripts, which kira doesn't run. Save it from your browser and import the file instead."
@@ -65,122 +67,6 @@ export const WEB_WIDTHS = [
 	{ value: "768", label: "Tablet" },
 	{ value: "390", label: "Phone" },
 ] as const
-/**
- * The most elements of a page that are brought in: past them it is cut, from its end. A design is
- * kept whole in one row of 1 MB (VERSION_BYTES), which holds about 2,000 layers of a page.
- */
-const ELEMENTS_MOST = 1500
-const CUT = "what is further down than its first 1,500 layers"
-
-const lastPart = (address: string) =>
-	decodeURI(address.replace(/[?#].*$/u, ""))
-		.split("/")
-		.at(-1) ?? ""
-
-/** An address on another site, or a picture written into the page: kept as it is. */
-const ELSEWHERE = /^(?:https?:|data:image\/)/iu
-const URL_CALL = /url\(\s*(["']?)(.*?)\1\s*\)/giu
-/** An address that is no picture's: what the resolver takes for one that is missing. */
-const NOWHERE = "about:blank"
-
-/** A picture's address where a page puts one off until it is scrolled to, or offers it in sizes. */
-const putOff = (image: Element): string | null => {
-	const sized = image.getAttribute("srcset") ?? image.getAttribute("data-srcset")
-	const [first = ""] = (sized ?? "").trim().split(/,?\s+/u)
-	return image.getAttribute("data-src") ?? (first === "" ? null : first)
-}
-
-/** A page of the web with each picture asked for where it stands, and nothing waiting to be seen. */
-const settled = (page: Document) => {
-	for (const image of page.querySelectorAll("img")) {
-		const src = image.getAttribute("src")?.trim() ?? ""
-		const later = src === "" || src.startsWith("data:") ? putOff(image) : null
-		if (later !== null) {
-			image.setAttribute("src", later)
-		}
-		image.removeAttribute("loading")
-	}
-}
-
-/** Takes the end of a page off, in the order it is read, until it has no more elements than that. */
-const cutTo = (page: Document, most: number): boolean => {
-	const all = page.body.querySelectorAll("*:not(svg *)")
-	for (let at = all.length - 1; at >= most; at -= 1) {
-		all[at]?.remove()
-	}
-	return all.length > most
-}
-
-/** The page with only what a layout needs: no script, nothing to fetch, its own files put in. */
-const cleaned = (
-	page: Document,
-	sheets: ReadonlyMap<string, string>,
-	pictures: ReadonlyMap<string, string>,
-	/** where its own addresses are told from, for a page of the web */
-	base: string | undefined,
-): string => {
-	const onTheWeb = (address: string | undefined) =>
-		address === undefined ? undefined : (pictures.get(address) ?? address)
-	const addressOf = (written: string): string | undefined =>
-		base !== undefined && !/^(?:data|about):/iu.test(written)
-			? onTheWeb(wholeAddress(written, base))
-			: ELSEWHERE.test(written)
-				? written
-				: written.startsWith("//")
-					? `https:${written}`
-					: pictures.get(lastPart(written))
-	const styled = (css: string) =>
-		css.replaceAll(URL_CALL, (_whole, _quote, written: string) =>
-			written.startsWith("#") ? "none" : `url("${addressOf(written) ?? NOWHERE}")`,
-		)
-	const used = new Set<string>()
-	for (const link of page.querySelectorAll("link")) {
-		const name = lastPart(link.getAttribute("href") ?? "")
-		const sheet = sheets.get(name)
-		if (link.relList.contains("stylesheet") && sheet !== undefined) {
-			used.add(name)
-			const style = page.createElement("style")
-			style.textContent = sheet
-			link.replaceWith(style)
-		} else {
-			link.remove()
-		}
-	}
-	// a sheet given that the page doesn't name is still for it
-	for (const [name, sheet] of sheets) {
-		if (!used.has(name)) {
-			const style = page.createElement("style")
-			style.textContent = sheet
-			page.head.append(style)
-		}
-	}
-	page.querySelectorAll("script, base, meta, noscript, picture > source").forEach((each) => {
-		each.remove()
-	})
-	for (const style of page.querySelectorAll("style")) {
-		style.textContent = styled(style.textContent)
-	}
-	for (const each of page.querySelectorAll("[style]")) {
-		each.setAttribute("style", styled(each.getAttribute("style") ?? ""))
-	}
-	for (const each of page.querySelectorAll("[src], [srcset], [data], [poster]")) {
-		const address = each.matches("img")
-			? addressOf((each.getAttribute("src") ?? "").trim())
-			: undefined
-		for (const name of ["src", "srcset", "data", "poster"]) {
-			each.removeAttribute(name)
-		}
-		if (address !== undefined) {
-			each.setAttribute("src", address)
-		}
-	}
-	const policy = page.createElement("meta")
-	policy.setAttribute("http-equiv", "Content-Security-Policy")
-	policy.setAttribute("content", POLICY)
-	page.head.prepend(policy)
-	return `<!doctype html>${page.documentElement.outerHTML}`
-}
-
 /** A frame that lays a page out where nobody sees it, there while it is being read. */
 const laidOut = (source: string, width: number) =>
 	Effect.acquireRelease(
@@ -218,14 +104,6 @@ const asData = (file: Blob) =>
 const wordsOf = (file: File) =>
 	Effect.tryPromise({ try: () => file.text(), catch: () => "unread" as const })
 
-/** What of a page of the web is brought in: its document as far as it goes, and if there was more. */
-const webDocument = (html: string) => {
-	const page = new DOMParser().parseFromString(html, "text/html")
-	const cut = cutTo(page, ELEMENTS_MOST)
-	settled(page)
-	return { page, cut }
-}
-
 const resolved = (
 	html: string,
 	{
@@ -260,8 +138,7 @@ const resolved = (
 						: webDocument(html)
 				return {
 					cut: shorter,
-					// what a page's own scripts would draw is not in it
-					empty: held.body.textContent.trim() === "" && held.querySelector("img, svg") === null,
+					empty: isBare(held),
 					source: cleaned(held, sheets, pictures, base),
 				}
 			},
@@ -280,7 +157,8 @@ const resolved = (
 			catch: () => "unread" as const,
 		})
 		return PageRead.Resolved({
-			html: read.html,
+			// the words of a page of the web are a stranger's, and the design says so
+			html: base === undefined ? read.html : webHtml(read.html),
 			left: [...read.left, ...(cut ? [CUT] : [])],
 			whole,
 		})
