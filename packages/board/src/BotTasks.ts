@@ -1134,6 +1134,28 @@ export const makeBotTasks = (
 			),
 
 		/**
+		 * Who, other than its person, has a bot at work now: whoever wrote the messages it was woken for,
+		 * and whoever gave it an issue. Its door can't tell one such chat from another, so of all of them.
+		 */
+		wokenBy: (bot: string): ReadonlyArray<string> =>
+			rows(
+				sql,
+				Schema.Struct({ who: Schema.String }),
+				`SELECT m.author AS who FROM code_sessions c
+				JOIN bot_mentions n ON n.bot = c.bot AND n.at <= c.named_at AND (n.seen_at IS NULL OR n.seen_at >= c.created_at)
+				JOIN messages m ON m.id = n.message
+				WHERE c.bot = ?1 AND c.personal = 0 AND c.woken_at IS NOT NULL AND c.failure IS NULL AND m.author <> c.owner
+				UNION
+				SELECT COALESCE(g.on_behalf, g.by) FROM code_sessions c
+				JOIN changes g ON g.seq = (SELECT MAX(seq) FROM changes
+					WHERE type = 'issue' AND record = c.issue AND field = 'delegate' AND at <= c.created_at)
+				WHERE c.bot = ?1 AND c.personal = 0 AND c.woken_at IS NOT NULL AND c.failure IS NULL
+					AND COALESCE(g.on_behalf, g.by) <> c.owner
+				ORDER BY 1`,
+				bot,
+			).map(({ who }) => who),
+
+		/**
 		 * Whether any chat kira woke its bot in (a task's time, a coding session it started stopping)
 		 * still waits for the bot's answer: started yet or not, not refused.
 		 */

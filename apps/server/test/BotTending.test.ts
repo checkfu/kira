@@ -1717,7 +1717,7 @@ describe("what a shared bot is told in a teammate's conversation", () => {
 	it("says in one that somebody else woke whom it acts for, and offers nothing kept of theirs", () => {
 		const woken = bareSystem({ name: "Max", instructions: "", owner: "Ada", person: null })
 		assert.include(woken, '"your person" is Ada')
-		assert.include(woken, "Somebody other than Ada started this conversation")
+		assert.include(woken, "messages or an issue that are not all from Ada")
 		assert.include(woken, "You have nothing of Ada's own here")
 		assert.notInclude(woken, "conversations: true")
 		assert.notInclude(woken, "outputs/kept")
