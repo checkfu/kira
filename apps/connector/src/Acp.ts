@@ -22,6 +22,7 @@ import * as Scope from "effect/Scope"
 import * as Exit from "effect/Exit"
 import * as Stream from "effect/Stream"
 import type { AttachedItem } from "@kira/wire/Machine"
+import { withOneMore } from "./ToolServers.ts"
 import type { AgentServer } from "./ToolServers.ts"
 import { attachedBlock } from "@kira/wire/Machine"
 import type { ProbeResult } from "@kira/wire/MachineApi"
@@ -156,25 +157,33 @@ interface AgentAbout {
 }
 
 /** kira's door for one session: where it is, and the key made for that session. */
-export interface KiraTools {
+export interface KiraKey {
 	readonly url: string
 	readonly key: string
 }
 
+/** That door as the session's agent is given it, under a name. */
+export interface KiraTools extends KiraKey {
+	readonly name: string
+}
+
+/**
+ * What a coding session's agent calls that door. Never "kira": that is what a person is told to call
+ * their own, signed in as them, and an agent keeps one of a name. Codex's keeps the person's, so the
+ * session would act as its person and not on its own key.
+ */
+export const SESSION_SERVER = "kira_session"
+
 /** The tool servers a session is given at its start: kira's own, and its project's. */
-const mcpServersOf = (tools: KiraTools | null, servers: ReadonlyArray<AgentServer>) => [
-	...(tools === null
-		? []
-		: [
-				{
-					type: "http",
-					name: "kira",
-					url: tools.url,
-					headers: [{ name: "Authorization", value: `Bearer ${tools.key}` }],
-				},
-			]),
-	...servers,
-]
+const mcpServersOf = (tools: KiraTools | null, servers: ReadonlyArray<AgentServer>) =>
+	tools === null
+		? servers
+		: withOneMore(servers, {
+				type: "http",
+				name: tools.name,
+				url: tools.url,
+				headers: [{ name: "Authorization", value: `Bearer ${tools.key}` }],
+			})
 
 /** How long hello or a session may take. A turn itself takes as long as it takes: its
  * person sees it move, and the agent's death ends a hung one. */

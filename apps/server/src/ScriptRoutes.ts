@@ -54,16 +54,19 @@ const answered = <A, R>(answer: Effect.Effect<A, Refused, R>) =>
 		Effect.map((body) =>
 			HttpServerResponse.jsonUnsafe(body, { headers: { "cache-control": "no-store" } }),
 		),
-		Effect.catch((refused) =>
+		Effect.catch((error) =>
 			Effect.succeed(
 				HttpServerResponse.jsonUnsafe(
-					{ error: refused.message, refused: refused.tag },
-					{ status: REFUSAL_STATUS[refused.tag] },
+					{ error: error.message, refused: error.tag },
+					{ status: REFUSAL_STATUS[error.tag] },
 				),
 			),
 		),
 		answeringFault("scripts: a call failed", "kira couldn't do that."),
 	)
+
+/** A part of the path, as the router read it. */
+const part = (name: string) => Effect.map(HttpRouter.params, (params) => params[name] ?? "")
 
 export const makeScriptRoutes = (
 	board: Board,
@@ -90,9 +93,6 @@ export const makeScriptRoutes = (
 			}
 		})
 	}).pipe(Effect.provide(SecureRandom.layerWebCrypto))
-
-	/** A part of the path, as the router read it. */
-	const part = (name: string) => Effect.map(HttpRouter.params, (params) => params[name] ?? "")
 
 	/** A message to a bot, by the act that sends it: its conversation's id, and where its person opens it. */
 	const sent = (command: "BotAsk" | "BotSay", to: "bot" | "chat", name: string) =>

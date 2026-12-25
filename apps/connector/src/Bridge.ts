@@ -95,8 +95,8 @@ import type { ArchiveScripts } from "./ArchiveScripts.ts"
 import { BrowserError } from "./BrowserPipe.ts"
 import type { Browsers } from "./Browsers.ts"
 import type { Arranging } from "./Arranging.ts"
-import { makeAcp } from "./Acp.ts"
-import type { AcpError, KiraTools } from "./Acp.ts"
+import { makeAcp, SESSION_SERVER } from "./Acp.ts"
+import type { AcpError, KiraKey } from "./Acp.ts"
 import { serversFor, withOneMore } from "./ToolServers.ts"
 import type { Variables } from "./ToolServers.ts"
 import { forgetKept, readKept, runAcpSession, writeKept } from "./AcpSessions.ts"
@@ -203,7 +203,7 @@ export interface Kira {
 	/** How far making a session's worktree ready is. Left out, no setup is run here. */
 	readonly setup?: (session: string, state: SetupState) => Effect.Effect<void, KiraError>
 	/** kira's door for a session its person gave kira's tools, with a key made now. Left out, none is given them. */
-	readonly tools?: (session: string) => Effect.Effect<KiraTools, KiraError>
+	readonly tools?: (session: string) => Effect.Effect<KiraKey, KiraError>
 }
 
 export interface BridgeOptions {
@@ -626,6 +626,10 @@ export const makeBridge = (
 									tools:
 										session.tools === true && kira.tools !== undefined
 											? kira.tools(session.id).pipe(
+													Effect.map((given) => ({
+														...given,
+														name: session.bot === undefined ? SESSION_SERVER : "kira",
+													})),
 													// a key kira would not make leaves the session without its tools, said here
 													Effect.catch((error) =>
 														Console.log(

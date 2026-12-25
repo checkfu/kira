@@ -111,14 +111,21 @@ export const offeredOf = (
 	return { app: entry.id, name: entry.name, address: entry.domain ?? entry.name }
 }
 
+/** An address as a browser writes it, so one typed without its last slash is the same. */
+const written = (address: string) => (URL.canParse(address) ? new URL(address).href : address)
+
+const stillOpen = (row: Row): Row => {
+	if (row.ended !== null) {
+		throw refusal("Changed", "This offer was answered already.")
+	}
+	return row
+}
+
 export const makeConnectionOffers = (
 	sql: Sql,
 	hosted: Pick<HostedBots, "get">,
 	connections: Pick<Connections, "get" | "list" | "listForBot" | "attach">,
 ) => {
-	/** An address as a browser writes it, so one typed without its last slash is the same. */
-	const written = (address: string) => (URL.canParse(address) ? new URL(address).href : address)
-
 	/** Whether a connection is to what was offered. */
 	const isTo = (offered: Pick<Offered, "app" | "address">, connection: Connection): boolean =>
 		connection.state !== "disconnected" &&
@@ -148,13 +155,6 @@ export const makeConnectionOffers = (
 		}
 		return found
 	}
-	const stillOpen = (row: Row): Row => {
-		if (row.ended !== null) {
-			throw refusal("Changed", "This offer was answered already.")
-		}
-		return row
-	}
-
 	const link = (id: string, connection: Pick<Connection, "id" | "state">, at: number) =>
 		sql.run(
 			"UPDATE connection_offers SET connection = ?, ended = ?, ended_at = ? WHERE id = ?",

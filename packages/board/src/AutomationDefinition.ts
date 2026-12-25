@@ -869,6 +869,8 @@ export interface Checking {
 		connection: string | null,
 		action: ToolAction | null,
 		input: unknown,
+		/** whom the run acts as; absent, not asked */
+		person: string | undefined,
 	) => string | null
 	/** Whether a channel of this id stands and is everyone's, to tell how runs end; absent, not asked. */
 	readonly channelOpen?: (id: string) => boolean
@@ -1070,6 +1072,25 @@ const QUESTION_MOST = 4096
  * once the board holds them.
  */
 
+/** The steps that act as the automation's bot, with its connections, its model and its name. */
+const AS_ITS_BOT: ReadonlySet<Step["kind"]> = new Set(["tool", "act", "decide"])
+
+/**
+ * Why a step may not act as the automation's bot, or null: a bot is one person's, and what it holds
+ * is theirs, so it serves only a run that acts as them. (An agent or chat step may name a bot of its
+ * own, and is asked about that one.)
+ */
+export const othersBotProblem = (
+	step: Step,
+	bot: string,
+	{ owner, botOwner }: Pick<Checking, "owner" | "botOwner">,
+): string | null => {
+	const its = AS_ITS_BOT.has(step.kind) && bot !== "" ? botOwner?.(bot) : undefined
+	return its === undefined || owner === undefined || emailOf(its) === emailOf(owner)
+		? null
+		: "It acts as the automation's bot, which is someone else's. A run acts as one person: pick a bot of the person it runs as."
+}
+
 export const problemsOf = (definition: Definition, checking: Checking): ReadonlyArray<Problem> => {
 	const problems: Array<Problem> = []
 	if (definition.trigger.kind === "manual" && definition.trigger.inputs !== undefined) {
@@ -1234,10 +1255,20 @@ export const problemsOf = (definition: Definition, checking: Checking): Readonly
 				checking.toolProblem === undefined
 					? `A tool step calls a connected app: ${NO_APPS}`
 					: // with no bot named only the workspace's connections are the step's to call
-						checking.toolProblem(definition.bot, step.connection, actionOfStep(step), step.input)
+						checking.toolProblem(
+							definition.bot,
+							step.connection,
+							actionOfStep(step),
+							step.input,
+							checking.owner,
+						)
 			if (why !== null) {
 				problems.push({ step: name, why })
 			}
+		}
+		const theirs = othersBotProblem(step, definition.bot, checking)
+		if (theirs !== null) {
+			problems.push({ step: name, why: theirs })
 		}
 		// a step left blank saves and turns on, and then fails every run, or is refused when it is sent
 		if (step.kind === "agent" && step.prompt.trim() === "") {

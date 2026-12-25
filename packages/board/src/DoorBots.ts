@@ -1,10 +1,13 @@
-import { unseenWritten } from "./Approvals.ts"
+import { cardOf } from "./Approvals.ts"
+import { linesOf } from "./ApprovalWords.ts"
 import type { Board } from "./Board.ts"
 import { dollars } from "./BotBudgets.ts"
 import { siblingIdOf } from "./BotSiblings.ts"
 import { priceAsked } from "./DoorModels.ts"
 import { Acts, decode } from "./DoorSchemas.ts"
 import type { Command, DoorCall } from "./DoorSchemas.ts"
+import type { BotSiblingChange, HostedBot } from "./HostedBots.ts"
+import type { Actor } from "./Values.ts"
 
 // What a bot asks its person before it makes, changes or retires another of their bots: always,
 // trusted or not, and the whole of it on the card (BotSiblings.ts says what it may not ask at all).
@@ -20,8 +23,6 @@ interface BotAsked {
 	readonly shown: string
 }
 
-const onOneLine = (text: string) => unseenWritten(text.replaceAll(/\s+/gu, " "))
-
 /** Two texts as one, line by line: what goes, what comes in its place, and what stays around it. */
 const changedLines = (before: string, after: string): string => {
 	const [was, now] = [before.split("\n"), after.split("\n")]
@@ -35,7 +36,7 @@ const changedLines = (before: string, after: string): string => {
 		end += 1
 	}
 	const marked = (mark: string, lines: ReadonlyArray<string>) =>
-		lines.map((line) => `${mark} ${unseenWritten(line)}`)
+		lines.map((line) => `${mark} ${line}`)
 	return [
 		...marked(" ", now.slice(0, top)),
 		...marked("-", was.slice(top, was.length - end)),
@@ -44,16 +45,85 @@ const changedLines = (before: string, after: string): string => {
 	].join("\n")
 }
 
-const card = (
-	fields: ReadonlyArray<readonly [label: string, value: string | null | undefined]>,
-	text?: string,
-): string =>
+/** A bot's new instructions on its card: what goes of the ones it has, and what comes. */
+export const instructionsCard = (now: string, to: string): string =>
+	cardOf([["What it should do", "- goes, + comes"]], changedLines(now, to.trim()))
+
+type Field = readonly [label: string, value: string | null]
+
+// What a card says of a bot as it stands. These lines are read again as the yes is given: a limit
+// may have been taken off since, or a bot shared.
+
+const limitField = (
+	board: Pick<Board, "botBudgets">,
+	maker: Pick<HostedBot, "id" | "name">,
+): Field => {
+	const limit = board.botBudgets.limitOf(maker.id)
+	return [
+		"Limit",
+		limit === null
+			? `None, as ${maker.name} has none`
+			: `${dollars(limit)} a month of its own, as ${maker.name} has`,
+	]
+}
+
+const sharedFields = (
+	to: Pick<HostedBot, "shared">,
+	now: BotSiblingChange,
+): ReadonlyArray<Field> => [
 	[
-		...fields.flatMap(([label, value]) =>
-			value === undefined || value === null ? [] : [`${label}: ${onOneLine(value)}`],
+		"Shared",
+		to.shared && (now.name !== undefined || now.emoji !== undefined || now.model !== undefined)
+			? "Your teammates use it too: what it is called, looks like and runs on changes for them at once"
+			: null,
+	],
+	[
+		"What it should do",
+		now.instructions === undefined
+			? null
+			: to.shared
+				? "Kept as a draft until you publish it, as it is shared. - goes, + comes"
+				: "- goes, + comes",
+	],
+]
+
+const retireField = (to: Pick<HostedBot, "shared">): Field => [
+	"Shared",
+	to.shared ? "Your teammates use it too: it stops for them as well" : null,
+]
+
+const changeOf = (board: Pick<Board, "siblings">, input: unknown, actor: Actor) => {
+	const { bot, look, base, ...given } = decode(Acts.BotChange.input, input)
+	return {
+		base,
+		...board.siblings.planChange(
+			bot,
+			{ ...given, base, ...(look === undefined ? {} : { emoji: look }) },
+			actor,
 		),
-		...(text === undefined ? [] : ["", text]),
-	].join("\n")
+	}
+}
+
+/** The lines of a card its yes rests on, as they would be written now. */
+export const botRests = (
+	board: Pick<Board, "siblings" | "botBudgets">,
+	command: BotCommand,
+	input: unknown,
+	actor: Actor,
+): ReadonlyArray<string> => {
+	switch (command) {
+		case "BotMake":
+			return linesOf(cardOf([limitField(board, board.siblings.planMake(actor))])).head
+		case "BotChange": {
+			const { to, now } = changeOf(board, input, actor)
+			return linesOf(cardOf(sharedFields(to, now))).head
+		}
+		case "BotRetire": {
+			const to = board.siblings.planRetire(decode(Acts.BotRetire.input, input).bot, actor)
+			return linesOf(cardOf([retireField(to)])).head
+		}
+	}
+}
 
 /** What its person is asked; undefined where there is nothing to ask, as the command changes nothing more. */
 export const botAsked = (
@@ -70,7 +140,6 @@ export const botAsked = (
 			}
 			const given = decode(Acts.BotMake.input, input)
 			const maker = board.siblings.planMake(actor)
-			const limit = board.botBudgets.limitOf(maker.id)
 			const price = priceAsked(
 				given.model === undefined ? [] : [given.model],
 				null,
@@ -80,31 +149,21 @@ export const botAsked = (
 			return {
 				input: JSON.stringify(given),
 				does: "make a new bot",
-				shown: card(
+				shown: cardOf(
 					[
 						["Name", given.name],
 						["Look", given.look],
 						["Model", given.model],
 						["Price", price],
-						[
-							"Limit",
-							limit === null
-								? `None, as ${maker.name} has none`
-								: `${dollars(limit)} a month of its own, as ${maker.name} has`,
-						],
+						limitField(board, maker),
 						["Starts with", "No apps, no changes in kira, and a yes from you before each step"],
 					],
-					unseenWritten(given.instructions),
+					given.instructions,
 				),
 			}
 		}
 		case "BotChange": {
-			const { bot, look, base, ...given } = decode(Acts.BotChange.input, input)
-			const { to, told, now } = board.siblings.planChange(
-				bot,
-				{ ...given, base, ...(look === undefined ? {} : { emoji: look }) },
-				actor,
-			)
+			const { base, to, told, now } = changeOf(board, input, actor)
 			if (Object.keys(now).length === 0) {
 				return undefined
 			}
@@ -125,7 +184,7 @@ export const botAsked = (
 					base: now.instructions === undefined ? undefined : base,
 				}),
 				does: `change ${to.name}`,
-				shown: card(
+				shown: cardOf(
 					[
 						["Bot", to.name],
 						["Runs on", to.engine === null ? null : `Your own computer, with ${to.engine.name}`],
@@ -133,21 +192,7 @@ export const botAsked = (
 						["Look", now.emoji],
 						["Model", now.model],
 						["Price", price],
-						[
-							"Shared",
-							to.shared &&
-							(now.name !== undefined || now.emoji !== undefined || now.model !== undefined)
-								? "Your teammates use it too: what it is called, looks like and runs on changes for them at once"
-								: null,
-						],
-						[
-							"What it should do",
-							now.instructions === undefined
-								? null
-								: to.shared
-									? "Kept as a draft until you publish it, as it is shared. - goes, + comes"
-									: "- goes, + comes",
-						],
+						...sharedFields(to, now),
 					],
 					now.instructions === undefined ? undefined : changedLines(told, now.instructions),
 				),
@@ -158,9 +203,9 @@ export const botAsked = (
 			return {
 				input: JSON.stringify({ bot: to.id }),
 				does: `retire ${to.name}`,
-				shown: card([
+				shown: cardOf([
 					["Bot", to.name],
-					["Shared", to.shared ? "Your teammates use it too: it stops for them as well" : null],
+					retireField(to),
 					["Then", "It does nothing more. You can bring it back from your bots"],
 				]),
 			}

@@ -2,11 +2,11 @@ import type { RowOpen } from "@kira/board/DataTables"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { Html } from "effect/ui/html"
-import { AsyncResult } from "effect/reactivity"
 import { RowsOpenOf } from "./Kira.ts"
 import { rowHref } from "./routes.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, density, font } from "./ui/uicontext/components/tokens.stylex.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 // A person's open rows, under their issues: rows of any table assigned to them whose status is
 // still to do or doing, so open work is one place whether it is an issue or a row. Nothing shows
@@ -66,10 +66,7 @@ export const OpenRows = Html.component({
 	init: () => ({}),
 	update: ($) => $.model,
 	view: (h) => {
-		const rows = Option.getOrElse(
-			AsyncResult.value(h.queries.rows),
-			(): ReadonlyArray<RowOpen> => [],
-		)
+		const rows = Option.getOrElse(stillOpen(h.queries.rows), (): ReadonlyArray<RowOpen> => [])
 		return rows.length === 0
 			? h.div.attrs({ hidden: "" })
 			: h.section

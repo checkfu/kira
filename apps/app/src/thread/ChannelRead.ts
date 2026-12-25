@@ -1,9 +1,10 @@
 import type { PageFrom } from "@kira/board/Messages"
 import { Option, Schema } from "effect"
-import { AsyncResult } from "effect/reactivity"
+import type { AsyncResult } from "effect/reactivity"
 import type { Component } from "effect/ui"
 import type { ChannelPages, Thread } from "../Kira.ts"
 import type { Message } from "./Messages.ts"
+import { stillOpen } from "../StillOpen.ts"
 
 // What a channel's screen has read of it: the pages going out both ways from where the visit
 // starts, as one list in time order.
@@ -42,8 +43,8 @@ export interface ChannelRead {
 
 /** The pages of both ways as one list. From the newest there is no newer way, and it is not asked. */
 export const channelRead = (from: PageFrom, older: Pages, newer: Pages): ChannelRead => {
-	const before = Option.getOrUndefined(AsyncResult.value(older))
-	const after = Option.getOrUndefined(AsyncResult.value(newer))
+	const before = Option.getOrUndefined(stillOpen(older))
+	const after = Option.getOrUndefined(stillOpen(newer))
 	const settled = before !== undefined && (after !== undefined || from._tag === "Newest")
 	return {
 		settled,
@@ -59,7 +60,7 @@ export const channelRead = (from: PageFrom, older: Pages, newer: Pages): Channel
 export const threadOf = (
 	thread: AsyncResult.AsyncResult<Component.InfiniteData<typeof Thread>, unknown>,
 ): ReadonlyArray<Message> =>
-	Option.match(AsyncResult.value(thread), {
+	Option.match(stillOpen(thread), {
 		onNone: () => [],
 		onSome: ({ items }) =>
 			items.toSorted((a, b) => a.createdAt - b.createdAt || (a.id < b.id ? -1 : 1)),
@@ -68,8 +69,7 @@ export const threadOf = (
 /** What is left of something read a page at a time; nothing, until its first page is here. */
 export const leftOf = (
 	read: AsyncResult.AsyncResult<{ readonly more: { readonly _tag: Left } }, unknown>,
-): Left =>
-	Option.match(AsyncResult.value(read), { onNone: () => "End", onSome: (r) => r.more._tag })
+): Left => Option.match(stillOpen(read), { onNone: () => "End", onSome: (r) => r.more._tag })
 
 /** A page is asked for when there is one and it is not on its way; one that failed is asked again. */
 export const asksFor = (left: Left): boolean => left === "Available" || left === "Failed"

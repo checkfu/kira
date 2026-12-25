@@ -384,6 +384,28 @@ describe("a bot that sets up its person's other bots", () => {
 		assert.deepStrictEqual(asked("2"), [true, true])
 	})
 
+	it("does nothing on a yes to a card whose limit or sharing has changed since", () => {
+		const { b, door, call, yes, names } = setUp()
+		b.hosted.edit(MAX, { limit: 5_000_000 }, person(ADA, 5))
+		refusedAs(() => door.act({ command: "BotMake", input: NOTES, key: "m" }, call()))
+		b.hosted.edit(MAX, { limit: null }, person(ADA, T0))
+		assert.strictEqual(yes().state, "failed")
+		assert.sameMembers(names(), ["Max", "Owl"])
+		for (const [key, ask] of [
+			["c", { command: "BotChange", input: { bot: "Owl", name: "Heron" } }],
+			["r", { command: "BotRetire", input: { bot: "Owl" } }],
+		] as const) {
+			b.hosted.edit(OWL, { shared: false }, person(ADA, T0))
+			assert.strictEqual(
+				refusedAs(() => door.act({ ...ask, key }, call())),
+				"NeedsApproval",
+			)
+			b.hosted.edit(OWL, { shared: true }, person(ADA, T0))
+			assert.strictEqual(yes().state, "failed")
+		}
+		assert.sameMembers(names(), ["Max", "Owl"])
+	})
+
 	for (const [how, hand] of [
 		[
 			"a watch started a chat of its own with",

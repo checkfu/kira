@@ -14,6 +14,7 @@ import { ChoicePicker, choicePickerStyle } from "./ui/uicontext/components/Choic
 import { only } from "./ui/uicontext/components/Emit.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, corner, density, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 const styles = stylex.create({
 	trigger: {
@@ -105,7 +106,7 @@ export const StartFromPicker = Html.component({
 		Closed: ($) => $.evolve({ open: false }),
 		Typed: ($, { query }) => $.evolve({ query }),
 		Picked: ($, { place }) => {
-			const pulls = Option.getOrElse(AsyncResult.value($.queries.pulls), () => [])
+			const pulls = Option.getOrElse(stillOpen($.queries.pulls), () => [])
 			const pull = pulls.find(({ number }) => place === `#${number}`)
 			return $.set({ open: false, query: "" }).emit(
 				StartFromEvents.Picked({ place, fork: pull?.fork ?? null }),
@@ -115,10 +116,10 @@ export const StartFromPicker = Html.component({
 	view: (h, model) => {
 		const { machine, place } = h.props
 		const { pulls, branches } = h.queries
-		const told = Option.getOrUndefined(AsyncResult.value(branches))
+		const told = Option.getOrUndefined(stillOpen(branches))
 		const items = startChoices(
 			{
-				pulls: Option.getOrElse(AsyncResult.value(pulls), () => []),
+				pulls: Option.getOrElse(stillOpen(pulls), () => []),
 				branches: told?._tag === "Listed" ? told.branches : [],
 			},
 			place,

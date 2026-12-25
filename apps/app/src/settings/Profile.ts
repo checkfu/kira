@@ -1,7 +1,6 @@
 import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { Effect, Option, Schema } from "effect"
-import { AsyncResult } from "effect/reactivity"
 import { READ_BACK } from "../Archiving.ts"
 import { failureText, GetMe, People, peopleOf, RenameMe } from "../Kira.ts"
 import { Input } from "../ui/uicontext/components/FormControls.ts"
@@ -11,6 +10,7 @@ import { labels as wordsOf } from "../ui/uicontext/components/locale/labels.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { profileLabels } from "./locale/en/profile.ts"
 import { header, part, row } from "./parts.ts"
+import { stillOpen } from "../StillOpen.ts"
 
 const { t: say } = wordsOf(profileLabels)
 
@@ -96,7 +96,7 @@ export const Profile = Html.component({
 			},
 		}),
 	view: (h, model) => {
-		const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))
+		const me = Option.getOrUndefined(stillOpen(h.queries.me))
 		const name =
 			me === undefined
 				? ""

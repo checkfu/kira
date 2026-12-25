@@ -19,6 +19,7 @@ import { Input } from "./ui/uicontext/components/FormControls.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, corner, family, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 // A project's run script in a session on a person's machine, for its owner: Run, which becomes Stop,
 // in the session's header, and a panel with what the script wrote and where the app answers. The
@@ -157,7 +158,7 @@ export class RunLogOf extends Query.StreamService<RunLogOf>()("kira/RunLogOf", {
 
 /** Which log to follow, as the session's run stands: none before its script began. */
 export const runLogWanted = (id: string, shown: AsyncResult.AsyncResult<RunShown, string>) => {
-	const read = Option.getOrUndefined(AsyncResult.value(shown))
+	const read = Option.getOrUndefined(stillOpen(shown))
 	const run = read?.run ?? null
 	// what it wrote is its owner's alone to read
 	return read?.yours !== true ||
@@ -471,7 +472,7 @@ export const RunButtons = Html.component({
 		})
 	},
 	view: (h, { sending }) => {
-		const shown = Option.getOrUndefined(AsyncResult.value(h.queries.run))
+		const shown = Option.getOrUndefined(stillOpen(h.queries.run))
 		const { open, over, up } = h.props
 		// anyone else has only the app to look at, and only where its owner shares it
 		if (shown === undefined || !(shown.yours || isShared(shown) || open === "preview")) {
@@ -602,7 +603,7 @@ export const RunPanel = Html.component({
 		}),
 	view: (h, { filter, picked }) => {
 		const { machine, up, writes } = h.props
-		const shown = Option.getOrUndefined(AsyncResult.value(h.queries.run))
+		const shown = Option.getOrUndefined(stillOpen(h.queries.run))
 		if (shown === undefined) {
 			return h.p
 				.attrs({ role: "status", ...sx(styles.words) })
@@ -613,9 +614,7 @@ export const RunPanel = Html.component({
 		const { instead, run, script } = shown
 		const state = run?.state
 		const heard =
-			run === null
-				? NOTHING_HEARD
-				: Option.getOrElse(AsyncResult.value(h.queries.log), () => NOTHING_HEARD)
+			run === null ? NOTHING_HEARD : Option.getOrElse(stillOpen(h.queries.log), () => NOTHING_HEARD)
 		// one whose machine started again since is told by the end of it that kira was sent
 		const wrote =
 			heard.lines.length === 0 && state?._tag === "Over" && state.output !== ""
