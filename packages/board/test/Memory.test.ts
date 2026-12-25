@@ -440,6 +440,50 @@ describe("what a bot's person does with its notes", () => {
 		)
 	})
 
+	it("stands: the bot writes over what its person changed or dropped only once it read it", () => {
+		const { board, act, call } = setUp()
+		let key = 0
+		const run = (command: "Remember" | "Recall", input: Record<string, string>) =>
+			act({ command, input: { path: "a.md", ...input }, key: `s${(key += 1)}` }, call())
+		run("Remember", { text: "Calls on Fridays." })
+		run("Remember", { text: "Calls on Fridays, short." })
+		const base = digestOf("Calls on Fridays, short.")
+		board.botNotes.save(CLAUDE, "a.md", "Calls on Mondays.", base, person(ADA, AT))
+		const late = { text: "Calls on Fridays, short, by phone." }
+		assert.strictEqual(
+			doorTag(() => run("Remember", late)),
+			"Changed",
+		)
+		assert.strictEqual(
+			doorTag(() => run("Remember", { ...late, base })),
+			"Changed",
+		)
+		const read = run("Recall", {})
+		assert.strictEqual(read.done, "Calls on Mondays.")
+		run("Remember", { text: "Calls on Mondays, by phone.", base: read.base ?? "" })
+		// its own words again: no base is asked for
+		run("Remember", { text: "Calls on Mondays, by video." })
+		board.botNotes.drop(CLAUDE, "a.md", person(ADA, AT))
+		assert.include(
+			doorReason(() => run("Remember", late)),
+			"may have dropped it",
+		)
+		assert.isUndefined(board.botNotes.get(CLAUDE, ADA, "a.md"))
+		run("Remember", { ...late, base: "" })
+		assert.strictEqual(board.botNotes.get(CLAUDE, ADA, "a.md")?.text, late.text)
+	})
+
+	it("lists a long note by its beginning, with its whole size", () => {
+		const { board, call } = setUp()
+		const text = `\n# Long\n${"x".repeat(5000)}`
+		board.botNotes.remember("long.md", text, call().actor)
+		const [line] = board.botNotes.list(CLAUDE, ADA)
+		assert.deepStrictEqual([line?.first, line?.size], ["Long", text.length])
+		const [change] = board.botNotes.history(CLAUDE, null, person(ADA, AT))
+		assert.strictEqual(change?.now?.length, 1000)
+		assert.strictEqual(board.botNotes.get(CLAUDE, ADA, "long.md")?.text, text)
+	})
+
 	it("has a history, by the bot and by the person, each undone as it was", () => {
 		const { board, call } = setUp()
 		const bot: Actor = call().actor

@@ -54,7 +54,7 @@ export const standingWords = (standing: BudgetStanding): string | null => {
 const NOT_KEPT = "This agent service can't hold a bot to a monthly limit, so none can be set here."
 
 const LIMIT_MEANS =
-	"It stops when it gets there, and goes on once you raise the limit or a new month begins (on the 1st, UTC). Its automations and this month's pictures count too, and what else it spent before the limit was set does not. A request with no price stops it too, since the limit can't be checked then: one to a model from a custom provider, or sometimes one that was stopped partway. It goes on once you raise the limit or remove it."
+	"It stops when it gets there, and goes on once you raise the limit or a new month begins (on the 1st, UTC). Its automations and this month's pictures count too, and what else it spent before the limit was set does not. A request with no price stops it too, since the limit can't be checked then: one to a model from a custom provider, or sometimes one that was stopped partway. It goes on once you raise the limit or remove it, but the conversation that request was in goes on only once it is removed."
 
 const SpendMessage = UiSchema.TaggedEnum({
 	Typed: { text: Schema.String },

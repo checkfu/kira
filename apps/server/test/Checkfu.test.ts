@@ -2760,6 +2760,43 @@ describe("a host that does not answer", () => {
 		}),
 	)
 
+	it.effect(
+		"says a turn was stopped only when the stop came while it ran or waited for a yes",
+		() =>
+			Effect.gen(function* () {
+				const end = {
+					id: "end",
+					seq: 9,
+					type: "session.status_idle",
+					stop_reason: { type: "end_turn" },
+				}
+				const start = { id: "start", seq: 6, type: "session.status_running" }
+				const asks = {
+					id: "asks",
+					seq: 6,
+					type: "session.status_idle",
+					stop_reason: { type: "requires_action" },
+				}
+				const stop = (seq: number) => ({ id: "stop", seq, type: "user.interrupt" })
+				for (const [data, interrupted] of [
+					[[end, stop(8), start], true],
+					[[end, stop(8), asks], true],
+					[[end, start], undefined],
+					// before it began, and after it was over
+					[[end, start, stop(5)], undefined],
+					[[stop(10), end, start], undefined],
+					// told to stop, and not stopped yet
+					[[stop(8), start], undefined],
+				] as const) {
+					const checkfu = yield* client(
+						slow(() => Effect.succeed(Response.json({ data, next_page: null }))),
+					)
+					const turn = yield* checkfu.latest("sesn_1")
+					assert.strictEqual(turn.interrupted, interrupted)
+				}
+			}),
+	)
+
 	it.effect("reads a conversation as at rest only once what was last said to it is answered", () =>
 		Effect.gen(function* () {
 			const stop = { id: "stop", seq: 9, type: "session.status_idle" }

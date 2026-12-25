@@ -4434,6 +4434,30 @@ INSERT INTO side_costs (session, purpose, day, micros, unpriced, at)
 	SELECT session, purpose, at / 86400000, micros, unpriced, at FROM side_costs_before;
 DROP TABLE side_costs_before;
 `,
+	// up to which change of its bot's notes (bot_note_history.seq) a conversation has been told (BotRecall.ts)
+	`
+CREATE TABLE bot_note_tells (session TEXT PRIMARY KEY, seq INTEGER NOT NULL) STRICT;
+`,
+	// what an ask says to its person alone, beside what everybody may read (SessionEvents.ts). It goes when
+	// the ask is over: with the session, or with the machine its agent ran on
+	`
+ALTER TABLE session_events ADD COLUMN whole TEXT;
+CREATE INDEX session_events_whole ON session_events (session) WHERE whole IS NOT NULL;
+CREATE TRIGGER asks_over_with_session AFTER UPDATE OF state, archived, machine ON code_sessions
+WHEN new.state = 'ended' OR new.archived = 1 OR new.machine IS NOT old.machine BEGIN
+	UPDATE session_events SET whole = NULL WHERE session = new.id AND whole IS NOT NULL;
+END;
+CREATE TRIGGER asks_over_with_machine AFTER UPDATE OF revoked_at ON machines
+WHEN new.revoked_at IS NOT NULL BEGIN
+	UPDATE session_events SET whole = NULL
+	WHERE whole IS NOT NULL AND session IN (SELECT id FROM code_sessions WHERE machine = new.id);
+END;
+`,
+	// when what a session's turns cost is to be read again (CostClock.ts)
+	`
+ALTER TABLE code_sessions ADD COLUMN costs_due INTEGER;
+CREATE INDEX code_sessions_costs_due ON code_sessions (costs_due) WHERE costs_due IS NOT NULL;
+`,
 	// how much less than its limit the agent service was told for a bot: what its pictures cost this month
 	`
 ALTER TABLE bot_budgets ADD COLUMN less INTEGER NOT NULL DEFAULT 0;

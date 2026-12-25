@@ -14,6 +14,7 @@ import type { Sql } from "./Sql.ts"
 // A request that settles with no price (a custom provider's model, or one stopped before its model said
 // what it used) can't be counted, so the service then refuses every request of the bot's, in any
 // conversation, until the limit is raised or taken away, or the month ends. That is a stop like the other.
+// The conversation the request was in is refused longer: for as long as the bot has a limit at all.
 //
 // The pictures a bot makes are paid for by kira, so the service's budget knows nothing of them. They are
 // added to what it says is spent, here, and the service is told the limit less this month's, so the two
@@ -123,7 +124,7 @@ const raised = ({ raiser }: AtLimit): string =>
 
 /** Over what waits for it in a conversation. */
 export const heldWords = (at: AtLimit): string =>
-	`Held: ${stopped(at)}. What you write waits here and goes, in order, once ${raised(at)}. If a new month begins first, it stays here for you to send.`
+	`Held: ${stopped(at)}. What you write waits here and goes, in order, once ${raised(at)}. If a new month begins first, it stays here for you to send.${at.why === "unpriced" ? " The conversation that request was in goes on only once the limit is removed." : ""}`
 
 /** What a new conversation is refused with. */
 export const cantBeginWords = (at: AtLimit): string =>

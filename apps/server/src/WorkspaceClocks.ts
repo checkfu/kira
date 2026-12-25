@@ -9,6 +9,7 @@ import type { Checkfu } from "./Checkfu.ts"
 import { makeCodeDeadlines } from "./CodeDeadlines.ts"
 import { makeCodeLateStarts } from "./CodeLateStarts.ts"
 import { makeCodeStandings } from "./CodeStandings.ts"
+import { makeCostClock } from "./CostClock.ts"
 import { makeGroupClock } from "./GroupClock.ts"
 import { makeLearningClock } from "./LearningClock.ts"
 import { makeChatRestClock } from "./ChatRestClock.ts"
@@ -81,6 +82,7 @@ export const makeWorkspaceClocks = (given: WorkspaceClocksGiven) =>
 			...(yield* makeCodeStandings(given.settle)),
 			...(yield* makeCodeLateStarts(given.settle)),
 			...(yield* makeBotBudgetClock(given.settle)),
+			...(yield* makeCostClock(given.settle)),
 			...(yield* makeLimitClock(given.settle)),
 			...(yield* makeChatRestClock(given.settle)),
 			...(yield* makeGroupClock(given.settle)),

@@ -116,7 +116,7 @@ export const makeAgentsActs = (core: DoorCore) => {
 		switch (command) {
 			case "Remember": {
 				const given = decode(Acts.Remember.input, input)
-				board.botNotes.remember(given.path, given.text, call.actor, given.until ?? null)
+				board.botNotes.remember(given.path, given.text, call.actor, given.until ?? null, given.base)
 				return { done: `Kept the note ${given.path}` }
 			}
 			case "Forget": {
@@ -146,7 +146,7 @@ export const makeAgentsActs = (core: DoorCore) => {
 				if (note === undefined) {
 					throw refusal("NotFound", "You have no note at that path: whoami lists them.")
 				}
-				return { done: note.text }
+				return { done: note.text, base: note.base }
 			}
 			case "ProposeShared": {
 				const given = decode(Acts.ProposeShared.input, input)

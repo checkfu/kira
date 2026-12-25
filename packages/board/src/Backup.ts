@@ -137,6 +137,7 @@ export const TABLES = [
 	"main_bots",
 	"bot_learning",
 	"bot_learned",
+	"bot_note_tells",
 	"bot_model_moves",
 	"bot_reviews",
 	"skills",
@@ -352,6 +353,8 @@ export const LEFT_OUT_COLUMNS: Partial<Record<(typeof TABLES)[number], ReadonlyA
 		"key_digest",
 		"agent_options",
 	],
+	// what an ask says to its person alone, until it is over
+	session_events: ["whole"],
 	// a script's key opens the door for whoever holds it: its app comes back, and a new key is made for it
 	script_keys: ["digest"],
 	// the text of files on a person's own computer, which kira holds a day at most
@@ -550,6 +553,7 @@ const OWN = {
 	main_bots: "person = ?1",
 	bot_learning: "bot IN (SELECT id FROM bots WHERE owner = ?1)",
 	bot_learned: "session IN (SELECT id FROM code_sessions WHERE owner = ?1)",
+	bot_note_tells: "session IN (SELECT id FROM code_sessions WHERE owner = ?1)",
 	bot_model_moves: "session IN (SELECT id FROM code_sessions WHERE owner = ?1)",
 	// what a second model said of a bot's calls: its person's alone, as the conversation is
 	bot_reviews: "session IN (SELECT id FROM code_sessions WHERE owner = ?1)",
