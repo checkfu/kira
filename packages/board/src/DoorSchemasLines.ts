@@ -177,6 +177,8 @@ export interface DoorCall {
 	readonly actor: Actor
 	/** The run an automation's act step is acting in, when the call is one: what a run it starts is chained to. */
 	readonly inRun?: string | undefined
+	/** The coding session whose own key the call came with: what it starts is started by that one. */
+	readonly code?: string | undefined
 	/** A path in the app as a link a person can open. */
 	readonly link: (path: string) => string
 	/** Why each web address this call's commands name was not brought in, by the address (FromWeb.ts). */

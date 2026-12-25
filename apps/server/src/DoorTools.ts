@@ -1002,6 +1002,7 @@ export const doorHandlers = (
 			}
 			return {
 				actor: board.bots.admit(person, agent, "mcp", at),
+				code: Option.getOrUndefined(Headers.get(headers, names.code)),
 				link: (path) => (origin === undefined ? path : new URL(path, origin).toString()),
 				newId: (type) => `${type}_${seed}`,
 			}

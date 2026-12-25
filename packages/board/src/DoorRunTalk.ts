@@ -199,6 +199,9 @@ export const makeTalkActs = (core: DoorCore) => {
 			case "CodeSay": {
 				// from the agent, or from what its person said yes to; checked again, as things may have moved since
 				const given = decode(Acts.CodeSay.input, input)
+				if (call.code !== undefined) {
+					board.code.helpers.helper(given.code, call.code, call.actor)
+				}
 				const session = board.code.say(
 					given.code,
 					{ id: call.newId("say"), text: given.text },
@@ -233,6 +236,23 @@ export const makeTalkActs = (core: DoorCore) => {
 				const project =
 					given.project === undefined ? (issue?.project ?? null) : findProject(given.project).id
 				const worksOn = issue === undefined ? {} : { issue: issue.id }
+				if (call.code !== undefined) {
+					const helper = board.code.startHelper(
+						call.code,
+						{
+							id: call.newId("code"),
+							title: given.title ?? titleOfPrompt(given.prompt),
+							prompt: given.prompt,
+							...(given.base === undefined ? {} : { base: given.base }),
+							...worksOn,
+						},
+						call.actor,
+						key,
+					)
+					return {
+						done: `Started "${helper.title}": ${call.link(`/code/${helper.id}`)}`,
+					}
+				}
 				// checked when it was asked (Door.ts); a message retracted since still asked it, a purged one did not
 				const askedIn =
 					given.askedIn !== undefined && board.messages.get(given.askedIn) !== undefined

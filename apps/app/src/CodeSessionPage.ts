@@ -30,6 +30,7 @@ import {
 import { settingsIn } from "@kira/board/SettingChanged"
 import { FORM_TOOL } from "@kira/board/ServerForms"
 import { enterWords, KeepEnter, ReadEnter, WhileRunning } from "./EnterKept.ts"
+import { CodeHelperSessions } from "./CodeHelperSessions.ts"
 import { Given, WaitingMessages } from "./WaitingMessages.ts"
 import { archivedWords } from "./ArchivedBanner.ts"
 import { SessionRestore } from "./SessionRestore.ts"
@@ -983,6 +984,14 @@ export const CodeSessionPage = Html.component({
 				return forked === null ? undefined : { id: forked.session }
 			},
 		},
+		// the session that started it, for its title; nothing for any other
+		starter: {
+			query: CodeGet,
+			args: ({ queries }) => {
+				const id = sessionOf(queries.detail)?.startedBy ?? null
+				return id === null ? undefined : { id }
+			},
+		},
 		// whether its owner may fork it where it runs: asked for theirs alone, once it has a run
 		forkable: {
 			query: ForkOffered,
@@ -1384,6 +1393,7 @@ export const CodeSessionPage = Html.component({
 		const carryOn =
 			card === undefined ? ({ _tag: "None" } as const) : carryOnOf({ session: card, me: me?.email })
 		const earlier = carriedFrom(card?.prompt ?? null)
+		const startedBy = `Started by ${sessionOf(h.queries.starter)?.title ?? "another session"}`
 		const forkedFrom = `Forked from ${sessionOf(h.queries.first)?.title ?? "another session"}`
 		// the newest pull request from its branch, as the code host told of it
 		const pull = detail?.pullRequests[0]
@@ -1920,6 +1930,19 @@ export const CodeSessionPage = Html.component({
 								.children(
 									FrameIcon(h, "issues", 12),
 									h.span.attrs(sx(factWords)).children(issueKey(prefix, worksOn)),
+								),
+						// the session that started it, which is told how it stands
+						card !== undefined &&
+							(card.startedBy ?? null) !== null &&
+							h.a
+								.attrs({
+									href: codeSessionHref(card.startedBy ?? ""),
+									title: startedBy,
+									...sx(...factLink(styles.otherSession)),
+								})
+								.children(
+									FrameIcon(h, "code", 12),
+									h.span.attrs(sx(styles.whereWords)).children(startedBy),
 								),
 						// the session it was made from, and stays apart from
 						card !== undefined &&
@@ -2695,6 +2718,14 @@ export const CodeSessionPage = Html.component({
 									: CodeSessionMessage.SaidOnMachine(),
 						}),
 					helpers.length > 0 && h.p.attrs(sx(styles.waits)).children(helpersWords(helpers)),
+					// only one on a machine starts others, and one that was started starts none
+					card !== undefined &&
+						onMachine &&
+						(card.startedBy ?? null) === null &&
+						CodeHelperSessions(h, {
+							key: `started:${h.props.id}`,
+							props: { lead: h.props.id, mine: card.owner === me?.email },
+						}),
 					// what was written while it worked and has not been read yet: above the box, in order
 					card !== undefined &&
 						runs !== "terminal" &&
