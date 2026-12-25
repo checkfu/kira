@@ -186,6 +186,17 @@ export const Change = Schema.Struct({
 })
 export type Change = typeof Change.Type
 
+/** A line of history as a page that offers to undo it reads it. */
+export const ChangeOffered = Schema.Struct({
+	...Change.fields,
+	/**
+	 * Whether to offer an undo of it: the board's word (`Records.withUndo`), so no page works it out.
+	 * A board from before it says yes of every line, and refuses what it cannot do.
+	 */
+	undo: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(true))),
+})
+export type ChangeOffered = typeof ChangeOffered.Type
+
 /** A page of a list. `cursor` is null on the last page; pass it back as `after` for the next. */
 export interface Page<A> {
 	readonly entries: ReadonlyArray<A>

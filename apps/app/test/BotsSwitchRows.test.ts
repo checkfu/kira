@@ -18,8 +18,8 @@ const style = (file: string, name: string) =>
 	new RegExp(`^\\t${name}: \\{(.*)\\},?$`, "mu").exec(file)?.[1] ??
 	""
 
-describe("the switches on a bot's page", () => {
-	for (const path of ["Choices.ts", "Bot.ts"]) {
+describe("the switches in a bot's settings", () => {
+	for (const path of ["Choices.ts", "BotSettings.ts"]) {
 		it(`are Settings' rows, with no label beside the switch, in ${path}`, () => {
 			const file = source(path)
 			assert.include(file, 'from "../settings/parts.ts"')

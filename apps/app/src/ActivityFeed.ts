@@ -389,7 +389,7 @@ interface Told {
 	/** The links the record is an end of, which name the other end of a link's line. */
 	readonly links?: ReadonlyArray<LinkShown> | undefined
 	readonly prefix?: string | undefined
-	/** each line can be put back */
+	/** whether lines are offered an undo here at all: each that can be put back then is */
 	readonly undo: boolean
 	/** the record can be set back to how it was just after a line: every line but the newest */
 	readonly goBack: boolean
@@ -481,7 +481,6 @@ export const activityLines = (options: Told): ReadonlyArray<StreamLine> => {
 		const shown: Said = line.undoes === null ? told : [...told, ", undoing an earlier change"]
 		const said = saidText(shown)
 		const glyph = line.type === "link" ? undefined : glyphOf(line, options.record)
-		const undoable = line.field !== "purged"
 		return {
 			id: String(line.seq),
 			at: line.at,
@@ -501,10 +500,13 @@ export const activityLines = (options: Told): ReadonlyArray<StreamLine> => {
 				? {}
 				: { outside: line.outside }),
 			actions: [
-				...(options.undo && undoable
+				...(options.undo && line.undo !== false
 					? [{ key: "undo", label: "Undo", name: `Undo: ${said}`, title: "Undo this change" }]
 					: []),
-				...(options.goBack && undoable && line.type !== "milestone" && index < activity.length - 1
+				...(options.goBack &&
+				line.field !== "purged" &&
+				line.type !== "milestone" &&
+				index < activity.length - 1
 					? [
 							{
 								// not "Restore", which beside Undo read as its synonym: this sets every field back

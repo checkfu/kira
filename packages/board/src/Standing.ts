@@ -72,6 +72,8 @@ export const standingType = (): RecordType => ({
 	table: "standing_approvals",
 	fields: {},
 	facts: ["state"],
+	// it is revoked: put away it would go on standing
+	neverPutAway: true,
 	mayChange: (_, actor) => personOnly("Standing", actor),
 })
 

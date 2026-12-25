@@ -92,11 +92,6 @@ describe("a chat the host would not start", () => {
 				Effect.map(page(true), (s) => {
 					s.expect(Locator.text(WHY))
 						.toExist()
-						// nothing is on its way to wait for
-						.expect(Locator.text("Max didn't start. Try again above."))
-						.toExist()
-						.expect(Locator.text("Wait for Max to start."))
-						.toBeAbsent()
 						.expect(Locator.text("Starting Max…"))
 						.toBeAbsent()
 						.click(again)

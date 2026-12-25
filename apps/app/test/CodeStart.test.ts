@@ -528,22 +528,23 @@ describe("starting a session", () => {
 					.loaded("projects", [])
 					.loaded("models", [])
 					.loaded("keys", { service: { connected: false, canKeepKeys: false }, providers: [] })
-					.loaded("setup", SET_UP)
+					.keepPending("setup")
 					.expect(HtmlLocator.role("radio", { name: "Cloud" }))
 					.toBeAbsent()
+					// nothing was picked, and still it says which one it starts on
+					.expect(Locator.text("Reading how Studio is set up…"))
+					.toExist()
 				if (more.length === 0) {
 					s.expect(Locator.text("On Studio")).toExist()
 					return
 				}
-				// nothing was picked, and still it says which of the two it starts on
-				s.expect(HtmlLocator.role("button", { name: /^Studio/u }))
-					.toExist()
-					.childEmit(Menu, "machine", {
-						_tag: "RequestedPickRadio",
-						group: "machine",
-						value: LAPTOP,
-					})
-					.expect(HtmlLocator.role("button", { name: /^Laptop/u }))
+				s.childEmit(Menu, "machine", {
+					_tag: "RequestedPickRadio",
+					group: "machine",
+					value: LAPTOP,
+				})
+					.keepPending("setup")
+					.expect(Locator.text("Reading how Laptop is set up…"))
 					.toExist()
 			})
 		}

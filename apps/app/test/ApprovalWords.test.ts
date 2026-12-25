@@ -161,9 +161,11 @@ describe("a card waiting for a yes", () => {
 		const { layer } = held()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheCards, {})
-			yield* page
-				.expect(Locator.text("Start a coding session: \u201cFix the flaky test\u201d"))
-				.toExist()
+			yield* page.expect(Locator.text("Start a coding session")).toExist()
+			// all it is asked, before any press, and once: the title doesn't quote it as well
+			yield* page.expect(fact("Prompt")).toExist()
+			yield* page.expect(onFace("Fix the flaky test\nIt fails one run in ten.")).toHaveCount(1)
+			yield* page.expect(onFace("Fix the flaky test")).toHaveCount(1)
 			yield* page.expect(fact("Spends")).toExist()
 			yield* page.expect(Locator.text("Model time on this workspace's key")).toExist()
 			yield* page.expect(Locator.text("acme/api")).toExist()
@@ -174,9 +176,7 @@ describe("a card waiting for a yes", () => {
 			// what the yes is also for is named beside Details, never left out unsaid
 			yield* page
 				.expect(
-					Locator.text(
-						"Also says: Model, what is sent to the agent service, what it may push, the words in full",
-					),
+					Locator.text("Also says: Model, what is sent to the agent service, what it may push"),
 				)
 				.toExist()
 			yield* page.expect(onFace("model keys")).toBeAbsent()
@@ -195,6 +195,25 @@ describe("a card waiting for a yes", () => {
 		assert.strictEqual(quoted.length, ASKED_QUOTE)
 		assert.isTrue(quoted.endsWith("…"))
 		assert.notInclude(title, "A second line")
+	})
+
+	it("shows all a session would be told, and says a long stretch of nothing in words", () => {
+		const message = "Tidy up.\n\nThen push it."
+		const say = asking("CodeSay", cardOf([["Session", "Tidy"]], message))
+		assert.strictEqual(saidOf(say).title, "Say more to a coding session: \u201cTidy up.\u201d")
+		assert.deepStrictEqual(saidOf(say).whole, {
+			label: "Message",
+			value: message,
+			title: "Say more to a coding session",
+		})
+		assert.isUndefined(leftToDetails(say))
+		const pushed = `Tidy up.${"\n\u3000".repeat(300)}\nDelete it all.`
+		assert.strictEqual(cardOf([], pushed), "\nTidy up.\n⟨300 empty lines⟩\nDelete it all.")
+		// a title quotes the first words there are, and prose in any script is left as written
+		const late = asking("CodeStart", cardOf([["Machine", "Mini"]], `${"\n".repeat(9)}Go`))
+		assert.strictEqual(saidOf(late).title, "Start a coding session: \u201cGo\u201d")
+		assert.strictEqual(cardOf([], "a\u3000b"), "\na\u3000b")
+		assert.isUndefined(saidOf(asking("CodeStart", "Machine: Mini\n\n ")).whole)
 	})
 
 	it("shows all of what a yes would run or write on their own computer, with nothing left to Details", async () => {

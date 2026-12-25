@@ -111,7 +111,7 @@ const heldOf = ({ toolsOff, sites }: BotHeld): ReadonlyArray<string> => {
 	}
 	const [blocked, asked] = [named("block"), named("ask")]
 	/** what is not refused all the same: a command can do most things, once its person says yes to it */
-	const past = [...(toolsOff.includes("computer") ? [] : ["a command you say yes to"])]
+	const past = toolsOff.includes("computer") ? [] : ["a command you say yes to"]
 	const but = (...first: ReadonlyArray<string>): string => {
 		const all = [...first, ...past]
 		return all.length === 0 ? "" : `, but not ${all.join(", or ")}`

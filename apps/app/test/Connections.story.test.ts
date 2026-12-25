@@ -101,7 +101,7 @@ describe("the sheet on a bot's page", () => {
 					bot: BOT,
 					name: "Max",
 				})
-				s.keepPending("connections").keepPending("me").keepPending("people")
+				s.keepPending("connections").keepPending("hosted").keepPending("me").keepPending("people")
 				s.send(BotConnectionsMessage.ClickedConnect())
 				assert.deepStrictEqual(s.model.shown, { _tag: "Wall" })
 				s.send(BotConnectionsMessage.PickedAppWall({ id: APP }))
@@ -123,7 +123,7 @@ describe("the sheet on a bot's page", () => {
 				bot: BOT,
 				name: "Max",
 			})
-			s.keepPending("connections").keepPending("me").keepPending("people")
+			s.keepPending("connections").keepPending("hosted").keepPending("me").keepPending("people")
 			s.send(BotConnectionsMessage.ToggledTake({ id: C1, on: true })).expectExact(ConnectionAttach)
 			assert.deepStrictEqual(s.pending[0]?.command.args, { id: C1, bot: BOT, on: true })
 			s.resolve(ConnectionAttach, undefined)
