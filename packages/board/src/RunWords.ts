@@ -75,6 +75,8 @@ export const RunShown = Schema.Struct({
 })
 export type RunShown = typeof RunShown.Type
 
+/** How many ports are kept for a run, one after another. */
+export const RUN_PORTS = 10
 /** The most lines of a run's output its machine keeps; the first go as more come. */
 export const RUN_LINES_KEPT = 2000
 /** The most of one line that is kept. */
@@ -104,6 +106,8 @@ export const RunLog = Schema.Struct({
 	),
 	/** there are more after these already */
 	more: Schema.Boolean,
+	/** it still goes, so more may come */
+	going: Schema.Boolean,
 	/** where it answers now: a port kept for the session, or another its processes opened */
 	ports: Schema.Array(Schema.Struct({ port: Schema.Int, kept: Schema.Boolean })).check(
 		Schema.isMaxLength(50),

@@ -338,13 +338,13 @@ export interface MachineHand {
 		session: string,
 		want: TurnWant,
 	) => Effect.Effect<LandAnswer<TurnTold>>
-	/** Reads the files in a session's worktree. */
-	/** what a session's run wrote, and where it answers */
+	/** What a session's run wrote, and where it answers. */
 	readonly runLog: (
 		machine: string,
 		session: string,
 		want: RunLogWant,
 	) => Effect.Effect<LandAnswer<RunLogTold>>
+	/** Reads the files in a session's worktree. */
 	readonly files: (
 		machine: string,
 		session: string,
@@ -1522,6 +1522,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 			yield* hand.poke(machine)
 			return HttpServerResponse.empty({ status: 204 })
 		})
+
 	/** What its run wrote, for its owner alone: read from its machine now, and kept by nobody here. */
 	const runLog = (id: string, run: string) =>
 		Effect.gen(function* () {

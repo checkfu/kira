@@ -1407,7 +1407,7 @@ describe("a session on a machine, stopped and ended from kira", () => {
 							return { _tag: "Offline" }
 						}
 						heard.push(`log ${machine} ${session} ${run} ${after}`)
-						const log = { from: after, lines: ["ready"], more: false, ports: [] }
+						const log = { from: after, lines: ["ready"], more: false, going: true, ports: [] }
 						return { _tag: "Answered", outcome: { _tag: "Log", log } }
 					}),
 				takesFiles: () => Effect.sync(() => line.up && !line.outdated),

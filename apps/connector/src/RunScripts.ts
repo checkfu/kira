@@ -3,6 +3,7 @@ import {
 	RUN_LINE_MOST,
 	RUN_LINES_AT_ONCE,
 	RUN_LINES_KEPT,
+	RUN_PORTS,
 } from "@kira/wire/MachineApi"
 import type { RunLog, RunLogTold, RunLogWant, RunState } from "@kira/wire/MachineApi"
 import * as Clock from "effect/Clock"
@@ -28,9 +29,8 @@ import { keptPath } from "./SignIn.ts"
 
 const { dirname, join } = paths
 
-/** The ports runs are given, ten to each, from this one on. */
+/** The ports runs are given, from this one on. */
 const FIRST_PORT = 39_400
-const PORTS_EACH = 10
 const BLOCKS = 60
 /** How long a stopped script is given to end by itself. */
 const TO_END = "5 seconds"
@@ -57,7 +57,7 @@ const isAnswered = (port: number) =>
 		(answers) => answers.includes(true),
 	)
 const portsFrom = (first: number): ReadonlyArray<number> =>
-	Array.from({ length: PORTS_EACH }, (_, at) => first + at)
+	Array.from({ length: RUN_PORTS }, (_, at) => first + at)
 
 export interface RunAsked {
 	readonly id: string
@@ -223,7 +223,7 @@ export const makeRunScripts = (
 				[...held.values()].flatMap(({ going, port }) => (going === undefined ? [] : [port])),
 			)
 			for (let block = 0; block < BLOCKS; block += 1) {
-				const first = FIRST_PORT + block * PORTS_EACH
+				const first = FIRST_PORT + block * RUN_PORTS
 				if (taken.has(first)) {
 					continue
 				}
@@ -417,6 +417,7 @@ export const makeRunScripts = (
 							from: first,
 							lines: answered,
 							more: first + answered.length < from + lines.length,
+							going: run.going !== undefined,
 							ports,
 						},
 					} as const
