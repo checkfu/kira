@@ -4,9 +4,10 @@ import { Router } from "effect/ui"
 import { ToastProvider } from "effect/ui/kit"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { Locator } from "effect/ui/testing"
+import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { CodeWorkspacePage } from "../src/CodeWorkspacePage.ts"
+import { LookingProvider } from "../src/Looking.ts"
 import { NowProvider } from "../src/Now.ts"
 import { NOT_A_REPO } from "../src/RepoCheck.ts"
 import { LIMIT_LABEL } from "../src/SpendWords.ts"
@@ -36,7 +37,11 @@ const Stage = Html.component({
 					view: () =>
 						ToastProvider(h, {
 							props: {},
-							view: () => CodeWorkspacePage(h, { key: "page", props: { project: "p1" } }),
+							view: () =>
+								LookingProvider(h, {
+									key: "looking",
+									view: () => CodeWorkspacePage(h, { key: "page", props: { project: "p1" } }),
+								}),
 						}),
 				}),
 		}),
@@ -52,6 +57,29 @@ describe("a Code workspace's page", () => {
 			const page = yield* HtmlPlay.make(Stage, {})
 			yield* page.expect(Locator.text("No sessions yet. Press New session to start one.")).toExist()
 			yield* page.expect(HtmlLocator.role("button", { name: "New session" })).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("a viewer reads it, and is offered nothing that starts, sets or deletes", async () => {
+		const ADA = "ada@example.com"
+		const { board, layer } = world((made) => {
+			made.people.join(BEA, "Bea", person(BEA, 1))
+			made.people.join(ADA, "Ada", person(ADA, 1), true)
+			made.projects.create({ id: "p1", title: "Web", code: true }, person(BEA, 2), "k1")
+			made.code.host({ id: "s1", title: "Old", prompt: "Go", project: "p1" }, person(BEA, 3), "k2")
+			made.code.edit("s1", "archived", false, true, person(BEA, 4), "k3")
+		})
+		board.people.setRole(ADA, "owner", person(BEA, 5))
+		board.people.setRole(BEA, "viewer", person(ADA, 6))
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, {})
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("No sessions yet.")).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Archived (1)" }))
+			yield* page.expect(HtmlLocator.role("button", { name: /^Old/u })).toExist()
+			for (const name of ["New session", "Settings", /^Restore/u, /^Delete/u]) {
+				yield* page.expect(HtmlLocator.role("button", { name })).toBeAbsent()
+			}
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 

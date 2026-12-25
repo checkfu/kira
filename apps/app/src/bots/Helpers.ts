@@ -2,7 +2,6 @@ import type { HelperSet, HelperShown, HelperState } from "@kira/board/BotHelpers
 import { shortModel } from "@kira/board/CarryOn"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
-import { AsyncResult } from "effect/reactivity"
 import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { Asked, askedAtRest, BUSY, ended, failureOf, IDLE, isBusy } from "../Asked.ts"
@@ -13,6 +12,7 @@ import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, font, space, weight } from "../ui/uicontext/components/tokens.stylex.ts"
 import { BotFace } from "./Face.ts"
+import { stillOpen } from "../StillOpen.ts"
 
 // The helpers a bot split its work among, as one card in its chat: a row for each with whose it is,
 // its part, how it stands and a link to its chat, and one button that stops them all.
@@ -109,7 +109,7 @@ export const HelperCards = Html.component({
 			Settled: ({ reason }) => $.evolve({ asked: ended(reason) }),
 		}),
 	view: (h, model) => {
-		const sets = Option.getOrElse(AsyncResult.value(h.queries.helpers), () => [])
+		const sets = Option.getOrElse(stillOpen(h.queries.helpers), () => [])
 		if (sets.length === 0) {
 			return h.div.attrs({ hidden: "" })
 		}

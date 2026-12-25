@@ -4,7 +4,7 @@ import { SecureRandom } from "effect/crypto"
 import { HttpClient, HttpClientRequest } from "effect/http"
 import { Query } from "effect/ui"
 import { AppCommand } from "./AppCommand.ts"
-import { call } from "./CodeRun.ts"
+import { call, readFrom, Unread } from "./CodeRun.ts"
 
 // The shells a person has open in a session's folder, on their own machine. The machine has them, and
 // is asked each time: kira keeps nothing of them.
@@ -19,7 +19,7 @@ export class ShellsOf extends Query.Service<ShellsOf>()("kira/ShellsOf", {
 	args: { id: Schema.String },
 	success: ShellsTold,
 	/** the server's words for why not */
-	error: Schema.String,
+	error: Unread,
 	staleTime: 0,
 	refetchInterval: "10 seconds",
 }) {
@@ -28,7 +28,7 @@ export class ShellsOf extends Query.Service<ShellsOf>()("kira/ShellsOf", {
 			Effect.service(HttpClient.HttpClient),
 			(http) =>
 				({ id }) =>
-					call(http, HttpClientRequest.get(shellsPath(id)), ShellsTold),
+					readFrom(http, HttpClientRequest.get(shellsPath(id)), ShellsTold),
 		),
 	)
 }

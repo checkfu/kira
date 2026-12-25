@@ -1,5 +1,5 @@
 import { stepAskPrefix } from "./Approvals.ts"
-import { Definition, Policies, mappingProblem } from "./AutomationDefinition.ts"
+import { Definition, Policies, mappingProblem, othersBotProblem } from "./AutomationDefinition.ts"
 import { actionOfStep } from "./AutomationTools.ts"
 import type { Scope } from "./AutomationLocal.ts"
 import { at as valueAt, changedInput, inputWords } from "./AutomationFill.ts"
@@ -105,6 +105,8 @@ export const automationsRuns = (core: AutomationsCore) => {
 		!any(sql, "SELECT 1 FROM automation_runs WHERE id = ? AND steps_kept = 0", run)
 	const setYes = (run: string, yes: RunYes) =>
 		sql.run("UPDATE automation_runs SET yes = ? WHERE id = ?", writeYes(yes), run)
+	/** Whether this is asked by, or for, somebody other than the person the run acts as. */
+	const byAnother = (runsAs: string, actor: Actor): boolean => emailOf(personFor(actor)) !== runsAs
 	return {
 		/** A run, by its id. */
 		/** Where a run is: see `RunLife`. */
@@ -184,7 +186,8 @@ export const automationsRuns = (core: AutomationsCore) => {
 		/**
 		 * Runs it now, by hand: any member, or a bot for its person. The key is the caller's, so a
 		 * retry starts one run. Whoever asked, the run is for the person it runs as, and its first line
-		 * in history says who asked.
+		 * in history says who asked. A record somebody else hands it counts as words from outside: they
+		 * chose what that person's bot reads.
 		 */
 		runNow: (
 			id: string,
@@ -286,7 +289,10 @@ export const automationsRuns = (core: AutomationsCore) => {
 				{
 					key: `manual:${key}`,
 					cause: { kind: "manual" },
-					outside: actor.outside === true || given?.outside === true,
+					outside:
+						actor.outside === true ||
+						given?.outside === true ||
+						(given !== null && byAnother(runsAsPerson(existing(id)), actor)),
 					by: { actor, key },
 					dry,
 					...(how.version === undefined ? {} : { version: how.version }),
@@ -450,6 +456,8 @@ export const automationsRuns = (core: AutomationsCore) => {
 			at: number,
 			branch?: string,
 			scope?: Scope,
+			/** what it is given holds words from outside that the run itself did not start with */
+			outside = false,
 		): Admitted => {
 			const key = `${CHILD}${parent}:${step}:${visit}${branch === undefined ? "" : `:${branch}`}`
 			const known = runOf(parent)
@@ -518,7 +526,7 @@ export const automationsRuns = (core: AutomationsCore) => {
 				{
 					key,
 					cause: { kind: "run", run: parent },
-					outside: known.outside,
+					outside: known.outside || outside,
 					forPerson: known.forPerson,
 					before: [...(kept?.before ?? []), known.automation],
 					dry: known.dry,
@@ -678,7 +686,8 @@ export const automationsRuns = (core: AutomationsCore) => {
 		 * Runs an ended run's delivery again from the start, by a person: a new run of the live
 		 * version with what the old one was given, or with `changed` in its place. A try stays a
 		 * try, of the version it tried, as a retry's does. Marked outside when the old run was,
-		 * whatever was changed. What became of it, as Run now says it.
+		 * whatever was changed, and when somebody other than the person it runs as changed it: those
+		 * words are theirs, given to that person's bot. What became of it, as Run now says it.
 		 */
 		runAgain: (
 			was: string,
@@ -718,7 +727,9 @@ export const automationsRuns = (core: AutomationsCore) => {
 					cause: before.cause,
 					again: true,
 					from: { _tag: "Again", of: was },
-					outside: before.outside,
+					outside:
+						before.outside ||
+						(input !== null && input !== kept.input && byAnother(forPerson, actor)),
 					forPerson,
 					by: { actor, key },
 					before: kept.before,
@@ -873,28 +884,32 @@ export const automationsRuns = (core: AutomationsCore) => {
 				.map(({ definition, policies, next, from, ...twin }) => {
 					// a connection that stopped working, or a tool taken away, since it was turned on: it is
 					// not sent, and so turns off in words, not at some later send
+					const owner = runsAsPerson(existing(twin.id))
 					const stopped = Object.entries(definition.steps).flatMap(([step, value]) => {
 						const why =
-							value.kind === "tool"
+							othersBotProblem(value, definition.bot, { owner, botOwner: whose.ownerOf }) ??
+							(value.kind === "tool"
 								? whose.toolProblem?.(
 										definition.bot,
 										value.connection,
 										actionOfStep(value),
 										value.input,
+										owner,
 									)
-								: null
+								: null)
 						return why === null || why === undefined ? [] : [{ step, why }]
 					})
 					return {
 						...twin,
 						bot: definition.bot,
+						person: owner,
 						resumes:
 							next === null || from === null ? null : { run: next, from, keyedAs: keyedAs(next) },
 						translated:
 							stopped.length > 0
 								? { problems: stopped }
 								: graphOf(definition, turnedOnOnce, tooled(definition, policies), {
-										secretOf: secretsFor(runsAsPerson(existing(twin.id))),
+										secretOf: secretsFor(owner),
 									}),
 					}
 				})

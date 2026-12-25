@@ -1,3 +1,4 @@
+import * as Schema from "effect/Schema"
 import { mkdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { assert, describe, it } from "vitest"
@@ -20,7 +21,7 @@ const refused = (name: string, reason: string) =>
 			content: [{ type: "text", text: JSON.stringify({ refused: name, reason }) }],
 		},
 	})
-const stands = (more: Readonly<Record<string, unknown>>) =>
+const stands = (more: Schema.JsonObject) =>
 	did({
 		code: {
 			id: "code_1",
@@ -33,17 +34,21 @@ const stands = (more: Readonly<Record<string, unknown>>) =>
 		},
 	})
 const withKey = (door: string) => ({ KIRA_DOOR: door, KIRA_KEY: KEY })
-interface Sent {
-	readonly params: {
-		readonly name: string
-		readonly arguments: {
-			readonly command?: string
-			readonly key?: string
-			readonly input?: Readonly<Record<string, unknown>>
-		}
-	}
-}
-const sentIn = ({ body }: Asked) => (JSON.parse(body) as Sent).params
+const readSent = Schema.decodeUnknownSync(
+	Schema.fromJsonString(
+		Schema.Struct({
+			params: Schema.Struct({
+				name: Schema.String,
+				arguments: Schema.Struct({
+					command: Schema.optionalKey(Schema.String),
+					key: Schema.optionalKey(Schema.String),
+					input: Schema.optionalKey(Schema.JsonObject),
+				}),
+			}),
+		}),
+	),
+)
+const sentIn = ({ body }: Asked) => readSent(body).params
 
 /** A folder kept for a project, on a machine kira knows. */
 const mapped = (door: string) => {

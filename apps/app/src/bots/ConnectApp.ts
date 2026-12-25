@@ -25,7 +25,7 @@ import {
 	withoutFailure,
 } from "../Asked.ts"
 import { CatalogClient } from "../CatalogClient.ts"
-import { call } from "../CodeRun.ts"
+import { readFrom, Unread } from "../CodeRun.ts"
 import { ConnectionsOf, failureText, GetMe, StartConnection } from "../Kira.ts"
 import { nameFields, namesGiven, NO_NAMES, TypedNames } from "./AccountNames.ts"
 import { BeginSignIn } from "./ConnectionSignIn.ts"
@@ -37,6 +37,7 @@ import { localeSource } from "../ui/uicontext/components/Locale.ts"
 import { SkeletonList } from "../ui/uicontext/components/Skeleton.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, font, space } from "../ui/uicontext/components/tokens.stylex.ts"
+import { stillOpen } from "../StillOpen.ts"
 
 // The agent service's own catalogue, read live through kira's server (never copied into kira), and
 // the form that connects one of its apps. Each entry says how the app signs in before anyone
@@ -73,7 +74,7 @@ export class CatalogOf extends UiHttpApi.QueryService<CatalogOf>()("kira/Catalog
 export class CatalogEntryOf extends Query.Service<CatalogEntryOf>()("kira/CatalogEntryOf", {
 	args: { id: Schema.String },
 	success: CatalogDetail,
-	error: Schema.String,
+	error: Unread,
 	staleTime: "1 minute",
 }) {
 	static readonly layer = this.toLayer(
@@ -81,7 +82,7 @@ export class CatalogEntryOf extends Query.Service<CatalogEntryOf>()("kira/Catalo
 			Effect.service(HttpClient.HttpClient),
 			(http) =>
 				({ id }) =>
-					call(
+					readFrom(
 						http,
 						HttpClientRequest.get(`/api/catalog/${encodeURIComponent(id)}`),
 						CatalogDetail,
@@ -182,7 +183,7 @@ export const ConnectForm = Html.component({
 				}),
 			TypedAccountNames: ({ names }) => $.evolve({ names, asked: withoutFailure($.model.asked) }),
 			ClickedConnect: () => {
-				const found = Option.getOrUndefined(AsyncResult.value($.queries.entry))
+				const found = Option.getOrUndefined(stillOpen($.queries.entry))
 				if (found === undefined || isBusy($.model.asked) || !canConnect(found.how)) {
 					return $.model
 				}
@@ -207,9 +208,9 @@ export const ConnectForm = Html.component({
 				}
 				const names = namesGiven(
 					$.model.names,
-					Option.getOrElse(AsyncResult.value($.queries.connections), () => []),
+					Option.getOrElse(stillOpen($.queries.connections), () => []),
 					made.url,
-					Option.getOrNull(AsyncResult.value($.queries.me))?.email ?? null,
+					Option.getOrNull(stillOpen($.queries.me))?.email ?? null,
 				)
 				if (names._tag === "Unnamed") {
 					return $.evolve({ asked: ended(names.why) })
@@ -250,7 +251,7 @@ export const ConnectForm = Html.component({
 	view: (h, model) => {
 		const busy = isBusy(model.asked)
 		const failed = failureOf(model.asked)
-		const detail = Option.getOrUndefined(AsyncResult.value(h.queries.entry))
+		const detail = Option.getOrUndefined(stillOpen(h.queries.entry))
 		if (detail === undefined) {
 			return AsyncResult.isFailure(h.queries.entry)
 				? InlineNotice(h, {
@@ -294,9 +295,9 @@ export const ConnectForm = Html.component({
 						),
 						nameFields(h, {
 							names: model.names,
-							connections: Option.getOrElse(AsyncResult.value(h.queries.connections), () => []),
+							connections: Option.getOrElse(stillOpen(h.queries.connections), () => []),
 							server: at._tag === "Address" ? at.url : "",
-							me: Option.getOrNull(AsyncResult.value(h.queries.me))?.email ?? null,
+							me: Option.getOrNull(stillOpen(h.queries.me))?.email ?? null,
 							typed: (names) => Message.TypedAccountNames({ names }),
 						}),
 						detail.how === "key" && h.p.attrs(sx(styles.note)).children(keyWords(detail.header)),

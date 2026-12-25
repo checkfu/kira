@@ -4,7 +4,6 @@ import { Effect, Option, Redacted, Schema } from "effect"
 import { Command, Query, UiHttpApi, UiSchema } from "effect/ui"
 import { HttpClient, HttpClientRequest } from "effect/http"
 import { HttpApiClientError } from "effect/http-api"
-import { AsyncResult } from "effect/reactivity"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { AppCommand } from "./AppCommand.ts"
@@ -29,6 +28,7 @@ import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { Sheet } from "./ui/uicontext/components/Sheet.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, family, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 // A project's repository access and its secrets, given in its page, and a bot's own secrets, given in
 // the bot's. A value is typed here once and goes in one request to kira's server, which passes it
@@ -303,7 +303,7 @@ export const ProjectRepoAccess = Html.component({
 					: $.evolve({ save: failed(error) }),
 		}),
 	view: (h, model) => {
-		const shown = Option.getOrUndefined(AsyncResult.value(h.queries.access))
+		const shown = Option.getOrUndefined(stillOpen(h.queries.access))
 		const repo = h.props.repo
 		const locked = h.props.archived || isSaving(model.save)
 		const why = whyOf(model.save)
@@ -492,7 +492,7 @@ export const Secrets = Html.component({
 						: $.evolve({ save: IDLE }),
 		}),
 	view: (h, model) => {
-		const listed = Option.getOrUndefined(AsyncResult.value(h.queries.secrets))?.secrets
+		const listed = Option.getOrUndefined(stillOpen(h.queries.secrets))?.secrets
 		const locked = h.props.archived || isSaving(model.save)
 		const why = whyOf(model.save)
 		const count = listed?.length ?? 0

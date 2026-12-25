@@ -194,12 +194,42 @@ describe("a card waiting for a yes", () => {
 		assert.include(detailsOf(one), words)
 	})
 
+	it("says last why it asks, where the bot would have gone ahead on another day", () => {
+		const why =
+			"It read words from outside today, in KIR-12. It asks before this until midnight UTC."
+		const one = asking("Handoff", `To: Owl\nWhy it asks: ${why}\n\nRead the notes.`)
+		assert.deepStrictEqual(saidOf(one).facts, [{ label: "Why it asks", value: why }])
+	})
+
 	it("says what a bot asks to change of itself, and that the model costs more", () => {
 		const one = asking("SelfSet", "Model: house/large\nPrice: Costs more than the model it has")
 		assert.strictEqual(saidOf(one).title, "Change its own settings")
 		assert.deepStrictEqual(saidOf(one).facts, [
 			{ label: "Model", value: "house/large" },
 			{ label: "Price", value: "Costs more than the model it has" },
+		])
+	})
+
+	it("says what a bot asks to do later by itself, and when", () => {
+		const daily = asking(
+			"TaskAdd",
+			"Automation: Say what is due\nRuns: on 0 9 * * * in UTC\n\nSay what is due.",
+		)
+		assert.strictEqual(
+			saidOf(daily).title,
+			"Do something on a schedule: \u201cSay what is due.\u201d",
+		)
+		assert.include(saidOf(daily).facts, { label: "Runs", value: "on 0 9 * * * in UTC" })
+		const page = asking("WatchAdd", "Page: https://example.com/\nRead: Every 30 minutes\n\nSay so.")
+		assert.strictEqual(saidOf(page).title, "Watch a page")
+		const event = asking(
+			"WatchAdd",
+			"Starts when: Issue\u2019s status changes\nOnly when: status = done\n\nSay so.",
+		)
+		assert.strictEqual(saidOf(event).title, "Set itself a watch")
+		assert.deepStrictEqual(saidOf(event).facts, [
+			{ label: "Starts when", value: "Issue\u2019s status changes" },
+			{ label: "Only when", value: "status = done" },
 		])
 	})
 

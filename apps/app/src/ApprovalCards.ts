@@ -10,13 +10,12 @@ import {
 	waitingIn,
 	whyTogether,
 } from "@kira/board/ApprovalGroups"
-import { askedFor, isHoldable, linesOf } from "@kira/board/ApprovalWords"
+import { askedFor, isHoldable, linesOf, WHY_IT_ASKS } from "@kira/board/ApprovalWords"
 import { Priority } from "@kira/board/Values"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
-import { AsyncResult } from "effect/reactivity"
 import {
 	nameOf,
 	actorsOf,
@@ -42,6 +41,7 @@ import { only } from "./ui/uicontext/components/Emit.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, font } from "./ui/uicontext/components/tokens.stylex.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 const styles = stylex.create({
 	none: {
@@ -122,7 +122,8 @@ export const saidOf = (approval: HeldCommand): Said => {
 	const title = askedFor(approval)
 	const told = (more: ReadonlyArray<Fact> = [], warnings: ReadonlyArray<string> = []): Said => ({
 		title,
-		facts: more,
+		// last: what is asked comes before why it waits at all
+		facts: [...more, ...facts([WHY_IT_ASKS, fields.get(WHY_IT_ASKS)])],
 		warnings,
 	})
 	const { command } = approval
@@ -148,7 +149,24 @@ export const saidOf = (approval: HeldCommand): Said => {
 		case "PictureMake":
 			return told(facts(["Costs", fields.get("Costs")], ["Sent to", fields.get("Sent to")]))
 		case "WatchAdd":
-			return told(facts(["Page", fields.get("Page")], ["Read", fields.get("Read")]))
+			return told(
+				facts(
+					["Page", fields.get("Page")],
+					["Read", fields.get("Read")],
+					["Only", fields.get("Only")],
+					["Starts when", fields.get("Starts when")],
+					["Only when", fields.get("Only when")],
+				),
+			)
+		case "TaskAdd":
+		case "TaskChange":
+			return told(
+				facts(
+					...["Automation", "Runs", "Time zone", "Last day", "If missed", "Model", "Paused"].map(
+						(label) => [label, fields.get(label)] as const,
+					),
+				),
+			)
 		case "SelfSet":
 			return told(
 				facts(
@@ -190,7 +208,7 @@ export const saidOf = (approval: HeldCommand): Said => {
 			return told([
 				{
 					label: "Changes",
-					value: "Every one it made that day, and still stands",
+					value: "Every one it made that day until it asked, and still stands",
 					href: changesSinceHref(approval.bot, Date.parse(approval.day)),
 				},
 			])
@@ -201,7 +219,11 @@ export const saidOf = (approval: HeldCommand): Said => {
 				return told([
 					...facts(["Machine", machine]),
 					...project,
-					...facts(["Tool", fields.get("Tool")]),
+					...facts(
+						["Repositories", fields.get("Repositories")],
+						["Tool", fields.get("Tool")],
+						["Works as", fields.get("Works as")],
+					),
 				])
 			}
 			const model = fields.get("Model")
@@ -422,7 +444,7 @@ export const ApprovalCards = Html.component({
 		return ApprovalCardsMessage.match(message, {
 			Picked: ({ id, yes }) => {
 				const asked = Option.getOrElse(
-					AsyncResult.value($.queries.approvals),
+					stillOpen($.queries.approvals),
 					(): ReadonlyArray<HeldCommand> => [],
 				).find((each) => each.id === id)
 				const chat = $.props.chat
@@ -473,7 +495,7 @@ export const ApprovalCards = Html.component({
 			},
 			PickedAll: ({ ids, yes }) => {
 				const asked = Option.getOrElse(
-					AsyncResult.value($.queries.approvals),
+					stillOpen($.queries.approvals),
 					(): ReadonlyArray<HeldCommand> => [],
 				).filter((each) => each.state === "asked" && ids.includes(each.id))
 				const [first] = asked
@@ -525,11 +547,11 @@ export const ApprovalCards = Html.component({
 	},
 	view: (h, model) => {
 		const open = Option.getOrElse(
-			AsyncResult.value(h.queries.approvals),
+			stillOpen(h.queries.approvals),
 			(): ReadonlyArray<HeldCommand> => [],
 		).filter((approval) => approval.state === "asked")
 		const actors = actorsOf(h.queries.people, h.queries.bots, h.queries.named)
-		const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))?.email
+		const me = Option.getOrUndefined(stillOpen(h.queries.me))?.email
 		const chat = h.props.chat
 		// a chat's: its bot's, for the person signed in, who answers them here
 		const { only: alone, together } = h.props
@@ -625,6 +647,7 @@ export const ApprovalCards = Html.component({
 											},
 										]),
 								{ label: "Sent as", value: `${held.length} requests` },
+								...saidOf(first).facts.filter(({ label }) => label === WHY_IT_ASKS),
 							],
 							details: `${whyTogether(held).join("\n")}\n\n${names.join("\n")}`,
 							digest: id,

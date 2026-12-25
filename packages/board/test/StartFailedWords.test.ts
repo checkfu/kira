@@ -9,10 +9,10 @@ const THERE =
 	"The kira connector's output on that machine says more. Fix it there, then start a new session."
 
 describe("a session that did not start says why, and what to do", () => {
-	it("on a machine that is too old, to run the connect command again", () => {
+	it("on a machine that is too old, how to update its connector", () => {
 		assert.strictEqual(
 			startFailedWords("machine_too_old", on),
-			"Studio needs an update to run this. Run the connect command again.",
+			"The connector on Studio is too old to run this. In its kira folder, run git pull and bun install, then start it again.",
 		)
 	})
 

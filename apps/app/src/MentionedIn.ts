@@ -4,7 +4,7 @@ import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
-import { AsyncResult } from "effect/reactivity"
+import type { AsyncResult } from "effect/reactivity"
 import { channelTitle } from "./Chat.ts"
 import { issueKey } from "./Issue.ts"
 import { Channels, DocMentionsOf, Docs, GetMe, People, peopleOf, prefixShown } from "./Kira.ts"
@@ -19,6 +19,7 @@ import { sx } from "./ui/uicontext/components/Sx.ts"
 import type { Style } from "./ui/uicontext/components/Sx.ts"
 import { color, density, font } from "./ui/uicontext/components/tokens.stylex.ts"
 import { plural } from "./Plural.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 // Where a page is mentioned: each place that names it, a link there. It asks on its own, so the
 // page does not wait for it, and it is not there at all while nothing names the page. An issue
@@ -138,8 +139,8 @@ export const MentionedIn = Html.component({
 		mentionedList(
 			h,
 			[h.queries.docs, h.queries.whiteboards, h.queries.designs].flatMap((read) =>
-				Option.getOrElse(AsyncResult.value(read), (): ReadonlyArray<DocListed> => []).flatMap(
-					(doc) => (doc.home === `issue:${h.props.id}` ? [] : [docMention(doc)]),
+				Option.getOrElse(stillOpen(read), (): ReadonlyArray<DocListed> => []).flatMap((doc) =>
+					doc.home === `issue:${h.props.id}` ? [] : [docMention(doc)],
 				),
 			),
 			quiet.full,
@@ -165,11 +166,11 @@ const placesOf = (queries: {
 	readonly people: Parameters<typeof peopleOf>[0]
 	readonly channels: AsyncResult.AsyncResult<Parameters<typeof channelTitle>[1], unknown>
 }): ReadonlyArray<Mention> => {
-	const found = Option.getOrElse(AsyncResult.value(queries.mentions), () => NONE)
+	const found = Option.getOrElse(stillOpen(queries.mentions), () => NONE)
 	const prefix = prefixShown(queries.me)
 	const people = peopleOf(queries.people)
-	const channels = Option.getOrElse(AsyncResult.value(queries.channels), () => [])
-	const me = Option.getOrUndefined(AsyncResult.value(queries.me))?.email ?? null
+	const channels = Option.getOrElse(stillOpen(queries.channels), () => [])
+	const me = Option.getOrUndefined(stillOpen(queries.me))?.email ?? null
 	return [
 		...found.issues.map((issue): Mention => ({
 			id: `issue:${issue.id}`,

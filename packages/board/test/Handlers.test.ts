@@ -409,6 +409,7 @@ describe("the server's answers", () => {
 					mayJoin: true,
 					claiming: true,
 					agentService: false,
+					tracker: false,
 				})
 			}),
 	)
@@ -482,6 +483,7 @@ describe("the server's answers", () => {
 				mayJoin: true,
 				claiming: false,
 				agentService: false,
+				tracker: false,
 			})
 			const filed = yield* api.IssueFile({ issue: { id: "a", title: "First" }, key: "k1" }, ADA)
 			assert.strictEqual(filed.number, 1)
@@ -848,7 +850,8 @@ describe("the server's answers", () => {
 				ADA,
 			)
 			yield* api.MilestoneEdit({ id: "m", field: "archived", was: false, to: true, key: "m2" }, ADA)
-			const { history } = yield* api.ProjectGet({ id: "p" }, ADA)
+			const { history, moreHooks } = yield* api.ProjectGet({ id: "p" }, ADA)
+			assert.deepStrictEqual(moreHooks, [])
 			assert.deepStrictEqual(
 				history.map((line) => [line.type, line.field, line.now === true]),
 				[

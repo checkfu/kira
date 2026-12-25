@@ -25,11 +25,11 @@ export const keyCall = <A>(
 	{ door, key }: ScriptKey,
 	request: HttpClientRequest.HttpClientRequest,
 	read: (status: number, body: string) => Effect.Effect<A, KeyCallError>,
-) =>
-	Effect.gen(function* () {
+) => {
+	const unreached = () =>
+		new KeyCallError({ message: `kira could not be reached at ${door}.`, again: true })
+	return Effect.gen(function* () {
 		const http = yield* HttpClient.HttpClient
-		const unreached = () =>
-			new KeyCallError({ message: `kira could not be reached at ${door}.`, again: true })
 		const response = yield* Effect.mapError(
 			http.execute(request.pipe(HttpClientRequest.bearerToken(key))),
 			unreached,
@@ -42,6 +42,7 @@ export const keyCall = <A>(
 			schedule: Schedule.exponential("1 second"),
 		}),
 	)
+}
 
 /** An answer as the shape it should have. */
 export const understood = <S extends Schema.Top & { readonly DecodingServices: never }>(

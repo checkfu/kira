@@ -14,6 +14,7 @@ import { labels as wordsOf } from "../ui/uicontext/components/locale/labels.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { appearanceLabels } from "./locale/en/appearance.ts"
 import { failed, header, part } from "./parts.ts"
+import { stillOpen } from "../StillOpen.ts"
 
 const { t: say } = wordsOf(appearanceLabels)
 
@@ -63,7 +64,7 @@ export const Appearance = Html.component({
 			ReadScheme.make({}).pipe(Command.map((read) => AppearanceMessage.ReadScheme(read))),
 		),
 	update: ($, message) => {
-		const own = Option.getOrUndefined(AsyncResult.value($.queries.preferences))?.theme
+		const own = Option.getOrUndefined(stillOpen($.queries.preferences))?.theme
 		const wear = (theme: NonNullable<typeof own>) =>
 			SetPreferences.make({ theme }).pipe(
 				Command.match({
@@ -89,7 +90,7 @@ export const Appearance = Html.component({
 		})
 	},
 	view: (h, model) => {
-		const own = Option.getOrUndefined(AsyncResult.value(h.queries.preferences))?.theme
+		const own = Option.getOrUndefined(stillOpen(h.queries.preferences))?.theme
 		return h.div.attrs(sx(part.section)).children(
 			...header(h, say(h, "settings.appearance.title"), say(h, "settings.appearance.lede")),
 			h.div.attrs(sx(part.card)).children(

@@ -13,6 +13,7 @@ import { Page, PageColumn } from "../ui/uicontext/components/AppFrame.ts"
 import { SkeletonList } from "../ui/uicontext/components/Skeleton.ts"
 import { part } from "./parts.ts"
 import { GroupsOf } from "./GroupCalls.ts"
+import { stillOpen } from "../StillOpen.ts"
 
 // Where Bots opens: into a conversation, never a list. The one the person last had open, or
 // wrote in, is theirs — a bot's answer or a task run in the background moves no conversation to
@@ -118,7 +119,7 @@ const settledOf = (result: AsyncResult.AsyncResult<unknown, unknown>) =>
  * page waiting for good: the others decide, and Yours says how to make a bot.
  */
 const settledOr = <A>(result: AsyncResult.AsyncResult<A, unknown>, none: A): A | undefined =>
-	AsyncResult.isFailure(result) ? none : Option.getOrUndefined(AsyncResult.value(result))
+	AsyncResult.isFailure(result) ? none : Option.getOrUndefined(stillOpen(result))
 
 /** What a read's change tells the page: that it finished, once it has. */
 const whenSettled = (result: AsyncResult.AsyncResult<unknown, unknown>) =>
@@ -157,7 +158,7 @@ export const Landing = Html.component({
 					// an older server knows no groups, or no opened rows: none, then, and the chats decide
 					AsyncResult.isFailure($.queries.groups)
 						? []
-						: Option.getOrUndefined(AsyncResult.value($.queries.groups))?.groups,
+						: Option.getOrUndefined(stillOpen($.queries.groups))?.groups,
 					settledOr($.queries.bots, []),
 					settledOr($.queries.shared, []),
 					settledOr($.queries.opened, []),

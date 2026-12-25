@@ -1,6 +1,5 @@
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
-import { AsyncResult } from "effect/reactivity"
 import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { ArchivedBanner } from "./ArchivedBanner.ts"
@@ -9,6 +8,7 @@ import type { Failure } from "./kira/Client.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { space } from "./ui/uicontext/components/tokens.stylex.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 // What the page of an archived session says first, with Restore for its owner: the session is
 // back at once, and a session on a machine has its machine bring back its folder when it next looks.
@@ -57,8 +57,8 @@ export const SessionRestore = Html.component({
 			Restored: ({ error }) => $.evolve({ busy: false, error }),
 		}),
 	view: (h, model) => {
-		const session = Option.getOrUndefined(AsyncResult.value(h.queries.detail))?.session
-		const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))?.email
+		const session = Option.getOrUndefined(stillOpen(h.queries.detail))?.session
+		const me = Option.getOrUndefined(stillOpen(h.queries.me))?.email
 		return session?.archived === true
 			? h.div.attrs(sx(styles.bar)).children(
 					ArchivedBanner(h, {

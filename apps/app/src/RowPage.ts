@@ -6,7 +6,6 @@ import { Command, Head, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema } from "effect"
-import { AsyncResult } from "effect/reactivity"
 import { Cells, cellSaid } from "@kira/board/DataTables"
 import type { CellValue, DataTable, TableField } from "@kira/board/DataTables"
 import type { Change } from "@kira/board/Values"
@@ -56,6 +55,7 @@ import { only } from "./ui/uicontext/components/Emit.ts"
 import { localeOf, localeSource } from "./ui/uicontext/components/Locale.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 import { failedToast } from "./Toasts.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 // A row's own page, /row/:id: its title and its cells under its table's live fields, each written
 // here with the grid's own pickers and editors, then what changed and what was said about it, with a
@@ -240,7 +240,7 @@ export const RowPage = Html.component({
 		}
 		return RowPageMessage.match(message, {
 			Edited: ({ request, key, value, before }) => {
-				const read = Option.getOrUndefined(AsyncResult.value($.queries.row))
+				const read = Option.getOrUndefined(stillOpen($.queries.row))
 				// no row read, no cell drawn to edit
 				if (read === undefined) {
 					return $.model
@@ -312,12 +312,12 @@ export const RowPage = Html.component({
 		})
 	},
 	head: ({ queries }) => {
-		const read = Option.getOrUndefined(AsyncResult.value(queries.row))
+		const read = Option.getOrUndefined(stillOpen(queries.row))
 		const names = new Map(peopleOf(queries.people).map((person) => [person.email, person.name]))
 		return [Head.title(read === undefined ? "Row" : rowTabTitle(read.row, read.table, names))]
 	},
 	view: keptDrawn((h, model) => {
-		const read = Option.getOrUndefined(AsyncResult.value(h.queries.row))
+		const read = Option.getOrUndefined(stillOpen(h.queries.row))
 		if (read === undefined && refusedAs(h.queries.row, "NotFound")) {
 			return NoSuchPage(h, { key: "no-such-row", props: { what: "row" } })
 		}

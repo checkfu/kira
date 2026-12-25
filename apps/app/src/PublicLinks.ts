@@ -7,7 +7,7 @@ import { HttpClient, HttpClientRequest } from "effect/http"
 import { Query } from "effect/ui"
 import type { Html } from "effect/ui/html"
 import { AppCommand } from "./AppCommand.ts"
-import { call } from "./CodeRun.ts"
+import { call, readFrom, Unread } from "./CodeRun.ts"
 import { ago } from "./Dates.ts"
 import { nameOf } from "./Kira.ts"
 import { part, row } from "./settings/parts.ts"
@@ -20,13 +20,13 @@ import { sx } from "./ui/uicontext/components/Sx.ts"
 /** The public links that open now, and whether the workspace allows them. */
 export class PublicLinksOf extends Query.Service<PublicLinksOf>()("kira/PublicLinksOf", {
 	success: LinksListed,
-	error: Schema.String,
+	error: Unread,
 	staleTime: "10 seconds",
 }) {
 	static readonly layer = this.toLayer(
 		Effect.map(
 			Effect.service(HttpClient.HttpClient),
-			(http) => () => call(http, HttpClientRequest.get("/api/links"), LinksListed),
+			(http) => () => readFrom(http, HttpClientRequest.get("/api/links"), LinksListed),
 		),
 	)
 }

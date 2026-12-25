@@ -45,7 +45,7 @@ const OURS = /^(?:x-kira-|cf-|x-forwarded-|x-real-ip$|cdn-loop$|true-client-ip$|
 const homeOf = (port: number) => `localhost:${port}`
 
 /** What the app is asked with: what the reader's browser sent, less what is kira's own. */
-export const askedWith = (port: number, headers: HeaderList): Record<string, string> => {
+export const askedWith = (port: number, headers: HeaderList) => {
 	const asked: Record<string, string> = {}
 	for (const [name, value] of headers) {
 		const lower = name.toLowerCase()

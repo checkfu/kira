@@ -4,13 +4,15 @@ import { Size } from "@kira/wire/Machine"
 import * as Clock from "effect/Clock"
 import * as Effect from "effect/Effect"
 import * as Headers from "effect/http/Headers"
-import { HttpServerRequest } from "effect/http/HttpServerRequest"
+import { HttpServerRequest, toWebResult } from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Option from "effect/Option"
+import * as Result from "effect/Result"
 import * as Schema from "effect/Schema"
-import { makeChannels, NotOpened } from "./Channels.ts"
+import { isNotOpened, makeChannels, NotOpened } from "./Channels.ts"
 import type { ChannelSocket } from "./Channels.ts"
 import { answerPings, isSilent, lastPing } from "./MachinePing.ts"
+import type { LineReached } from "./OnItsLine.ts"
 import { makeRelay } from "./Relay.ts"
 import type {
 	ReviewOutcome,
@@ -61,12 +63,12 @@ export const MACHINE_LINE = "machine"
 export const PAGE_LINE = "page"
 /** The machine's data line, and what a gate let through to be opened on it (@kira/wire/DataLine). */
 export const DATA_LINE_UP = "data"
-export const CHANNEL_LINE = "channel"
+const CHANNEL_LINE = "channel"
 /** What a channel opens, as JSON, URI-encoded: a header takes no other letters. */
-export const OPEN_HEADER = "x-kira-open"
+const OPEN_HEADER = "x-kira-open"
 
 /** What the server's gate asks of a machine's object, to open this on the machine's data line. */
-export const openHeaders = (open: Open): Readonly<Record<string, string>> => ({
+export const openHeaders = (open: Open) => ({
 	[LINE_HEADER]: CHANNEL_LINE,
 	[OPEN_HEADER]: encodeURIComponent(writeOpen(open)),
 })
@@ -149,7 +151,7 @@ const readOpen = (header: string) =>
 	)
 
 const broke = (error: unknown) =>
-	error instanceof NotOpened ? error : new NotOpened({ message: "It could not be opened" })
+	isNotOpened(error) ? error : new NotOpened({ message: "It could not be opened" })
 
 /** Statuses whose response has no body, and may be given none. */
 const BODILESS = new Set([101, 204, 205, 304])
@@ -294,7 +296,7 @@ export class Machine extends Cloudflare.DurableObject<Machine>()(
 				}
 			}
 			/** Who waits for the machine's data line to come up. */
-			const dialing = new Set<(up: boolean) => void>()
+			const dialing = new Set<() => void>()
 			/** When it was last asked to dial, while that may still bring the line up. */
 			let dialAsked: number | null = null
 			/**
@@ -310,21 +312,27 @@ export class Machine extends Cloudflare.DurableObject<Machine>()(
 					}
 					letGoOfData("Nothing was heard from this machine")
 				}
-				const came = yield* Effect.callback<boolean>((resume) => {
-					const up = (is: boolean) => resume(Effect.succeed(is))
+				return yield* Effect.callback<LineReached>((resume) => {
+					const is = (reached: LineReached) => resume(Effect.succeed(reached))
+					const up = () => is("came")
 					// one asked just now is not asked again: a second line would take the first one's place. One
 					// that did not come of it is, however many still wait
 					if (dialAsked === null || now - dialAsked >= DIAL_WAIT) {
-						if (!relay.dial()) {
-							up(false)
+						const dialed = relay.dial()
+						if (dialed !== "asked") {
+							is(dialed)
 							return Effect.void
 						}
 						dialAsked = now
 					}
 					dialing.add(up)
 					return Effect.sync(() => void dialing.delete(up))
-				}).pipe(Effect.timeoutOrElse({ duration: DIAL_WAIT, orElse: () => Effect.succeed(false) }))
-				return came ? ("came" as const) : ("away" as const)
+				}).pipe(
+					Effect.timeoutOrElse({
+						duration: DIAL_WAIT,
+						orElse: () => Effect.succeed("away" as const),
+					}),
+				)
 			})
 			/** Opens on the machine what the server's gate let through, for the page or program that asked. */
 			const opening = (open: Open, request: HttpServerRequest) =>
@@ -335,7 +343,7 @@ export class Machine extends Cloudflare.DurableObject<Machine>()(
 						return HttpServerResponse.text("This machine can't be reached", { status: 503 })
 					}
 					if (open._tag === "Request") {
-						const body = request.source instanceof Request ? request.source.body : null
+						const body = Result.getOrUndefined(toWebResult(request))?.body ?? null
 						const answer = yield* Effect.tryPromise({
 							try: (signal) => channels.request(open, body, signal),
 							catch: broke,
@@ -447,7 +455,7 @@ export class Machine extends Cloudflare.DurableObject<Machine>()(
 						const [response, socket] = yield* Cloudflare.upgrade({ tags: ["data"] })
 						socket.serializeAttachment({ role: "data" } satisfies Line)
 						for (const up of dialing) {
-							up(true)
+							up()
 						}
 						dialing.clear()
 						dialAsked = null

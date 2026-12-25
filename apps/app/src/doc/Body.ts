@@ -189,6 +189,7 @@ import { Menu } from "../ui/uicontext/components/Menu.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { threadOf } from "../thread/ChannelRead.ts"
 import { color, font } from "../ui/uicontext/components/tokens.stylex.ts"
+import { stillOpen } from "../StillOpen.ts"
 
 // A doc's page: its title, then its text in the block editor. The text is saved whole, a
 // moment after the writer stops typing and when they leave the editor, against the digest
@@ -1776,7 +1777,7 @@ export const DocBody = Html.component({
 				}
 				const to = whereTo(
 					move.to,
-					Option.getOrElse(AsyncResult.value($.queries.docs), () => []),
+					Option.getOrElse(stillOpen($.queries.docs), () => []),
 					[],
 				)
 				return $.evolve({ placing: false }).run(
@@ -2040,7 +2041,7 @@ export const DocBody = Html.component({
 				: undefined
 		// each open comment that names words, with where those words are in the text now
 		const thread = threadOf(h.queries.thread)
-		const files = Option.getOrElse(AsyncResult.value(h.queries.files), () => []).filter(
+		const files = Option.getOrElse(stillOpen(h.queries.files), () => []).filter(
 			(file) => !file.archived,
 		)
 		const pictures = new Set([

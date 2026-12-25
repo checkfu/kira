@@ -7,8 +7,7 @@ import {
 	RuleStatus,
 } from "@kira/board/BuiltInRules"
 import * as stylex from "@stylexjs/stylex"
-import { Schema } from "effect"
-import { AsyncResult } from "effect/reactivity"
+import { Option, Schema } from "effect"
 import { Head, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { keptDrawn } from "./Drawn.ts"
@@ -25,7 +24,7 @@ import {
 	settledAs,
 } from "./Kira.ts"
 import { NotLoaded } from "./NotLoaded.ts"
-import { automationsHref, builtInRulesHref } from "./routes.ts"
+import { AppRoute, automationsHref, builtInRulesHref } from "./routes.ts"
 import { failed, header, part, row } from "./settings/parts.ts"
 import { Page } from "./ui/uicontext/components/AppFrame.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
@@ -36,6 +35,7 @@ import { Switch } from "./ui/uicontext/components/Switch.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { space } from "./ui/uicontext/components/tokens.stylex.ts"
 import { plural } from "./Plural.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 // The rules kira comes with, each a switch and what it does: what a pull request does to the issues
 // it says it fixes, what becomes of issues nobody touches (StaleRuleRows.ts), and how long one may
@@ -142,8 +142,8 @@ export const BuiltInRulesPage = Html.component({
 	head: () => [Head.title("Built-in automations")],
 	view: keptDrawn((h, model) => {
 		const unread = readFailed(h.queries.rules)
-		const shown = AsyncResult.getOrElse(h.queries.rules, (): RulesShown | null => null)
-		const projects = AsyncResult.getOrElse(h.queries.projects, () => []).filter(
+		const shown = Option.getOrElse(stillOpen(h.queries.rules), (): RulesShown | null => null)
+		const projects = Option.getOrElse(stillOpen(h.queries.projects), () => []).filter(
 			(project) => !project.archived,
 		)
 		const { project } = model
@@ -232,7 +232,13 @@ export const BuiltInRulesPage = Html.component({
 							!shown.heard &&
 								InlineNotice(h, {
 									tone: "info",
-									text: "No pull request has reached this workspace yet. These start once GitHub's webhook is set up, as the README says under “Webhooks from outside”.",
+									text: "No pull request has reached this workspace yet. These start with the first one, once GitHub is connected.",
+									action: h.a
+										.attrs({
+											href: AppRoute.SettingsSection.href({ params: { section: "github" } }),
+											...sx(part.inlineLink),
+										})
+										.children("Connect GitHub"),
 								}),
 							h.div
 								.attrs(sx(part.card))

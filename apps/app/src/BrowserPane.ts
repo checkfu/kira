@@ -6,13 +6,14 @@ import { AsyncResult } from "effect/reactivity"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { AppCommand } from "./AppCommand.ts"
-import { AnswerCodeAsk, call } from "./CodeRun.ts"
+import { AnswerCodeAsk, call, readFrom, Unread } from "./CodeRun.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { Textarea } from "./ui/uicontext/components/FormControls.ts"
 import { SkeletonList } from "./ui/uicontext/components/Skeleton.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 // The browser an agent drives, watched and handed over, built once for a code session and a bot's
 // chat: the live view in a frame, and the agent's request for its person to take over. The link is a
@@ -83,7 +84,7 @@ const LinkShown = Schema.Struct({ url: Schema.String, expiresAt: Schema.String }
 export class BrowserLink extends Query.Service<BrowserLink>()("kira/BrowserLink", {
 	args: { kind: BrowserKind, id: Schema.String },
 	success: LinkShown,
-	error: Schema.String,
+	error: Unread,
 	// a link is a bearer credential with a short life: asked for again each time
 	staleTime: "0 seconds",
 }) {
@@ -92,7 +93,7 @@ export class BrowserLink extends Query.Service<BrowserLink>()("kira/BrowserLink"
 			Effect.service(HttpClient.HttpClient),
 			(http) =>
 				({ kind, id }) =>
-					call(
+					readFrom(
 						http,
 						HttpClientRequest.post(
 							kind === "code" ? `/api/code/sessions/${id}/browser` : `/api/bots/chats/${id}/live`,
@@ -178,7 +179,7 @@ export const LiveFrame = Html.component({
 	init: () => ({}),
 	update: ($) => $.model,
 	view: (h) => {
-		const link = Option.getOrUndefined(AsyncResult.value(h.queries.link))
+		const link = Option.getOrUndefined(stillOpen(h.queries.link))
 		return h.div.attrs(sx(styles.panel)).children(
 			link === undefined
 				? AsyncResult.isFailure(h.queries.link)

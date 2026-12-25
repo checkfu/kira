@@ -9,6 +9,7 @@ import { failedWhy, waitingOn } from "@kira/board/Imports"
 import {
 	ConfirmImport,
 	failureText,
+	GetMe,
 	ImportsOf,
 	People,
 	peopleOf,
@@ -37,6 +38,7 @@ import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 import { fullMoment } from "./Dates.ts"
 import { plural } from "./Plural.ts"
 import type { Paged } from "@kira/board/TrackerImport"
+import { stillOpen } from "./StillOpen.ts"
 
 // Import from another tracker, or from GitHub's issues: paste its key (for GitHub, name the
 // repositories, and give a token only for a private one), say who is who, and watch it come in.
@@ -203,10 +205,11 @@ export const ImportTracker = Html.component({
 		imports: { query: ImportsOf, args: () => ({}) },
 		people: { query: People, args: () => ({}) },
 		projects: { query: Projects, args: () => ({}) },
+		me: { query: GetMe, args: () => ({}) },
 	},
 }).make({
 	init: () => ({
-		source: "tracker" as const,
+		source: "github" as const,
 		repos: "",
 		project: NO_PROJECT,
 		key: NO_KEY,
@@ -214,7 +217,7 @@ export const ImportTracker = Html.component({
 		review: null,
 	}),
 	update: ($, message) => {
-		const open = Option.getOrUndefined(AsyncResult.value($.queries.imports))?.find(isOpenImport)
+		const open = Option.getOrUndefined(stillOpen($.queries.imports))?.find(isOpenImport)
 		const settled = Command.match({
 			onSuccess: () => ImportTrackerMessage.Settled({ error: null }),
 			onFailure: (failure: Parameters<typeof failureText>[0]) =>
@@ -296,7 +299,7 @@ export const ImportTracker = Html.component({
 	view: (h, model) => {
 		const busy = isBusy(model.asked)
 		const failed = failureOf(model.asked)
-		const imports = Option.getOrUndefined(AsyncResult.value(h.queries.imports))
+		const imports = Option.getOrUndefined(stillOpen(h.queries.imports))
 		const members = activeMembers(h.queries.people)
 		const open = imports?.find(isOpenImport)
 		const past = (imports ?? []).filter((each) => !isOpenImport(each))
@@ -358,17 +361,20 @@ export const ImportTracker = Html.component({
 						size: "sm",
 						value: model.source,
 						options: [
-							{ value: "tracker", label: "Tracker" },
 							{ value: "github", label: "GitHub" },
 							{ value: "workspace", label: "Docs (.zip)" },
 							{ value: "chat", label: "Chat (.zip)" },
+							// read from the address the deployment sets: with none, there is nothing to read
+							...(Option.getOrUndefined(stillOpen(h.queries.me))?.tracker === true
+								? [{ value: "tracker", label: "Tracker" }]
+								: []),
 						],
 						onChange: (value) =>
 							ImportTrackerMessage.ChoseSource({
 								source:
-									value === "github" || value === "workspace" || value === "chat"
+									value === "tracker" || value === "workspace" || value === "chat"
 										? value
-										: "tracker",
+										: "github",
 							}),
 					}),
 					...(exported ? exportView() : []),
@@ -377,7 +383,7 @@ export const ImportTracker = Html.component({
 							.attrs(sx(styles.hint))
 							.children(
 								github
-									? "Name the repositories, owner/name. A public one needs nothing more. For a private one, paste a token that can read its issues: kira keeps it only while the import runs, then forgets it. Issues come in with their comments and labels; pull requests stay behind."
+									? "Name the repositories, owner/name. A public one needs nothing more, nor does one connected in Settings → GitHub. For another private one, paste a token that can read its issues: kira keeps it only while the import runs, then forgets it. Issues come in with their comments and labels; pull requests stay behind."
 									: "Paste an API key from the tracker you're leaving. kira keeps it only while the import runs, then forgets it.",
 							),
 					!exported &&

@@ -34,6 +34,8 @@ Your own machine's sessions work against the local `door` as they do against a d
 | `apps/door`        | The public address: sign-in for apps and machines, MCP, webhooks.              |
 | `apps/app`         | The interface.                                                                 |
 | `apps/connector`   | What runs coding agents on your own machine.                                   |
+| `apps/desktop`     | The Mac app: a window, and the connector in the menu bar.                      |
+| `apps/www`         | The site at kira.io.                                                           |
 
 ## Check it
 

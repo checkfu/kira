@@ -2,7 +2,8 @@ import type { Cause } from "effect"
 import { Effect, Queue, Schema, Stream } from "effect"
 
 // Speaking: words said aloud by the browser's own speech synthesis. kira makes no sound file and
-// sends no words anywhere itself; some of a device's voices are its maker's and are made there.
+// sends no words anywhere itself; some voices are made online, so the words go to the voice's maker,
+// which `online` says and whoever offers a voice tells.
 // Where a browser has no speech there is nothing to press.
 
 /** A voice of this device, by the browser's own id for it. */
@@ -10,6 +11,10 @@ export interface DeviceVoice {
 	readonly id: string
 	readonly name: string
 	readonly language: string
+	/** made by a service of its maker's, which is sent the words, and not on the device */
+	readonly online: boolean
+	/** the one the device speaks in where none is chosen */
+	readonly usual: boolean
 }
 
 /** How something is said: a voice's id (null for the device's own choice) and how fast. */
@@ -29,6 +34,8 @@ const voicesNow = (): ReadonlyArray<DeviceVoice> =>
 		id: voice.voiceURI,
 		name: voice.name,
 		language: voice.lang,
+		online: !voice.localService,
+		usual: voice.default,
 	}))
 
 /** This device's voices, and again when the browser has loaded more of them. */

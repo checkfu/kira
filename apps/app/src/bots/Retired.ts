@@ -35,6 +35,7 @@ import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, font } from "../ui/uicontext/components/tokens.stylex.ts"
 import { BotFace } from "./Face.ts"
 import { notRead, part } from "./parts.ts"
+import { stillOpen } from "../StillOpen.ts"
 
 // A bot its person retired, or deleted for good: it does nothing more, and what was said with it
 // stays to read. Retired, its person brings it back as it was; only then can it be deleted.
@@ -66,7 +67,7 @@ export class RetireBot extends AppCommand.Service<RetireBot>()("kira/RetireBot",
 
 /** What retiring a bot does, asked before it is done. */
 export const RETIRE_MEANS =
-	"It stops what it is doing and can't act in kira. Its automations and watches wait, and nobody can write to it. Every conversation with it stays to read, and you can restore it at any time."
+	"It stops what it is doing and can't act in kira. Its automations and watches wait, and nobody can write to it: a chat app linked to it is let go, to be linked again. Every conversation with it stays to read, and you can restore it at any time."
 
 /** What deleting a bot does, asked before it is done: everything that is lost, and what is not. */
 export const DELETE_MEANS =
@@ -108,7 +109,7 @@ export const RetiredBots = Html.component({
 	init: () => ({}),
 	update: ($) => $.model,
 	view: (h) => {
-		const retired = Option.getOrElse(AsyncResult.value(h.queries.retired), () => [])
+		const retired = Option.getOrElse(stillOpen(h.queries.retired), () => [])
 		return h.div.children(
 			retired.length > 0 &&
 				h.section
@@ -198,14 +199,14 @@ export const RetiredHome = Html.component({
 			// with nothing left to read there is no page to stay on
 			Deleted: ({ error }) => {
 				const next = $.evolve({ asked: ended(error) })
-				const chats = Option.getOrElse(AsyncResult.value($.queries.chats), () => [])
+				const chats = Option.getOrElse(stillOpen($.queries.chats), () => [])
 				return error !== null || chats.length > 0
 					? next
 					: next.run(Router.push(AppRoute, AppRoute.BotsYours()).pipe(Command.asNoop))
 			},
 		}),
 	view: (h, model) => {
-		const bot = Option.getOrElse(AsyncResult.value(h.queries.retired), () => []).find(
+		const bot = Option.getOrElse(stillOpen(h.queries.retired), () => []).find(
 			(each) => each.id === h.props.id,
 		)
 		if (bot === undefined) {
@@ -227,12 +228,11 @@ export const RetiredHome = Html.component({
 				),
 			)
 		}
-		const chats = Option.getOrElse(AsyncResult.value(h.queries.chats), () => [])
-		const mine = Option.getOrUndefined(AsyncResult.value(h.queries.me))?.email === bot.owner
+		const chats = Option.getOrElse(stillOpen(h.queries.chats), () => [])
+		const mine = Option.getOrUndefined(stillOpen(h.queries.me))?.email === bot.owner
 		const person =
-			Option.getOrElse(AsyncResult.value(h.queries.people), () => []).find(
-				(one) => one.email === bot.owner,
-			)?.name ?? "A teammate"
+			Option.getOrElse(stillOpen(h.queries.people), () => []).find((one) => one.email === bot.owner)
+				?.name ?? "A teammate"
 		const failed = failureOf(model.asked)
 		const back = mine && bot.stay === "retired"
 		return Page(

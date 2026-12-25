@@ -8,12 +8,11 @@ import {
 import type { Board } from "@kira/board/Board"
 import { NewRun } from "@kira/board/CodeScriptRuns"
 import { isKeptPort, RunLogWant, RunShared } from "@kira/board/RunWords"
-import type { RunShown } from "@kira/board/RunWords"
+import type { RunLogTold, RunShown } from "@kira/board/RunWords"
 import { entering, shownAt } from "./Previews.ts"
 import type { Grant, PreviewKeys } from "./PreviewKeys.ts"
 import { PickAsked, PickWant } from "@kira/board/PickWords"
 import type { PickOpened, PickTold } from "@kira/board/PickWords"
-import type { RunLogTold } from "@kira/board/RunWords"
 import { ownOrigin } from "./RouteCalls.ts"
 import { HOSTED_HARNESS, SHOWN_MOST, shownKey, stateIn, terminalIn } from "@kira/board/CodeSessions"
 import type { CodeSession, ForkedFrom, GoesOn } from "@kira/board/CodeSessions"
@@ -556,7 +555,7 @@ const modeRefused = (asked: ModeAsked): string | null => {
 		case "Offline":
 			return "Its machine is not connected right now, so nothing was changed."
 		case "Outdated":
-			return "The connector on its machine can't change this yet. Run the connect command there again to update it."
+			return `The connector on its machine is too old to change this. ${UPDATE_CONNECTOR}`
 		case "Unanswered":
 			return "Its machine did not answer. Look again in a moment to see how it works now."
 		case "Answered":
@@ -662,7 +661,9 @@ const arrangedOf = (asked: ArrangeAnswer): Effect.Effect<Arranged, Answered> => 
 			return not("Update the connector on this machine to set it up from here.")
 		}
 		case "Unanswered": {
-			return not("This machine did not answer in time. Load this page again to see how it stands.")
+			return not(
+				"This machine did not answer in time. Load this page again to see how it stands. If it still doesn't answer, update its connector.",
+			)
 		}
 		case "Answered": {
 			return Effect.succeed(asked.arranged)
@@ -824,7 +825,14 @@ export const makeMachineRoutes = <E, R, BodyE>(
 				// the door names both on every call it lets through: without them the fault is ours
 				return yield* Effect.die("A machine's call named no machine or no person")
 			}
-			const { id } = yield* asked(() => admitted(machine, owner, nameIn(request.headers), at))
+			const { id } = yield* asked(() => admitted(machine, owner, nameIn(request.headers), at)).pipe(
+				// a connector asks again after any other refusal, with its agents still at work there
+				Effect.mapError((refused) =>
+					board.machines.revoked(machine)
+						? new MachineSignedOut({ error: "This machine is no longer connected to kira" })
+						: refused,
+				),
+			)
 			// what it can do, said on every call: a kira starts an agent session only where it is said
 			const can = Option.getOrUndefined(Headers.get(request.headers, MACHINE_CAN_HEADER))
 			const said = (can ?? "").split(",")
@@ -1675,7 +1683,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 			const { machine } = yield* askBoard(() => board.code.steered(id, actor()))
 			const after = new URL(request.url, "http://kira").searchParams.get("after") ?? "0"
 			const want = yield* Effect.mapError(
-				Schema.decodeUnknownEffect(RunLogWant)({ run, after: Number(after) }),
+				Schema.decodeEffect(RunLogWant)({ run, after: Number(after) }),
 				() => new Answered({ status: 400, message: "Say which line to read from." }),
 			)
 			const asked = yield* hand.runLog(machine, id, want)
@@ -1722,7 +1730,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 			if (
 				![port, pick ?? port].every((each) => Number.isInteger(each) && each > 0 && each < 65_536)
 			) {
-				return yield* Effect.fail(new Answered({ status: 400, message: "That is no port." }))
+				return yield* new Answered({ status: 400, message: "That is no port." })
 			}
 			const picked = asked.get("picked") === "yes"
 			const by = yield* askBoard(() => {

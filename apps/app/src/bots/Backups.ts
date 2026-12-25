@@ -1,6 +1,5 @@
 import { Backups, BACKUPS_MOST } from "@kira/board/BotBackups"
 import { Option, Schema } from "effect"
-import { AsyncResult } from "effect/reactivity"
 import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
@@ -11,6 +10,7 @@ import { FormField, Select } from "../ui/uicontext/components/FormControls.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { part } from "./parts.ts"
+import { stillOpen } from "../StillOpen.ts"
 
 // The models a bot goes over to when its own gives out: under its model, for its person to set. One
 // picker for each it has, in the order they are tried, and one more to add the next.
@@ -70,7 +70,7 @@ export const BotBackups = Html.component({
 			Settled: ({ reason }) => $.evolve({ saving: Option.none(), error: reason }),
 		}),
 	view: (h, model) => {
-		const offered = Option.getOrUndefined(AsyncResult.value(h.queries.offered))
+		const offered = Option.getOrUndefined(stillOpen(h.queries.offered))
 		const backups = Option.getOrElse(model.saving, () => h.props.backups)
 		// nothing can take over, and nothing is set to: there is no choice to show
 		if (offered === undefined || (offered.length === 0 && backups.length === 0)) {

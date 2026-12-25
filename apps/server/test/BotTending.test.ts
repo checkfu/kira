@@ -703,6 +703,7 @@ describe("tending a bot its person shares", () => {
 					revoking: () =>
 						down ? Effect.fail(new CheckfuError({ status: 500, message: "down" })) : Effect.void,
 				})
+				board.projects.create({ id: "p", title: "Launch" }, person(ADA, 5), "p")
 				const link = { type: "chatapp", sender: "U0", path: "/p", application: "A0", team: "T0" }
 				board.chatChannels.made({ ...link, id: "inc_bot", bot: MAX, person: BEN }, 6)
 				board.projectChat.made(
@@ -725,6 +726,21 @@ describe("tending a bot its person shares", () => {
 				assert.isUndefined(board.chatChannels.of(MAX, BEN))
 				assert.isUndefined(board.projectChat.of("p", BEN))
 			}),
+	)
+
+	it.effect("revokes everyone's chat app links to a bot once it is retired", () =>
+		Effect.gen(function* () {
+			const { board, dropped, tend, land } = yield* sharedWithBen()
+			const link = { type: "chatapp", sender: "U0", path: "/p", application: "A0", team: "T0" }
+			board.chatChannels.made({ ...link, id: "inc_ada", bot: MAX, person: ADA }, 6)
+			board.chatChannels.made({ ...link, id: "inc_ben", bot: MAX, person: BEN }, 6)
+			board.disconnectBot(MAX, person(ADA, 10))
+			yield* tend
+			yield* land
+			assert.includeMembers(dropped, ["inc_ada", "inc_ben"])
+			assert.isUndefined(board.chatChannels.of(MAX, ADA))
+			assert.isUndefined(board.chatChannels.of(MAX, BEN))
+		}),
 	)
 
 	it.effect("deletes a teammate's vault on the host once their key goes", () =>

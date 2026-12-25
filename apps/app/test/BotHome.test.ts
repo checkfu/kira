@@ -23,6 +23,7 @@ import { BotHome, chatState, usedWords } from "../src/bots/Bot.ts"
 import { CHOICE_HINTS, HOST_UNREACHABLE_BOTS } from "../src/bots/parts.ts"
 import { HoldForNewChat } from "../src/bots/Chat.ts"
 import { RetireBot } from "../src/bots/Retired.ts"
+import { LookingProvider } from "../src/Looking.ts"
 import { NowProvider } from "../src/Now.ts"
 import { AppRoute } from "../src/routes.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
@@ -49,7 +50,11 @@ const TheBot = Html.component({
 					view: () =>
 						ToastProvider(h, {
 							props: {},
-							view: () => BotHome(h, { key: "page", props: { id: MAX } }),
+							view: () =>
+								LookingProvider(h, {
+									key: "looking",
+									view: () => BotHome(h, { key: "page", props: { id: MAX } }),
+								}),
 						}),
 				}),
 		}),
@@ -587,13 +592,16 @@ describe("a bot with no conversation yet", () => {
 
 describe("a bot's model", () => {
 	const picker = HtmlLocator.role("combobox", { name: "Model" })
+	/** The page of a bot with no conversation yet, its settings unfolded. */
+	const opened = (work: Parameters<typeof scene>[0]) =>
+		scene((s) => work(s.click(more).resolve(HtmlCommand.ScrollIntoView, { found: true })))
 
 	// SEEN: a bot's model was picked when it was made, and could not be changed after
 	it("is changed by its person on its page, one change at a time, and says why when it can't", () => {
 		// Max as the board has it once the change is made
 		const [changed] = hers()
 		assert.isDefined(changed)
-		scene((s) => {
+		opened((s) => {
 			s.loaded("models", ["anthropic/model-1", "anthropic/model-2"])
 				.expect(picker)
 				.toHaveValue("")
@@ -626,16 +634,19 @@ describe("a bot's model", () => {
 
 	// SEEN: with one model listed, the page drew a picker with one choice and nothing to pick
 	it("offers no picker while the host lists one model only, and says which it runs on", () => {
-		scene((s) => {
+		opened((s) => {
 			s.loaded("models", ["anthropic/model-1"])
 				.loaded("watches", [])
 				.loaded("connections", [])
 				.loaded("automations", [])
 				.expect(picker)
 				.toBeAbsent()
-				.expect(HtmlLocator.role("region", { name: "Model" }))
-				.toExist()
-				.expect(Locator.text("Model 1", { exact: false }))
+				.expect(
+					Locator.inside(
+						HtmlLocator.role("region", { name: "What it runs on" }),
+						Locator.text("Model 1"),
+					),
+				)
 				.toExist()
 				.loaded("models", ["anthropic/model-1", "anthropic/model-2"])
 				.expect(picker)
@@ -643,7 +654,7 @@ describe("a bot's model", () => {
 		})
 	})
 
-	// KIR-832: the model it runs on is said at the top of its page, in words, with whose it is
+	// KIR-832: the model it runs on is said at the top of its page, in words; whose it is, where it is set
 	it("says the model it runs on and whose it is, though the host lists it twice by two routes", () => {
 		scene((s) => {
 			s.loaded("models", ["claude-sonnet-5-5", "cloudflare-ai-gateway/claude-sonnet-5-5"])
@@ -651,6 +662,10 @@ describe("a bot's model", () => {
 				.loaded("connections", [])
 				.loaded("automations", [])
 				// one model, offered by two routes: nothing to pick, and it is said instead
+				.expect(Locator.text("Model: Claude Sonnet 5.5"))
+				.toExist()
+				.click(more)
+				.resolve(HtmlCommand.ScrollIntoView, { found: true })
 				.expect(picker)
 				.toBeAbsent()
 				.expect(Locator.text("Claude Sonnet 5.5"))
@@ -661,7 +676,7 @@ describe("a bot's model", () => {
 	})
 
 	it("says a model picked for the bot, and the route it is reached by", () => {
-		scene((s) => {
+		opened((s) => {
 			s.loaded("models", ["anthropic/model-1", "cloudflare-ai-gateway/claude-sonnet-5-5"])
 				.expect(picker)
 				.toHaveValue("")
@@ -682,13 +697,13 @@ describe("a bot's model", () => {
 })
 
 describe("a bot shared with teammates", () => {
-	it("is shared by its person, saying what a teammate's conversation does whatever its owner set, and that they read what it was told", () => {
+	it("is shared by its person, saying what a teammate's conversation does whatever its owner set, and that they read and change what it is told", () => {
 		scene((s) => {
 			s.click(more)
 				.resolve(HtmlCommand.ScrollIntoView, { found: true })
 				.expect(
 					Locator.text(
-						"In a teammate's conversation the bot acts for that teammate, and what it writes is marked as from outside, whatever its owner set. They can read what it was told.",
+						"In a teammate's conversation the bot acts for that teammate, and what it writes is marked as from outside, whatever its owner set. They can read and change what it is told, and name it.",
 					),
 				)
 				.toExist()
@@ -749,12 +764,49 @@ describe("a bot shared with teammates", () => {
 						// its notes are its person's alone: a teammate sees none of them, nor the place for them
 						.expect(HtmlLocator.role("region", { name: "Memory" }))
 						.toBeAbsent()
-						.expect(HtmlLocator.role("region", { name: "Model" }))
+						.expect(HtmlLocator.role("region", { name: "What it runs on" }))
 						.toBeAbsent()
 				}),
 			),
 		)
 	})
+})
+
+describe("a bot's page, read by a viewer", () => {
+	const ADA = "ada@example.com"
+	for (const owner of [BEA, ADA]) {
+		it(`reads ${owner === BEA ? "their own bot" : "a teammate's"}, and offers nothing the board would refuse`, async () => {
+			const { board, layer } = world((made) => {
+				made.people.join(ADA, "Ada", person(ADA, 2), true)
+				made.hosted.make(
+					{ id: MAX, name: "Max", emoji: "🦊", instructions: "Keep the board tidy." },
+					person(owner, 3),
+					null,
+				)
+				made.hosted.made(MAX, { agent: "host-agent", vault: "host-vault", keyDigest: "d1" }, 4)
+				made.hosted.edit(MAX, { shared: true }, person(owner, 5))
+			})
+			board.people.setRole(ADA, "owner", person(BEA, 6))
+			board.people.setRole(BEA, "viewer", person(ADA, 7))
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(TheBot, {})
+				yield* TestHost.settle
+				yield* page.expect(Locator.text("Keep the board tidy.")).toExist()
+				if (owner === BEA) {
+					yield* page.click(more)
+					yield* page.expect(HtmlLocator.role("region", { name: "Memory" })).toExist()
+				} else {
+					// nothing is left to fold away
+					yield* page.expect(more).toBeAbsent()
+				}
+				for (const name of ["Edit", "Duplicate", "Retire", "Change", "Summarise my day at 9"]) {
+					yield* page.expect(button(name)).toBeAbsent()
+				}
+				yield* page.expect(HtmlLocator.role("switch")).toBeAbsent()
+				yield* page.expect(HtmlLocator.role("combobox", { name: "Model" })).toBeAbsent()
+			}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		})
+	}
 })
 
 describe("a shared bot that failed", () => {

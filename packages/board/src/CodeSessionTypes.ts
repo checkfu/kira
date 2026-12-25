@@ -12,6 +12,7 @@ import { KeptWith, SentFiles } from "./SentWith.ts"
 import { ReposLeftOut, SessionRepo } from "./ProjectRepos.ts"
 import { SessionBase } from "./SessionBase.ts"
 import { CodeEffort, LimitStop, SpendLimit } from "./SpendLimits.ts"
+import { UPDATE_CONNECTOR } from "./Versions.ts"
 import { StartFrom } from "./StartFrom.ts"
 import { LeftOut } from "./ToolServers.ts"
 import { Email, Id } from "./Values.ts"
@@ -126,11 +127,11 @@ export const pushesTo = (repo: string): string => {
  * or agreed to. The host keeps what is in them, so it says how many, and that
  * with a repository a token among them lets the session open a pull request.
  */
-export const secretsFrom = (vaults: number, repo: string | null): string =>
+export const secretsFrom = (vaults: number, repos: ReadonlyArray<string>): string =>
 	`It gets the secrets saved in ${vaults === 1 ? "1 vault" : `${vaults} vaults`} on the agent service${
-		repo === null
+		repos.length === 0
 			? ""
-			: `, and with a GitHub token among them it can open a pull request on ${repo.slice("https://github.com/".length)}`
+			: `, and with a GitHub token among them it can open a pull request on ${repos.map((repo) => repo.slice("https://github.com/".length)).join(", ")}`
 	}.`
 
 /** The branch a session pushes its work to: its own, never the repository's default. */
@@ -252,7 +253,7 @@ export const startFailedWords = (
 			return `The folder this session was to start in is not there on ${on.machine}. ${there}`
 		}
 		case "machine_too_old": {
-			return `${on.machine} needs an update to run this. Run the connect command again.`
+			return `The connector on ${on.machine} is too old to run this. ${UPDATE_CONNECTOR}`
 		}
 		case "other": {
 			return `${on.tool} could not start on ${on.machine}. ${there}`
