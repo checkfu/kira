@@ -1,7 +1,7 @@
 import { Effect, Option, Schema } from "effect"
 import { refusal } from "./Refused.ts"
-import { whereAll } from "./Sql.ts"
-import type { Bind } from "./Sql.ts"
+import { rows, whereAll } from "./Sql.ts"
+import type { Bind, Sql } from "./Sql.ts"
 
 // Saved questions: what a dashboard's chart asks of the lake. The lake is a few fixed, read-only
 // views over the board's own tables, with columns only: no message, no description, no sample.
@@ -301,12 +301,11 @@ export interface Compiled {
 /**
  * A question as one SELECT and its bound values: every name checked, every value bound. It takes
  * whatever it is sent and checks it is a question first: a saved chart may be from an older build.
- * `history` is what stands for the view of the history: the lines whoever asks may count (Lake.ts).
  */
 /** The most minutes any place is from UTC. */
 const MOST_OFFSET = 14 * 60
 
-export const compile = (question: unknown, now: number, history: string, offset = 0): Compiled => {
+export const compile = (question: unknown, now: number, offset = 0): Compiled => {
 	if (!Schema.is(Question)(question)) {
 		throw refusal(
 			"BadInput",
@@ -355,7 +354,7 @@ export const compile = (question: unknown, now: number, history: string, offset 
 	const series = bucket !== null && group !== null ? group : null
 	const by = [label, series].filter((each) => each !== null)
 	const query = [
-		`SELECT ${label ?? "NULL"} AS label, ${series ?? "NULL"} AS series, ${value} AS value, ${priced ? "SUM(unpriced)" : "0"} AS unpriced FROM ${view === "lake_changes" ? history : view}`,
+		`SELECT ${label ?? "NULL"} AS label, ${series ?? "NULL"} AS series, ${value} AS value, ${priced ? "SUM(unpriced)" : "0"} AS unpriced FROM ${view}`,
 		whereAll(time === null ? where : [...where, `${time} IS NOT NULL`]),
 		by.length === 0 ? "" : `GROUP BY ${by.join(", ")}`,
 		by.length === 0
@@ -369,6 +368,31 @@ export const compile = (question: unknown, now: number, history: string, offset 
 		.join(" ")
 	binds.push(question.limit)
 	return { query, binds }
+}
+
+/** Asks a question of the lake; `offset` is the asker's minutes from UTC, for its days and weeks. */
+export const ask = (
+	sql: Sql,
+	question: Question,
+	now: number,
+	offset = 0,
+): ReadonlyArray<Answer> => {
+	const { query, binds } = compile(question, now, offset)
+	return rows(
+		sql,
+		Schema.Struct({
+			label: Schema.NullOr(Schema.Union([Schema.String, Schema.Finite])),
+			series: Schema.NullOr(Schema.String),
+			value: Schema.NullOr(Schema.Finite),
+			unpriced: Schema.NullOr(Schema.Int),
+		}),
+		query,
+		...binds,
+	).map((row) => ({
+		...row,
+		label: row.label === null ? null : String(row.label),
+		unpriced: row.unpriced ?? 0,
+	}))
 }
 
 /** The lake's views whose rows are records, each with the type of record it holds. */

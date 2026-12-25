@@ -1929,6 +1929,30 @@ describe("a bot's agent and its connections", () => {
 			}),
 	)
 
+	it.effect("tells its apps to the agent made anew for a bot whose person left and came back", () =>
+		Effect.gen(function* () {
+			const { board, tend, land, apps, updated, creds } = yield* connectedWith({
+				make: madeAnew(),
+			})
+			creds.push(KEY)
+			yield* tend
+			yield* land
+			// they left: its agent and vault are let go, and it is made again once they are back
+			board.hosted.signInsGone(ADA, 20)
+			yield* tend
+			yield* land
+			yield* tend
+			yield* land
+			assert.strictEqual(board.hosted.onHost(MAX)?.agent, "agent_host_2")
+			assert.deepStrictEqual(
+				updated.flatMap(([agent], at) =>
+					agent === "agent_host_2" ? [apps[at]?.connections.map((one) => one.url) ?? []] : [],
+				),
+				[[SERVER]],
+			)
+		}),
+	)
+
 	describe("a server that needs no key", () => {
 		const named = (...names: ReadonlyArray<string>): ReadonlyArray<Listed> =>
 			names.map((name) => ({
