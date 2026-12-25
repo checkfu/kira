@@ -162,7 +162,7 @@ export const makeBrowsers = <E>(options: {
 					})
 		}).pipe(Effect.provideService(FileSystem.FileSystem, files))
 		return {
-			offered: Effect.match(allowed, { onSuccess: () => true, onFailure: () => false }),
+			offered: Effect.isSuccess(allowed),
 			server: (session) =>
 				Effect.gen(function* () {
 					const program = yield* allowed

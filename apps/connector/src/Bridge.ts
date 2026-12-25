@@ -845,14 +845,11 @@ export const makeBridge = (
 
 		/** What a program run in a session's folder is told of it, in its environment. */
 		const toldOf = (session: string, project: string) =>
-			Effect.map(
-				places?.made(session) ?? Effect.undefined,
-				(place): Readonly<Record<string, string>> => ({
-					KIRA_SESSION: session,
-					KIRA_PROJECT: project,
-					...place?.env,
-				}),
-			)
+			Effect.map(places?.made(session) ?? Effect.undefined, (place) => ({
+				KIRA_SESSION: session,
+				KIRA_PROJECT: project,
+				...place?.env,
+			}))
 
 		const runScripts = yield* makeRunScripts((session, run, state) =>
 			toldRun(kira, session, run, state),

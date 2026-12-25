@@ -14,17 +14,17 @@ export const COMMAND_MOST = 4000
 const SAID_MOST = 80_000
 
 /** A path inside a folder, from its top. The machine refuses one that leads out of it. */
-export const FolderPath = Schema.String.check(Schema.isMaxLength(1000))
+export const PathWithin = Schema.String.check(Schema.isMaxLength(1000))
 
 export const FolderAct = Schema.Union([
 	/** a file's text from line `from` on, counted from 1, or the names in a folder */
 	Schema.TaggedStruct("Read", {
-		path: FolderPath,
+		path: PathWithin,
 		from: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)),
 	}),
 	/** a whole file, new or in place of the one there */
 	Schema.TaggedStruct("Write", {
-		path: FolderPath,
+		path: PathWithin,
 		text: Schema.String.check(Schema.isMaxLength(WRITE_MOST)),
 	}),
 	Schema.TaggedStruct("Run", {
