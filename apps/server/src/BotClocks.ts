@@ -424,11 +424,10 @@ const botClocksOf = (
 			unheard,
 			(chat) =>
 				checkfu.latest(chat.run).pipe(
-					Effect.flatMap((turn) =>
-						halts(chat) && (turn.turn === "working" || turn.asks)
-							? // its bot is paused or gone, or its person does no work here now: it goes no further
-								Effect.andThen(checkfu.interrupt(chat.run), checkfu.latest(chat.run))
-							: Effect.succeed(turn),
+					// its bot is paused or gone, or its person does no work here now: it goes no further
+					Effect.filterOrElse(
+						(turn) => !(halts(chat) && (turn.turn === "working" || turn.asks)),
+						() => Effect.andThen(checkfu.interrupt(chat.run), checkfu.latest(chat.run)),
 					),
 					// a turn the host ended at its cap is carried on, and is not its answer: the run answers
 					// when its last carried-on turn ends. A paused bot is not carried on, nor one that is over.

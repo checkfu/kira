@@ -468,7 +468,7 @@ export const makeMachineActs = (
 			switch (asked.state) {
 				case "asked":
 				case "sent":
-					return `${on} has not answered yet. Send the same again, with the same key, to hear what came of it: it is not done twice.`
+					return `${on} has not answered yet. ${botCalled(hosted, asked.bot)} hears what came of it by sending the same again, with the same key: it is not done twice.`
 				case "refused":
 					return `Not done. ${asked.said ?? ""}`.trim()
 				case "unsure":

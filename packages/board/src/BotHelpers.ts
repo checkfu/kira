@@ -212,7 +212,10 @@ export const makeBotHelpers = (
 			(each) => each !== undefined && stopped(each.id, at),
 		)
 		if (spent !== undefined) {
-			throw refusal("TooMany", `${spent.name} reached its monthly limit, so no helpers start now.`)
+			throw refusal(
+				"TooMany",
+				`${spent.name} is stopped at its monthly limit, so no helpers start now.`,
+			)
 		}
 		const depth = handoffs.depthFrom(from, person)
 		handoffs.roomToday(from, pieces.length, at)

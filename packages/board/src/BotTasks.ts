@@ -190,7 +190,7 @@ export const cappedWords =
 const LIMITED_WORDS: Readonly<Record<LimitStop, string>> = {
 	reached: "Stopped: it reached its spending limit. Raise the limit, then ask it to go on.",
 	unpriced:
-		"Stopped: a request had no price, so its spending limit can't be checked. Remove the limit on its page, or give it another model.",
+		"Stopped: a request had no price, so its spending limit can't be checked. Raise the limit on its page, then ask it to go on. If its model has no price, remove the limit or pick another model.",
 }
 
 /**
@@ -1376,7 +1376,6 @@ export const makeBotTasks = (
 				// of its monthly limit they are told once, by the bot and not by each run it stopped
 				const toldOnce =
 					heard._tag === "Limited" &&
-					heard.stop === "reached" &&
 					any(sql, "SELECT 1 FROM hosted_bots WHERE bot = ? AND spend_limit IS NOT NULL", found.bot)
 				if (hears(found.person) && !toldOnce) {
 					notices.fromBot(

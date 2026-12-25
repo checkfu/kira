@@ -154,7 +154,10 @@ export const makeBotAsks = (
 			)
 		}
 		if (stopped(bot.id, at)) {
-			throw refusal("TooMany", `${bot.name} reached its monthly limit, so it can't answer now.`)
+			throw refusal(
+				"TooMany",
+				`${bot.name} is stopped at its monthly limit, so it can't answer now.`,
+			)
 		}
 	}
 	const sent = (id: string) =>

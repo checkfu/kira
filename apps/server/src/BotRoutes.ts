@@ -265,20 +265,17 @@ export const makeBotRoutes = (
 
 	/** The same, to set its bot going: one that is paused is told nothing until it is resumed. */
 	const awake = (id: string) =>
-		Effect.tap(chatOf(id), ({ bot }) =>
-			Effect.flatMap(
-				askBoard(() => board.hosted.get(bot)),
-				(found) =>
-					found?.paused === true
-						? Effect.fail(
-								new Answered({
-									status: 409,
-									message: `${found.name} is paused, so it was told nothing. Try again once it is resumed.`,
-								}),
-							)
-						: Effect.void,
-			),
-		)
+		Effect.gen(function* () {
+			const chat = yield* chatOf(id)
+			const bot = yield* askBoard(() => board.hosted.get(chat.bot))
+			if (bot?.paused === true) {
+				return yield* new Answered({
+					status: 409,
+					message: `${bot.name} is paused, so it was told nothing. Try again once it is resumed.`,
+				})
+			}
+			return chat
+		})
 
 	/** Keeps a message to send later: once its turn comes, or once the bot's limit is raised. */
 	const keepWaiting = (

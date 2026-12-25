@@ -50,7 +50,12 @@ const tagOf = (work: () => void) => {
 
 describe("how a bot stands to its monthly limit", () => {
 	it("is none, being set, within it, near it or at it", () => {
-		const told = (spent: number, limit = FIVE) => ({ limit, spent, readAt: NINE })
+		const told = (spent: number, limit = FIVE) => ({
+			limit,
+			spent,
+			unpriced: false,
+			readAt: NINE,
+		})
 		assert.deepStrictEqual(budgetStandingOf(null, undefined, NINE), { _tag: "None" })
 		assert.deepStrictEqual(budgetStandingOf(FIVE, undefined, NINE), {
 			_tag: "Setting",
@@ -71,13 +76,26 @@ describe("how a bot stands to its monthly limit", () => {
 	it("begins again with the month, in UTC", () => {
 		const { from, to } = monthOf(NINE)
 		assert.deepStrictEqual([from, to], [Date.UTC(2026, 11, 1), Date.UTC(2027, 0, 1)])
-		const told = { limit: FIVE, spent: FIVE, readAt: NINE }
+		const told = { limit: FIVE, spent: FIVE, unpriced: false, readAt: NINE }
 		assert.strictEqual(budgetStandingOf(FIVE, told, to - 1)._tag, "Reached")
 		assert.deepStrictEqual(budgetStandingOf(FIVE, told, to), {
 			_tag: "Within",
 			limit: FIVE,
 			spent: 0,
 		})
+	})
+
+	it("is stopped too while a request with no price can't be counted, until the month ends", () => {
+		const told = { limit: FIVE, spent: 1, unpriced: true, readAt: NINE }
+		assert.deepStrictEqual(budgetStandingOf(FIVE, told, NINE), {
+			_tag: "Reached",
+			limit: FIVE,
+			spent: 1,
+			why: "unpriced",
+		})
+		// all of it spent says more
+		assert.deepInclude(budgetStandingOf(FIVE, { ...told, spent: FIVE }, NINE), { why: "reached" })
+		assert.strictEqual(budgetStandingOf(FIVE, told, monthOf(NINE).to)._tag, "Within")
 	})
 })
 
@@ -148,6 +166,36 @@ describe("a bot's monthly limit", () => {
 		assert.deepStrictEqual(told(), [])
 	})
 
+	it("stops its bot after a request with no price, says so once, and a raise lets it go on", () => {
+		const { b, told } = setUp()
+		const kept = (limit: number, unpriced: boolean, at: number) => {
+			b.hosted.edit(MAX, { limit }, ada(at))
+			b.botBudgets.kept(
+				{ bot: MAX, agent: AGENT },
+				{ budget: "bdg_1", limit, spent: 10, unpriced },
+				at,
+			)
+		}
+		kept(FIVE, false, NINE)
+		assert.isFalse(b.botBudgets.stopped(MAX, NINE))
+		kept(FIVE, true, NINE + 1)
+		kept(FIVE, true, NINE + 2)
+		assert.isTrue(b.botBudgets.stopped(MAX, NINE + 2))
+		assert.isTrue(b.botBudgets.anyStopped(NINE + 2))
+		assert.deepInclude(b.botBudgets.atLimit(MAX, ADA, NINE + 2), { limit: FIVE, why: "unpriced" })
+		assert.deepStrictEqual(told(), [
+			{
+				count: 1,
+				excerpt:
+					"It stopped: a request had no price, so its monthly limit of $5.00 can't be checked. Raise or remove the limit on its page to let it go on.",
+				path: `/bots/yours/${MAX}/settings#costs`,
+			},
+		])
+		kept(FIVE + 1_000_000, false, NINE + 3)
+		assert.isFalse(b.botBudgets.stopped(MAX, NINE + 3))
+		assert.deepStrictEqual(told(), [])
+	})
+
 	it("is forgotten with the agent it was on: one made again there is told it anew", () => {
 		const { b, limited } = setUp()
 		limited(FIVE, FIVE, NINE)
@@ -172,7 +220,7 @@ describe("a bot's monthly limit", () => {
 		limited(FIVE, FIVE, MONDAY_8)
 		assert.deepStrictEqual(b.tasks.due(NINE), [])
 		const [run] = b.tasks.history(TASK, ada(NINE))
-		assert.deepInclude(run, { state: "skipped", why: "it reached its monthly limit" })
+		assert.deepInclude(run, { state: "skipped", why: "it is stopped at its monthly limit" })
 		assert.strictEqual(
 			tagOf(() => b.tasks.runNow(TASK, ada(NINE + 1))),
 			"BadInput",
@@ -209,7 +257,7 @@ describe("who writes to a bot at its monthly limit", () => {
 		return { ...made, say, bodies }
 	}
 	const REPLY =
-		"I've reached my monthly limit. I'll read this once it's raised. If a new month begins first, name me again."
+		"I'm stopped at my monthly limit. I'll read this once it's raised. If a new month begins first, name me again."
 
 	it("is answered once in each thread, and the bot reads it all in one go when the limit is raised", () => {
 		const { b, limited, say, bodies } = withChannel()

@@ -1,4 +1,4 @@
-import { Duration, Effect, Schema, Stream } from "effect"
+import { Duration, Effect, Stream } from "effect"
 import { Router, Subscription } from "effect/ui"
 
 // An address with a #hash lands on its element, and stays there while the page loads around it.
@@ -147,12 +147,10 @@ export const browserPage = (): HashPage => ({
 		return () => listening.abort()
 	},
 	reducedMotion: () => matchMedia("(prefers-reduced-motion: reduce)").matches,
-	opened: () => {
-		const isNavigation = Schema.is(Schema.instanceOf(PerformanceNavigationTiming))
-		return performance
+	opened: () =>
+		performance
 			.getEntriesByType("navigation")
-			.some((entry) => isNavigation(entry) && entry.type === "navigate")
-	},
+			.some((entry) => "type" in entry && entry.type === "navigate"),
 })
 
 /**
