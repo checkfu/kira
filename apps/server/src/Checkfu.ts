@@ -34,6 +34,7 @@ import {
 	ASK_TOOL,
 	PLAN_TOOL,
 	planOf,
+	cutSaying,
 	PROPOSE_PLAN_TOOL,
 	planProgress,
 	RUN_GONE,
@@ -982,18 +983,21 @@ const routeOf = (url: string): string =>
 		)
 		.join("/")
 
-/** The most of a tool call's input an ask shows: one as long as this was cut. */
+/** The most of a tool call's input an ask shows: one as long as this, or longer, was cut. */
 export const ASK_INPUT_SHOWN = 2000
 
-/** A tool call's input as an ask shows it: its JSON, cut to a length. */
-const askInput = (input: unknown): string => {
+/**
+ * A tool call's input as an ask shows it: its JSON, cut to a length, saying so. A question or a plan
+ * put to its person is left whole: its card reads the words out of the JSON, and cuts those itself.
+ */
+const askInput = (input: unknown, tool: string | null | undefined): string => {
 	const text =
 		input === undefined || input === null
 			? ""
 			: typeof input === "string"
 				? input
 				: JSON.stringify(input, null, 2)
-	return text.length > ASK_INPUT_SHOWN ? `${text.slice(0, ASK_INPUT_SHOWN - 1)}…` : text
+	return tool === ASK_TOOL || tool === PROPOSE_PLAN_TOOL ? text : cutSaying(text, ASK_INPUT_SHOWN)
 }
 
 /** The name of the credential a bot's vault holds for the door. */
@@ -3091,7 +3095,7 @@ export const makeCheckfu = (
 									calls.set(event.id, {
 										id: event.id,
 										tool: event.name ?? "a tool",
-										input: askInput(event.input),
+										input: askInput(event.input, event.name),
 										...(server === undefined ? {} : { server }),
 									})
 								}

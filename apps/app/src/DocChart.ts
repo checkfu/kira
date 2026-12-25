@@ -1,7 +1,6 @@
 import { Question } from "@kira/board/Questions"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
-import { AsyncResult } from "effect/reactivity"
 import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { figuresOf, NAMES_READ } from "./dashboard/Figure.ts"
@@ -12,6 +11,7 @@ import { Button } from "./ui/uicontext/components/Button.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, corner, density, font } from "./ui/uicontext/components/tokens.stylex.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 // A live chart in a doc, drawn over its code block: the question the block's text asks, answered now
 // for whoever is reading, as a dashboard's chart is.
@@ -80,7 +80,7 @@ export const DocChart = Html.component({
 		DocChartMessage.match(message, { ClickedEdit: () => $.emit(DocChartEvents.RequestedText()) }),
 	view: (h) => {
 		const { block, title, question, readOnly, unconfirmed } = h.props
-		const answers = Option.getOrUndefined(AsyncResult.value(h.queries.answers))
+		const answers = Option.getOrUndefined(stillOpen(h.queries.answers))
 		return h.section
 			.attrs({ "data-database-for": block, "aria-label": title, ...sx(styles.root) })
 			.children(

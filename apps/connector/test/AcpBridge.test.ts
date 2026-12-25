@@ -555,7 +555,8 @@ describe("the bridge over agent sessions", () => {
 					[
 						{
 							type: "http",
-							name: "kira",
+							// not "kira", which is what a person calls their own
+							name: "kira_session",
 							url: "https://door.example/bot/mcp",
 							headers: [{ name: "Authorization", value: "Bearer kbt_s1" }],
 						},
@@ -632,9 +633,7 @@ describe("the bridge over agent sessions", () => {
 				assert.isFalse(heard.told.some(([, state]) => state === "waiting"))
 				// no worktree and no folder of its person's: its own, beside the sign-in
 				assert.deepStrictEqual(heard.housed, [])
-				assert.isTrue(
-					existsSync(join(process.env["KIRA_CONFIG_DIR"] ?? "", "bots", bot.id, "ran-here")),
-				)
+				assert.isTrue(existsSync(join(root, "config", "bots", bot.id, "ran-here")))
 			}),
 		)
 	}, 60_000)
@@ -837,7 +836,7 @@ describe("the bridge over agent sessions", () => {
 				const browser = { name: "browser", command: "bun", args: ["connector", "browser"], env: [] }
 				const seen = yield* setUpWith({
 					arranging: agentsOf(() => [agent]),
-					browsers: { server: Effect.succeed(browser) },
+					browsers: { server: () => Effect.succeed(browser), show: () => Effect.void },
 				})
 				seen.change("s1", { browser: true })
 				yield* seen.bridge.reconcile
@@ -853,7 +852,7 @@ describe("the bridge over agent sessions", () => {
 				const none = new BrowserError({ message: "no browser was found on this machine." })
 				const seen = yield* setUpWith({
 					arranging: agentsOf(() => [FAKE_AGENT]),
-					browsers: { server: Effect.fail(none) },
+					browsers: { server: () => Effect.fail(none), show: () => Effect.void },
 				})
 				seen.change("s1", { browser: true })
 				yield* seen.bridge.reconcile

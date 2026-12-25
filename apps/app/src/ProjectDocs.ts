@@ -33,6 +33,7 @@ import { Page, PageColumn } from "./ui/uicontext/components/AppFrame.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, density, font } from "./ui/uicontext/components/tokens.stylex.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 // A project's docs: every doc at its top, with the docs inside each under it, the way Docs'
 // sidebar shows them under the project, the tables that name the project among them, and one New
@@ -155,7 +156,7 @@ export const ProjectDocs = Html.component({
 		}),
 	head: ({ queries }) => [
 		Head.title(
-			`Docs · ${Option.match(AsyncResult.value(queries.detail), {
+			`Docs · ${Option.match(stillOpen(queries.detail), {
 				onNone: () => "Project",
 				onSome: (detail) => detail.project.title,
 			})}`,
@@ -167,9 +168,9 @@ export const ProjectDocs = Html.component({
 		}
 		const detail = h.queries.detail.value
 		const tree = projectTree(
-			Option.getOrElse(AsyncResult.value(h.queries.docs), (): ReadonlyArray<DocListed> => []),
+			Option.getOrElse(stillOpen(h.queries.docs), (): ReadonlyArray<DocListed> => []),
 			// one in a doc is drawn under its doc, when that is in the project
-			Option.getOrElse(AsyncResult.value(h.queries.tables), () => []).filter(
+			Option.getOrElse(stillOpen(h.queries.tables), () => []).filter(
 				(table) => table.home !== null || table.project === h.props.id,
 			),
 		)

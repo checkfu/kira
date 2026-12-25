@@ -120,6 +120,7 @@ interface ArrangingOptions {
 export const makeArranging = (options: ArrangingOptions) =>
 	Effect.gen(function* () {
 		const files = yield* FileSystem.FileSystem
+		const real = (path: string) => Effect.orElseSucceed(files.realPath(path), () => path)
 		const run = options.run ?? makeGit(yield* ChildProcessSpawner)
 		const acp = yield* makeAcp
 		const probeAgent = probeWith(acp)
@@ -404,7 +405,6 @@ export const makeArranging = (options: ArrangingOptions) =>
 						return { _tag: "CantList" } as const
 					}
 					const listed = yield* connection.listSessions(folder, CONVERSATIONS_MOST)
-					const real = (path: string) => Effect.orElseSucceed(files.realPath(path), () => path)
 					const at = yield* real(folder)
 					// one of another folder can't be opened in this one, whatever the agent made of being asked
 					const mine = yield* Effect.filter(listed, ({ sessionId, cwd }) =>

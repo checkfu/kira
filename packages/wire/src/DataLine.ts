@@ -53,6 +53,8 @@ export const Open = Schema.Union([
 	Schema.TaggedStruct("Request", { ...App, method: Schema.String }),
 	/** A WebSocket to it. */
 	Schema.TaggedStruct("Socket", { ...App, protocols: Schema.Array(Schema.String) }),
+	/** The browser its agent drives there, for its owner to watch and take over (BrowserView.ts). */
+	Schema.TaggedStruct("Browser", { session: App.session }),
 ])
 export type Open = typeof Open.Type
 

@@ -25,6 +25,7 @@ const say = (message: Schema.JsonObject) => out.write(`${JSON.stringify(message)
 let url = "about:blank"
 let typed = ""
 let clicks = 0
+let down = false
 
 const node = (nodeId: string, role: string, name: string, more: Schema.JsonObject = {}) => ({
 	nodeId,
@@ -40,7 +41,10 @@ const answer = (method: string, params: Schema.JsonObject): Schema.JsonObject =>
 			return url.includes("nowhere") ? { errorText: "net::ERR_CONNECTION_REFUSED" } : {}
 		}
 		case "Page.getNavigationHistory":
-			return { currentIndex: 0, entries: [{ url, title: `Clicked ${clicks}` }] }
+			return {
+				currentIndex: 0,
+				entries: [{ url, title: `Clicked ${clicks}${down ? ", held" : ""}` }],
+			}
 		case "Accessibility.getFullAXTree":
 			return {
 				nodes: [
@@ -52,14 +56,32 @@ const answer = (method: string, params: Schema.JsonObject): Schema.JsonObject =>
 			}
 		case "DOM.getContentQuads":
 			return { quads: [[10, 10, 30, 10, 30, 20, 10, 20]] }
+		case "Input.dispatchKeyEvent": {
+			const text = String(params["text"] ?? "")
+			typed += params["type"] === "keyDown" && text !== "\r" ? text : ""
+			if (params["type"] === "keyDown" && String(params["commands"]) === "deleteWordBackward") {
+				typed = ""
+			}
+			// what would put it on this computer's clipboard
+			if (
+				["Copy", "Cut", "Paste"].includes(String(params["key"])) ||
+				(params["key"] === "Delete" && Number(params["modifiers"]) === 8)
+			) {
+				typed = "on the clipboard"
+			}
+			return {}
+		}
 		case "Input.insertText": {
 			typed = String(params["text"])
 			return {}
 		}
 		case "Input.dispatchMouseEvent": {
-			// only in the middle of the button
-			if (params["type"] === "mouseReleased" && params["x"] === 20 && params["y"] === 15) {
-				clicks += 1
+			if (params["type"] !== "mouseMoved") {
+				down = params["type"] === "mousePressed"
+			}
+			// one in the middle of the button; many anywhere else on the page, where none is meant
+			if (params["type"] === "mouseReleased" && Number(params["x"]) >= 0) {
+				clicks += params["x"] === 20 && params["y"] === 15 ? 1 : 100
 				say({
 					method: "Page.javascriptDialogOpening",
 					params: { message: "Sure?", type: "confirm" },

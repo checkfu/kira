@@ -10,10 +10,10 @@ import { Duration, Effect, Option, Redacted } from "effect"
 import { HttpServerRequest, HttpServerResponse } from "effect/http"
 import { TestClock } from "effect/testing"
 import { makeMachineRoutes } from "../src/MachineRoutes.ts"
+import type { Leave, LineReached } from "../src/OnItsLine.ts"
 import { makePreviewKeys } from "../src/PreviewKeys.ts"
 import type { Grant } from "../src/PreviewKeys.ts"
 import { entering, makePreviews } from "../src/Previews.ts"
-import type { Looks } from "../src/Previews.ts"
 import { memory } from "../../../packages/board/test/sqlite.ts"
 import { NOT_CONNECTED } from "./offlineMachine.ts"
 
@@ -45,12 +45,12 @@ const keysOf = (key: string) => {
 const setUp = (
 	key = "ab".repeat(32),
 	/** who may look, where it is not as `now` says */
-	may?: (grant: Grant) => Effect.Effect<Looks>,
+	may?: (grant: Grant) => Effect.Effect<Leave>,
 ) => {
 	const keys = keysOf(key)
 	const passed: Array<{ readonly machine: string; readonly open: Open }> = []
-	let looks: Looks = { ok: true, machine: "m1" }
-	let reach: Effect.Effect<"up" | "came" | "away"> = Effect.succeed("up")
+	let looks: Leave = { ok: true, machine: "m1" }
+	let reach: Effect.Effect<LineReached> = Effect.succeed("up")
 	const previews = makePreviews(
 		keys,
 		may ?? (() => Effect.sync(() => looks)),
@@ -83,7 +83,7 @@ const setUp = (
 		come,
 		enter,
 		passed,
-		now: (next: Looks) => {
+		now: (next: Leave) => {
 			looks = next
 		},
 		reaching: (next: typeof reach) => {
@@ -237,6 +237,10 @@ describe("a machine whose line has to be waited for", () => {
 			now({ ok: true, machine: "m1" })
 			reaching(Effect.succeed("away"))
 			assert.strictEqual((yield* ask(`${at}/`, { cookie })).status, 503)
+			reaching(Effect.succeed("old"))
+			const old = yield* ask(`${at}/`, { cookie })
+			assert.strictEqual(old.status, 409)
+			assert.include(yield* Effect.promise(() => old.text()), "Update it there.")
 			assert.lengthOf(passed, 1)
 		}),
 	)

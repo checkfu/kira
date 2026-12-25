@@ -10,7 +10,6 @@ import { doingOf, readingOf } from "./CallReading.ts"
 import { Effect, Option, Schema } from "effect"
 import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
-import { AsyncResult } from "effect/reactivity"
 import { AnswerCodeAsk, AnswerCodePlan, AnswerCodeQuestion, CodeAsks } from "./CodeRun.ts"
 import type { CodeAsk } from "./CodeRun.ts"
 import { nameOf, People } from "./Kira.ts"
@@ -25,6 +24,7 @@ import { Input } from "./ui/uicontext/components/FormControls.ts"
 import { Prose } from "./ui/uicontext/components/Prose.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, font } from "./ui/uicontext/components/tokens.stylex.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 // What a coding session's agent waits on a yes for, on the agents' host: each tool call it stopped
 // to ask about, the tool and a short reading of what it would run, for the session's person to
@@ -202,7 +202,7 @@ export const HostAsks = Html.component({
 				),
 		}),
 	view: (h, model) => {
-		const read = Option.getOrUndefined(AsyncResult.value(h.queries.asks))
+		const read = Option.getOrUndefined(stillOpen(h.queries.asks))
 		// the agent's request for its person to take its browser over has a card of its own, beside the browser
 		const asks: ReadonlyArray<CodeAsk> = (read?.asks ?? []).filter(
 			(ask) => ask.tool !== HANDOFF_TOOL,

@@ -53,7 +53,6 @@ import {
 	RUNS_BOTS,
 	PULL_WORDS,
 	KEEPS_TURNS,
-	SEVERAL_REPOS,
 	READS_FILES,
 	PICKS_ELEMENTS,
 	RUN_LOGS,
@@ -96,14 +95,14 @@ import type { ArchiveScripts } from "./ArchiveScripts.ts"
 import { BrowserError } from "./BrowserPipe.ts"
 import type { Browsers } from "./Browsers.ts"
 import type { Arranging } from "./Arranging.ts"
-import { makeAcp } from "./Acp.ts"
-import type { AcpError, KiraTools } from "./Acp.ts"
+import { makeAcp, SESSION_SERVER } from "./Acp.ts"
+import type { AcpError, KiraKey } from "./Acp.ts"
 import { serversFor, withOneMore } from "./ToolServers.ts"
 import type { Variables } from "./ToolServers.ts"
 import { forgetKept, readKept, runAcpSession, writeKept } from "./AcpSessions.ts"
 import type { AcpRunner } from "./AcpSessions.ts"
 import type { Agreements } from "./Allowing.ts"
-import { serveChannels } from "./DataLine.ts"
+import { Broken, serveChannels } from "./DataLine.ts"
 import type { Landing } from "./Landing.ts"
 import { deliverToAgent } from "./Pictures.ts"
 import type { Pictures } from "./Pictures.ts"
@@ -204,7 +203,7 @@ export interface Kira {
 	/** How far making a session's worktree ready is. Left out, no setup is run here. */
 	readonly setup?: (session: string, state: SetupState) => Effect.Effect<void, KiraError>
 	/** kira's door for a session its person gave kira's tools, with a key made now. Left out, none is given them. */
-	readonly tools?: (session: string) => Effect.Effect<KiraTools, KiraError>
+	readonly tools?: (session: string) => Effect.Effect<KiraKey, KiraError>
 }
 
 export interface BridgeOptions {
@@ -223,7 +222,7 @@ export interface BridgeOptions {
 	/** This machine's environment, for the tool servers whose secrets it holds. Left out, none is set. */
 	readonly variables?: Variables
 	/** The browser a session's agent may be given. Left out, none is. */
-	readonly browsers?: Pick<Browsers, "server">
+	readonly browsers?: Pick<Browsers, "server" | "show">
 	/** Tries a tool server its owner allowed. Left out, none can be tried here. */
 	readonly tryServer?: (server: MachineServer) => Effect.Effect<ServerTried>
 	/** Runs projects' archive scripts, the ones this machine's owner allowed. Left out, none is run. */
@@ -544,9 +543,11 @@ export const makeBridge = (
 		const makeAcps = yield* makeAcp
 
 		const variables = options.variables ?? (() => undefined)
-		const ownBrowser =
-			options.browsers?.server ??
-			Effect.fail(new BrowserError({ message: "this machine's connector gives none." }))
+		const browsers: Pick<Browsers, "server" | "show"> = options.browsers ?? {
+			server: () =>
+				Effect.fail(new BrowserError({ message: "this machine's connector gives none." })),
+			show: () => Effect.fail(new Broken({ message: "This machine's connector shows no browser" })),
+		}
 		/** Whether this machine's owner said yes to this very server for a project. */
 		const allowsServer = (project: string | null, server: MachineServer) =>
 			project === null
@@ -622,6 +623,10 @@ export const makeBridge = (
 									tools:
 										session.tools === true && kira.tools !== undefined
 											? kira.tools(session.id).pipe(
+													Effect.map((given) => ({
+														...given,
+														name: session.bot === undefined ? SESSION_SERVER : "kira",
+													})),
 													// a key kira would not make leaves the session without its tools, said here
 													Effect.catch((error) =>
 														Console.log(
@@ -643,7 +648,7 @@ export const makeBridge = (
 											}
 											// open for as long as its agent runs here
 											const browser = yield* Effect.result(
-												Effect.provideService(ownBrowser, Scope, life),
+												Effect.provideService(browsers.server(session.id), Scope, life),
 											)
 											return Result.isSuccess(browser)
 												? { given: withOneMore(given, browser.success), left }
@@ -1375,9 +1380,7 @@ export const makeBridge = (
 						RUN_LOGS,
 						PICKS_ELEMENTS,
 						...(options.data === undefined ? [] : [DATA_LINE]),
-						...(places === undefined
-							? []
-							: [NAMES, KEEPS_TURNS, READS_FILES, WRITES_FILES, SEVERAL_REPOS]),
+						...(places === undefined ? [] : [NAMES, KEEPS_TURNS, READS_FILES, WRITES_FILES]),
 						...(pictures === undefined ? [] : [FOLLOW_UP_PICTURES]),
 						...(options.arranging === undefined
 							? []
@@ -1428,7 +1431,10 @@ export const makeBridge = (
 										FiberHandle.run(
 											dataLine,
 											Effect.flatMap(data.dial, (dialed) =>
-												serveChannels(dialed.line, reaching(picks.listens, data.connect)),
+												serveChannels(
+													dialed.line,
+													reaching(picks.listens, data.connect, browsers.show),
+												),
 											).pipe(
 												Effect.scoped,
 												Effect.catch(({ message }) =>

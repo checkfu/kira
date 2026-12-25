@@ -1,6 +1,6 @@
 import * as stylex from "@stylexjs/stylex"
 import type { TextEdit } from "@kira/board/Docs"
-import { Effect, Schema } from "effect"
+import { Effect, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
@@ -26,6 +26,7 @@ import { withoutNote } from "@kira/board/Body"
 import { compared, countsOf } from "@kira/board/VersionDiff"
 import { fullMoment, shortMoment } from "../Dates.ts"
 import { plural } from "../Plural.ts"
+import { stillOpen } from "../StillOpen.ts"
 
 // A doc's history, opened from its "…" menu: the edits of its text, who made each, the blocks it
 // added and took out, what undid it. An edit is compared with the text before it or with the text
@@ -350,7 +351,7 @@ export const DocHistory = Html.component({
 			// a revert is the undo of the edit's line: its blocks nobody changed since are put back
 			// a revert that takes back a lot, or leaves the doc empty, asks first
 			ClickedRevert: ({ seq }) => {
-				const edit = AsyncResult.getOrElse($.queries.edits, () => []).find(
+				const edit = Option.getOrElse(stillOpen($.queries.edits), () => []).find(
 					(each) => each.seq === seq,
 				)
 				return edit !== undefined && revertAsks(edit, $.props.body)
@@ -376,7 +377,7 @@ export const DocHistory = Html.component({
 				const line =
 					reverted === null
 						? undefined
-						: AsyncResult.getOrElse($.queries.edits, () => []).find(
+						: Option.getOrElse(stillOpen($.queries.edits), () => []).find(
 								(each) => each.undoes === reverted && !each.undone,
 							)
 				return line === undefined
@@ -411,7 +412,7 @@ export const DocHistory = Html.component({
 	},
 	view: (h, model) => {
 		const props = h.props
-		const edits = AsyncResult.getOrElse(h.queries.edits, () => [])
+		const edits = Option.getOrElse(stillOpen(h.queries.edits), () => [])
 		const actors = actorsOf(h.queries.people, h.queries.bots, h.queries.named)
 		const whoOf = (edit: TextEdit) => actorName(actors, edit)
 		const asked = edits.find((edit) => edit.seq === model.asking)

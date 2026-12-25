@@ -21,6 +21,7 @@ import { only } from "./ui/uicontext/components/Emit.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 import { color, font, weight } from "./ui/uicontext/components/tokens.stylex.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 // Many requests of one kind from one bot, open as one beside the inbox: what they ask for together,
 // one answer for all of them, and under it each with its own. An answer for all is each one's own
@@ -76,7 +77,7 @@ const openOf = (
 	approvals: AsyncResult.AsyncResult<ReadonlyArray<HeldCommand>, unknown>,
 	id: string,
 ): ReadonlyArray<HeldCommand> =>
-	Option.getOrElse(AsyncResult.value(approvals), (): ReadonlyArray<HeldCommand> => []).filter(
+	Option.getOrElse(stillOpen(approvals), (): ReadonlyArray<HeldCommand> => []).filter(
 		(approval) => approval.state === "asked" && groupOf(approval) === id,
 	)
 

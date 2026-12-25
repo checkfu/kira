@@ -9,6 +9,7 @@ import type { Duplex } from "node:stream"
 import { createBrotliDecompress, createGunzip, createInflate } from "node:zlib"
 import { Broken, inChunks } from "./DataLine.ts"
 import type { Channel, Serve } from "./DataLine.ts"
+import type { Browsers } from "./Browsers.ts"
 
 // Opening the app a session runs, for kira to pass on: one request, or one WebSocket, to a port of
 // this computer that the session's own run listens on (RunScripts.ts says which). It asks as a browser
@@ -44,7 +45,7 @@ const OURS = /^(?:x-kira-|cf-|x-forwarded-|x-real-ip$|cdn-loop$|true-client-ip$|
 const homeOf = (port: number) => `localhost:${port}`
 
 /** What the app is asked with: what the reader's browser sent, less what is kira's own. */
-export const askedWith = (port: number, headers: HeaderList): Record<string, string> => {
+export const askedWith = (port: number, headers: HeaderList) => {
 	const asked: Record<string, string> = {}
 	for (const [name, value] of headers) {
 		const lower = name.toLowerCase()
@@ -245,11 +246,18 @@ const talking = (
 		)
 	}).pipe(Effect.scoped)
 
-/** Opens what kira names on this machine, where the session's own run listens. */
+/** Opens what kira names on this machine: the app where the session's own run listens, or its browser. */
 export const reaching =
-	(listens: Listens, connect: Socket.WebSocketConstructor["Service"]): Serve =>
+	(
+		listens: Listens,
+		connect: Socket.WebSocketConstructor["Service"],
+		showBrowser: Browsers["show"],
+	): Serve =>
 	(open, channel) =>
 		Effect.gen(function* () {
+			if (open._tag === "Browser") {
+				return yield* showBrowser(open.session, channel)
+			}
 			const host = yield* listens(open.session, open.port, open.picked)
 			if (host === undefined) {
 				return yield* broken(NOT_ITS)

@@ -17,6 +17,7 @@ import { GetDoor, sayDoor } from "./Door.ts"
 import { mcpClientsLabels } from "./locale/en/mcpClients.ts"
 import { sharedLabels } from "./locale/en/shared.ts"
 import { part, row } from "./parts.ts"
+import { stillOpen } from "../StillOpen.ts"
 
 const { t: say } = wordsOf({ ...sharedLabels, ...mcpClientsLabels })
 
@@ -149,7 +150,7 @@ export const addressOf = (
 ): Address =>
 	AsyncResult.isFailure(door)
 		? { _tag: "Unread" }
-		: Option.match(AsyncResult.value(door), {
+		: Option.match(stillOpen(door), {
 				onNone: () => ({ _tag: "Reading" }),
 				onSome: ({ url, local }) =>
 					url !== null

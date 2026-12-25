@@ -9,7 +9,7 @@ import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema } from "effect"
 import { AppCommand } from "./AppCommand.ts"
 import { Making } from "./Making.ts"
-import { AsyncResult } from "effect/reactivity"
+import type { AsyncResult } from "effect/reactivity"
 import {
 	CreateDoc,
 	DuplicateFile,
@@ -71,6 +71,7 @@ import {
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, density, font } from "./ui/uicontext/components/tokens.stylex.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 // Docs' sidebar: every doc and table at the top, with what is inside each doc under it, and one
 // New, which offers both. Docs and tables are one list (doc/Entries.ts): a table is a row with a
@@ -360,11 +361,11 @@ type Shown = (Entry | { readonly _tag: "NoneInside"; readonly doc: DocListed }) 
 
 /** The docs read, or none yet. */
 const docsOf = (read: AsyncResult.AsyncResult<ReadonlyArray<DocListed>, unknown>) =>
-	Option.getOrElse(AsyncResult.value(read), (): ReadonlyArray<DocListed> => [])
+	Option.getOrElse(stillOpen(read), (): ReadonlyArray<DocListed> => [])
 
 /** The live tables read, or none yet. */
 const tablesOf = (read: AsyncResult.AsyncResult<ReadonlyArray<DataTable>, unknown>) =>
-	Option.getOrElse(AsyncResult.value(read), (): ReadonlyArray<DataTable> => []).filter(
+	Option.getOrElse(stillOpen(read), (): ReadonlyArray<DataTable> => []).filter(
 		(table) => !table.archived,
 	)
 
@@ -638,13 +639,13 @@ const DocsSidebarShown = Html.component({
 		// archived themselves; those put away with one above them come back with it
 		// each opens its page, which offers Restore
 		const archived = [
-			...Option.getOrElse(AsyncResult.value(h.queries.all), () => []).flatMap((doc) =>
+			...Option.getOrElse(stillOpen(h.queries.all), () => []).flatMap((doc) =>
 				doc.archived
 					? [{ id: doc.id, title: doc.title, href: kind.href(doc.id), icon: kind.icon }]
 					: [],
 			),
 			...(props.kind === "doc"
-				? Option.getOrElse(AsyncResult.value(h.queries.allTables), () => []).flatMap((table) =>
+				? Option.getOrElse(stillOpen(h.queries.allTables), () => []).flatMap((table) =>
 						table.archived
 							? [
 									{

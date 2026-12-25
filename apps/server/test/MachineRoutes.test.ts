@@ -173,6 +173,35 @@ describe("the gates in front of a machine", () => {
 			}),
 	)
 
+	it.effect("tells a machine its sign-in is over once its person has no work here", () =>
+		Effect.gen(function* () {
+			const { board, gate } = setUp()
+			const send = yield* sending(gate)
+			const asks = Effect.map(
+				send("GET", "/machine/sessions", undefined, BEN),
+				({ status }) => status,
+			)
+			assert.isTrue(gate.admit(MINI, BEN, "Ben's", 5))
+			assert.strictEqual(yield* asks, 200)
+			// 401 alone has a connector stop, and its agents with it: any other is asked again
+			board.setRole(BEN, "viewer", person(ADA, 6))
+			assert.strictEqual(yield* asks, 401)
+			board.removePerson(BEN, person(ADA, 7), "gone")
+			assert.strictEqual(yield* asks, 401)
+		}),
+	)
+
+	it.effect("never takes a machine back under an id that was disconnected", () =>
+		Effect.gen(function* () {
+			const { board, gate } = setUp()
+			const send = yield* sending(gate)
+			assert.isTrue(gate.admit(MINI, BEN, "Ben's", 5))
+			board.setRole(BEN, "viewer", person(ADA, 6))
+			board.setRole(BEN, "member", person(ADA, 7))
+			assert.strictEqual((yield* send("GET", "/machine/sessions", undefined, BEN)).status, 401)
+		}),
+	)
+
 	it("a fault while admitting is no sign-out: it is thrown, and the machine stays connected", () => {
 		const { sql, failing } = failingMemory()
 		const board = makeBoard(sql)
@@ -588,6 +617,60 @@ describe("a connector built before the calls were declared", () => {
 					startsOf(answer.text).sessions.map((each) => each.start),
 				)
 				assert.deepStrictEqual(after, [undefined, undefined])
+			}),
+	)
+
+	it.effect(
+		"tells a machine each repository of a session that has several, as it was given them",
+		() =>
+			Effect.gen(function* () {
+				const { board, gate } = setUp()
+				const send = yield* sending(gate)
+				yield* send("GET", "/machine/sessions")
+				const [web, api] = ["https://github.com/acme/web", "https://github.com/acme/api"]
+				const ada = (at: number) => person(ADA, at)
+				board.projects.create({ id: "p1", title: "Shop", repo: web, code: true }, ada(2), "p1")
+				board.projects.edit("p1", "base_branch", null, "develop", ada(3), "b")
+				board.projects.edit("p1", "more_repos", null, `${api} next`, ada(3), "m")
+				const start = (id: string, withoutRepos: ReadonlyArray<string> = []) =>
+					board.code.start(
+						{ id, title: "Go", machine: MINI, harness: "acp", project: "p1", withoutRepos },
+						ada(6),
+						id,
+					)
+				board.machines.saidAcp(MINI, true)
+				// one from before it could: refused in words, and one repository starts there all the same
+				board.machines.saidConnector(MINI, "0.2.1")
+				assert.throws(() => start("s1"), /too old to work on several/u)
+				start("s2", [api])
+				board.machines.saidConnector(MINI, "0.2.2")
+				start("s3")
+				const read = Schema.decodeUnknownSync(
+					Schema.fromJsonString(
+						Schema.Struct({
+							sessions: Schema.Array(
+								Schema.Struct({ id: Schema.String, repos: Schema.optionalKey(Schema.Json) }),
+							),
+						}),
+					),
+				)
+				const told = Effect.map(
+					send("GET", "/machine/sessions"),
+					(answer) =>
+						new Map(read(answer.text).sessions.map(({ id, repos }) => [id, repos] as const)),
+				)
+				const first = yield* told
+				assert.isUndefined(first.get("s2"))
+				assert.deepStrictEqual(first.get("s3"), [
+					{ repo: web, name: "web", start: { base: null, baseBranch: "develop" } },
+					{ repo: api, name: "api", start: { base: null, baseBranch: "next" } },
+				])
+				// once it has started they are named still, for what is done there after
+				yield* send("POST", "/machine/placed", { session: "s3", terminal: "t1" })
+				assert.deepStrictEqual((yield* told).get("s3"), [
+					{ repo: web, name: "web" },
+					{ repo: api, name: "api" },
+				])
 			}),
 	)
 
@@ -1134,12 +1217,12 @@ describe("a connector built before the calls were declared", () => {
 			assert.strictEqual(yield* status("GET", "/machine/sessions", undefined, BEN), 404)
 			// a call there is none of
 			assert.strictEqual(yield* status("GET", "/machine/nothing"), 404)
-			// and once its person disconnects it, there is no such machine any more
+			// and once its person disconnects it, its sign-in is over
 			board.machines.revoke(MINI, person(ADA, 9))
-			assert.strictEqual(yield* status("GET", "/machine/sessions"), 404)
+			assert.strictEqual(yield* status("GET", "/machine/sessions"), 401)
 			assert.strictEqual(
 				yield* status("POST", "/machine/told", { session: "s2", state: "idle" }),
-				404,
+				401,
 			)
 		}),
 	)
@@ -1605,7 +1688,7 @@ describe("a session on a machine, stopped and ended from kira", () => {
 			line.outdated = true
 			const old = yield* route("mode", ADA, "s1", { mode: "plan" })
 			assert.strictEqual(old.status, 409)
-			assert.match(old.said, /Run the connect command there again/u)
+			assert.match(old.said, /run git pull and bun install/u)
 			board.code.told("s1", "ended", person(ADA, 6), 6)
 			assert.strictEqual((yield* route("mode", ADA, "s1", { mode: "plan" })).status, 409)
 		}),

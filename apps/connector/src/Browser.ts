@@ -1,3 +1,6 @@
+import { PAGE } from "@kira/wire/BrowserView"
+import type { BrowserInput } from "@kira/wire/BrowserView"
+import { MESSAGE_MOST } from "@kira/wire/DataLine"
 import type * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
 import * as Exit from "effect/Exit"
@@ -6,12 +9,13 @@ import * as Schema from "effect/Schema"
 import * as Scope from "effect/Scope"
 import * as Semaphore from "effect/Semaphore"
 import * as Stream from "effect/Stream"
-import { BrowserError, PAGE } from "./BrowserPipe.ts"
+import { BrowserError } from "./BrowserPipe.ts"
 import type { BrowserEvent, BrowserLine } from "./BrowserPipe.ts"
 import { PageNode, pageRead } from "./PageRead.ts"
 
 // The browser one session's agent drives (BrowserTools.ts says how it asks). It is started when the
-// agent first needs it, and ends with the session's agent. One thing is done in it at a time.
+// agent first needs it, and ends with the session's agent. One thing is done in it at a time. Its
+// person may watch it, and take it over (BrowserShow.ts): then only what they do is done in it.
 
 /** What an agent may do in it. An element is named by its number, as `Read` gave it. */
 export const Act = Schema.Union([
@@ -35,8 +39,31 @@ export const Did = Schema.Struct({
 })
 export type Did = typeof Did.Type
 
+/** The browser as its person sees it. */
+export interface Looked {
+	/** they have it, and its agent does not */
+	readonly held: boolean
+	readonly address: string
+	readonly title: string
+	/** a JPEG in base64; null where no page is open in it, or none small enough could be made */
+	readonly picture: string | null
+}
+
 export interface SessionBrowser {
+	/** Does what its agent asks, while its person does not have it. */
 	readonly act: (act: Act) => Effect.Effect<Did, BrowserError>
+	/** What it shows now; undefined where it is not running, which looking never changes. */
+	readonly look: Effect.Effect<Looked | undefined, BrowserError>
+	/** Its person has it, once what its agent is in the middle of is done, until they give it back. */
+	readonly take: Effect.Effect<void>
+	readonly giveBack: Effect.Effect<void>
+	/**
+	 * Lets go of the mouse, where whoever pressed it can't any more. It is not waited for: an agent may
+	 * be in the middle of something, and the line that says a page went carries every other page's words.
+	 */
+	readonly letGo: Effect.Effect<void>
+	/** Does what its person did on their page. Nothing is, while they do not have it. */
+	readonly put: (input: BrowserInput) => Effect.Effect<void, BrowserError>
 }
 
 interface Tab {
@@ -53,6 +80,10 @@ interface Up {
 	readonly tabs: Ref.Ref<ReadonlyArray<Tab>>
 	/** what pages asked in a box of the browser's since that was last told */
 	readonly asked: Ref.Ref<ReadonlyArray<string>>
+	/** its person has it */
+	readonly held: Ref.Ref<boolean>
+	/** the button its person has down, and on which page */
+	readonly down: Ref.Ref<{ readonly tab: string; readonly button: string } | null>
 }
 
 const Nothing = Schema.Json
@@ -74,6 +105,8 @@ const Shot = Schema.Struct({ data: Schema.String })
 
 /** How long a page may take to be there, before what is there is told. */
 const LOAD_TAKES = "15 seconds"
+const HELD =
+	"Your person has taken this browser over, so nothing you ask is done in it. Tell them what you need and wait for them to say they gave it back. Then read the page again."
 const GONE_ELEMENT =
 	"There is no such element on the page now. Read the page again and use a number it gives."
 
@@ -127,6 +160,75 @@ const SELECT_ALL = {
 }
 const BACKSPACE = { key: "Backspace", code: "Backspace", windowsVirtualKeyCode: 8 }
 const ENTER = { key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 }
+
+/** The numbers the protocol wants for keys that write nothing, or do more than write. */
+const KEY_CODES: Readonly<Record<string, number>> = {
+	Backspace: 8,
+	Tab: 9,
+	Enter: 13,
+	Shift: 16,
+	Control: 17,
+	Alt: 18,
+	Escape: 27,
+	" ": 32,
+	PageUp: 33,
+	PageDown: 34,
+	End: 35,
+	Home: 36,
+	ArrowLeft: 37,
+	ArrowUp: 38,
+	ArrowRight: 39,
+	ArrowDown: 40,
+	Delete: 46,
+}
+const keyCodeOf = (key: string): number =>
+	KEY_CODES[key] ?? (/^[a-z0-9]$/iu.test(key) ? key.toUpperCase().charCodeAt(0) : 0)
+/**
+ * Whether a key is for the page alone. Others are not passed on: some keyboards have one that copies,
+ * cuts or pastes, and that would be with this computer's clipboard.
+ */
+const isForPage = (key: string): boolean =>
+	key.length === 1 || Object.hasOwn(KEY_CODES, key) || /^F\d{1,2}$/u.test(key)
+/** The keys held with another, as they are added up. */
+const ALT = 1
+const CONTROL = 2
+const COMMAND = 4
+const SHIFT = 8
+
+/** What keys that move or delete do by the word, and by the line: a page is told, as no keyboard does it here. */
+const BY_WORD: Readonly<Record<string, string>> = {
+	ArrowLeft: "moveWordLeft",
+	ArrowRight: "moveWordRight",
+	Backspace: "deleteWordBackward",
+	Delete: "deleteWordForward",
+}
+const BY_LINE: Readonly<Record<string, string>> = {
+	ArrowLeft: "moveToLeftEndOfLine",
+	ArrowRight: "moveToRightEndOfLine",
+	ArrowUp: "moveToBeginningOfDocument",
+	ArrowDown: "moveToEndOfDocument",
+	Backspace: "deleteToBeginningOfLine",
+	Delete: "deleteToEndOfLine",
+}
+const editOf = (key: string, modifiers: number): string | undefined => {
+	const edit =
+		(modifiers & COMMAND) !== 0
+			? BY_LINE[key]
+			: (modifiers & (ALT | CONTROL)) !== 0
+				? BY_WORD[key]
+				: undefined
+	return edit?.startsWith("move") === true && (modifiers & SHIFT) !== 0
+		? `${edit}AndModifySelection`
+		: edit
+}
+const MOUSE = { Moved: "mouseMoved", Pressed: "mousePressed", Released: "mouseReleased" } as const
+
+/** How good its pictures are, the better first: the next is for a page whose picture is too large. */
+const QUALITIES = [60, 20]
+/** The most letters of a picture in base64 that go in one message. */
+const PICTURE_MOST = Math.floor(MESSAGE_MOST / 3) * 4
+/** The most of an address or a title that is shown. */
+const WORDS_MOST = 2000
 
 /** Takes in what happened in the browser. */
 const hearing = ({ line, tabs, asked }: Up) => {
@@ -203,6 +305,8 @@ export const makeSessionBrowser = (
 					line: yield* Scope.provide(start, scope),
 					tabs: yield* Ref.make<ReadonlyArray<Tab>>([]),
 					asked: yield* Ref.make<ReadonlyArray<string>>([]),
+					held: yield* Ref.make(false),
+					down: yield* Ref.make<{ readonly tab: string; readonly button: string } | null>(null),
 				}
 				// not in the browser's own scope, which this ends
 				yield* Stream.runForEach(up.line.events, hearing(up)).pipe(
@@ -276,8 +380,28 @@ export const makeSessionBrowser = (
 				line.ask(tab, "Input.dispatchKeyEvent", { type: "keyUp", ...key }, Nothing),
 			)
 
+		const letGo = Effect.gen(function* () {
+			const up = yield* Ref.get(running)
+			const down = up === null ? null : yield* Ref.getAndSet(up.down, null)
+			if (up !== null && down !== null) {
+				// off the page, so it is no click on what it was pressed on, though that fills the page
+				const { tab, button } = down
+				yield* up.line.ask(
+					tab,
+					"Input.dispatchMouseEvent",
+					{ type: "mouseReleased", x: -1, y: -1, button, buttons: 0, clickCount: 1 },
+					Nothing,
+				)
+			}
+		}).pipe(Effect.ignore)
+
 		const doing = (act: Act): Effect.Effect<Did, BrowserError> =>
 			Effect.gen(function* () {
+				const now = yield* Ref.get(running)
+				if (now !== null && (yield* Ref.get(now.held))) {
+					return yield* new BrowserError({ message: HELD })
+				}
+				yield* letGo
 				// one that can't be opened starts no browser
 				const address = act._tag === "Open" ? webAddress(act.address) : undefined
 				if (act._tag === "Open" && address === undefined) {
@@ -362,5 +486,132 @@ export const makeSessionBrowser = (
 				}
 			})
 
-		return { act: (act) => one.withPermits(1)(doing(act)) }
+		const frontTab = (up: Up) => Effect.map(Ref.get(up.tabs), (tabs) => tabs.at(-1)?.tab)
+
+		const look = Effect.gen(function* () {
+			const up = yield* Ref.get(running)
+			if (up === null) {
+				return undefined
+			}
+			const held = yield* Ref.get(up.held)
+			const tab = yield* frontTab(up)
+			if (tab === undefined) {
+				return { held, address: "", title: "", picture: null }
+			}
+			const { currentIndex, entries } = yield* up.line.ask(
+				tab,
+				"Page.getNavigationHistory",
+				{},
+				History,
+			)
+			const { url = "", title = "" } = entries[currentIndex] ?? {}
+			const page = { held, address: url.slice(0, WORDS_MOST), title: title.slice(0, WORDS_MOST) }
+			for (const quality of QUALITIES) {
+				const { data } = yield* up.line.ask(
+					tab,
+					"Page.captureScreenshot",
+					{ format: "jpeg", quality },
+					Shot,
+				)
+				if (data.length <= PICTURE_MOST) {
+					return { ...page, picture: data }
+				}
+			}
+			return { ...page, picture: null }
+		})
+
+		const put = (input: BrowserInput) =>
+			Effect.gen(function* () {
+				const up = yield* Ref.get(running)
+				if (up === null || !(yield* Ref.get(up.held))) {
+					return
+				}
+				const { line } = up
+				const tab = yield* frontTab(up)
+				if (tab === undefined) {
+					return
+				}
+				switch (input._tag) {
+					case "Mouse": {
+						const { kind, x, y, button, buttons, clicks, modifiers } = input
+						if (kind !== "Moved") {
+							yield* Ref.set(up.down, kind === "Pressed" ? { tab, button } : null)
+						}
+						yield* line.ask(
+							tab,
+							"Input.dispatchMouseEvent",
+							{ type: MOUSE[kind], x, y, button, buttons, clickCount: clicks, modifiers },
+							Nothing,
+						)
+						return
+					}
+					case "Wheel": {
+						const { x, y, dx, dy, modifiers } = input
+						yield* line.ask(
+							tab,
+							"Input.dispatchMouseEvent",
+							{ type: "mouseWheel", x, y, deltaX: dx, deltaY: dy, modifiers },
+							Nothing,
+						)
+						return
+					}
+					case "Key": {
+						const { down, key, code, repeat } = input
+						if (!isForPage(key)) {
+							return
+						}
+						// Shift with Delete is Cut in a browser, to this computer's clipboard
+						const modifiers = key === "Delete" ? input.modifiers & ~SHIFT : input.modifiers
+						const edit = editOf(key, modifiers)
+						if (edit !== undefined) {
+							// whole at once: a Mac says nothing of a key let go of while Command is down
+							if (down) {
+								const windowsVirtualKeyCode = keyCodeOf(key)
+								const asked = { key, code, windowsVirtualKeyCode, modifiers, commands: [edit] }
+								yield* pressed(line, tab, asked)
+							}
+							return
+						}
+						if ((modifiers & (CONTROL | COMMAND)) !== 0) {
+							// never copy or paste: that would be this computer's clipboard, not the page's
+							if (down && key.toLowerCase() === "a") {
+								yield* pressed(line, tab, { ...SELECT_ALL, commands: ["selectAll"] })
+							}
+							return
+						}
+						const text = key === "Enter" ? "\r" : key.length === 1 ? key : ""
+						yield* line.ask(
+							tab,
+							"Input.dispatchKeyEvent",
+							{
+								type: down ? (text === "" ? "rawKeyDown" : "keyDown") : "keyUp",
+								key,
+								code,
+								windowsVirtualKeyCode: keyCodeOf(key),
+								modifiers,
+								autoRepeat: repeat,
+								...(down && text !== "" ? { text } : {}),
+							},
+							Nothing,
+						)
+						return
+					}
+					case "Text": {
+						yield* line.ask(tab, "Input.insertText", { text: input.text }, Nothing)
+					}
+				}
+			})
+
+		/** Of the browser that runs now: one started after it is its agent's. */
+		const hold = (held: boolean) =>
+			Effect.flatMap(Ref.get(running), (up) => (up === null ? Effect.void : Ref.set(up.held, held)))
+
+		return {
+			act: (act) => one.withPermits(1)(doing(act)),
+			look,
+			take: one.withPermits(1)(hold(true)),
+			giveBack: hold(false),
+			letGo: Effect.asVoid(Effect.forkIn(one.withPermits(1)(letGo), own)),
+			put: (input) => one.withPermits(1)(put(input)),
+		}
 	})

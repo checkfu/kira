@@ -41,6 +41,7 @@ import {
 	tokenWords,
 	usedWords,
 } from "./UsageWords.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 // What the workspace's models cost, all of it in one place: a period's whole, each day of it, and the
 // same split one way. The period and the split are in the address, so a link opens on them.
@@ -103,11 +104,11 @@ export const UsagePage = Html.component({
 	view: keptDrawn((h) => {
 		const { period, by } = h.props
 		const failed = readFailed(h.queries.usage)
-		const read = Option.getOrUndefined(AsyncResult.value(h.queries.usage))
+		const read = Option.getOrUndefined(stillOpen(h.queries.usage))
 		const people = peopleOf(h.queries.people)
 		const projects = projectsOf(h.queries.projects)
-		const bots = AsyncResult.getOrElse(h.queries.bots, () => [])
-		const automations = AsyncResult.getOrElse(h.queries.automations, () => [])
+		const bots = Option.getOrElse(stillOpen(h.queries.bots), () => [])
+		const automations = Option.getOrElse(stillOpen(h.queries.automations), () => [])
 		const nameOf = (id: string): string => {
 			switch (by) {
 				case "kind": {

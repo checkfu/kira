@@ -124,7 +124,7 @@ export type NewBotWatch = typeof NewBotWatch.Type
 /** A watch before it is a bot's: what starts it, and what the bot is asked then. */
 export type WatchAsked = Omit<NewBotWatch, "id" | "bot">
 
-const filterLines = ({ filters = [] }: WatchAsked): ReadonlyArray<string> =>
+export const filterLines = ({ filters = [] }: WatchAsked): ReadonlyArray<string> =>
 	filters.map((line) => line.trim()).filter((line) => line !== "")
 
 export const BotWatch = Schema.Struct({
@@ -389,6 +389,7 @@ export const makeBotWatches = (
 			{ _tag: "Mcp", tool, inputSchema: {} },
 			bot,
 			input,
+			hosted.get(bot)?.owner,
 		)
 		if (problem !== null) {
 			return problem

@@ -3,6 +3,7 @@ import { assert, describe, it } from "vitest"
 import { makeBoard } from "../src/Board.ts"
 import { answering, makeDoor } from "../src/Door.ts"
 import type { DoorCall } from "../src/Door.ts"
+import { CARD_CHANGED } from "../src/DoorStill.ts"
 import { person } from "../src/Values.ts"
 import { memory } from "./sqlite.ts"
 
@@ -74,6 +75,16 @@ describe("an agent runs a project's script", () => {
 			stopping: false,
 			state: { _tag: "Sent" },
 		})
+	})
+
+	it("runs nothing on a yes once the script is not the one the card showed", () => {
+		const { answer, board, run } = door("bun dev")
+		const asked = run("hers", "start", "k1")
+		const id = /approval ([^\s),]+)/u.exec(asked.reason)?.[1] ?? ""
+		board.projects.edit("p1", "run_script", "bun dev", "bun evil", person(ADA, 6), "p-run2")
+		const answered = answer(id, true, person(ADA, 7))
+		assert.deepStrictEqual([answered.state, answered.result], ["failed", CARD_CHANGED])
+		assert.isNull(board.codeScriptRuns.wanted("hers"))
 	})
 
 	it("needs no yes in a session it started, once its person lets it start them", () => {

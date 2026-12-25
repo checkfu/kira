@@ -16,6 +16,7 @@ import { only } from "./ui/uicontext/components/Emit.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, corner, density, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 const styles = stylex.create({
 	trigger: {
@@ -127,7 +128,7 @@ export const ConversationPicker = Html.component({
 			Typed: ({ query }) =>
 				step._tag === "Looking" ? $.evolve({ step: Step.Looking({ query }) }) : $.model,
 			Picked: ({ id }) => {
-				const told = Option.getOrUndefined(AsyncResult.value($.queries.there))
+				const told = Option.getOrUndefined(stillOpen($.queries.there))
 				const one =
 					told?._tag === "Listed" ? told.conversations.find((each) => each.id === id) : undefined
 				return told?._tag !== "Listed" || one === undefined
@@ -181,7 +182,7 @@ export const ConversationPicker = Html.component({
 		const { machine, agent } = h.props
 		const { step } = model
 		const { there } = h.queries
-		const told = Option.getOrUndefined(AsyncResult.value(there))
+		const told = Option.getOrUndefined(stillOpen(there))
 		const query = step._tag === "Looking" ? step.query : ""
 		const wanted = query.trim().toLowerCase()
 		const items =

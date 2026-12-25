@@ -1,11 +1,11 @@
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
-import { AsyncResult } from "effect/reactivity"
 import { IssueCounts } from "./Kira.ts"
 import type { Status } from "./Issue.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, font } from "./ui/uicontext/components/tokens.stylex.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 const styles = stylex.create({
 	count: { marginInlineStart: "auto", fontSize: font.base, color: color.muted },
@@ -25,7 +25,7 @@ export const TriageCount = Html.component({
 	init: () => ({}),
 	update: ($) => $.model,
 	view: (h) => {
-		const waiting = Option.getOrUndefined(AsyncResult.value(h.queries.counts))?.["triage"] ?? 0
+		const waiting = Option.getOrUndefined(stillOpen(h.queries.counts))?.["triage"] ?? 0
 		return waiting === 0
 			? h.span.attrs({ hidden: "" })
 			: h.span

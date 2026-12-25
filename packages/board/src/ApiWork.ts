@@ -225,6 +225,10 @@ export class ProjectGet extends Rpc.make("ProjectGet", {
 		left: Schema.Array(SessionLeft).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 		/** what its repository's webhook is known to send; none without a repository, or from an older server */
 		hook: Schema.optionalKey(HookHeard),
+		/** the same of each of its other repositories; none from an older server */
+		moreHooks: Schema.optionalKey(
+			Schema.Array(Schema.Struct({ repo: Schema.String, hook: HookHeard })),
+		),
 	}),
 	error: Refused,
 }) {}
@@ -315,6 +319,8 @@ export class CodeGet extends Rpc.make("CodeGet", {
 		agentOptions: Schema.NullOr(AgentOptions).pipe(
 			Schema.withDecodingDefaultKey(Effect.succeed(null)),
 		),
+		/** Its person gave its agent a browser on its machine, which they may watch there and take over. */
+		browser: Schema.optionalKey(Schema.Literal(true)),
 		/** The session it goes on from, and the last that went on from it (`here`: in its folder); null for none. */
 		wentOnFrom: Schema.NullOr(OtherSession).pipe(
 			Schema.withDecodingDefaultKey(Effect.succeed(null)),

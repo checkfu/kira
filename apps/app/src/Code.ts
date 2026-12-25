@@ -1,7 +1,7 @@
 import { rowOf } from "@kira/board/ModelProviders"
 import { UiRpc } from "effect/ui"
 import { Effect, Option, Schema } from "effect"
-import { AsyncResult } from "effect/reactivity"
+import type { AsyncResult } from "effect/reactivity"
 import { CodeTitle, HARNESS_LABELS, titleOfPrompt } from "@kira/board/CodeSessions"
 import type { CodeHarness, CodeSessionListed } from "@kira/board/CodeSessions"
 import { MachineId, MachineName } from "@kira/board/Machines"
@@ -19,6 +19,7 @@ import {
 	ChannelThreadOf,
 } from "./Kira.ts"
 import { Failure } from "./kira/Client.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 // Code's side of the screen: start a session on one of your machines, and see how
 // the sessions on machines stand. kira starts nothing itself and holds none of a tool's sign-ins.
@@ -61,6 +62,8 @@ export class StartCode extends AppCommand.Service<StartCode>()("kira/StartCode",
 		browser: Schema.optionalKey(Schema.Boolean),
 		/** the project's tool servers left out of it, by their keys */
 		without: Schema.optionalKey(Schema.Array(Schema.String)),
+		/** the project's other repositories left out of it, by their addresses */
+		withoutRepos: Schema.optionalKey(Schema.Array(Schema.String)),
 	},
 	success: CodeStarted,
 	error: Failure,
@@ -95,6 +98,7 @@ export class StartCode extends AppCommand.Service<StartCode>()("kira/StartCode",
 				mayStart,
 				browser,
 				without = [],
+				withoutRepos = [],
 			}) =>
 				Effect.gen(function* () {
 					const id = chosen ?? `code_${(yield* random.uuidV4()).replaceAll("-", "")}`
@@ -119,6 +123,7 @@ export class StartCode extends AppCommand.Service<StartCode>()("kira/StartCode",
 							...(tools === true && mayStart === true ? { mayStart: true } : {}),
 							...(browser === true ? { browser: true } : {}),
 							...(without.length === 0 ? {} : { without }),
+							...(withoutRepos.length === 0 ? {} : { withoutRepos }),
 						},
 						key,
 						...(askedIn === null ? {} : { askedIn }),
@@ -187,7 +192,7 @@ type SessionsResult = AsyncResult.AsyncResult<ReadonlyArray<CodeSessionListed>, 
 
 /** The signed-in person's sessions, the last changed first. */
 export const codeSessionsOf = (result: SessionsResult): ReadonlyArray<CodeSessionListed> =>
-	Option.match(AsyncResult.value(result), {
+	Option.match(stillOpen(result), {
 		onNone: () => [],
 		onSome: (sessions) => sessions.toSorted((a, b) => b.updatedAt - a.updatedAt),
 	})

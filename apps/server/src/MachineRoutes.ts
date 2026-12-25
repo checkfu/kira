@@ -16,9 +16,11 @@ import type { PickOpened, PickTold } from "@kira/board/PickWords"
 import type { RunLogTold } from "@kira/board/RunWords"
 import { ownOrigin } from "./RouteCalls.ts"
 import { HOSTED_HARNESS, SHOWN_MOST, shownKey, stateIn, terminalIn } from "@kira/board/CodeSessions"
-import type { ForkedFrom, GoesOn } from "@kira/board/CodeSessions"
+import type { CodeSession, ForkedFrom, GoesOn } from "@kira/board/CodeSessions"
 import { ACTOR_HEADER } from "@kira/board/Handlers"
 import { NewMachine } from "@kira/board/Machines"
+import { repoName } from "@kira/board/Projects"
+import { Repo } from "@kira/board/RepoAddress"
 import { ArrangeChange } from "@kira/board/MachineArranging"
 import { machineServers, toolServersIn } from "@kira/board/ToolServers"
 import type { Arranged, StartBranches } from "@kira/board/MachineArranging"
@@ -122,7 +124,7 @@ import { onScreen, signedInAs } from "./Callers.ts"
  * The gates, asked by the server before it hands a line to a machine's
  * object:
  *
- *   shellReach  may this person have a line to a shell of this session: its owner alone
+ *   shellReach  may this person have a line to a shell or the browser of this session: its owner alone
  *   admit    is this still the machine its sign-in was for
  *
  * The machine's own calls, declared in the wire package's `MachineApi` and
@@ -554,7 +556,7 @@ const modeRefused = (asked: ModeAsked): string | null => {
 		case "Offline":
 			return "Its machine is not connected right now, so nothing was changed."
 		case "Outdated":
-			return "The connector on its machine can't change this yet. Run the connect command there again to update it."
+			return `The connector on its machine is too old to change this. ${UPDATE_CONNECTOR}`
 		case "Unanswered":
 			return "Its machine did not answer. Look again in a moment to see how it works now."
 		case "Answered":
@@ -660,7 +662,9 @@ const arrangedOf = (asked: ArrangeAnswer): Effect.Effect<Arranged, Answered> => 
 			return not("Update the connector on this machine to set it up from here.")
 		}
 		case "Unanswered": {
-			return not("This machine did not answer in time. Load this page again to see how it stands.")
+			return not(
+				"This machine did not answer in time. Load this page again to see how it stands. If it still doesn't answer, update its connector.",
+			)
 		}
 		case "Answered": {
 			return Effect.succeed(asked.arranged)
@@ -822,7 +826,14 @@ export const makeMachineRoutes = <E, R, BodyE>(
 				// the door names both on every call it lets through: without them the fault is ours
 				return yield* Effect.die("A machine's call named no machine or no person")
 			}
-			const { id } = yield* asked(() => admitted(machine, owner, nameIn(request.headers), at))
+			const { id } = yield* asked(() => admitted(machine, owner, nameIn(request.headers), at)).pipe(
+				// a connector asks again after any other refusal, with its agents still at work there
+				Effect.mapError((refused) =>
+					board.machines.revoked(machine)
+						? new MachineSignedOut({ error: "This machine is no longer connected to kira" })
+						: refused,
+				),
+			)
 			// what it can do, said on every call: a kira starts an agent session only where it is said
 			const can = Option.getOrUndefined(Headers.get(request.headers, MACHINE_CAN_HEADER))
 			const said = (can ?? "").split(",")
@@ -909,6 +920,39 @@ export const makeMachineRoutes = <E, R, BodyE>(
 					},
 				}
 	}
+	/** Its repositories, where it has several, each with where it begins until its agent has started. */
+	const reposIn = (
+		session: Pick<CodeSession, "base" | "life" | "project" | "repos">,
+	): Pick<MachineSession, "repos"> => {
+		const { repos } = session
+		if (repos === undefined) {
+			return {}
+		}
+		const starts = terminalIn(session.life) === null
+		const folders =
+			starts && session.project !== null
+				? foldersOf(board.projects.get(session.project)?.checkout_paths ?? "")
+				: []
+		return {
+			repos: repos.map(({ repo, name, base: baseBranch }, at) => ({
+				repo,
+				name,
+				...(starts
+					? {
+							start:
+								at > 0
+									? { base: null, baseBranch }
+									: {
+											// what was picked, and the folders to check out, are the first one's
+											base: session.base,
+											baseBranch,
+											...(folders.length === 0 ? {} : { folders }),
+										},
+						}
+					: {}),
+			})),
+		}
+	}
 	/** The files its person gave a session that is about to start; nothing to say of one given none. */
 	const filesOf = (session: { readonly id: string; readonly owner: string }) => {
 		const given = board.code.heldFiles(session.id, session.owner, "kira")
@@ -993,6 +1037,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 											? { setup: board.codeSetup.wanted(session.id) }
 											: {}),
 										...(terminalIn(session.life) === null ? startOf(session) : {}),
+										...reposIn(session),
 										...(terminalIn(session.life) === null ? forkOf(session) : {}),
 										...(terminalIn(session.life) === null ? goesOnOf(session) : {}),
 										...(terminalIn(session.life) === null ? beginsOf(session.id) : {}),
@@ -1349,16 +1394,26 @@ export const makeMachineRoutes = <E, R, BodyE>(
 					headers: { "cache-control": "private, no-store" },
 				})
 			}
-			// the machine is told of no project that is not here; a folder kept for one that went can still go
+			// the machine is told of no project that is not here; a folder kept for one that went can still go.
+			// One for a repository beside a project's first is kept under that one's own address
+			const repo =
+				change?._tag === "Folder" && Schema.is(Repo)(change.project) ? change.project : null
 			const title =
 				change?._tag === "Folder" && change.path !== null
-					? (board.projects.get(change.project)?.title ?? null)
+					? repo === null
+						? (board.projects.get(change.project)?.title ?? null)
+						: repoName(repo)
 					: null
 			if (change?._tag === "Folder" && change.path !== null && title === null) {
 				return yield* new Answered({ status: 404, message: "That project isn't here." })
 			}
 			return HttpServerResponse.jsonUnsafe(
-				yield* arrangedOf(yield* hand.arrange(id, { change, title })),
+				yield* arrangedOf(
+					yield* hand.arrange(id, {
+						change: change?._tag === "Folder" && repo !== null ? { ...change, repo } : change,
+						title,
+					}),
+				),
 				{ headers: { "cache-control": "private, no-store" } },
 			)
 		})
@@ -1629,7 +1684,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 			const { machine } = yield* askBoard(() => board.code.steered(id, actor()))
 			const after = new URL(request.url, "http://kira").searchParams.get("after") ?? "0"
 			const want = yield* Effect.mapError(
-				Schema.decodeUnknownEffect(RunLogWant)({ run, after: Number(after) }),
+				Schema.decodeEffect(RunLogWant)({ run, after: Number(after) }),
 				() => new Answered({ status: 400, message: "Say which line to read from." }),
 			)
 			const asked = yield* hand.runLog(machine, id, want)
@@ -1740,7 +1795,9 @@ export const makeMachineRoutes = <E, R, BodyE>(
 					return yield* not("Its machine did not answer in time.")
 				case "Answered": {
 					if (told.outcome._tag === "Gone") {
-						return yield* not("The app is not running on that port any more.")
+						return yield* not(
+							"The app is not running on that port, or another program there has the same one.",
+						)
 					}
 					const { port, token, relayed } = told.outcome
 					if (asked.away && !relayed) {
@@ -2193,7 +2250,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 		poke: hand.poke,
 	})
 
-	/** The machine of a session whose shells this person may use: their own, on their own computer. */
+	/** The machine of a session whose shells and browser this person may use: their own, on their own computer. */
 	const shellMachine = (id: string, actor: Actor) => {
 		board.people.needs("member", actor)
 		return board.code.steered(id, actor, "Its agent has not started yet, so there is no terminal.")
@@ -2414,7 +2471,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 				"Warn",
 			),
 		),
-		/** Which machine a page's line to a shell of this session goes to, for its owner alone. */
+		/** Which machine a page's lines of this session go to (PageLines.ts), for its owner alone. */
 		shellReach: (session: string, email: string, at: number) =>
 			gated(() => {
 				const { machine, over } = shellMachine(session, onScreen(board, email, at))

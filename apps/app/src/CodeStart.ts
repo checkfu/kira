@@ -8,7 +8,7 @@ import * as stylex from "@stylexjs/stylex"
 import { Effect, Layer, Option, Schema } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { AsyncResult } from "effect/reactivity"
-import { Arranged } from "@kira/board/MachineArranging"
+import { ArrangeChange, Arranged } from "@kira/board/MachineArranging"
 import {
 	Leeway,
 	pushesTo,
@@ -18,7 +18,7 @@ import {
 	startsWith,
 } from "@kira/board/CodeSessions"
 import type { CodeSession } from "@kira/board/CodeSessions"
-import { filesNamed, folderNamed, localNames, wordsNamed } from "./CodeNames.ts"
+import { askedIn, filesNamed, folderNamed, localNames, wordsNamed } from "./CodeNames.ts"
 import { FolderOf, FoundIn } from "./SavedFiles.ts"
 import { repoName, vaultsOf, workRoot } from "@kira/board/Projects"
 import { fileQuery } from "@kira/board/MachineWords"
@@ -50,12 +50,12 @@ import {
 import { reposOf } from "@kira/board/ProjectRepos"
 import { hostedUse } from "@kira/board/ProjectTools"
 import { notOnMachines, serverKey, toolServersIn } from "@kira/board/ToolServers"
+import { UPDATE_CONNECTOR } from "@kira/wire/ConnectorInstall"
 import { appNameOf } from "@kira/board/Connections"
 import type { Connection } from "@kira/board/Connections"
 import type { Failure } from "./kira/Client.ts"
 import { FAULTS, isPath, PATH_WORDS, cloneFolder } from "./MachineFolder.ts"
 import { ArrangeMachine, MachineSetupOf } from "./MachineSetup.ts"
-import type { ArrangeChange } from "@kira/board/MachineArranging"
 
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { Button, ButtonLink } from "./ui/uicontext/components/Button.ts"
@@ -72,6 +72,7 @@ import { SegmentedControl } from "./ui/uicontext/components/SegmentedControl.ts"
 import { accepted, Outcome, pending, refused } from "./ui/uicontext/components/domain/Outcome.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 /** What a session on the agent service costs, said beside what it shares: no price, only whose key. */
 const SPENDS = "Each session spends model time on this workspace's key."
@@ -149,7 +150,7 @@ type Offered =
 	| { readonly _tag: "None"; readonly why: "reading" | "no_agents" }
 
 export const offeredOn = (setup: AsyncResult.AsyncResult<Arranged, unknown>): Offered => {
-	const arranged = Option.getOrUndefined(AsyncResult.value(setup))
+	const arranged = Option.getOrUndefined(stillOpen(setup))
 	return arranged?._tag === "Stands" && arranged.arrangement.agents.length > 0
 		? { _tag: "Agents", agents: arranged.arrangement.agents }
 		: {
@@ -161,7 +162,7 @@ export const offeredOn = (setup: AsyncResult.AsyncResult<Arranged, unknown>): Of
 
 /** Whether a session on the machine can be given a browser there. */
 const givesBrowser = (setup: AsyncResult.AsyncResult<Arranged, unknown>): boolean => {
-	const arranged = Option.getOrUndefined(AsyncResult.value(setup))
+	const arranged = Option.getOrUndefined(stillOpen(setup))
 	return arranged?._tag === "Stands" && arranged.arrangement.browser === true
 }
 
@@ -169,7 +170,7 @@ const givesBrowser = (setup: AsyncResult.AsyncResult<Arranged, unknown>): boolea
 const noAgentWords = (machine: string, why: "reading" | "no_agents"): string =>
 	why === "reading"
 		? `Still reading how ${machine} is set up. Try again in a moment.`
-		: `${machine} offers no agent to run this: its connector needs an update. Run the connect command there again.`
+		: `${machine} offers no agent to run this: its connector needs an update. ${UPDATE_CONNECTOR}`
 
 /** What a session on a machine starts on: an agent of the machine's, by its id. */
 const Runs = Schema.TaggedStruct("Agent", { id: Schema.String })
@@ -280,7 +281,7 @@ const askedFolder = (
 	setup: AsyncResult.AsyncResult<Arranged, unknown>,
 ): { readonly id: string; readonly title: string; readonly repo: string } | undefined => {
 	const workspace = liveProjectsOf(projects).find((each) => each.id === project)
-	const arranged = Option.getOrUndefined(AsyncResult.value(setup))
+	const arranged = Option.getOrUndefined(stillOpen(setup))
 	return workspace === undefined ||
 		workspace.repo === null ||
 		arranged?._tag !== "Stands" ||
@@ -291,9 +292,25 @@ const askedFolder = (
 		: { id: workspace.id, title: workspace.title, repo: workspace.repo }
 }
 
+/** Those of a session's further repositories the machine has said it keeps no folder of that will do. */
+const reposNotOn = (
+	repos: ReadonlyArray<string>,
+	setup: AsyncResult.AsyncResult<Arranged, unknown>,
+): ReadonlyArray<string> => {
+	const arranged = Option.getOrUndefined(stillOpen(setup))
+	return arranged?._tag === "Stands"
+		? repos.filter(
+				(repo) =>
+					!arranged.arrangement.folders.some(
+						(each) => each.project.id === repo && each.fault === null,
+					),
+			)
+		: []
+}
+
 /** Whether a machine has said it keeps a folder for the workspace, and one that will do. */
 const keepsFolder = (project: string, setup: AsyncResult.AsyncResult<Arranged, unknown>) => {
-	const arranged = Option.getOrUndefined(AsyncResult.value(setup))
+	const arranged = Option.getOrUndefined(stillOpen(setup))
 	return (
 		arranged?._tag === "Stands" &&
 		arranged.arrangement.folders.some((each) => each.project.id === project && each.fault === null)
@@ -554,6 +571,20 @@ const MAYBE_FORK_WORDS =
 const pullTyped = (typed: string) =>
 	startFromOf(typed)._tag === "From" && typed.trim().startsWith("#")
 
+/** Whether the pull request it starts from is a fork's; null where kira can't say. */
+const forkOf = (
+	{ fork, startFrom }: { readonly fork: boolean | null; readonly startFrom: string },
+	pulls: AsyncResult.AsyncResult<
+		ReadonlyArray<{ readonly number: number; readonly fork: boolean }>,
+		unknown
+	>,
+): boolean | null =>
+	fork ??
+	Option.getOrElse(stillOpen(pulls), () => []).find(
+		({ number }) => `#${number}` === startFrom.trim(),
+	)?.fork ??
+	null
+
 /** The one thing to know before sending to the host; the rest is behind "What's sent". */
 export const READ_BY_ALL = "Everyone in this workspace can read what you ask and what it does."
 
@@ -614,6 +645,10 @@ const StartSessionMessage = UiSchema.TaggedEnum({
 		id: Schema.NullOr(Schema.String),
 		text: Schema.String,
 		machine: Schema.String,
+		/** the repository it was asked about, where the session has several */
+		of: Schema.NullOr(Schema.String),
+		/** what the machine is still to be asked before the session starts */
+		then: Schema.Array(ArrangeChange),
 	},
 	/** what is in the box, as it changes */
 	Typed: { text: Schema.String },
@@ -681,15 +716,15 @@ export const mineOf = (queries: {
 		unknown
 	>
 }): ReadonlyArray<Mine> => {
-	const me = Option.getOrUndefined(AsyncResult.value(queries.me))
-	return Option.getOrElse(AsyncResult.value(queries.machines), () => [])
+	const me = Option.getOrUndefined(stillOpen(queries.me))
+	return Option.getOrElse(stillOpen(queries.machines), () => [])
 		.filter((machine) => machine.owner === me?.email)
 		.map(({ id, name, online }) => ({ id, name, online }))
 }
 
 /** The models the host can run; none while unread, or when no host is set up. */
 const modelsOf = (models: AsyncResult.AsyncResult<ReadonlyArray<string>, unknown>) =>
-	Option.getOrElse(AsyncResult.value(models), (): ReadonlyArray<string> => [])
+	Option.getOrElse(stillOpen(models), (): ReadonlyArray<string> => [])
 
 /** Whether a session runs on the host: it was picked, or nothing was and there is one. */
 const hosted = (where: Where, models: ReadonlyArray<string>) =>
@@ -744,7 +779,7 @@ const savedBefore = (
 	},
 ) => {
 	const repo = repoOf(project, queries.projects)
-	const last = Option.getOrElse(AsyncResult.value(queries.sessions), () => []).find(
+	const last = Option.getOrElse(stillOpen(queries.sessions), () => []).find(
 		(each) => each.project === project && each.machine === null && runIn(each.life) !== null,
 	)
 	return repo === null || last === undefined
@@ -753,12 +788,39 @@ const savedBefore = (
 }
 
 const projectIn = (detail: AsyncResult.AsyncResult<typeof ProjectGet.success.Type, unknown>) =>
-	Option.getOrUndefined(AsyncResult.value(detail))?.project
+	Option.getOrUndefined(stillOpen(detail))?.project
 
 /** The project's repositories a session may leave out: all but its first. */
 const otherRepos = (detail: AsyncResult.AsyncResult<typeof ProjectGet.success.Type, unknown>) => {
 	const project = projectIn(detail)
 	return project === undefined ? [] : reposOf(project).slice(1)
+}
+
+/**
+ * The folder the files of a project's first repository are in, for a session given others beside it;
+ * null where it is given that one alone.
+ */
+const firstFolder = (
+	after: StartAfter | null,
+	model: {
+		readonly fork: boolean | null
+		readonly startFrom: string
+		readonly withoutRepos: ReadonlyArray<string>
+	},
+	queries: {
+		readonly detail: Parameters<typeof otherRepos>[0]
+		readonly pulls: Parameters<typeof forkOf>[1]
+	},
+	machine: Mine,
+): string | null => {
+	const project = projectIn(queries.detail)
+	const [first, ...others] = project === undefined ? [] : reposOf(project)
+	return first === undefined ||
+		inItsFolder(after, machine) ||
+		(pullTyped(model.startFrom) && forkOf(model, queries.pulls) !== false) ||
+		others.every(({ repo }) => model.withoutRepos.includes(repo))
+		? null
+		: first.name
 }
 
 /**
@@ -774,7 +836,7 @@ const offeredTools = (
 ) => {
 	const project = projectIn(queries.detail)
 	const connections = Option.getOrElse(
-		AsyncResult.value(queries.connections),
+		stillOpen(queries.connections),
 		(): ReadonlyArray<Connection> => [],
 	)
 	return toolServersIn(project?.tool_servers).flatMap((server) => {
@@ -909,13 +971,21 @@ export const StartSession = Html.component({
 			restore: false,
 			args: ({ props, model, queries }) => {
 				const machine = startsOn(model, queries)
-				return machine === null ||
+				if (
+					machine === null ||
 					machine === undefined ||
 					model.naming === null ||
-					!fileQuery(model.naming) ||
 					repoOf(props.project, queries.projects) === null
-					? undefined
-					: { project: props.project ?? "", machine: machine.id, query: model.naming }
+				) {
+					return undefined
+				}
+				const query = askedIn(
+					firstFolder(props.after ?? null, model, queries, machine),
+					model.naming,
+				)
+				return fileQuery(query)
+					? { project: props.project ?? "", machine: machine.id, query }
+					: undefined
 			},
 		},
 		sessions: {
@@ -985,7 +1055,8 @@ export const StartSession = Html.component({
 				)
 				return without.length === 0 ? {} : { without }
 			}
-			const withoutRepos = otherRepos($.queries.detail).flatMap(({ repo }) =>
+			const others = otherRepos($.queries.detail)
+			const withoutRepos = others.flatMap(({ repo }) =>
 				$.model.withoutRepos.includes(repo) ? [repo] : [],
 			)
 			// the session on the host: its model, what it is asked, and (when files went ahead) its id
@@ -1029,31 +1100,62 @@ export const StartSession = Html.component({
 					...($.model.tools && $.model.mayStart ? { mayStart: true } : {}),
 					...($.model.browser && givesBrowser($.queries.setup) ? { browser: true } : {}),
 					...withoutOf("machine"),
+					...(withoutRepos.length === 0 ? {} : { withoutRepos }),
 				})
 			}
-			// the session on a machine that keeps no folder for the workspace's repository: the machine is
+			/** The session, once the machine has made each of these changes, one after another. */
+			const startAfter = (
+				[change, ...then]: ReadonlyArray<ArrangeChange>,
+				id: string | undefined,
+				text: string,
+				machine: string,
+			) =>
+				change === undefined
+					? machineStart(id, text, machine).pipe(answered)
+					: ArrangeMachine.make({ id: machine, change }).pipe(
+							Command.match({
+								onSuccess: (arranged) =>
+									StartSessionMessage.Arranged({
+										arranged,
+										id: id ?? null,
+										text,
+										machine,
+										of: change._tag === "Clone" && others.length > 0 ? repoName(change.repo) : null,
+										then,
+									}),
+								onFailure: (error: string) => StartSessionMessage.NotHeld({ error }),
+							}),
+						)
+			// the session on a machine that keeps no folder for a repository of the workspace: the machine is
 			// asked first to clone it or keep the folder given, and the session starts once it has
 			const startOnMachine = (id: string | undefined, text: string, machine: string) => {
 				const asked = askedFolder($.props.project, $.queries.projects, $.queries.setup)
-				if (asked === undefined) {
-					return machineStart(id, text, machine).pipe(answered)
-				}
-				const change: ArrangeChange =
-					$.model.folder._tag === "Clone"
-						? { _tag: "Clone", project: asked.id, repo: asked.repo }
-						: {
-								_tag: "Folder",
-								project: asked.id,
-								path: $.model.folder.path.trim(),
-								repo: asked.repo,
-							}
-				return ArrangeMachine.make({ id: machine, change }).pipe(
-					Command.match({
-						onSuccess: (arranged) =>
-							StartSessionMessage.Arranged({ arranged, id: id ?? null, text, machine }),
-						onFailure: (error: string) => StartSessionMessage.NotHeld({ error }),
-					}),
-				)
+				const { folder } = $.model
+				const first: ReadonlyArray<ArrangeChange> =
+					asked === undefined
+						? []
+						: [
+								folder._tag === "Clone"
+									? { _tag: "Clone", project: asked.id, repo: asked.repo }
+									: {
+											_tag: "Folder",
+											project: asked.id,
+											path: folder.path.trim(),
+											repo: asked.repo,
+										},
+							]
+				// none for a session that is given none: in another's folder, or on someone else's code
+				const given =
+					inItsFolder($.props.after ?? null, machineOf(mineOf($.queries), $.model.where)) ||
+					(pullTyped($.model.startFrom) && forkOf($.model, $.queries.pulls) !== false)
+						? []
+						: others.flatMap(({ repo }) => (withoutRepos.includes(repo) ? [] : [repo]))
+				const more = reposNotOn(given, $.queries.setup).map((repo): ArrangeChange => ({
+					_tag: "Clone",
+					project: repo,
+					repo,
+				}))
+				return startAfter([...first, ...more], id, text, machine)
 			}
 			// files go ahead of the session, for the id made there
 			const giveFiles = (
@@ -1195,18 +1297,15 @@ export const StartSession = Html.component({
 					$.model.folder._tag === "Have"
 						? $.evolve({ folder: { _tag: "Have", path: text } as const })
 						: $.model,
-				Arranged: ({ arranged, id, text, machine }) => {
+				Arranged: ({ arranged, id, text, machine, of, then }) => {
 					const request = $.model.outcome?.request ?? ""
+					const why =
+						arranged._tag === "Refused"
+							? FAULTS[arranged.why]
+							: "The machine could not say where the repository is."
 					return arranged._tag === "Stands"
-						? $.set($.model).run(machineStart(id ?? undefined, text, machine).pipe(answered))
-						: $.evolve({
-								outcome: refused(
-									request,
-									arranged._tag === "Refused"
-										? FAULTS[arranged.why]
-										: "The machine could not say where the repository is.",
-								),
-							})
+						? $.set($.model).run(startAfter(then, id ?? undefined, text, machine))
+						: $.evolve({ outcome: refused(request, of === null ? why : `${of}: ${why}`) })
 				},
 				Typed: ({ text }) => $.evolve({ typed: text }),
 				NamedFile: ({ query }) => $.evolve({ naming: query }),
@@ -1232,12 +1331,7 @@ export const StartSession = Html.component({
 		},
 		view: (h, model) => {
 			const mine = mineOf(h.queries)
-			const fork =
-				model.fork ??
-				Option.getOrElse(AsyncResult.value(h.queries.pulls), () => []).find(
-					({ number }) => `#${number}` === model.startFrom.trim(),
-				)?.fork ??
-				null
+			const fork = forkOf(model, h.queries.pulls)
 			const models = modelsOf(h.queries.models)
 			// the service is there and takes keys from kira: a session with nothing to run on is a
 			// key to be added, not a service to be set up
@@ -1320,6 +1414,19 @@ export const StartSession = Html.component({
 					),
 				)
 			}
+			// the repositories a session started now is given, the first of them its project's own
+			const first = repoOf(h.props.project, h.queries.projects)
+			const given =
+				first === null
+					? []
+					: [
+							first,
+							...(pullTyped(model.startFrom) && fork !== false
+								? []
+								: otherRepos(h.queries.detail).flatMap(({ repo }) =>
+										model.withoutRepos.includes(repo) ? [] : [repo],
+									)),
+						]
 			const saved = savedBefore(h.props.project, h.queries)
 			const namesHere =
 				machine === null
@@ -1330,7 +1437,14 @@ export const StartSession = Html.component({
 								saved.root,
 								model.naming,
 							)
-					: localNames([], model.naming, h.props.project ?? "", machine.id, h.queries.tracked)
+					: localNames(
+							[],
+							model.naming,
+							h.props.project ?? "",
+							machine.id,
+							h.queries.tracked,
+							firstFolder(h.props.after ?? null, model, h.queries, machine),
+						)
 			const from = h.props.from
 			const issue = model.offIssue ? null : (h.props.issue ?? null)
 			return h.div.children(
@@ -1550,19 +1664,37 @@ export const StartSession = Html.component({
 				machine !== null &&
 					machine !== undefined &&
 					model.tools &&
+					h.p
+						.key("kira-tools-means")
+						.attrs(sx(styles.note))
+						.children(
+							`This key only reads kira${model.mayStart ? ", comments and starts sessions" : " and comments"}. If you added a kira server to your coding tool yourself, the agent has that too, signed in as you.`,
+						),
+				machine !== null &&
+					machine !== undefined &&
+					model.tools &&
 					Checkbox(h, {
 						key: "may-start",
 						checked: model.mayStart,
 						label: `Let it start other sessions here without asking, up to ${HELPERS_MOST} at once, that work as it does`,
 						onToggle: (on) => StartSessionMessage.ToggledMayStart({ on }),
 					}),
-				// the project's other repositories, each cloned beside the first unless it is left out here; none
-				// where it starts on someone else's code
+				// the project's other repositories, each beside the first unless it is left out here; none where it
+				// starts on someone else's code, and in another's folder it has that one's
 				...(() => {
 					const others =
-						machine !== null || (pullTyped(model.startFrom) && fork !== false)
+						machine === undefined ||
+						inItsFolder(after, machine) ||
+						(pullTyped(model.startFrom) && fork !== false)
 							? []
 							: otherRepos(h.queries.detail)
+					const cloned =
+						machine === null || machine === undefined
+							? []
+							: reposNotOn(
+									others.flatMap(({ repo }) => (model.withoutRepos.includes(repo) ? [] : [repo])),
+									h.queries.setup,
+								)
 					return others.length === 0
 						? []
 						: [
@@ -1578,6 +1710,14 @@ export const StartSession = Html.component({
 												onToggle: (on) => StartSessionMessage.ToggledRepo({ repo, on }),
 											}),
 										),
+										machine !== null &&
+											machine !== undefined &&
+											cloned.length > 0 &&
+											h.p
+												.attrs(sx(styles.note))
+												.children(
+													`${machine.name} has no folder of ${cloned.map(repoName).join(", ")} yet, so it is cloned into ~/kira-code there first. If you have it there already, name its folder in the workspace's settings.`,
+												),
 									),
 							]
 				})(),
@@ -1651,15 +1791,10 @@ export const StartSession = Html.component({
 										...liveProjectsOf(h.queries.projects).flatMap((project) =>
 											project.id === h.props.project
 												? [
-														...(project.repo === null ? [] : [pushesTo(project.repo)]),
-														...(pullTyped(model.startFrom) && fork !== false
-															? []
-															: otherRepos(h.queries.detail).flatMap(({ repo }) =>
-																	model.withoutRepos.includes(repo) ? [] : [pushesTo(repo)],
-																)),
+														...given.map(pushesTo),
 														...(project.vaults === null
 															? []
-															: [secretsFrom(vaultsOf(project.vaults).length, project.repo)]),
+															: [secretsFrom(vaultsOf(project.vaults).length, given)]),
 													]
 												: [],
 										),

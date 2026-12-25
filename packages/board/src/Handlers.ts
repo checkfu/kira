@@ -39,6 +39,7 @@ import { SCRIPT_KEY_STARTS } from "./Connect.ts"
 import { automationHookPath, digestOf, newHookSecret, newMailSecret } from "./HookSecret.ts"
 import { forFiling } from "./IssueTemplates.ts"
 import { emailOf, personOnly } from "./People.ts"
+import { reposOf } from "./ProjectRepos.ts"
 import { ADDED_WITH } from "./Records.ts"
 import { RUNS_AT_ONCE } from "./RunList.ts"
 import { asking, isRefused, refusal } from "./Refused.ts"
@@ -460,7 +461,7 @@ export const handlers = (
 	const wordsBefore = (
 		{ id, after }: { readonly id: string; readonly after?: string },
 		machine: string | null,
-	): Effect.Effect<string | null, Refused, Caller> =>
+	): Effect.Effect<string | null, Refused> =>
 		after === undefined
 			? Effect.succeed(null)
 			: Effect.gen(function* () {
@@ -914,6 +915,9 @@ export const handlers = (
 					links: board.links.of("project", id),
 					left: board.code.leftOn(id),
 					...(project.repo === null ? {} : { hook: board.hookEvents.of(project.repo) }),
+					moreHooks: reposOf(project)
+						.slice(1)
+						.map(({ repo }) => ({ repo, hook: board.hookEvents.of(repo) })),
 				}
 			}),
 		ProjectCreate: ({ project, key }) =>
@@ -1039,6 +1043,7 @@ export const handlers = (
 					cost: board.costs.of(id),
 					context: board.costs.context(id),
 					agentOptions: board.code.agentOptions(id, personFor(actor)),
+					...(board.code.givenBrowser(id) ? { browser: true as const } : {}),
 					wentOnFrom: from === undefined ? null : { id: from.id, title: from.title },
 					wentOnIn: board.code.wentOnIn(id),
 					asked: door.asked(session.askedIn),

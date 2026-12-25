@@ -50,6 +50,7 @@ import { Bring } from "./Bring.ts"
 import { Browse } from "./Browse.ts"
 import { RetiredBots } from "./Retired.ts"
 import { Templates } from "./Templates.ts"
+import { stillOpen } from "../StillOpen.ts"
 
 // The bots that live in kira that a person made: each one theirs alone, run on the agents' host,
 // with kira's tools to act for them. Making one is a name, a mark and what it should do.
@@ -295,12 +296,12 @@ const YoursShown = Html.component({
 		const making = isBusy(model.asked)
 		const failed = failureOf(model.asked)
 		const unsaved = unsavedHere(model)
-		const bots = Option.getOrElse(AsyncResult.value(h.queries.bots), () => [])
-		const chats = Option.getOrElse(AsyncResult.value(h.queries.chats), () => [])
+		const bots = Option.getOrElse(stillOpen(h.queries.bots), () => [])
+		const chats = Option.getOrElse(stillOpen(h.queries.chats), () => [])
 		/** a bot's conversation with the caller, once they have begun it */
 		const conversationOf = (bot: string) =>
 			chats.find((chat) => chat.bot === bot && chat.main === true)
-		const models = Option.getOrElse(AsyncResult.value(h.queries.models), () => [])
+		const models = Option.getOrElse(stillOpen(h.queries.models), () => [])
 		// the host's models, read and none: no host, or one that takes keys and has none to run on
 		// (one that cannot be reached fails the read instead)
 		const hostless = AsyncResult.isSuccess(h.queries.models) && models.length === 0

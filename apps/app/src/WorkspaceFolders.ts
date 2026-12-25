@@ -1,9 +1,9 @@
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
-import { AsyncResult } from "effect/reactivity"
 import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import type { ArrangeChange } from "@kira/board/MachineArranging"
+import { repoName } from "@kira/board/Projects"
 import { GetMe, Machines } from "./Kira.ts"
 import { mineOf } from "./CodeStart.ts"
 import { FAULTS, isPath, PATH_WORDS } from "./MachineFolder.ts"
@@ -13,6 +13,7 @@ import { Input } from "./ui/uicontext/components/FormControls.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 // A workspace's folder on each machine of its reader's, in the workspace's Settings. A Local
 // session runs in it, so it is shown where the workspace is, and changed there: cloned for them where
@@ -62,8 +63,11 @@ const FolderOnMachine = Html.component({
 		machine: Schema.String,
 		name: Schema.String,
 		online: Schema.Boolean,
+		/** what the machine keeps the folder under: the project, or a further repository's own address */
 		project: Schema.String,
 		repo: Schema.String,
+		/** the repository's name, where the workspace has several */
+		of: Schema.NullOr(Schema.String),
 	}),
 	model: Schema.Struct({ editing: Editing, came: Came }),
 	message: FolderMessage,
@@ -98,7 +102,7 @@ const FolderOnMachine = Html.component({
 		return FolderMessage.match(message, {
 			ClickedClone: () => ask({ _tag: "Clone", project: $.props.project, repo: $.props.repo }),
 			ClickedHave: () => {
-				const kept = Option.getOrUndefined(AsyncResult.value($.queries.setup))
+				const kept = Option.getOrUndefined(stillOpen($.queries.setup))
 				const path =
 					kept?._tag === "Stands"
 						? (kept.arrangement.folders.find((each) => each.project.id === $.props.project)?.path ??
@@ -126,15 +130,16 @@ const FolderOnMachine = Html.component({
 		})
 	},
 	view: (h, model) => {
-		const { machine, name, online, project } = h.props
-		const arranged = Option.getOrUndefined(AsyncResult.value(h.queries.setup))
+		const { machine, online, project, of } = h.props
+		const name = of === null ? h.props.name : `${h.props.name}, ${of}`
+		const arranged = Option.getOrUndefined(stillOpen(h.queries.setup))
 		const kept =
 			arranged?._tag === "Stands"
 				? arranged.arrangement.folders.find((each) => each.project.id === project)
 				: undefined
 		const busy = model.came._tag === "Asking"
 		return h.div
-			.key(machine)
+			.key(`${machine} ${project}`)
 			.attrs({ role: "group", "aria-label": `Folder on ${name}`, ...sx(styles.row) })
 			.children(
 				h.div
@@ -205,7 +210,11 @@ const FolderOnMachine = Html.component({
 /** The workspace's folder on each machine of the reader's: nothing for a workspace with no repository. */
 export const WorkspaceFolders = Html.component({
 	name: "WorkspaceFolders",
-	props: Schema.Struct({ project: Schema.String, repo: Schema.NullOr(Schema.String) }),
+	props: Schema.Struct({
+		project: Schema.String,
+		/** its repositories' addresses, its first first */
+		repos: Schema.Array(Schema.String),
+	}),
 	model: Schema.Struct({}),
 	message: Schema.Never,
 	queries: {
@@ -216,9 +225,9 @@ export const WorkspaceFolders = Html.component({
 	init: () => ({}),
 	update: ($) => $.model,
 	view: (h) => {
-		const repo = h.props.repo
+		const { repos } = h.props
 		const mine = mineOf(h.queries)
-		return repo === null || mine.length === 0
+		return repos.length === 0 || mine.length === 0
 			? h.div.attrs({ hidden: "" })
 			: h.div
 					.attrs({ role: "group", "aria-label": "Folders on your machines", ...sx(styles.box) })
@@ -227,19 +236,24 @@ export const WorkspaceFolders = Html.component({
 						h.p
 							.attrs(sx(styles.note))
 							.children(
-								"A Local session of this workspace runs in its folder on the machine it starts on, and only there.",
+								repos.length === 1
+									? "A Local session of this workspace runs in its folder on the machine it starts on, and only there."
+									: "A Local session of this workspace gets a copy of each repository, made from its folder on the machine it starts on.",
 							),
-						mine.map((each) =>
-							FolderOnMachine(h, {
-								key: each.id,
-								props: {
-									machine: each.id,
-									name: each.name,
-									online: each.online,
-									project: h.props.project,
-									repo,
-								},
-							}),
+						mine.flatMap((each) =>
+							repos.map((repo, at) =>
+								FolderOnMachine(h, {
+									key: `${each.id} ${repo}`,
+									props: {
+										machine: each.id,
+										name: each.name,
+										online: each.online,
+										project: at === 0 ? h.props.project : repo,
+										repo,
+										of: repos.length === 1 ? null : repoName(repo),
+									},
+								}),
+							),
 						),
 					)
 	},

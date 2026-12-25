@@ -3,8 +3,9 @@ import { CodeComment, CommentSide, COMMENT_MOST, QUOTE_MOST } from "@kira/board/
 import type { ViewedFile } from "@kira/board/CodeComments"
 import type { PullComment } from "@kira/board/PullComments"
 import type { SessionWork } from "@kira/board/MachineWords"
+import type { SessionRepo } from "@kira/board/ProjectRepos"
+import { repoName } from "@kira/board/Projects"
 import { Option, Schema } from "effect"
-import { AsyncResult } from "effect/reactivity"
 import { Component, UiSchema } from "effect/ui"
 import { Html, HtmlCommand } from "effect/ui/html"
 import {
@@ -28,6 +29,7 @@ import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 // What people say of the lines a session changed, as its changes page shows it: the comments on
 // some lines with a box to write another (`CodeThread`), and which files are still to be looked at.
@@ -38,6 +40,39 @@ type File = SessionWork["files"][number]
 export const isViewed = (file: File, viewed: ReadonlyArray<ViewedFile>): boolean =>
 	file.mark !== undefined &&
 	viewed.some((each) => each.path === file.path && each.mark === file.mark)
+
+/**
+ * The files still to look at, by repository where the session has several: a path begins with its
+ * repository's folder. What its agent left beside them is in none.
+ */
+export const byRepo = (
+	files: ReadonlyArray<File>,
+	repos: ReadonlyArray<SessionRepo> | undefined,
+): ReadonlyArray<{
+	readonly id: string
+	readonly title: string
+	readonly files: ReadonlyArray<File>
+}> => {
+	if (repos === undefined) {
+		return [{ id: "to-review", title: "To review", files }]
+	}
+	const isIn =
+		({ path }: File) =>
+		({ name }: SessionRepo) =>
+			path.startsWith(`${name}/`)
+	return [
+		...repos.map((repo) => ({
+			id: `in-${repo.name}`,
+			title: repoName(repo.repo),
+			files: files.filter((file) => isIn(file)(repo)),
+		})),
+		{
+			id: "in-none",
+			title: "In no repository",
+			files: files.filter((file) => !repos.some(isIn(file))),
+		},
+	]
+}
 
 /** The files still to be looked at, then the ones that were, each in the order they came. */
 export const byViewed = (files: ReadonlyArray<File>, viewed: ReadonlyArray<ViewedFile>) => ({
@@ -318,7 +353,7 @@ export const CodeThread = Html.component({
 			Deleted: ({ reason }) => $.evolve({ asked: ended(reason) }),
 		}),
 	view: (h, model) => {
-		const people = Option.getOrElse(AsyncResult.value(h.queries.people), () => [])
+		const people = Option.getOrElse(stillOpen(h.queries.people), () => [])
 		const { comments, me, place } = h.props
 		const now = nowOf(h)
 		const busy = isBusy(model.asked)

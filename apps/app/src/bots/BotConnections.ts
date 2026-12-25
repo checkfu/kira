@@ -2,7 +2,6 @@ import { WORKSPACE } from "@kira/board/Connections"
 import type { Connection as BotConnection } from "@kira/board/Connections"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
-import { AsyncResult } from "effect/reactivity"
 import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { Asked, askedAtRest, BUSY, ended, failureOf, IDLE, isBusy } from "../Asked.ts"
@@ -20,6 +19,7 @@ import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { Switch } from "../ui/uicontext/components/Switch.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, font, space } from "../ui/uicontext/components/tokens.stylex.ts"
+import { stillOpen } from "../StillOpen.ts"
 
 // The outside apps a bot takes its tools from. What is connected on the Connectors page is the
 // workspace's: here its person says which of it this bot takes, and connects an app the workspace
@@ -126,11 +126,11 @@ export const BotConnections = Html.component({
 	view: (h, model) => {
 		const failed = failureOf(model.asked)
 		// a disconnected one is gone, and its key with it: the list is what can still be used
-		const connections = Option.getOrUndefined(AsyncResult.value(h.queries.connections))?.filter(
+		const connections = Option.getOrUndefined(stillOpen(h.queries.connections))?.filter(
 			(each) => each.state !== "disconnected",
 		)
 		// its own from before, and the workspace's: taken ones first, then the rest to take
-		const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))
+		const me = Option.getOrUndefined(stillOpen(h.queries.me))
 		const people = peopleOf(h.queries.people)
 		const personName = (email: string) =>
 			people.find((one) => one.email === email)?.name ?? "A teammate"

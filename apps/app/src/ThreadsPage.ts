@@ -29,6 +29,7 @@ import { Page, PageColumn } from "./ui/uicontext/components/AppFrame.ts"
 import { EmptyState } from "./ui/uicontext/components/EmptyState.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, corner, font, space, weight } from "./ui/uicontext/components/tokens.stylex.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 // The channel threads a person follows: the ones they started, replied to or followed, latest
 // talk first, each with how many replies are new to them. A thread opens on its channel's page,
@@ -108,14 +109,14 @@ export const ThreadsPage = Html.component({
 	head: () => [Head.title("Threads")],
 	view: keptDrawn((h) => {
 		const loaded = AsyncResult.isSuccess(h.queries.threads)
-		const threads = Option.getOrElse(AsyncResult.value(h.queries.threads), () => [])
+		const threads = Option.getOrElse(stillOpen(h.queries.threads), () => [])
 		const actors = actorsOf(h.queries.people, h.queries.bots, h.queries.named, h.queries.contacts)
 		const people = peopleOf(h.queries.people)
 		// a thread is signed as its messages are: a bot the page can name, by its own name
 		const named = namedIn({ people: h.queries.people, named: h.queries.named, me: h.queries.me })
 		const now = nowOf(h)
-		const channels = Option.getOrElse(AsyncResult.value(h.queries.channels), () => [])
-		const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))?.email ?? null
+		const channels = Option.getOrElse(stillOpen(h.queries.channels), () => [])
+		const me = Option.getOrUndefined(stillOpen(h.queries.me))?.email ?? null
 		/**
 		 * Where a thread is: a direct conversation by who else is in it, a channel by its mark and name
 		 * as the sidebar draws it.

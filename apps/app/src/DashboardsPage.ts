@@ -4,7 +4,7 @@ import * as stylex from "@stylexjs/stylex"
 import { keptDrawn } from "./Drawn.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import type { Dashboard } from "@kira/board/Dashboards"
-import { Schema } from "effect"
+import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Head, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
@@ -34,6 +34,7 @@ import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { RecordList } from "./ui/uicontext/components/RecordList.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { plural } from "./Plural.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 // Views: the workspace's saved views of its issue lists, and its dashboards, two pills of one page.
 // A saved view is a list as its reader left it, kept under a name; one saved from a list's Views
@@ -214,7 +215,7 @@ export const DashboardsPage = Html.component({
 								rowHeight: LIST_ROW,
 								label: model.archived ? "Archived dashboards" : "Dashboards",
 								heads: model.archived ? "Archived dashboard" : "Dashboard",
-								records: AsyncResult.getOrElse(h.queries.dashboards, () => []).map(itemOf),
+								records: Option.getOrElse(stillOpen(h.queries.dashboards), () => []).map(itemOf),
 								loading: AsyncResult.isInitial(h.queries.dashboards),
 								fields: FIELDS,
 								columns: [{ key: "charts" }],

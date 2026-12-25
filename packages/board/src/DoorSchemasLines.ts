@@ -187,6 +187,8 @@ export interface DoorCall {
 	readonly inRun?: string | undefined
 	/** The coding session whose own key the call came with: what it starts is started by that one. */
 	readonly code?: string | undefined
+	/** When what runs now on a person's yes was asked for: an undo puts back nothing done since. Never an agent's word. */
+	readonly askedAt?: number | undefined
 	/** A path in the app as a link a person can open. */
 	readonly link: (path: string) => string
 	/** Why each web address this call's commands name was not brought in, by the address (FromWeb.ts). */
