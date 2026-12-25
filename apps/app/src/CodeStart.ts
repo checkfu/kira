@@ -570,6 +570,20 @@ const MAYBE_FORK_WORDS =
 const pullTyped = (typed: string) =>
 	startFromOf(typed)._tag === "From" && typed.trim().startsWith("#")
 
+/** Whether the pull request it starts from is a fork's; null where kira can't say. */
+const forkOf = (
+	{ fork, startFrom }: { readonly fork: boolean | null; readonly startFrom: string },
+	pulls: AsyncResult.AsyncResult<
+		ReadonlyArray<{ readonly number: number; readonly fork: boolean }>,
+		unknown
+	>,
+): boolean | null =>
+	fork ??
+	Option.getOrElse(stillOpen(pulls), () => []).find(
+		({ number }) => `#${number}` === startFrom.trim(),
+	)?.fork ??
+	null
+
 /** The one thing to know before sending to the host; the rest is behind "What's sent". */
 export const READ_BY_ALL = "Everyone in this workspace can read what you ask and what it does."
 
@@ -1094,12 +1108,12 @@ export const StartSession = Html.component({
 											repo: asked.repo,
 										},
 							]
-				const given = inItsFolder(
-					$.props.after ?? null,
-					machineOf(mineOf($.queries), $.model.where),
-				)
-					? []
-					: others.flatMap(({ repo }) => (withoutRepos.includes(repo) ? [] : [repo]))
+				// none for a session that is given none: in another's folder, or on someone else's code
+				const given =
+					inItsFolder($.props.after ?? null, machineOf(mineOf($.queries), $.model.where)) ||
+					(pullTyped($.model.startFrom) && forkOf($.model, $.queries.pulls) !== false)
+						? []
+						: others.flatMap(({ repo }) => (withoutRepos.includes(repo) ? [] : [repo]))
 				const more = reposNotOn(given, $.queries.setup).map((repo): ArrangeChange => ({
 					_tag: "Clone",
 					project: repo,
@@ -1281,12 +1295,7 @@ export const StartSession = Html.component({
 		},
 		view: (h, model) => {
 			const mine = mineOf(h.queries)
-			const fork =
-				model.fork ??
-				Option.getOrElse(stillOpen(h.queries.pulls), () => []).find(
-					({ number }) => `#${number}` === model.startFrom.trim(),
-				)?.fork ??
-				null
+			const fork = forkOf(model, h.queries.pulls)
 			const models = modelsOf(h.queries.models)
 			// the service is there and takes keys from kira: a session with nothing to run on is a
 			// key to be added, not a service to be set up

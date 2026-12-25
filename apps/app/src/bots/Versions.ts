@@ -14,6 +14,7 @@ import {
 	peopleOf,
 	settledAs,
 } from "../Kira.ts"
+import { lookingOf, lookingSource } from "../Looking.ts"
 import { nowOf, nowSource } from "../Now.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { InlineDiff } from "../ui/uicontext/components/Diff.ts"
@@ -84,7 +85,7 @@ const List = Html.component({
 		asked: Asked,
 	}),
 	message: ListMessage,
-	reads: { locale: localeSource, now: nowSource },
+	reads: { locale: localeSource, looking: lookingSource, now: nowSource },
 	queries: {
 		versions: { query: HostedBotVersions, args: ({ props: { bot } }) => ({ id: bot }) },
 		me: { query: GetMe, args: () => ({}) },
@@ -147,13 +148,14 @@ const List = Html.component({
 											})
 											.on("click", ListMessage.ClickedCompare({ number: version.number }))
 											.children("What changed since"),
-										Button(h, { size: "sm", emphasis: "outline" })
-											.attrs({
-												"aria-label": `Use version ${version.number}${shared ? " as a draft" : ""}`,
-												disabled: isBusy(model.asked) ? "" : undefined,
-											})
-											.on("click", ListMessage.ClickedUse({ text: version.text }))
-											.children(shared ? "Use as a draft" : "Use this version"),
+										!lookingOf(h) &&
+											Button(h, { size: "sm", emphasis: "outline" })
+												.attrs({
+													"aria-label": `Use version ${version.number}${shared ? " as a draft" : ""}`,
+													disabled: isBusy(model.asked) ? "" : undefined,
+												})
+												.on("click", ListMessage.ClickedUse({ text: version.text }))
+												.children(shared ? "Use as a draft" : "Use this version"),
 									),
 									compared &&
 										(version.text === instructions

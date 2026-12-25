@@ -97,7 +97,6 @@ import { stillOpen } from "../StillOpen.ts"
 // told, share it with teammates, or retire it. A bot a teammate shares opens here too: to chat
 // with, under whose it is, and to change what it is told.
 
-/** What a bot's chats have used together, in tokens. */
 /**
  * What is true of a bot in a teammate's conversation, whatever its owner set: the code gives a
  * teammate's key no trust (Bots.ts, `admit`), so what the bot writes there is marked as from
@@ -106,6 +105,7 @@ import { stillOpen } from "../StillOpen.ts"
 const TEAMMATE_TRUST =
 	"In a teammate's conversation the bot acts for that teammate, and what it writes is marked as from outside, whatever its owner set."
 
+/** What a bot's chats have used together, in tokens. */
 const usedIn = (chats: ReadonlyArray<Pick<BotChat, "tokens">>): number =>
 	chats.reduce((sum, chat) => sum + chat.tokens, 0)
 
@@ -184,10 +184,12 @@ const styles = stylex.create({
 	words: { display: "flex", flexDirection: "column", gap: 2, flexGrow: 1, minWidth: 0 },
 	grow: { flexGrow: 1 },
 	section: { marginBlockStart: 24 },
-	// the model it runs on, under its name: the pick, then in words whose it is
+	// the pick, then in words whose it is
 	modelRow: { marginBlockEnd: 16, display: "flex", flexDirection: "column", gap: 4 },
 	modelIs: { margin: 0, display: "flex", gap: 8, alignItems: "baseline" },
 	sectionTitle: { margin: 0, marginBlockEnd: 8, fontSize: font.base, fontWeight: 600 },
+	// a part of a section, under what comes before it
+	partTitle: { margin: 0, marginBlock: "16px 8px", fontSize: font.base, fontWeight: 500 },
 	// the list of automations it made, each a row that goes to its page
 	list: { margin: 0, padding: 0, listStyle: "none", display: "grid", gap: 4 },
 	madeLink: {
@@ -368,6 +370,8 @@ const BotHomeShown = Html.component({
 		first: Send,
 		/** the model it is being changed to ("" the host's first), while that is on its way */
 		picking: Schema.NullOr(Schema.String),
+		/** why the last model picked was refused, said under the pick */
+		pickFailed: Schema.NullOr(Schema.String),
 		/** words a chat's title has, to find it among those listed: "" lists them all */
 		find: Schema.String,
 		/** the files picked in the composer, by its ids for them, until the chat starts */
@@ -504,6 +508,7 @@ const BotHomeShown = Html.component({
 		error: null,
 		first: NOT_SENT,
 		picking: null,
+		pickFailed: null,
 		find: "",
 		held: [],
 		leaving: STAYING,
@@ -645,13 +650,13 @@ const BotHomeShown = Html.component({
 			PickedModel: ({ value }) =>
 				$.model.picking !== null
 					? $.model
-					: $.evolve({ picking: value, error: null }).run(
+					: $.evolve({ picking: value, pickFailed: null }).run(
 							EditHostedBot.make({
 								id: $.props.id,
 								edit: { model: value === "" ? null : value },
 							}).pipe(settledAs((reason) => BotMessage.ModelSaved({ reason }))),
 						),
-			ModelSaved: ({ reason }) => $.evolve({ picking: null, error: reason }),
+			ModelSaved: ({ reason }) => $.evolve({ picking: null, pickFailed: reason }),
 			TypedFind: ({ value }) => $.evolve({ find: value }),
 			ClickedOffer: ({ offered }) =>
 				asking(mode).run(
@@ -746,6 +751,9 @@ const BotHomeShown = Html.component({
 		}
 		const ready = bot.state === "ready"
 		const teammate = own === undefined
+		// a viewer reads the page: what would change the bot is left out, their own bot's too
+		const looking = lookingOf(h)
+		const mine = !teammate && !looking
 		const person = personOf(
 			Option.getOrElse(stillOpen(h.queries.people), () => []),
 			bot.owner,
@@ -760,31 +768,35 @@ const BotHomeShown = Html.component({
 			disabled: model.picking !== null,
 			onPick: (value) => BotMessage.PickedModel({ value }),
 		})
-		// the model it runs on, said in words at the top of its page, and changed from there: the picked
-		// one while a change is under way, else the one set, else the host's first (the usual)
+		// the model it runs on, said in words under its name: the picked one while a change is under
+		// way, else the one set, else the host's first (the usual)
 		const choices = modelChoices(models)
 		const settled = model.picking ?? bot.model ?? ""
 		const running = settled === "" ? choices[0]?.id : settled
 		const provider = running === undefined ? null : modelProvider(running)
-		const modelRow =
-			!teammate &&
+		// nothing can be said to it until there is one: said above the box, not in the section below
+		const noModels =
+			mine &&
 			AsyncResult.isSuccess(h.queries.models) &&
-			(running === undefined
-				? models.length === 0 &&
-					h.section.attrs({ "aria-label": "Model", ...sx(styles.section) }).children(
-						h.h2.attrs(sx(styles.sectionTitle)).children("Model"),
-						h.p.attrs(sx(part.hint)).children(
-							"No models yet. Add a key in ",
-							h.a
-								.attrs({
-									href: AppRoute.SettingsSection.href({ params: { section: "models" } }),
-									...sx(settings.inlineLink),
-								})
-								.children("Settings → AI models"),
-							".",
-						),
-					)
-				: h.section.attrs({ "aria-label": "Model", ...sx(styles.modelRow) }).children(
+			running === undefined &&
+			models.length === 0 &&
+			h.p.attrs(sx(part.hint)).children(
+				"No models yet. Add a key in ",
+				h.a
+					.attrs({
+						href: AppRoute.SettingsSection.href({ params: { section: "models" } }),
+						...sx(settings.inlineLink),
+					})
+					.children("Settings → AI models"),
+				".",
+			)
+		const runsOn =
+			mine &&
+			h.section.attrs({ "aria-label": "What it runs on", ...sx(styles.section) }).children(
+				h.h2.attrs(sx(styles.sectionTitle)).children("What it runs on"),
+				running !== undefined &&
+					AsyncResult.isSuccess(h.queries.models) &&
+					h.div.attrs(sx(styles.modelRow)).children(
 						// a choice to make: the picker, which names the model it shows; else the model, said
 						picker ??
 							h.p
@@ -805,7 +817,11 @@ const BotHomeShown = Html.component({
 											: "Picked for this bot.",
 								].join(""),
 							),
-					))
+					),
+				model.pickFailed !== null && InlineNotice(h, { tone: "danger", text: model.pickFailed }),
+				h.children.effort(),
+				h.children.backups(),
+			)
 		const spend = Option.getOrUndefined(stillOpen(h.queries.spend))
 		const stopped = spend?.standing._tag === "Reached"
 		const spending =
@@ -841,17 +857,16 @@ const BotHomeShown = Html.component({
 			nothingSet &&
 			notRead(h, h.queries.chats) === null
 		const mayDo =
-			!teammate &&
+			mine &&
 			h.section
 				.attrs({ "aria-label": "What it may do", ...sx(styles.section) })
 				.children(
 					h.h2.attrs(sx(styles.sectionTitle)).children("What it may do"),
 					h.children.choices(),
-					h.h3.attrs(sx(styles.sectionTitle)).children("Websites"),
 					h.children.sites(),
 				)
 		const mayUse =
-			!teammate &&
+			mine &&
 			h.section
 				.attrs({ "aria-label": "What it may use", ...sx(styles.section) })
 				.children(
@@ -860,7 +875,7 @@ const BotHomeShown = Html.component({
 					h.children.secrets(),
 				)
 		const knows =
-			!teammate &&
+			mine &&
 			h.section
 				.attrs({ "aria-label": "What it knows how to do", ...sx(styles.section) })
 				.children(
@@ -868,7 +883,7 @@ const BotHomeShown = Html.component({
 					h.children.skills(),
 				)
 		const onItsOwn =
-			!teammate &&
+			mine &&
 			h.section.attrs({ "aria-label": "On its own", ...sx(styles.section) }).children(
 				h.h2.attrs(sx(styles.sectionTitle)).children("On its own"),
 				h.children.checkIn(),
@@ -891,12 +906,10 @@ const BotHomeShown = Html.component({
 									),
 							),
 						),
+				h.section
+					.attrs({ "aria-label": "Watches" })
+					.children(h.h3.attrs(sx(styles.partTitle)).children("Watches"), h.children.watches()),
 			)
-		const whenSays =
-			!teammate &&
-			h.section
-				.attrs({ "aria-label": "Watches", ...sx(styles.section) })
-				.children(h.h2.attrs(sx(styles.sectionTitle)).children("Watches"), h.children.watches())
 		return Page(
 			h,
 			{ trail: [{ label: "Your bots", href: botsYoursHref() }, { label: bot.name }] },
@@ -920,16 +933,21 @@ const BotHomeShown = Html.component({
 							h.span
 								.attrs(sx(part.hint))
 								.children(teammate ? `${person}'s · ${standingOf(bot)}` : standingOf(bot)),
+							!teammate &&
+								running !== undefined &&
+								h.span.attrs(sx(part.hint)).children(`Model: ${modelLabel(running)}`),
 						),
-					Look(h, { key: `look:${bot.id}`, props: { bot } }),
-					!teammate && Duplicate(h, { key: `duplicate:${bot.id}`, props: { bot: bot.id } }),
-					!teammate &&
+					!looking && Look(h, { key: `look:${bot.id}`, props: { bot } }),
+					mine && Duplicate(h, { key: `duplicate:${bot.id}`, props: { bot: bot.id } }),
+					mine &&
 						Button(h, { size: "sm", emphasis: "outline" })
 							.on("click", BotMessage.ClickedRetire())
 							.children("Retire"),
 				),
 				// what the bot is for, as its person wrote it
-				teammate && bot.purpose !== "" && h.p.attrs(sx(part.hint)).children(bot.purpose),
+				(teammate || looking) &&
+					bot.purpose !== "" &&
+					h.p.attrs(sx(part.hint)).children(bot.purpose),
 				// whose it is and what a teammate can do with it, before anything they might try
 				teammate &&
 					InlineNotice(h, {
@@ -947,9 +965,13 @@ const BotHomeShown = Html.component({
 					InlineNotice(h, {
 						tone: "danger",
 						text: bot.failure ?? "The agent service couldn't make this bot.",
-						action: Button(h, { size: "sm" })
-							.on("click", BotMessage.ClickedRetry())
-							.children("Try again"),
+						...(mine
+							? {
+									action: Button(h, { size: "sm" })
+										.on("click", BotMessage.ClickedRetry())
+										.children("Try again"),
+								}
+							: {}),
 					}),
 				// its host forgot it, and kira made it there again: said for a week, to its person, once made
 				!teammate &&
@@ -960,10 +982,7 @@ const BotHomeShown = Html.component({
 				model.error !== null && InlineNotice(h, { tone: "danger", text: model.error }),
 				AsyncResult.isFailure(h.queries.models) &&
 					InlineNotice(h, { tone: "warning", text: HOST_UNREACHABLE_BOTS }),
-				// the model it runs on, where its person can see it and change it
-				modelRow,
-				!teammate && h.children.backups(),
-				!teammate && h.children.effort(),
+				noModels,
 				// stopped at its monthly limit, that is first: nothing else here goes until it is raised
 				stopped && spending,
 				// the person's conversation with this bot goes on where it is; a first message makes it
@@ -981,14 +1000,16 @@ const BotHomeShown = Html.component({
 						)
 					: h.div.attrs(sx(styles.composer)).children(
 							// a bot with no conversation yet speaks first, and offers what to begin with
-							bot.state !== "failed" &&
+							!looking &&
+								bot.state !== "failed" &&
 								!bot.paused &&
 								h.p
 									.attrs(sx(part.hint))
 									.children(
 										`${bot.name}: What should I help you with? Tell me, or start from one of these.`,
 									),
-							bot.state !== "failed" &&
+							!looking &&
+								bot.state !== "failed" &&
 								!bot.paused &&
 								h.div
 									.attrs({ role: "group", "aria-label": "Ways to begin", ...sx(styles.starters) })
@@ -1015,7 +1036,7 @@ const BotHomeShown = Html.component({
 									busy: model.mode._tag === "Starting",
 									running: false,
 									disabledReason:
-										lookingWords(lookingOf(h)) ??
+										lookingWords(looking) ??
 										(bot.state === "failed"
 											? "This bot couldn't be made yet."
 											: bot.paused
@@ -1082,16 +1103,17 @@ const BotHomeShown = Html.component({
 											: bot.instructions,
 									),
 								// Change opens the box in the row its Save stands in, Save where Change was
-								submitRow(h, {
-									submit: Button(h, { size: "sm", emphasis: "ghost" })
-										.on("click", BotMessage.ClickedEdit({ instructions: bot.instructions }))
-										.children("Change"),
-									unsaved: CLEAN,
-									letGo: model.letGo,
-									discard: null,
-									undo: BotMessage.UndidDiscard(),
-									style: styles.below,
-								}),
+								!looking &&
+									submitRow(h, {
+										submit: Button(h, { size: "sm", emphasis: "ghost" })
+											.on("click", BotMessage.ClickedEdit({ instructions: bot.instructions }))
+											.children("Change"),
+										unsaved: CLEAN,
+										letGo: model.letGo,
+										discard: null,
+										undo: BotMessage.UndidDiscard(),
+										style: styles.below,
+									}),
 							]
 						: [
 								FormField(h, { id: "bot-instructions", label: "Instructions" }, (attrs) =>
@@ -1128,14 +1150,18 @@ const BotHomeShown = Html.component({
 				),
 				// what it is for, and a draft of what it should do that waits for Publish: a shared bot's
 				bot.shared &&
+					!looking &&
 					Publish(h, {
 						key: `publish:${bot.id}`,
 						props: { bot: bot.id, name: bot.name, purpose: bot.purpose, draft: bot.draft },
 					}),
+				// what its person sets, then what it has made and said
+				!beginning && runsOn,
 				!stopped && !beginning && spending,
 				!beginning && mayDo,
 				!beginning && mayUse,
 				!beginning && knows,
+				!beginning && onItsOwn,
 				!beginning &&
 					KeptFiles(h, {
 						key: `kept:${bot.id}`,
@@ -1217,109 +1243,116 @@ const BotHomeShown = Html.component({
 												),
 											)),
 						),
-				!beginning && onItsOwn,
-				!beginning && whenSays,
 				// what is looked at now and then, folded: a bot's page is short until it is asked for more
-				h.div.attrs(sx(styles.more)).children(
-					Button(h, { size: "sm", emphasis: "ghost" })
-						.attrs({ "aria-expanded": model.more ? "true" : "false" })
-						.on("click", BotMessage.ToggledMore())
-						.children(
-							teammate
-								? `More about ${bot.name}: voice, your chat app`
-								: beginning
-									? `More about ${bot.name}: settings, automations, watches and more`
-									: `More about ${bot.name}: voice, sharing, memory, chat app`,
-						),
-					// each only once asked for: the page is short until then
-					model.more && [
-						h.div.ref(MoreAt),
-						beginning && !stopped && spending,
-						beginning && mayDo,
-						beginning && mayUse,
-						beginning && knows,
-						beginning && onItsOwn,
-						beginning && whenSays,
-						VoiceSettings(h, { key: `voice:${bot.id}`, props: { bot: bot.id, name: bot.name } }),
-						!teammate &&
-							h.section.attrs({ "aria-label": "Sharing", ...sx(styles.section) }).children(
-								h.h2.attrs(sx(styles.sectionTitle)).children("Shared with teammates"),
-								// a row as Settings draws one: what it is and means at the left, its switch at the end
-								h.div.attrs(sx(settings.card, settings.afterHeading)).children(
-									row(
-										h,
-										"Share with teammates",
-										h.span
-											.attrs(sx(settings.hint, settings.hintWrap))
-											.children(
-												`${bot.shared ? `Every member can chat with ${bot.name}, each in chats of their own.` : `Let every member chat with ${bot.name}, each in chats of their own.`} ${TEAMMATE_TRUST} They can read what it was told. Its watches, automations and memory stay yours, and only you change it.`,
-											),
-										Switch(h, {
-											key: "shared",
-											checked: bot.shared,
-											ariaLabel: "Share with teammates",
-											onToggle: (shared) => BotMessage.ClickedShare({ shared }),
-										}),
-									),
-								),
+				!(teammate && looking) &&
+					h.div.attrs(sx(styles.more)).children(
+						Button(h, { size: "sm", emphasis: "ghost" })
+							.attrs({ "aria-expanded": model.more ? "true" : "false" })
+							.on("click", BotMessage.ToggledMore())
+							.children(
+								teammate
+									? `More about ${bot.name}: voice, your chat app`
+									: looking
+										? `More about ${bot.name}: memory, a file of it`
+										: beginning
+											? `More about ${bot.name}: settings, automations, watches and more`
+											: `More about ${bot.name}: voice, sharing, memory, chat app`,
 							),
-						!teammate &&
-							h.section.attrs({ "aria-label": "Template", ...sx(styles.section) }).children(
-								h.h2.attrs(sx(styles.sectionTitle)).children("As a template"),
-								h.div.attrs(sx(settings.card, settings.afterHeading)).children(
-									row(
-										h,
-										"Offer as a template",
-										h.span
-											.attrs(sx(settings.hint, settings.hintWrap))
-											.children(
-												bot.offered
-													? `Teammates can make a copy of ${bot.name}: its name, instructions, tasks and watches. Not its memory, its chats, or what it is connected to.`
-													: `Offer ${bot.name} to teammates as a template: a copy gets its name, instructions, tasks and watches. Not its memory, its chats, or what it is connected to.`,
-											),
-										Switch(h, {
-											key: "offered",
-											checked: bot.offered,
-											ariaLabel: "Offer as a template",
-											onToggle: (offered) => BotMessage.ClickedOffer({ offered }),
-										}),
-									),
-								),
-							),
-						!teammate &&
-							h.section.attrs({ "aria-label": "File", ...sx(styles.section) }).children(
-								h.h2.attrs(sx(styles.sectionTitle)).children("As a file"),
-								SaveFile(h, {
-									key: `file:${bot.id}`,
-									props: { of: { _tag: "Bot", id: bot.id }, name: bot.name },
-								}),
-							),
-						!teammate &&
-							h.section.attrs({ "aria-label": "Memory", ...sx(styles.section) }).children(
-								h.h2.attrs(sx(styles.sectionTitle)).children("What it remembers"),
-								Learning(h, {
-									key: `learning:${bot.id}`,
+						// each only once asked for: the page is short until then
+						model.more && [
+							h.div.ref(MoreAt),
+							beginning && runsOn,
+							beginning && !stopped && spending,
+							beginning && mayDo,
+							beginning && mayUse,
+							beginning && knows,
+							beginning && onItsOwn,
+							!looking &&
+								VoiceSettings(h, {
+									key: `voice:${bot.id}`,
 									props: { bot: bot.id, name: bot.name },
 								}),
-								Memory(h, {
-									key: `memory:${bot.id}`,
-									props: { bot: bot.id, name: bot.name, shared: bot.shared },
-								}),
-							),
-						// a member's own private conversation in the team's chat app: theirs, owner or teammate
-						h.section.attrs({ "aria-label": "Chat app", ...sx(styles.section) }).children(
-							h.h2.attrs(sx(styles.sectionTitle)).children("In your team's chat app"),
-							ChatApp(h, {
-								key: `chat-app:${bot.id}`,
-								props: {
-									where: `/api/bots/${encodeURIComponent(bot.id)}`,
-									name: bot.name,
-									kind: "bot",
-								},
-							}),
-						),
-					],
-				),
+							mine &&
+								h.section.attrs({ "aria-label": "Sharing", ...sx(styles.section) }).children(
+									h.h2.attrs(sx(styles.sectionTitle)).children("Shared with teammates"),
+									// a row as Settings draws one: what it is and means at the left, its switch at the end
+									h.div.attrs(sx(settings.card, settings.afterHeading)).children(
+										row(
+											h,
+											"Share with teammates",
+											h.span
+												.attrs(sx(settings.hint, settings.hintWrap))
+												.children(
+													`${bot.shared ? `Every member can chat with ${bot.name}, each in chats of their own.` : `Let every member chat with ${bot.name}, each in chats of their own.`} ${TEAMMATE_TRUST} They can read what it was told. Its watches, automations and memory stay yours, and only you change it.`,
+												),
+											Switch(h, {
+												key: "shared",
+												checked: bot.shared,
+												ariaLabel: "Share with teammates",
+												onToggle: (shared) => BotMessage.ClickedShare({ shared }),
+											}),
+										),
+									),
+								),
+							mine &&
+								h.section.attrs({ "aria-label": "Template", ...sx(styles.section) }).children(
+									h.h2.attrs(sx(styles.sectionTitle)).children("As a template"),
+									h.div.attrs(sx(settings.card, settings.afterHeading)).children(
+										row(
+											h,
+											"Offer as a template",
+											h.span
+												.attrs(sx(settings.hint, settings.hintWrap))
+												.children(
+													bot.offered
+														? `Teammates can make a copy of ${bot.name}: its name, instructions, tasks and watches. Not its memory, its chats, or what it is connected to.`
+														: `Offer ${bot.name} to teammates as a template: a copy gets its name, instructions, tasks and watches. Not its memory, its chats, or what it is connected to.`,
+												),
+											Switch(h, {
+												key: "offered",
+												checked: bot.offered,
+												ariaLabel: "Offer as a template",
+												onToggle: (offered) => BotMessage.ClickedOffer({ offered }),
+											}),
+										),
+									),
+								),
+							!teammate &&
+								h.section.attrs({ "aria-label": "File", ...sx(styles.section) }).children(
+									h.h2.attrs(sx(styles.sectionTitle)).children("As a file"),
+									SaveFile(h, {
+										key: `file:${bot.id}`,
+										props: { of: { _tag: "Bot", id: bot.id }, name: bot.name },
+									}),
+								),
+							!teammate &&
+								h.section.attrs({ "aria-label": "Memory", ...sx(styles.section) }).children(
+									h.h2.attrs(sx(styles.sectionTitle)).children("What it remembers"),
+									mine &&
+										Learning(h, {
+											key: `learning:${bot.id}`,
+											props: { bot: bot.id, name: bot.name },
+										}),
+									Memory(h, {
+										key: `memory:${bot.id}`,
+										props: { bot: bot.id, name: bot.name, shared: bot.shared },
+									}),
+								),
+							// a member's own private conversation in the team's chat app: theirs, owner or teammate
+							!looking &&
+								h.section.attrs({ "aria-label": "Chat app", ...sx(styles.section) }).children(
+									h.h2.attrs(sx(styles.sectionTitle)).children("In your team's chat app"),
+									ChatApp(h, {
+										key: `chat-app:${bot.id}`,
+										props: {
+											where: `/api/bots/${encodeURIComponent(bot.id)}`,
+											name: bot.name,
+											kind: "bot",
+										},
+									}),
+								),
+						],
+					),
 				ConfirmDialog(h, {
 					key: "retire-bot",
 					open: model.mode._tag === "ConfirmingRetire",
