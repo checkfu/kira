@@ -188,6 +188,7 @@ import WebKit
 		await kept.pages.removeData(
 			ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast)
 		kept.person = nil
+		kept.door = nil
 		kept.address = nil
 	}
 
@@ -212,16 +213,41 @@ import WebKit
 
 	@objc private func startConnector() {
 		Task {
-			guard let door = await pages?.door() else {
+			switch await pages?.door() ?? .unreachable {
+			case .at(let door): await running.start(door: door, folder: kept.folder)
+			case .unnamed:
+				guard let door = kept.door ?? askDoor() else { return }
+				kept.door = door
+				await running.start(door: door, folder: kept.folder)
+			case .unreachable:
 				let alert = NSAlert()
 				alert.messageText = "Open your workspace first"
 				alert.informativeText = "The connector signs in to the workspace this window shows."
 				openWindow()
 				alert.runModal()
-				return
 			}
-			await running.start(door: door, folder: kept.folder)
 		}
+	}
+
+	private func askDoor() -> Address? {
+		let alert = NSAlert()
+		alert.messageText = "Where is this workspace's door?"
+		alert.informativeText =
+			"The connector signs in there. Settings in kira shows its address, or ask whoever set the workspace up."
+		let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 300, height: 24))
+		field.placeholderString = "https://"
+		field.setAccessibilityLabel("Door address")
+		alert.accessoryView = field
+		alert.addButton(withTitle: "Continue")
+		alert.addButton(withTitle: "Cancel")
+		alert.window.initialFirstResponder = field
+		NSApp.activate()
+		guard alert.runModal() == .alertFirstButtonReturn else { return nil }
+		return Address(field.stringValue) ?? askDoor()
+	}
+
+	@objc private func changeDoor() {
+		if let door = askDoor() { kept.door = door }
 	}
 
 	@objc private func stopConnector() { Task { await running.stop() } }
@@ -289,6 +315,9 @@ import WebKit
 			add("Stop Connector", #selector(stopConnector))
 		} else {
 			add("Start Connector", #selector(startConnector))
+		}
+		if kept.door != nil, !running.standing.isRunning {
+			add("Change Door Address…", #selector(changeDoor))
 		}
 		add("Sessions Start in \(kept.folder.lastPathComponent)…", #selector(chooseFolder))
 		if !running.log.isEmpty { add("Copy Connector Log", #selector(copyLog)) }

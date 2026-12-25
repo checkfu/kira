@@ -69,12 +69,21 @@ import WebKit
 		view.load(URLRequest(url: page))
 	}
 
+	enum Door {
+		case at(Address)
+		/// The workspace cannot tell: it runs on this computer, or at an address of its own.
+		case unnamed
+		case unreachable
+	}
+
 	/// Where the workspace's door is, as its own server says.
-	func door() async -> Address? {
-		let said = try? await view.callAsyncJavaScript(
-			"return (await (await fetch('/api/door')).json()).url", arguments: [:], in: nil,
-			contentWorld: .defaultClient)
-		return (said as? String).flatMap(Address.init)
+	func door() async -> Door {
+		guard let now = view.url, address.holds(now),
+			let said = try? await view.callAsyncJavaScript(
+				"return (await (await fetch('/api/door')).json()).url ?? ''", arguments: [:], in: nil,
+				contentWorld: .defaultClient) as? String
+		else { return .unreachable }
+		return Address(said).map(Door.at) ?? .unnamed
 	}
 
 	private func tell(_ id: String, _ what: String) {

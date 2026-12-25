@@ -18,6 +18,11 @@ import WebKit
 		get { store.string(forKey: "address").flatMap(Address.init) }
 		nonmutating set { store.set(newValue?.origin, forKey: "address") }
 	}
+	/// The connector's door, where the workspace cannot name it and the person did.
+	var door: Address? {
+		get { store.string(forKey: "door").flatMap(Address.init) }
+		nonmutating set { store.set(newValue?.origin, forKey: "door") }
+	}
 	/// Whose sign-in the window has, to know when it becomes someone else's.
 	var person: String? {
 		get { store.string(forKey: "person") }
