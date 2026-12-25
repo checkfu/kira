@@ -32,7 +32,6 @@ import { linkSaid } from "@kira/board/RowsAsked"
 import { linksHeld, linkWord } from "./TableLinks.ts"
 import type { LinkWords } from "./TableLinks.ts"
 import {
-	LostCell,
 	cellOf,
 	itemOf,
 	overtaken,
@@ -41,6 +40,7 @@ import {
 	titleFieldOf,
 	writeOf,
 } from "./table/Cells.ts"
+import type { LostCell } from "./table/Cells.ts"
 import { CellWritten, lostCellToast, sendCell } from "./table/CellWrite.ts"
 import { NotLoaded } from "./NotLoaded.ts"
 import { record, recordActions } from "./RecordPage.ts"
