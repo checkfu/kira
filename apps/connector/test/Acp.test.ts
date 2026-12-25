@@ -2,11 +2,14 @@ import { NodeServices } from "@effect/platform-node"
 import * as Spawner from "effect/process/ChildProcessSpawner"
 import { systemError } from "effect/PlatformError"
 import { Deferred, Effect, Fiber, Sink, Stream } from "effect"
-import { existsSync } from "node:fs"
+import { existsSync, mkdtempSync, readFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { assert, describe, it } from "vitest"
 import { makeAcp, probeWith } from "../src/Acp.ts"
 import type { PermissionAsk, Update } from "../src/Acp.ts"
+import { BOT_ASKS } from "../src/Agents.ts"
 import { decodesAsCodeEvent, make as makeFeed } from "../src/AcpFeed.ts"
 
 // The ACP client against a real process: the handshake, a turn with its words
@@ -36,6 +39,38 @@ describe("the ACP client", () => {
 				),
 			).pipe(Effect.provide(NodeServices.layer)),
 		)
+	})
+
+	it("tells the agent what it was given for one session, as it opens it and as it loads it", async () => {
+		const make = await Effect.runPromise(makeAcp.pipe(Effect.provide(NodeServices.layer)))
+		const told = join(mkdtempSync(join(tmpdir(), "kira-acp-")), "told")
+		await run(
+			Effect.scoped(
+				make
+					.run({
+						command: `bun ${FAKE}`,
+						cwd: process.cwd(),
+						env: { FAKE_ACP_MODE: "load", FAKE_ACP_META: told },
+					})
+					.pipe(
+						Effect.flatMap((connection) =>
+							Effect.gen(function* () {
+								const { sessionId } = yield* connection.newSession(
+									process.cwd(),
+									null,
+									[],
+									BOT_ASKS,
+								)
+								yield* connection.loadSession(sessionId, process.cwd(), null, [], BOT_ASKS)
+								yield* connection.loadSession(sessionId, process.cwd())
+								yield* connection.kill
+							}),
+						),
+					),
+			).pipe(Effect.provide(NodeServices.layer)),
+		)
+		const asks = JSON.stringify(BOT_ASKS)
+		assert.strictEqual(readFileSync(told, "utf8"), `${asks}\n${asks}\nnull\n`)
 	})
 
 	it("runs a turn: its words in order, then the turn's end", async () => {

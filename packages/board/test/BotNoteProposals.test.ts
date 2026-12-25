@@ -75,6 +75,12 @@ describe("a note a shared bot proposes from a teammate's conversation", () => {
 			[proposed?.path, proposed?.text, proposed?.from],
 			[note.path, note.text, BEN],
 		)
+		// sent again as its answer was lost: Ben is not asked twice
+		assert.include(
+			door.act({ command: "Propose", input: note, key: "p1" }, forBen).done,
+			"ran before",
+		)
+		assert.lengthOf(board.approvals.open(DAY + 2), 0)
 		// not Ben's to read, nor a note yet
 		assert.strictEqual(
 			tag(() => board.noteProposals.of(MAX, person(BEN, DAY + 2))),

@@ -611,7 +611,10 @@ const DocRow = Schema.Struct({
 const LISTED_COLUMNS = `docs.id, docs.kind, docs.title, docs.home, top.project, docs.icon, docs.cover, docs.created_by AS createdBy,
 	docs.archived, docs.created_at AS createdAt, docs.updated_at AS updatedAt,
 	(SELECT mark FROM design_thumbs WHERE design = docs.id AND picture <> '') AS thumb`
-/** Each doc with the doc at the top of its tree, and the docs put away by an archive above them. */
+/**
+ * Each doc with the doc at the top of its tree, and the docs put away by an archive above them: the
+ * whole tree, for a list. What asks of a few docs goes up from each (`topOf`, `putAway`).
+ */
 const TREE = `WITH RECURSIVE
 	up(id, top) AS (
 		SELECT id, id FROM docs WHERE home IS NULL OR home NOT LIKE 'doc:%'
@@ -621,6 +624,19 @@ const TREE = `WITH RECURSIVE
 		SELECT id FROM docs WHERE archived = 1
 		UNION SELECT d.id FROM docs AS d JOIN gone ON d.home = 'doc:' || gone.id
 	)`
+
+/** A doc and each doc above it, as SQL over the doc's table alias. */
+const upFrom = (doc: string): string =>
+	`WITH RECURSIVE above(id, home, archived) AS (
+		SELECT ${doc}.id, ${doc}.home, ${doc}.archived
+		UNION SELECT d.id, d.home, d.archived FROM above CROSS JOIN docs AS d ON d.id = substr(above.home, 5)
+			WHERE above.home LIKE 'doc:%'
+	)`
+/** The doc at the top of a doc's tree: itself, when it is in no other. */
+const topOf = (doc: string): string =>
+	`(${upFrom(doc)} SELECT id FROM above WHERE home IS NULL OR home NOT LIKE 'doc:%')`
+/** Whether a doc is put away: it or a doc above it is archived. */
+export const putAway = (doc: string): string => `(${upFrom(doc)} SELECT MAX(archived) FROM above)`
 
 /** Copies a table into a doc, as `to`, with its columns, views and rows (`DataTables.copy`). */
 type CopyTable = (from: string, to: string, doc: string, actor: Actor, key: string) => void
@@ -671,21 +687,20 @@ export const makeDocs = (
 		const [row] = rows(
 			sql,
 			DocRow,
-			`${TREE} SELECT docs.id, docs.kind, docs.canvas, docs.title, docs.body, docs.text, docs.home, top.project, docs.icon, docs.cover, docs.layout,
+			`SELECT docs.id, docs.kind, docs.canvas, docs.title, docs.body, docs.text, docs.home, top.project, docs.icon, docs.cover, docs.layout,
 				COALESCE((SELECT seq FROM doc_heads WHERE doc_heads.doc = docs.id), 0) AS edits,
 				docs.created_by AS createdBy, docs.archived, docs.created_at AS createdAt, docs.updated_at AS updatedAt
-			FROM docs JOIN up ON up.id = docs.id JOIN docs AS top ON top.id = up.top WHERE docs.id = ?`,
+			FROM docs CROSS JOIN docs AS top ON top.id = ${topOf("docs")} WHERE docs.id = ?`,
 			id,
 		)
 		if (row === undefined) {
 			return undefined
 		}
-		const above = parentOf(row.home)
 		return {
 			...row,
 			layout: layoutOf(row.layout),
 			archived: row.archived === 1,
-			hidden: above !== null && any(sql, `${TREE} SELECT 1 FROM gone WHERE id = ?`, above),
+			hidden: archivedAbove(sql, id) !== undefined,
 		}
 	}
 	const existing = (id: string): Doc => {
@@ -1381,7 +1396,7 @@ export const makeDocs = (
 			const top = rows(
 				sql,
 				Home,
-				`${TREE} SELECT top.home FROM up JOIN docs AS top ON top.id = up.top WHERE up.id = ?`,
+				`SELECT top.home FROM docs CROSS JOIN docs AS top ON top.id = ${topOf("docs")} WHERE docs.id = ?`,
 				id,
 			)[0]?.home
 			return top?.startsWith("row:") === true ? top.slice("row:".length) : null
@@ -1488,11 +1503,11 @@ export const makeDocs = (
 			return rows(
 				sql,
 				Schema.Struct({ ...ListedRow.fields, text: Schema.String }),
-				`${TREE} SELECT ${LISTED_COLUMNS}, docs.text
-				FROM docs JOIN up ON up.id = docs.id JOIN docs AS top ON top.id = up.top
-				WHERE docs.id NOT IN (SELECT id FROM gone) AND docs.kind = 'doc' AND docs.memory_of IS NULL
-					AND docs.rowid IN (SELECT rowid FROM doc_words WHERE doc_words MATCH ?)
+				`SELECT ${LISTED_COLUMNS}, docs.text
+				FROM docs CROSS JOIN docs AS top ON top.id = ${topOf("docs")}
+				WHERE docs.rowid IN (SELECT rowid FROM doc_words WHERE doc_words MATCH ?)
 					AND docs.id <> ? AND instr(docs.text, ?) > 0
+					AND docs.kind = 'doc' AND docs.memory_of IS NULL AND ${putAway("docs")} = 0
 				ORDER BY docs.created_at, docs.id LIMIT 200`,
 				phraseOf(path),
 				id,
