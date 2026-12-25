@@ -26,6 +26,7 @@
 		"restore": "bun apps/server/tools/restore.ts",
 		"destroy": "env -u npm_execpath node node_modules/alchemy/bin/cli.js destroy",
 		"typecheck": "bun tools/parts.ts types",
+		"stage": "node tools/stages.ts",
 		"look": "node tools/look.ts",
 		"gestures": "node tools/gestures.ts",
 		"paths": "node tools/paths.ts",

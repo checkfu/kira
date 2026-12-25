@@ -14,7 +14,8 @@ on:
       - "packages/wire/src/**"
       - "tools/paths.ts"
       - "tools/paths-accessibility.json"
-      - "tools/Stage.ts"
+      - "tools/Stage*.ts"
+      - "tools/As.worker.ts"
       - "tools/Camera*.ts"
       - "alchemy.run.ts"
       - "bun.lock"
@@ -43,7 +44,7 @@ jobs:
       # the runner image's browser cache lags the playwright-core in the lockfile: name the
       # build the launch wants, or the run dies before the first scenario
       - run: bunx playwright-core install --only-shell chromium-headless-shell
-      - run: node --test tools/Camera.test.ts tools/ResolveHtml.test.ts tools/CapturePage.test.ts
+      - run: node --test tools/Stage.test.ts tools/Camera.test.ts tools/ResolveHtml.test.ts tools/CapturePage.test.ts
       - run: |
           if ! bun run paths 2>&1 | tee paths.log; then
             echo "::error::$(tail -n 30 paths.log | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"

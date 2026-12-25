@@ -25,6 +25,7 @@ import * as Schema from "effect/Schema"
 import * as Stream from "effect/Stream"
 import { LIMITS } from "./apps/door/src/Limits.ts"
 import { CONSENT_PATH } from "./apps/door/src/Waiting.ts"
+import { stagePeople } from "./tools/StagePeople.ts"
 
 /**
  * The people of the Cloudflare account being deployed to, read with the deploy's own sign-in. A
@@ -193,6 +194,23 @@ export default Alchemy.Stack(
 				headers: PAGE_HEADERS_FILE,
 			},
 		})
+		// A stage's other people, each at an address of their own on this machine (tools/As.worker.ts): the
+		// app's worker once more, over the same server. Never in a deployment, whatever it was told.
+		const people = yield* stagePeople(dev)
+		const as =
+			!dev || people === ""
+				? undefined
+				: yield* Cloudflare.Worker("As", {
+						main: "tools/As.worker.ts",
+						compatibility: { date: COMPATIBILITY_DATE, flags: ["global_fetch_strictly_public"] },
+						env: {
+							ASSETS: app,
+							KIRA: server,
+							OAUTH_KV: oauth,
+							PEOPLE: people,
+							...(doorUrl === "" ? {} : { DOOR_URL: doorUrl }),
+						},
+					})
 		// The agent door: MCP and OAuth, outside Access. Sign-in happens on the app's /connect.
 		// Named after the app, so the app's settings can show where the door is.
 		const door = yield* Cloudflare.Worker("Door", {
@@ -248,6 +266,7 @@ export default Alchemy.Stack(
 		return {
 			app: app.url.as<string>(),
 			door: door.url.as<string>(),
+			...(as === undefined ? {} : { people: as.url.as<string>() }),
 			// the worker to send the mail address's email to, in its domain's Email Routing
 			...(mail === undefined ? {} : { mail: mail.workerName }),
 		}

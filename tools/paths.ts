@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto"
+import { createHash, randomUUID } from "node:crypto"
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 import { setTimeout } from "node:timers/promises"
@@ -9,7 +9,7 @@ import axe from "axe-core"
 import { Console, Effect, Layer, Schema } from "effect"
 import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http"
 import { RpcClient, RpcSerialization } from "effect/rpc"
-import type { Page } from "playwright-core"
+import type { Locator, Page } from "playwright-core"
 import * as pages from "../apps/app/scenes/pages.ts"
 import { basic, lockup } from "../apps/app/scenes/designs.ts"
 import { node, painted, savedFile } from "../apps/app/test/designArchive.ts"
@@ -140,6 +140,24 @@ const said = (seq: number, type: string, text: string) =>
 		},
 	})}\n\n`
 
+/** A message to the channel, as the app's own call says it to the server. */
+const posting = (body: string) =>
+	JSON.stringify({
+		_tag: "Request",
+		id: "1",
+		tag: "MessagePost",
+		payload: {
+			message: {
+				id: `message_${randomUUID().replaceAll("-", "")}`,
+				homeType: "channel",
+				home: "look_channel",
+				body,
+			},
+			key: randomUUID(),
+		},
+		headers: [],
+	})
+
 const PATHS: ReadonlyArray<Path> = [
 	{
 		name: "files an issue, and it is there after a reload",
@@ -199,6 +217,62 @@ const PATHS: ReadonlyArray<Path> = [
 			await page.reload()
 			await seen(page.getByText("And I the second."))
 			await checked("channel")
+		},
+	},
+	{
+		name: "two people in a channel: each sees what the other writes, and the server refuses a viewer",
+		walk: async ({ page, open, openAs }) => {
+			const channel = "/chat/look_channel"
+			const words = "I'll take the first."
+			await open(channel, page.getByText(words))
+			const milo = await openAs("member", channel, (theirs) => theirs.getByText(words))
+			const vera = await openAs("viewer", channel, (theirs) => theirs.getByText(words))
+			// a page that loads again forgets this: what comes after came to the page as it stood
+			for (const each of [page, milo, vera]) {
+				await each.evaluate(() => {
+					document.documentElement.dataset["stayed"] = "yes"
+				})
+			}
+			const write = async (from: Page, said: string) => {
+				await from.getByPlaceholder("Message the channel").click()
+				await from.keyboard.type(said)
+				await from.keyboard.press("Enter")
+			}
+			await write(milo, "Milo is here.")
+			await seen(page.getByText("Milo is here."))
+			await seen(vera.getByText("Milo is here."))
+			await write(page, "And so is Bea.")
+			await seen(milo.getByText("And so is Bea."))
+			for (const each of [page, milo, vera]) {
+				must(
+					await each.evaluate(() => document.documentElement.dataset["stayed"] === "yes"),
+					"A page was loaded again",
+				)
+			}
+			// the same words asked of the server itself, past every button: a member's are taken
+			const post = async (from: Page, body: string) =>
+				from.evaluate(async (said) => {
+					const answer = await fetch("/api/rpc", {
+						method: "POST",
+						headers: { "content-type": "application/ndjson" },
+						body: `${said}\n`,
+					})
+					return answer.text()
+				}, posting(body))
+			const taken = await post(milo, "Milo, past the page.")
+			must(taken.includes('"Success"'), `A member was refused: ${taken}`)
+			await seen(page.getByText("Milo, past the page."))
+			const refused = await post(vera, "Vera, past the page.")
+			must(
+				refused.includes('"NotYours"') && refused.includes("not change it"),
+				`A viewer was not refused by the server: ${refused}`,
+			)
+			await page.reload()
+			await seen(page.getByText("Milo, past the page."))
+			must(
+				(await page.getByText("Vera, past the page.").count()) === 0,
+				"What the viewer sent was kept",
+			)
 		},
 	},
 	{
@@ -839,6 +913,7 @@ const main = Effect.gen(function* () {
 		[pages.issues, pages.chat, pages.table, basic, lockup, extra, layouts],
 		{
 			standin: true,
+			people: ["member", "viewer", "removed"],
 		},
 	)
 	const open = yield* browser
@@ -885,21 +960,31 @@ const main = Effect.gen(function* () {
 			context.setDefaultTimeout(10_000)
 			const page = await context.newPage()
 			const threw: Array<string> = []
-			page.on("pageerror", (error) => threw.push(error.stack ?? error.message))
-			page.on("console", (line) => {
+			// of every page of the walk, another person's too
+			context.on("weberror", (thrown) => {
+				const error = thrown.error()
+				threw.push(error.stack ?? error.message)
+			})
+			context.on("console", (line) => {
 				if (isRefused(line.text())) {
 					threw.push(line.text())
 				}
 			})
+			const opened = async (on: Page, address: string, ready: Locator) => {
+				await on.goto(address, { timeout: 120_000 })
+				await ready.first().waitFor({ state: "visible", timeout: 60_000 })
+				await settled(on)
+			}
 			try {
 				await alone(() =>
 					path.walk({
 						page,
 						...at,
-						open: async (address, ready) => {
-							await page.goto(at.app + address, { timeout: 120_000 })
-							await ready.first().waitFor({ state: "visible", timeout: 60_000 })
-							await settled(page)
+						open: (address, ready) => opened(page, at.app + address, ready),
+						openAs: async (who, address, ready) => {
+							const theirs = await context.newPage()
+							await opened(theirs, `${at.as[who] ?? ""}${address}`, ready(theirs))
+							return theirs
 						},
 						checked: async (name) => {
 							counts.set(name, await breaks(page))
