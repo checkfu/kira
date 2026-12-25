@@ -289,6 +289,10 @@ describe("a tool call's input, as its card shows it", () => {
 		assert.strictEqual(readingOf(JSON.stringify({ command: script })), script)
 	})
 
+	it("writes out a character nobody would see", () => {
+		assert.strictEqual(readingOf('{"command": "ls \\u202e# tuo"}'), "ls ⟨U+202E⟩# tuo")
+	})
+
 	it("is as it is when it isn't JSON", () => {
 		// the server cuts a long input, which leaves it no longer JSON
 		assert.strictEqual(readingOf('{"command": "ls…'), '{"command": "ls…')

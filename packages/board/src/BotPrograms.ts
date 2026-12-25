@@ -72,6 +72,27 @@ const areSame = (some: ReadonlyArray<ServerTool>, others: ReadonlyArray<ServerTo
 	some.length === others.length &&
 	some.every((one) => others.some((other) => isSameTool(one, other)))
 
+/** Why a program has none of the tools its person confirmed: until it is checked again. */
+const SHARED_SINCE =
+	"You confirmed its tools before this bot was shared, and others could change what the bot is told since. Check it, and tick the ones it may have."
+
+/** What a bot's person confirmed of its programs is theirs to confirm again: others may change what it is told now. */
+export const confirmAgain = (sql: Sql, bot: string): void =>
+	sql.run(
+		"UPDATE bot_programs SET tools = '[]', found = NULL, why = ? WHERE bot = ? AND removed_at IS NULL AND tools <> '[]'",
+		SHARED_SINCE,
+		bot,
+	)
+
+/** Whether a bot has a program, wherever it runs now, whose tools its person has yet to confirm. */
+export const hasUnconfirmed = (sql: Sql, bot: string): boolean =>
+	any(
+		sql,
+		`SELECT 1 FROM bot_programs p JOIN machines m ON m.id = p.machine
+		WHERE p.bot = ? AND p.removed_at IS NULL AND p.tools = '[]' AND m.revoked_at IS NULL`,
+		bot,
+	)
+
 const unsetWords = (names: ReadonlyArray<string>): string =>
 	`${names.join(", ")} ${names.length === 1 ? "is" : "are"} not set on that machine, so it was not started. Set ${
 		names.length === 1 ? "it" : "them"

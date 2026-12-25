@@ -177,11 +177,19 @@ export const BotFolders = Html.component({
 												FoldersMessage.Changed({ machine, project, value }),
 											)
 											.children(
-												FolderWrites.literals.map((each) =>
-													h.option
-														.key(each)
-														.attrs({ value: each, selected: each === writes ? "" : undefined })
-														.children(WRITES[each]),
+												FolderWrites.literals.flatMap((each) =>
+													// others can change what a shared one is told: it asks each time
+													shared && each === "always"
+														? []
+														: [
+																h.option
+																	.key(each)
+																	.attrs({
+																		value: each,
+																		selected: each === writes ? "" : undefined,
+																	})
+																	.children(WRITES[each]),
+															],
 												),
 												h.option.key("off").attrs({ value: "" }).children("Take it away"),
 											),

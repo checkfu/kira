@@ -18,11 +18,7 @@ import {
 } from "./Kira.ts"
 import { NOT_A_REPO } from "./RepoCheck.ts"
 import { oneLine } from "./SaveAfterPause.ts"
-import { ProjectBase } from "./ProjectBase.ts"
-import { ProjectRepos } from "./ProjectRepos.ts"
-import { ProjectTools } from "./ProjectTools.ts"
-import { ProjectSetup } from "./ProjectSetup.ts"
-import { ProjectSpend } from "./ProjectSpend.ts"
+import { ProjectCoding } from "./ProjectCoding.ts"
 import { CodeProjectFolders } from "./CodeProjectFolders.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { StartSession } from "./CodeStart.ts"
@@ -171,8 +167,8 @@ const styles = stylex.create({
 const recency = (one: CodeSessionListed, other: CodeSessionListed): number =>
 	other.updatedAt - one.updatedAt
 
-/** The project's settings, the few a project has: its name and repository, where its
- * sessions start, what they spend, the scripts its machines run, and the project's end. */
+/** The project's own settings: its name and repository, its folders on the reader's machines, and its
+ * end. What its sessions start with is ProjectCoding, as on the project's page. */
 const settings = (
 	h: Html.H<typeof Message.Type>,
 	model: {
@@ -213,26 +209,6 @@ const settings = (
 				.on("input", ({ value }) => Message.TypedRepo({ text: value }))
 				.on("change", ({ value }) => Message.ChangedRepo({ was: project.repo, text: value })),
 		),
-		ProjectBase(h, {
-			key: `base:${project.id}`,
-			props: { project: project.id, archived: project.archived },
-		}),
-		ProjectRepos(h, {
-			key: `repos:${project.id}`,
-			props: { project: project.id, archived: project.archived },
-		}),
-		ProjectSpend(h, {
-			key: `spend:${project.id}`,
-			props: { project: project.id, archived: project.archived },
-		}),
-		ProjectTools(h, {
-			key: `tools:${project.id}`,
-			props: { project: project.id, archived: project.archived },
-		}),
-		ProjectSetup(h, {
-			key: `setup:${project.id}`,
-			props: { project: project.id, archived: project.archived },
-		}),
 		// where a Local session of it runs, on each of their machines
 		CodeProjectFolders(h, {
 			key: `folders:${project.id}`,
@@ -567,6 +543,13 @@ export const CodeProjectPage = Html.component({
 										),
 								),
 							),
+					),
+				project !== undefined &&
+					h.div.attrs(sx(styles.archived)).children(
+						ProjectCoding(h, {
+							key: `coding:${project.id}`,
+							props: { project: project.id, archived: project.archived || looking },
+						}),
 					),
 				project !== undefined &&
 					!looking &&

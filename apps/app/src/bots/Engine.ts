@@ -67,7 +67,7 @@ const meansOf = (machine: string, tool: string): ReadonlyArray<string> => [
 	`What you say to it, its check-ins and the schedules you or it wrote run on ${machine}, on ${tool}'s own sign-in and plan. kira's monthly limit doesn't count them.`,
 	"A conversation it already has on the agent service goes on there, with its check-ins, until you choose Reset conversation.",
 	"What anything else starts (a watch, a mention, another bot, a webhook) runs on the agent service, not there.",
-	`It asks you before each command and each change to a file, except what ${tool} is already set up there to do without asking. The tool servers you set up there are its to use too.`,
+	`It asks you before each command and each change to a file, also where you let ${tool} do so without asking for yourself. A hook you set up there that answers for you answers for it too. It can ask to use the tool servers you set up there.`,
 	`Its key to kira is kept on ${machine} while a conversation is open there.`,
 	"It goes without what the agent service gives it: connected apps, skills, the browser, files you attach and side questions. Once it runs there, you can give it programs of that machine to use.",
 	"A time that comes while the machine is away waits an hour, and is then skipped.",
@@ -117,7 +117,7 @@ const heldOf = (
 	const past = (...first: ReadonlyArray<string>): string =>
 		[
 			...first,
-			`what ${tool} is set up on ${machine} to do without asking`,
+			`what a hook you set up on ${machine} answers for you`,
 			...(toolsOff.includes("computer") ? [] : ["a command you say yes to"]),
 		].join(", or ")
 	return [

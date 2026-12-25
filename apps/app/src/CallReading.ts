@@ -1,3 +1,4 @@
+import { unseenWritten } from "@kira/board/Approvals"
 import { inputSaid } from "@kira/wire/ToolInput"
 import { Option, Schema } from "effect"
 
@@ -45,9 +46,14 @@ export const doingOf = (tool: string): Doing => {
 	}
 }
 
-/** What a yes to a tool call would run or send, all of it, from its input as the server hands it over. */
+/**
+ * What a yes to a tool call would run or send, all of it, from its input as the server hands it over.
+ * A character nobody sees is written out: some turn the words after them around.
+ */
 export const readingOf = (input: string): string =>
-	Option.match(Schema.decodeOption(Schema.fromJsonString(Schema.Json))(input), {
-		onNone: () => input,
-		onSome: inputSaid,
-	})
+	unseenWritten(
+		Option.match(Schema.decodeOption(Schema.fromJsonString(Schema.Json))(input), {
+			onNone: () => input,
+			onSome: inputSaid,
+		}),
+	)

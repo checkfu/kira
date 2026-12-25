@@ -35,6 +35,15 @@ const person = (email: string, name: string, role: Role = "member") => ({
 
 // what the board answers is not this test's: only what was asked
 const asked = Command.match({ onSuccess: () => null, onFailure: () => null })
+/** The frame one of its dialogs opens in, around its portal, by the dialog's key. */
+const frame = (key: string) =>
+	Locator.make(`the ${key} dialog's frame`, (root) =>
+		Locator.elements(root).filter((node) =>
+			(node.children ?? []).some((child) =>
+				(child.attrs?.["data-dialog-portal"] ?? "").includes(key),
+			),
+		),
+	)
 // the remove confirmation's frame is on the page from the start, closed
 const start = () => Effect.map(HtmlScene.make(Members, {}), (s) => s.expectMount(DialogFrame({})))
 const scene = (work: (s: Effect.Success<ReturnType<typeof start>>) => void) =>
@@ -194,7 +203,7 @@ describe("settings: members", () => {
 				.loaded("directory", [person(ADA, "Ada", "admin"), person(BEN, "Ben", "owner"), left])
 				.loaded("automations", [])
 				.click(DELETE)
-				.expectMount(DialogFrame({}))
+				.expectMount(frame("end-sign-ins"), DialogFrame({}))
 				.expect(Locator.text("Delete the sign-ins of Cy's bots?"))
 				.toExist()
 				.click(HtmlLocator.role("button", { name: "Delete now" }))

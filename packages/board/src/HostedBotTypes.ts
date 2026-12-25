@@ -195,6 +195,8 @@ export const HostedBot = Schema.Struct({
 	engine: Schema.NullOr(BotEngine).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	/** The folders on its person's own machines it may work in (MachineFolders.ts): none for a teammate. */
 	machineFolders: MachineFolders.pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
+	/** That a program its person gave it has no tool until they confirm them: theirs alone to read. */
+	programsWait: Schema.optionalKey(Schema.Literal(true)),
 	/** The skills it has, by id (Skills.ts). */
 	skills: SkillIds.pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 })
