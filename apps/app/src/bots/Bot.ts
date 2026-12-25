@@ -65,6 +65,7 @@ import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, density, font } from "../ui/uicontext/components/tokens.stylex.ts"
 import { botDoing } from "./Doing.ts"
 import { Duplicate } from "./Duplicate.ts"
+import { SaveFile } from "./SaveFile.ts"
 import { BotFace } from "./Face.ts"
 import { KeptFiles } from "./KeptFiles.ts"
 import { Look } from "./Look.ts"
@@ -1265,6 +1266,14 @@ const BotHomeShown = Html.component({
 										}),
 									),
 								),
+							),
+						!teammate &&
+							h.section.attrs({ "aria-label": "File", ...sx(styles.section) }).children(
+								h.h2.attrs(sx(styles.sectionTitle)).children("As a file"),
+								SaveFile(h, {
+									key: `file:${bot.id}`,
+									props: { of: { _tag: "Bot", id: bot.id }, name: bot.name },
+								}),
 							),
 						!teammate &&
 							h.section.attrs({ "aria-label": "Memory", ...sx(styles.section) }).children(

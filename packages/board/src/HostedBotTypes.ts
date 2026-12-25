@@ -48,7 +48,7 @@ export const Model = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLeng
 
 /** What a member says when they make a bot. */
 /** The longest a bot's line of what it is for. */
-const PURPOSE_MOST = 140
+export const PURPOSE_MOST = 140
 
 export const NewHostedBot = Schema.Struct({
 	id: BotId,

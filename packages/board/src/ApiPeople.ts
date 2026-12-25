@@ -3,6 +3,7 @@ import { BotReaction, SAID_MOST } from "./BotReactions.ts"
 import { EmojiMark } from "./Emoji.ts"
 import { Approval } from "./Approvals.ts"
 import { BudgetStanding } from "./BotBudgets.ts"
+import { BotFileMade, BotFileOf } from "./BotFile.ts"
 import { HandoffCard } from "./BotHandoffs.ts"
 import { NoteProposal } from "./BotNoteProposals.ts"
 import { Note, NoteChange, NoteLine, NotePath, NoteMatches, NoteQuery } from "./BotNotes.ts"
@@ -346,6 +347,13 @@ export class HostedBotCopy extends Rpc.make("HostedBotCopy", {
 		first: Schema.optional(Schema.Boolean),
 	},
 	success: HostedBotCopied,
+	error: Refused,
+}) {}
+
+/** One of the caller's own bots as a file, or a group of them: what it was told and does on its own. */
+export class BotFileGet extends Rpc.make("BotFileGet", {
+	payload: { of: BotFileOf },
+	success: BotFileMade,
 	error: Refused,
 }) {}
 
@@ -940,6 +948,7 @@ export const PeopleCalls = RpcGroup.make(
 	HostedBotsShared,
 	HostedBotMake,
 	HostedBotCopy,
+	BotFileGet,
 	HostedBotEdit,
 	HostedBotVersions,
 	HostedBotRemove,
