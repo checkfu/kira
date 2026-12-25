@@ -12,9 +12,14 @@ import {
 	PublicLinksOf,
 	TurnOffPublicLink,
 } from "../PublicLinks.ts"
+import { localeSource } from "../ui/uicontext/components/locale/key.ts"
 import { Switch } from "../ui/uicontext/components/Switch.ts"
+import { labels as wordsOf } from "../ui/uicontext/components/locale/labels.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
+import { publicLinksLabels } from "./locale/en/publicLinks.ts"
 import { failed, part, row } from "./parts.ts"
+
+const { t: say } = wordsOf(publicLinksLabels)
 
 const Message = UiSchema.TaggedEnum({
 	Allowed: { on: Schema.Boolean },
@@ -28,7 +33,7 @@ const Message = UiSchema.TaggedEnum({
  */
 export const PublicLinks = Html.component({
 	name: "SettingsPublicLinks",
-	reads: { looking: lookingSource, now: nowSource },
+	reads: { locale: localeSource, looking: lookingSource, now: nowSource },
 	model: Schema.Struct({ error: Schema.NullOr(Schema.String) }),
 	message: Message,
 	queries: {
@@ -56,20 +61,18 @@ export const PublicLinks = Html.component({
 		}
 		const people = peopleOf(h.queries.people)
 		return h.div.attrs(sx(part.section)).children(
-			h.h3.attrs(sx(part.heading)).children("Public links"),
+			h.h3.attrs(sx(part.heading)).children(say(h, "settings.publicLinks.title")),
 			h.div.attrs(sx(part.card, part.afterHeading)).children(
 				row(
 					h,
-					"Allow public links",
+					say(h, "settings.publicLinks.allow"),
 					h.span
 						.attrs(sx(part.hint, part.hintWrap))
-						.children(
-							"A member can make a link that shows one thing to anyone who has it. Turned off, every link stops working until this is on again.",
-						),
+						.children(say(h, "settings.publicLinks.allowHint")),
 					Switch(h, {
 						key: "allow-links",
 						checked: listed.on,
-						ariaLabel: "Allow public links",
+						ariaLabel: say(h, "settings.publicLinks.allow"),
 						onToggle: (on) => Message.Allowed({ on }),
 					}),
 				),
