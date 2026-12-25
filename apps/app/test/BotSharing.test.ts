@@ -31,6 +31,7 @@ interface Props {
 		readonly viewer?: boolean
 	}>
 	readonly unread?: "Loading" | "Failed"
+	readonly onComputer?: boolean
 }
 const make = (props: Props) => HtmlScene.make(BotSharing, props)
 const scene = (props: Props, work: (s: Effect.Success<ReturnType<typeof make>>) => void) =>
@@ -51,6 +52,15 @@ describe("who may chat with a bot", () => {
 				.toExist()
 				// what was picked is still there to save again
 				.expect(button("Save"))
+				.toExist()
+		})
+	})
+
+	it("can't share one that runs on its person's computer, and says why where it is picked", () => {
+		scene({ ...mine, onComputer: true }, (s) => {
+			s.expect(pick("Everyone"))
+				.toBeDisabled()
+				.expect(Locator.text("Run it on the agent service to share it.", { exact: false }))
 				.toExist()
 		})
 	})
