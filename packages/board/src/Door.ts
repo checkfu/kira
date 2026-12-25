@@ -60,6 +60,7 @@ import type { DesignAsked } from "./DesignReads.ts"
 import { makeDoorFinders } from "./DoorFinders.ts"
 import { botAsked, instructionsCard, isBotCommand } from "./DoorBots.ts"
 import { isMachineCommand, machineHeld } from "./DoorMachine.ts"
+import { isStandingCommand, standingAsked } from "./DoorStanding.ts"
 import { priceAsked } from "./DoorModels.ts"
 import { makeDoorRun } from "./DoorRun.ts"
 import { linkAsked } from "./DoorRunCanvases.ts"
@@ -139,7 +140,7 @@ const callerOf = ({ actor, code }: DoorCall): string =>
 const notYoursWords = (command: string, whose: string): string =>
 	command === "CodeSay" || command === "CodeRun"
 		? `Only ${whose} can answer this: it ${command === "CodeSay" ? "speaks" : "runs their project's script"} in their coding session.`
-		: command === "InstructionsSet" || command === "SelfSet" || command === "WatchAdd"
+		: command === "InstructionsSet" || command === "SelfSet" || isStandingCommand(command)
 			? `Only ${whose} can answer this: it changes what their bot does.`
 			: command === "MachineRead" || command === "MachineWrite" || command === "MachineRun"
 				? `Only ${whose} can answer this: it is done on their own computer.`
@@ -1006,6 +1007,34 @@ export const makeDoor = (board: Board, hosted = false) => {
 				`This waits for ${whose}'s yes in kira: your words may be from outside, and a picture's are sent out of kira ${whereYes(call, approval.id, "they")}`,
 			)
 		}
+		if (isStandingCommand(command)) {
+			// words it leaves itself come back to it as its person's own: they wait for them where they may
+			// be someone else's. A bot its person doesn't trust acts as marked whenever they do
+			const called = board.tasks.wokenByOthers(actor.by)
+			const read = board.bots.get(actor.by)?.trusted === true && actor.outside === true
+			const asked = called || read ? standingAsked(board, command, input, call) : undefined
+			if (asked !== undefined) {
+				const name = board.botName(actor.by) ?? "This bot"
+				const whose =
+					board.people.list().find((each) => each.email === actor.for)?.name || actor.for
+				const approval = board.approvals.ask(
+					{
+						id: call.newId("approval"),
+						bot: actor.by,
+						for: actor.for,
+						day,
+						why: `${name} asks to ${asked.does}, and ${called ? "a message or an issue had it start, not you in its conversation" : "it has read words from outside"}. Only ${whose} can answer.`,
+						held: { command, input: asked.input, key },
+						shown: asked.shown,
+					},
+					actor.at,
+				)
+				throw refusal(
+					"NeedsApproval",
+					`This waits for ${whose}'s yes in kira: ${called ? "a message or an issue had you start, not they in your conversation" : "you have read words from outside"}, and these words would come back to you as theirs ${whereYes(call, approval.id, "they")}`,
+				)
+			}
+		}
 		if (command === "WatchAdd") {
 			const given = decode(Acts.WatchAdd.input, input)
 			// one that would be refused is refused by the board: nobody is asked about it
@@ -1087,6 +1116,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 				board.bots.get(actor.by)?.trusted === true &&
 				actor.untrusted !== true &&
 				actor.outside !== true &&
+				!board.tasks.wokenByOthers(actor.by) &&
 				held.price === null
 			) {
 				return

@@ -76,6 +76,12 @@ const changedNamed = (
 				.slice(0, OFFERED)
 				.map((file) => fileOffered("Changed here", file.path, root))
 
+/** What is typed, as it is looked for in one of a session's several repositories: past the folder that is in. */
+export const askedIn = (folder: string | null, query: string): string =>
+	folder !== null && query.toLowerCase().startsWith(`${folder}/`.toLowerCase())
+		? query.slice(folder.length + 1)
+		: query
+
 export const localNames = (
 	changed: ReadonlyArray<Pick<WorkFile, "path" | "kind">>,
 	query: string | null,
@@ -89,19 +95,27 @@ export const localNames = (
 				readonly paths: ReadonlyArray<string>
 		  }>
 		| undefined,
+	/** the folder the paths read are in, where they are of one of several repositories */
+	folder: string | null = null,
 ) => {
 	const first = changedNamed(changed, query)
 	if (query === null || read === undefined) {
 		return first
 	}
+	const asked = askedIn(folder, query)
 	const paths = valueOr(read, [], (answer) =>
-		answer.id === id && answer.machine === machine && answer.query === query ? answer.paths : [],
+		answer.id === id && answer.machine === machine && answer.query === asked ? answer.paths : [],
 	)
 	const seen = new Set(changed.map(({ path }) => path))
 	const names = [...new Set(paths)]
-		.filter((path) => !seen.has(path) && trackedName(path, query))
+		.filter((path) => !seen.has(path) && trackedName(path, asked))
 		.slice(0, OFFERED)
-	return [...first, ...names.map((path) => fileOffered("Files", path, undefined))]
+	return [
+		...first,
+		...names.map((path) =>
+			fileOffered("Files", folder === null ? path : `${folder}/${path}`, undefined),
+		),
+	]
 }
 
 /** Everything "@" offers in a session on the agents' host. */

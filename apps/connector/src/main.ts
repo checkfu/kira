@@ -73,7 +73,7 @@ const { resolve } = paths
  *   bun connector mcp <kira's door address>
  *   bun connector key <kira's door address>
  *   bun connector bot list | say <bot> "<words>" | wait <conversation> [--json]
- *   bun connector session start "<prompt>" | say <session> "<words>" | list | show <session> [--json]
+ *   bun connector session start "<prompt>" | say <session> "<words>" | stop <session> | list | show <session> [--json]
  *
  * Each takes `--help`; what may be typed is declared in Cli.ts.
  *
@@ -83,7 +83,8 @@ const { resolve } = paths
  * under it start there, and nowhere else if that folder is ever gone.
  * `setup` shows what a project would run and copy here before a session's agent
  * starts, what it runs when you press Run, what it would run when one is archived, and the tool
- * servers its agents would use, and asks whether it may. Nothing of it runs until it was allowed this way.
+ * servers its agents would use, and asks whether it may. So does a browser for agents. Nothing of it
+ * runs until it was allowed this way.
  * Then it asks whether you may open terminals on this machine from kira, and whether your bots may ask
  * to run commands on it: not until you say so there.
  * `agent add` sets up another agent, such as one already here on a second account: what is set for it

@@ -248,6 +248,66 @@ export const makeLocalRunner = (board: Board) => {
 	}
 
 	/**
+	 * Whether a text is filled in with what another bot than `bot` said earlier in the run, where what
+	 * that bot writes counts as from outside: it carries what it read with it. Followed through what
+	 * passes words on: an action answers with a title it was given, and another automation's run with
+	 * its result. `bot` itself was marked when it was asked with such words, so its own bring none.
+	 */
+	const saidOutside = (
+		{ run, definition }: Pick<Entry, "run" | "definition">,
+		given: ReadonlyMap<string, Json>,
+		text: string,
+		bot: string | null,
+		at: number,
+		seen: ReadonlySet<string> = new Set(),
+	): boolean =>
+		(run.outside && text.includes("trigger.")) ||
+		[...given].some(([name, output]) => {
+			const step = definition.steps[name]
+			if (step === undefined || seen.has(name) || !text.includes(`nodes.${name}.`)) {
+				return false
+			}
+			switch (step.kind) {
+				case "chat": {
+					const said = step.bot ?? definition.bot
+					return said !== bot && board.bots.writesOutside(said, run.forPerson, at)
+				}
+				case "act":
+					return saidOutside(
+						{ run, definition },
+						given,
+						JSON.stringify(step.input),
+						bot,
+						at,
+						new Set([...seen, name]),
+					)
+				case "sub": {
+					const ran = isRecord(output) ? output["run"] : undefined
+					const child = typeof ran === "string" ? board.automations.run(ran) : undefined
+					const made =
+						child === undefined
+							? undefined
+							: board.automations.version(child.automation, child.version)?.definition
+					if (child === undefined || made === undefined) {
+						return false
+					}
+					const gave = new Map(
+						outputs.list(child.id).map((row) => [row.step, outputOf(row.output) ?? null] as const),
+					)
+					return [...gave.keys()].some((last) => {
+						const end = made.steps[last]
+						return (
+							end?.kind === "end" &&
+							saidOutside({ run: child, definition: made }, gave, end.result ?? "", bot, at)
+						)
+					})
+				}
+				default:
+					return false
+			}
+		})
+
+	/**
 	 * The step at `step` takes its turn: it finishes (its row is closed) or waits. A wait is told by
 	 * what the row holds; each pass looks at it again.
 	 */
@@ -363,8 +423,10 @@ export const makeLocalRunner = (board: Board) => {
 						return finish({ reason: "no bot to ask: the step and the automation name none." }, true)
 					}
 					const zone = definition.trigger.kind === "schedule" ? definition.trigger.timezone : "UTC"
+					const asked = definition.steps[step]
+					const asks = asked?.kind === "chat" ? asked.prompt : ""
 					const id = board.automations.chatOfStep(
-						run,
+						{ ...run, outside: run.outside || saidOutside(entry, scope.outputs, asks, bot, at) },
 						{
 							name: step,
 							visit,
@@ -404,7 +466,24 @@ export const makeLocalRunner = (board: Board) => {
 				}
 			}
 			case "Sub": {
-				const sub = board.automations.child(run.id, step, visit, at, undefined, scope)
+				const called = definition.steps[step]
+				const taken = called?.kind === "sub" ? (called.mapping ?? []) : []
+				const sub = board.automations.child(
+					run.id,
+					step,
+					visit,
+					at,
+					undefined,
+					scope,
+					// whichever bot said it: its own run is asked with these words as its trigger's
+					saidOutside(
+						entry,
+						scope.outputs,
+						taken.flatMap(({ kind, value }) => (kind === "path" ? [`${value}.`] : [])).join(" "),
+						null,
+						at,
+					),
+				)
 				if (sub.outcome !== "admitted") {
 					return finish(
 						{

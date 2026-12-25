@@ -23,15 +23,17 @@ const HOUR_MS = 60 * 60_000
 /** The chat a bot is woken in for one delegation: the same change of delegate is the same chat. */
 const delegatedChatId = (issue: string, seq: number) => `chat_${shortOf(issue)}d${seq.toString(36)}`
 
-/** What a bot is told when an issue is given to it. */
+/**
+ * What a bot is told when an issue is given to it: its key, and none of its words, which may be from
+ * outside. Reading it at the door is what marks the bot then.
+ */
 const delegatedPrompt = (issue: {
 	readonly key: string
-	readonly title: string
 	/** the person who gave it, by name, when it is not the bot's own person */
 	readonly from: string | null
 }) =>
 	[
-		`kira here, not your person: the issue ${issue.key} (${issue.title.slice(0, 200)}) was given to you${issue.from === null ? "" : ` by ${issue.from}`}.`,
+		`kira here, not your person: the issue ${issue.key} was given to you${issue.from === null ? "" : ` by ${issue.from}`}.`,
 		`Read it with get, do what it asks, and write what you did as a comment on it: MessagePost with issue "${issue.key}".`,
 		issue.from === null
 			? ""
@@ -230,7 +232,6 @@ export const makeBotDelegations = (
 							titleOf(`${prefix()}-${each.number} ${each.title}`),
 							delegatedPrompt({
 								key: `${prefix()}-${each.number}`,
-								title: each.title,
 								from: asker,
 							}).slice(0, BOT_MESSAGE_MOST),
 							each.issue,

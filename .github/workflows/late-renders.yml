@@ -1,7 +1,7 @@
 name: late renders
 
 # The app's tests once more with each render put off as long as it can be: one that passes in `check`
-# and fails here leans on when a render ran (README, Tests). On a timer and by hand, so it holds one
+# and fails here leans on when a render ran. On a timer and by hand, so it holds one
 # machine now and then and not one for every merge. No part of `check`, and no deploy waits for it.
 on:
   workflow_dispatch:

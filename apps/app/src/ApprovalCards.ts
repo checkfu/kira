@@ -161,6 +161,17 @@ export const saidOf = (approval: HeldCommand): Said => {
 					["Page", fields.get("Page")],
 					["Read", fields.get("Read")],
 					["Only", fields.get("Only")],
+					["Starts when", fields.get("Starts when")],
+					["Only when", fields.get("Only when")],
+				),
+			)
+		case "TaskAdd":
+		case "TaskChange":
+			return told(
+				facts(
+					...["Automation", "Runs", "Time zone", "Last day", "If missed", "Model", "Paused"].map(
+						(label) => [label, fields.get(label)] as const,
+					),
 				),
 			)
 		case "SelfSet":
