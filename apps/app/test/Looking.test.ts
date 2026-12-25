@@ -220,7 +220,13 @@ describe("a page's own controls", () => {
 							id,
 						)
 					}
-					made.tables.editRow("r1", "t1_name", "Write the post", "Post it", by(BEA, 6), "r1n")
+					made.tables.setCells(
+						"r1",
+						{ t1_name: "Write the post" },
+						{ t1_name: "Post it" },
+						by(BEA, 6),
+						"r1n",
+					)
 					made.tables.editRow("r2", "archived", false, true, by(BEA, 6), "r2a")
 					made.tables.edit("t2", "archived", false, true, by(BEA, 6), "t2a")
 					made.docs.create({ id: "d2", title: "Old plan", text: "Words.\n" }, by(BEA, 6), "d2")
