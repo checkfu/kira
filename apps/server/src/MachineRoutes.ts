@@ -905,6 +905,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 						soFar: board.code.soFar(forked.session, forked.at),
 					},
 				}
+
 	/** The bots' conversations a machine is to run, each as the machine is told of it. */
 	const botsOn = (machine: string): ReadonlyArray<MachineSession> =>
 		board.botMachines.onMachine(machine).flatMap((chat) => {
@@ -950,6 +951,14 @@ export const makeMachineRoutes = <E, R, BodyE>(
 		readonly goesOn: GoesOn | null
 	}): Pick<MachineSession, "goesOn"> =>
 		goesOn === null ? {} : { goesOn: { ...goesOn, told: board.code.toldOf(id) ?? "" } }
+	/** The conversation from before kira it opened, and whether it works in its project's own folder. */
+	const openedOf = (session: string): Pick<MachineSession, "conversation" | "inPlace"> => {
+		const { conversation, inPlace } = board.code.openedIn(session)
+		return {
+			...(conversation === null ? {} : { conversation }),
+			...(inPlace ? { inPlace } : {}),
+		}
+	}
 	/** Its own machine's word only: a session on another machine is not this one's to speak of. */
 	const own = (session: string, machine: string) => {
 		if (board.code.get(session)?.machine !== machine) {
@@ -967,8 +976,24 @@ export const makeMachineRoutes = <E, R, BodyE>(
 	 * How a bot's agent stands, as its machine says. One over before it began could not start: its
 	 * conversation says why, and its person can try again. A word of one that is over here is nothing.
 	 */
-	const botTold = (session: string, machine: string, state: SessionState, at: number) =>
+	const botTold = (
+		{
+			session,
+			state,
+			restarted,
+		}: {
+			readonly session: string
+			readonly state: SessionState
+			readonly restarted?: boolean | undefined
+		},
+		machine: string,
+		at: number,
+	) =>
 		asked(() => {
+			// what waited while its machine was off is its person's to send, as in a coding session
+			if (restarted === true) {
+				board.codeWaiting.holdAll(session, "offline")
+			}
 			if (state === "ended") {
 				previews.forget(session)
 			}
@@ -990,9 +1015,9 @@ export const makeMachineRoutes = <E, R, BodyE>(
 			sessions: () =>
 				Effect.map(CallingMachine, ({ machine }) => ({
 					machine,
-					sessions: [
-						...botsOn(machine),
-						...board.code.onMachine(machine).flatMap((session): ReadonlyArray<MachineSession> =>
+					sessions: board.code
+						.onMachine(machine)
+						.flatMap((session): ReadonlyArray<MachineSession> =>
 							// a session on a machine runs one of the machine's tools, never the host's agent
 							session.harness === HOSTED_HARNESS
 								? []
@@ -1016,6 +1041,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 												.map(({ title: _, ...terminal }) => terminal),
 											run: board.codeScriptRuns.wanted(session.id),
 											...toolsOf(session),
+											...openedOf(session.id),
 											...(board.codeKeys.given(session.id) ? { tools: true as const } : {}),
 											...(terminalIn(session.life) === null
 												? { setup: board.codeSetup.wanted(session.id) }
@@ -1031,8 +1057,8 @@ export const makeMachineRoutes = <E, R, BodyE>(
 												: {}),
 										},
 									],
-						),
-					],
+						)
+						.concat(botsOn(machine)),
 					archived: board.code.archivedOn(machine),
 					archiving: archivingOf([
 						...board.code.onMachine(machine).map(({ id }) => id),
@@ -1119,7 +1145,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 			told: ({ payload: { session, state, why, detail, restarted } }) =>
 				Effect.flatMap(CallingMachine, ({ machine, owner, at }) =>
 					board.botMachines.is(session, machine)
-						? botTold(session, machine, state, at)
+						? botTold({ session, state, restarted }, machine, at)
 						: asked(() => {
 								own(session, machine)
 								if (restarted === true) {

@@ -152,6 +152,8 @@ const NOT_MOVES = {
 	turnAfter: "a read: the message that began the turn after a place",
 	soFar: "a read: what was said until a place, told in words",
 	toldOf: "a read: what it was told, as it began, of the session it goes on from",
+	openedIn:
+		"a read: the conversation from before it opened, and whether it works in its project's own folder",
 	branchHeldBy: "a read: the session that has its branch now",
 	wentOnIn: "a read: the session that went on from it last",
 	said: "the events its agent said, kept as the machine sent them: never its life",

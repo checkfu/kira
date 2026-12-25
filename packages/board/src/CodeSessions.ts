@@ -535,6 +535,57 @@ export const makeCodeSessions = (
 				.join("\n\n"),
 		}
 	}
+	/** The conversation from before kira that a session opened, and whether it works in its project's own folder. */
+	const openedIn = (id: string) => {
+		const [row] = rows(
+			sql,
+			Schema.Struct({ conversation: Schema.NullOr(Schema.String), inPlace: Flag }),
+			"SELECT conversation, in_place AS inPlace FROM code_sessions WHERE id = ?",
+			id,
+		)
+		return { conversation: row?.conversation ?? null, inPlace: row?.inPlace === 1 }
+	}
+	/**
+	 * The session that has a conversation from before kira open already, which is the one to go to: two
+	 * agents in one conversation would each lose what the other says. Null while none has. Refused where
+	 * it can't be opened as asked.
+	 */
+	const holding = (session: NewCodeSession, actor: Actor): string | null => {
+		if (session.conversation === undefined) {
+			return null
+		}
+		if (actor.kind !== "person") {
+			throw refusal("PeopleOnly", "Only its person brings a conversation of theirs into kira.")
+		}
+		if (
+			session.agent === undefined ||
+			(session.project ?? null) === null ||
+			session.after !== undefined ||
+			session.base !== undefined
+		) {
+			throw refusal(
+				"BadInput",
+				"A conversation goes on with the agent it was had with, in its workspace's folder as that is.",
+			)
+		}
+		const [held] = rows(
+			sql,
+			Schema.Struct({ id: Schema.String, archived: Flag, ending: Flag }),
+			`SELECT id, archived, end_asked_at IS NOT NULL AS ending FROM code_sessions
+			WHERE machine = ? AND conversation = ? AND agent = ? AND state IS NOT 'ended'
+			ORDER BY created_at DESC, id DESC LIMIT 1`,
+			session.machine,
+			session.conversation,
+			session.agent,
+		)
+		if (held !== undefined && (held.archived === 1 || held.ending === 1)) {
+			throw refusal(
+				"BadInput",
+				"The session that has this conversation open is still ending. Try again once its machine has ended it.",
+			)
+		}
+		return held?.id ?? null
+	}
 	/** Where a session begins that goes on from another: what was picked, else where that one began. */
 	const baseAfter = (
 		going: ReturnType<typeof goingOn>,
@@ -560,6 +611,12 @@ export const makeCodeSessions = (
 			id,
 		)
 		if (going.here) {
+			// one that worked in its project's own folder has no other to hand on
+			sql.run(
+				"UPDATE code_sessions SET in_place = (SELECT in_place FROM code_sessions WHERE id = ?) WHERE id = ?",
+				going.first.id,
+				id,
+			)
 			sql.run("UPDATE code_changes SET session = ? WHERE session = ?", id, going.first.id)
 			askEnd(going.first.id, actor.at)
 		}
@@ -659,16 +716,22 @@ export const makeCodeSessions = (
 						return sitting.id
 					}
 					const seat = seatOf(sql, actor, askedIn)
+					const held = holding(session, actor)
+					if (held !== null) {
+						return held
+					}
 					const project = session.project ?? null
 					const prompt = session.prompt ?? null
 					type.check?.("project", project)
 					const going = goingOn(session, session.machine, hostWords, actor)
-					const base = baseAfter(going, project, session.base)
+					const conversation = session.conversation ?? null
+					// one in its project's own folder begins from whatever stands there
+					const base = conversation === null ? baseAfter(going, project, session.base) : undefined
 					// what it works on stays so, unless it is given another
 					const issue = session.issue ?? going?.first.issue ?? null
 					sql.run(
-						`INSERT INTO code_sessions (id, owner, title, prompt, project, harness, machine, asked_in, asked_by, thread, issue, base, agent, agent_name, tools, may_start, started_by, begins, servers_off, title_by, created_at, updated_at)
-					VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+						`INSERT INTO code_sessions (id, owner, title, prompt, project, harness, machine, asked_in, asked_by, thread, issue, base, agent, agent_name, tools, may_start, started_by, begins, servers_off, title_by, created_at, updated_at, conversation, in_place)
+					VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 						session.id,
 						// an agent's session is its person's: it runs on their machine, with their tools
 						personFor(actor),
@@ -692,6 +755,8 @@ export const makeCodeSessions = (
 						titledBy(session.title, prompt),
 						actor.at,
 						actor.at,
+						conversation,
+						conversation === null ? 0 : 1,
 					)
 					keepGoing(session.id, going, actor)
 					records.created(
@@ -848,6 +913,12 @@ export const makeCodeSessions = (
 						machines.open(first.machine, actor)
 						if (first.harness !== "acp") {
 							throw refusal("BadInput", "A session in a terminal can't be forked.")
+						}
+						if (openedIn(first.id).inPlace) {
+							throw refusal(
+								"BadInput",
+								"This session works in your own folder, whose files kira doesn't keep, so it can't be forked.",
+							)
 						}
 					}
 					if (first.machine === null ? runIn(first.life) === null : lastSeq(first.id) === 0) {
@@ -1842,6 +1913,7 @@ export const makeCodeSessions = (
 
 		/** What a session is told as it begins of the one it goes on from; null for any other. */
 		toldOf,
+		openedIn,
 		branchHeldBy,
 
 		/** The session that went on from this one last, for its page; null while none did. */

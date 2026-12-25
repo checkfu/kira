@@ -47,6 +47,7 @@ import type { Message } from "./Messages.ts"
 import type { Actor, Change } from "./Values.ts"
 import type { CodeEvent } from "./CodeFeed.ts"
 import { NO_HOST, runIn } from "./CodeSessions.ts"
+import type { NewCodeSession } from "./CodeSessions.ts"
 import { soFar } from "./SoFar.ts"
 import { personFor } from "./Values.ts"
 import { ANYONE, vouches } from "./Vouching.ts"
@@ -179,6 +180,8 @@ export interface HandlerOptions {
 	 */
 	readonly goingOn?: {
 		readonly takesUp: (machine: string) => Effect.Effect<boolean>
+		/** the same, of a conversation had there before kira */
+		readonly opens: (machine: string) => Effect.Effect<boolean>
 		readonly saidIn: (run: string) => Effect.Effect<ReadonlyArray<CodeEvent>, Refused>
 	}
 	/** A session was purged: its machine's leftovers go (the worktree, the branch). Said with
@@ -238,6 +241,7 @@ export const handlers = (
 		hosted = false,
 		goingOn = {
 			takesUp: () => Effect.succeed(false),
+			opens: () => Effect.succeed(false),
 			saidIn: () => Effect.fail(refusal("Unavailable", "What was said there can't be read here.")),
 		},
 		stepsOf = () => Effect.fail(refusal("Unavailable", "Runs' steps can't be read here.")),
@@ -428,6 +432,26 @@ export const handlers = (
 		)
 	const acting = <A>(work: (actor: Actor) => A) =>
 		Effect.flatMap(caller, (actor) => asking(() => work(actor)))
+	/** Refused where a machine is away, or its connector is too old for what a start asks of it. */
+	const ableTo = (can: Effect.Effect<boolean>) =>
+		Effect.flatMap(can, (able) =>
+			able
+				? Effect.void
+				: Effect.fail(
+						refusal(
+							"Unavailable",
+							"That machine can't go on from that right now: it isn't connected, or its connector needs an update.",
+						),
+					),
+		)
+	/** What a start needs first that opens a conversation from before kira: a machine that can. */
+	const opensIt = ({ id, machine, conversation }: NewCodeSession) =>
+		conversation === undefined
+			? Effect.void
+			: Effect.flatMap(
+					acting(() => board.code.get(id) !== undefined),
+					(isMade) => (isMade ? Effect.void : ableTo(goingOn.opens(machine))),
+				)
 	/**
 	 * What a start needs first where it goes on from another session: a machine that can take it up, and
 	 * the words of one the agent service holds. Null for those the board holds itself, and for a start
@@ -451,13 +475,8 @@ export const handlers = (
 					if (isMade) {
 						return null
 					}
-					if (machine !== null && !(yield* goingOn.takesUp(machine))) {
-						return yield* Effect.fail(
-							refusal(
-								"Unavailable",
-								"That machine can't go on from a session right now: it isn't connected, or its connector needs an update.",
-							),
-						)
+					if (machine !== null) {
+						yield* ableTo(goingOn.takesUp(machine))
 					}
 					return run === null ? null : soFar(yield* goingOn.saidIn(run))
 				})
@@ -1077,18 +1096,20 @@ export const handlers = (
 			}),
 		PullsToStart: ({ project }) => acting(() => board.pullRequests.toStartFrom(project)),
 		CodeStart: ({ session, key, askedIn }, { headers }) =>
-			Effect.flatMap(wordsBefore(session, session.machine), (words) =>
-				acting((actor) => {
-					// started from a message: one that still stands, as the board has it, not as the caller says
-					if (askedIn !== undefined) {
-						startable(askedIn, actor)
-					}
-					// what its words name of kira is read for its person first: one that can't be read stops it
-					const read = namedBy(actor, session.prompt ?? "", headers)
-					const started = board.code.start(session, actor, key, askedIn ?? null, words)
-					board.code.keepAttached(started.id, read)
-					return started
-				}),
+			Effect.flatMap(
+				Effect.andThen(opensIt(session), wordsBefore(session, session.machine)),
+				(words) =>
+					acting((actor) => {
+						// started from a message: one that still stands, as the board has it, not as the caller says
+						if (askedIn !== undefined) {
+							startable(askedIn, actor)
+						}
+						// what its words name of kira is read for its person first: one that can't be read stops it
+						const read = namedBy(actor, session.prompt ?? "", headers)
+						const started = board.code.start(session, actor, key, askedIn ?? null, words)
+						board.code.keepAttached(started.id, read)
+						return started
+					}),
 			),
 		CodeHost: ({ session, key, askedIn }, { headers }) =>
 			Effect.flatMap(Effect.andThen(hosting, wordsBefore(session, null)), (words) =>
