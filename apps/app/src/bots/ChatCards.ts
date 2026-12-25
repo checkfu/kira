@@ -11,6 +11,7 @@ import { color, corner, font, space } from "../ui/uicontext/components/tokens.st
 import { BotAsks, botWait } from "./Asks.ts"
 import { botFileHref, sizeWord } from "./Chat.ts"
 import type { BotFile } from "./Chat.ts"
+import { ConnectionOfferCards } from "./ConnectionOffers.ts"
 import { HandoffCards } from "./Handoffs.ts"
 import { SecretAskCards } from "./SecretAsks.ts"
 import { Suggestions } from "./Suggestions.ts"
@@ -115,6 +116,15 @@ export const chatCards = <M, E>(h: Html.H<M>, options: ChatCardsOptions<M, E>) =
 		!over &&
 			SecretAskCards(h, {
 				key: `secrets:${chat}`,
+				props: { bot, name },
+				onEmit: only({
+					Answered: ({ tell }) => onTold(tell),
+				}),
+			}),
+		// the apps it offered to use: connected here, or not now; the bot hears the answer
+		!over &&
+			ConnectionOfferCards(h, {
+				key: `offers:${chat}`,
 				props: { bot, name },
 				onEmit: only({
 					Answered: ({ tell }) => onTold(tell),

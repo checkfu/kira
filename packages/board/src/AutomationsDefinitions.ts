@@ -582,6 +582,8 @@ export const automationsDefinitions = (core: AutomationsCore) => {
 			readonly id: string
 			readonly title: string
 			readonly prompt: string
+			/** the model its chat step runs on, where that is not its bot's */
+			readonly model?: string
 			readonly on: boolean
 			readonly runsAs: string
 			readonly trigger: Trigger | null
@@ -617,6 +619,7 @@ export const automationsDefinitions = (core: AutomationsCore) => {
 				bot,
 			).map((row) => {
 				const trigger = row.definition?.trigger
+				const said = row.definition?.steps["chat"]
 				const on =
 					versionOn(
 						standingOf({
@@ -635,6 +638,7 @@ export const automationsDefinitions = (core: AutomationsCore) => {
 					id: row.id,
 					title: row.title,
 					prompt: row.prompt ?? "",
+					...(said?.kind === "chat" && said.model !== undefined ? { model: said.model } : {}),
 					on,
 					runsAs: row.runsAs ?? "",
 					trigger: trigger ?? null,

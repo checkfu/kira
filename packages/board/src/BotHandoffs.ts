@@ -65,6 +65,17 @@ export const HandoffCard = Schema.Struct({
 })
 export type HandoffCard = typeof HandoffCard.Type
 
+/** The chat a bot is working in now: its latest with its person, with a run on the host. */
+export const workingIn = (sql: Sql, bot: string, person: string): string | undefined =>
+	rows(
+		sql,
+		Schema.Struct({ id: Schema.String }),
+		`SELECT id FROM code_sessions WHERE bot = ? AND owner = ? AND checkfu IS NOT NULL
+		ORDER BY updated_at DESC, created_at DESC LIMIT 1`,
+		bot,
+		emailOf(person),
+	)[0]?.id
+
 export const makeBotHandoffs = (
 	sql: Sql,
 	hosted: Pick<HostedBots, "get" | "of" | "nameOf">,
@@ -72,16 +83,6 @@ export const makeBotHandoffs = (
 	follow: (chat: string, bot: string, person: string, at: number) => void,
 	beat: () => void = () => undefined,
 ) => {
-	/** The chat a bot is working in now: its latest with its person, with a run on the host. */
-	const workingIn = (bot: string, person: string): string | undefined =>
-		rows(
-			sql,
-			Schema.Struct({ id: Schema.String }),
-			`SELECT id FROM code_sessions WHERE bot = ? AND owner = ? AND checkfu IS NOT NULL
-			ORDER BY updated_at DESC, created_at DESC LIMIT 1`,
-			bot,
-			emailOf(person),
-		)[0]?.id
 	const one = (chat: string) =>
 		rows(
 			sql,
@@ -130,7 +131,7 @@ export const makeBotHandoffs = (
 				`${to.name} can't take work now: ${to.paused ? "it is paused" : "it isn't ready yet"}.`,
 			)
 		}
-		const working = workingIn(from, owner)
+		const working = workingIn(sql, from, owner)
 		const depth = (working === undefined ? 0 : (one(working)?.depth ?? 0)) + 1
 		if (depth > HANDOFF_DEPTH) {
 			throw refusal(
@@ -205,7 +206,7 @@ export const makeBotHandoffs = (
 					from,
 					to.id,
 					owner,
-					workingIn(from, owner) ?? null,
+					workingIn(sql, from, owner) ?? null,
 					depth,
 					at,
 				)

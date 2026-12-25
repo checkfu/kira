@@ -133,6 +133,8 @@ export const makeBotTending = (
 				| "archiveAgent"
 				| "archiveAutomation"
 				| "credentials"
+				| "modelsBeside"
+				| "prices"
 		  >
 		| undefined,
 	later: (work: Effect.Effect<void>) => Effect.Effect<void>,
@@ -169,6 +171,8 @@ const tending = (
 				| "archiveAgent"
 				| "archiveAutomation"
 				| "credentials"
+				| "modelsBeside"
+				| "prices"
 		  >
 		| undefined,
 	later: (work: Effect.Effect<void>) => Effect.Effect<void>,
@@ -733,6 +737,26 @@ const tending = (
 			: Effect.map(vaultsWith(vault), (vaults) => signInsIn(told, working, vaults))
 	}
 
+	/**
+	 * Why a chat can't run on the model asked for it alone; null when it can, or none was asked for.
+	 * Its bot's agent holds one provider's key, so another provider's model would be refused or paid by
+	 * somebody else; and what a model with no price costs could not be held to its bot's limit.
+	 */
+	const cannotRunOn = ({ chat, model, ownModel }: UnstartedChat) =>
+		Effect.gen(function* () {
+			if (ownModel === null) {
+				return null
+			}
+			if (!(yield* checkfu.modelsBeside(model)).includes(ownModel)) {
+				return `This bot can't run on ${ownModel}: the agent service doesn't list it, or it is another provider's. Pick another model for this step.`
+			}
+			const at = yield* Clock.currentTimeMillis
+			return board.botBudgets.standing(chat.bot, at)._tag !== "None" &&
+				typeof (yield* checkfu.prices).get(ownModel) !== "number"
+				? `This bot has a monthly limit, and ${ownModel} has no known price to hold to it. Pick another model for this step.`
+				: null
+		}).pipe(Effect.timeout(ASK_FOR))
+
 	/** What a conversation's own session starts with: what its bot keeps and knows for its person now. */
 	const startOf = ({
 		chat,
@@ -744,6 +768,7 @@ const tending = (
 		toolsOff,
 		teammate,
 		door,
+		ownModel,
 	}: UnstartedChat) =>
 		Effect.gen(function* () {
 			const kept = yield* gatherKept(board, checkfu, chat.bot, chat.person)
@@ -757,6 +782,7 @@ const tending = (
 				recalled: board.botRecall.toTell(chat.id, first, yield* Clock.currentTimeMillis),
 				teammate: teammate && door !== null ? { door, mode, toolsOff } : null,
 				signIns: teammate ? [] : yield* signInsNow(chat.bot, vault),
+				model: ownModel,
 			}
 			board.hosted.starting(chat.id, start)
 			return start
@@ -769,7 +795,7 @@ const tending = (
 	const freshSession = (waiting: UnstartedChat) =>
 		Effect.gen(function* () {
 			const { chat, first, sentWith } = waiting
-			const { recalled, teammate, ...start } = waiting.starting ?? (yield* startOf(waiting))
+			const { recalled, teammate, model, ...start } = waiting.starting ?? (yield* startOf(waiting))
 			board.botAsks.going(chat.id, yield* Clock.currentTimeMillis)
 			const run = yield* checkfu.startChat({
 				...start,
@@ -779,6 +805,7 @@ const tending = (
 				...(recalled.length === 0 ? {} : { notes: [{ _tag: "Recalled", notes: recalled }] }),
 				...(sentWith === null ? {} : keptOpening(sentWith)),
 				...(teammate === null ? {} : { teammate }),
+				...(model === null ? {} : { model }),
 			})
 			return { run, after: 0, recalled }
 		}).pipe(
@@ -809,6 +836,12 @@ const tending = (
 				return
 			}
 			const { from } = waiting
+			const unfit = starting === null ? yield* cannotRunOn(waiting) : null
+			if (unfit !== null) {
+				const at = yield* Clock.currentTimeMillis
+				board.hosted.failChat(chat.id, unfit, at)
+				return
+			}
 			if (chat.asideOf !== null && (from === null || !(yield* checkfu.forks))) {
 				const at = yield* Clock.currentTimeMillis
 				board.hosted.failChat(chat.id, NO_ASIDES, at)
