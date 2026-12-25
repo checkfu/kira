@@ -1,7 +1,8 @@
 import type { CanvasChange } from "@kira/board/Designs"
 import { Schema } from "effect"
+import { BRING_BACK } from "../BringBack.ts"
 import { listed } from "../ScheduleWords.ts"
-import { showToast } from "../ui/uicontext/components/Toast.ts"
+import { UNTIL_CLOSED, showToast } from "../ui/uicontext/components/Toast.ts"
 import type { Layer } from "./StageTypes.ts"
 import { labelOf } from "./LayerLabels.ts"
 
@@ -68,9 +69,6 @@ export const goneUnder = (
 	there: ReadonlyArray<string>,
 ): ReadonlyArray<Gone> => goneOf(changes.map(madeOn), before, there)
 
-/** The toast's event for bringing back what was deleted under someone's work, one for each design. */
-export const broughtBackEvent = (id: string) => `design:brought-back:${id}`
-
 /** Says what was deleted under someone's work in a design, and offers it back. */
 export const goneToast = (design: string, gone: ReadonlyArray<Gone>) => {
 	const one = gone.length === 1
@@ -78,10 +76,11 @@ export const goneToast = (design: string, gone: ReadonlyArray<Gone>) => {
 		id: `layers:gone:${gone.map(({ id }) => id).join()}`,
 		title: `${listed(gone.map(({ name }) => `“${name}”`))} ${one ? "was" : "were"} deleted while you were working on ${one ? "it" : "them"}. Your work is kept inside.`,
 		variant: "danger",
+		timeout: UNTIL_CLOSED,
 		action: {
 			label: one ? "Bring it back" : "Bring them back",
-			event: broughtBackEvent(design),
-			detail: gone.map(({ id }) => id),
+			event: BRING_BACK,
+			detail: [design, ...gone.map(({ id }) => id)],
 		},
 	})
 }

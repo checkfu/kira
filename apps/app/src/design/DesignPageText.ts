@@ -258,9 +258,4 @@ export const textUpdates = {
 		}
 		return next.send(ToastProvider, goneToast($.props.id, gone))
 	}),
-	BroughtBack: DesignPageSpec.update("BroughtBack", ($, { layers }) =>
-		scopeOf($).edit(
-			layers.map((layer) => ({ _tag: "SetLayer", layer, slot: "deleted", value: "" })),
-		),
-	),
 }

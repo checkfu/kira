@@ -32,7 +32,8 @@ const { t } = labels(toastLabels)
 // Toast: a short note that something happened ("Issue archived", "Couldn't save"), shown at the
 // bottom right of the screen (across the bottom on a phone) and gone after a few seconds. It's read
 // out politely, without interrupting, and never takes focus. One with an action, or that says what
-// went wrong, stays longer (ACTION_TOAST_TIMEOUT). The timer pauses while the pointer is
+// went wrong, stays longer (ACTION_TOAST_TIMEOUT); one with words that are nowhere else, or that
+// offers lost work back, stays until it is closed (UNTIL_CLOSED). The timer pauses while the pointer is
 // on the stack or focus is in it, and F6 moves focus to the stack and back. The stack sits in the top
 // layer and raises itself over a Dialog or Sheet that opens later, so a toast stays visible and its
 // action stays pressable while a modal is open. A swipe sideways dismisses a toast, on a touch screen
@@ -63,6 +64,8 @@ export { ToastProvider, type ToastItem }
 
 export {
 	ACTION_TOAST_TIMEOUT,
+	UNTIL_CLOSED,
+	COPY_WORDS,
 	closeToast,
 	offerOf,
 	showToast,

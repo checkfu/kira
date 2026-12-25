@@ -32,7 +32,12 @@ import { Page } from "../ui/uicontext/components/AppFrame.ts"
 import { localeSource } from "../ui/uicontext/components/Locale.ts"
 import { Shape } from "../ui/uicontext/components/canvas/Scene.ts"
 import { Avatar } from "../ui/uicontext/components/Glyph.ts"
-import { onToastAction, showToast, ToastProvider } from "../ui/uicontext/components/Toast.ts"
+import {
+	UNTIL_CLOSED,
+	COPY_WORDS,
+	showToast,
+	ToastProvider,
+} from "../ui/uicontext/components/Toast.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { FileMenu } from "../design/FileMenu.ts"
@@ -109,7 +114,6 @@ const WhiteboardPageMessage = UiSchema.TaggedEnum({
 	/** someone else took away the shape this person was typing in: the words typed, never kept */
 	LostWords: { text: Schema.String },
 	/** the words typed in a shape taken away are asked for, from the toast that says so */
-	CopiedLostWords: { text: Schema.String },
 	/** a step on the canvas, as the changes that make it on the board */
 	Changed: { changes: Schema.Array(Schema.Json) },
 })
@@ -117,9 +121,6 @@ const WhiteboardPageMessage = UiSchema.TaggedEnum({
 /** What the toast says of words typed in a shape someone else took away: the words, to keep. */
 const lostWords = (text: string) =>
 	`Someone else removed that while you were typing. Your words weren't kept: “${text.trim()}”`
-
-/** The toast's event for copying those words, one for each whiteboard. */
-const lostWordsEvent = (id: string) => `whiteboard:lost-words:${id}`
 
 /** Narrower than this the page is a phone's. As the board's own NARROW says. */
 const NARROW = "@media (max-width: 639px)"
@@ -235,9 +236,6 @@ const WhiteboardPageShown = Html.component({
 }).make({
 	subscriptions: ($) => [
 		// Copy words on the toast of words typed in a shape someone else took away
-		onToastAction(lostWordsEvent($.props.id), ([text]) =>
-			text === undefined ? undefined : WhiteboardPageMessage.CopiedLostWords({ text }),
-		),
 		Subscription.make("points", $.props.id, () =>
 			Stream.unwrap(
 				Effect.map(Effect.service(Presence), (presence) => presence.points($.props.id)),
@@ -363,11 +361,10 @@ const WhiteboardPageShown = Html.component({
 						id: "board:lost-words",
 						title: lostWords(text),
 						variant: "danger",
-						action: { label: "Copy words", event: lostWordsEvent($.props.id), detail: [text] },
+						timeout: UNTIL_CLOSED,
+						action: { label: "Copy words", event: COPY_WORDS, detail: [text] },
 					}),
 				),
-			CopiedLostWords: ({ text }) =>
-				$.set($.model).run(CopyText.make({ text, title: "Copied your words" })),
 			Refused: ({ reason }) =>
 				$.set($.model).send(
 					ToastProvider,

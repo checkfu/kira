@@ -5,6 +5,7 @@ import { Html } from "effect/ui/html"
 import { Toaster } from "../src/ui/uicontext/components/Toast.ts"
 import { HtmlLocator } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
+import { BringBack } from "../src/BringBack.ts"
 import { DesignPage } from "../src/design/DesignPage.ts"
 import type { designTrail } from "../src/design/DesignPage.ts"
 import { DocsSidebar } from "../src/DocsSidebar.ts"
@@ -42,6 +43,8 @@ export const File = Html.component({
 									DocsSidebar(h, { key: "docs", props: { kind: "doc", current: null } }),
 									DesignPage(h, { key: "page", props: { id: "f" } }),
 								),
+								// the shell hears "Bring it back", as in app.ts
+								BringBack(h, { key: "bring-back" }),
 							],
 						}),
 				}),
