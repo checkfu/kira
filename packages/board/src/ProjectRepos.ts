@@ -98,6 +98,24 @@ export const reposOf = (project: {
 	return named.slice(0, REPOS_MOST)
 }
 
+/**
+ * What a session of a project is given of it: its first, and each other not left out. Or why not, in
+ * words: what is left out is not one of the others.
+ */
+export const reposGiven = (
+	project: Parameters<typeof reposOf>[0],
+	without: ReadonlyArray<string>,
+):
+	| { readonly _tag: "Given"; readonly repos: ReadonlyArray<SessionRepo> }
+	| { readonly _tag: "Refused"; readonly why: string } => {
+	const all = reposOf(project)
+	const others = all.slice(1)
+	const wrong = without.find((repo) => !others.some((each) => each.repo === repo))
+	return wrong === undefined
+		? { _tag: "Given", repos: all.filter(({ repo }) => !without.includes(repo)) }
+		: { _tag: "Refused", why: `${wrong} is not one of the project's other repositories.` }
+}
+
 /** A project's repositories left out of one session, by their addresses. Never its first. */
 export const ReposLeftOut = Schema.Array(Repo).check(Schema.isMaxLength(MORE_MOST))
 

@@ -20,7 +20,7 @@ import type { AgentOptions, SessionShown } from "./MachineWords.ts"
 import { Option, Schema } from "effect"
 import type { Machines } from "./Machines.ts"
 import { personOnly } from "./People.ts"
-import { reposOf, writeRepos } from "./ProjectRepos.ts"
+import { reposGiven, writeRepos } from "./ProjectRepos.ts"
 import type { Records } from "./Records.ts"
 import { trustOf } from "./SessionBase.ts"
 import type { SessionBase } from "./SessionBase.ts"
@@ -311,15 +311,13 @@ export const makeCodeSessions = (
 			"SELECT repo, base_branch, more_repos FROM projects WHERE id = ?",
 			project,
 		)
-		const [first, ...more] = held === undefined ? [] : reposOf(held)
-		const other = without.find((repo) => !more.some((each) => each.repo === repo))
-		if (other !== undefined) {
-			throw refusal("BadInput", `${other} is not one of the project's other repositories.`)
+		const given = reposGiven(held ?? { repo: null }, without)
+		if (given._tag === "Refused") {
+			throw refusal("BadInput", given.why)
 		}
-		const given = more.filter(({ repo }) => !without.includes(repo))
-		return first === undefined || given.length === 0 || trustOf(base ?? null) === "foreign"
+		return given.repos.length < 2 || trustOf(base ?? null) === "foreign"
 			? null
-			: writeRepos([first, ...given])
+			: writeRepos(given.repos)
 	}
 	/** What a project gives its new sessions: a limit on what each spends, and how hard its agent thinks. */
 	const givenBy = (project: string | null) =>
