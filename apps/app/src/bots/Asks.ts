@@ -420,6 +420,7 @@ export const BotAsks = Html.component({
 										},
 									],
 									digest: ask.id,
+									among: asks.map(({ id }) => id).join(" "),
 									actor: { id: h.props.bot, name: h.props.name, kind: "agent" },
 									choices: CHOICES,
 									can: ["answer"],
@@ -428,21 +429,23 @@ export const BotAsks = Html.component({
 									listed: true,
 									outcome: model.outcome,
 								},
+								slots: {
+									beforeAnswer: Input(h, { size: "sm" })
+										.attrs({
+											type: "text",
+											"aria-label": "Why not, told to the bot with a Deny",
+											placeholder: "Why not (optional, sent with Deny)",
+											maxlength: "2000",
+											autocomplete: "off",
+										})
+										.value(model.why[ask.id] ?? "")
+										.on("input", ({ value }) => BotAsksMessage.Typed({ ask: ask.id, why: value })),
+								},
 								onEmit: only({
 									RequestedPick: ({ choice }) =>
 										BotAsksMessage.Picked({ ask: ask.id, allow: choice === "allow" }),
 								}),
 							}),
-							Input(h, { size: "sm" })
-								.attrs({
-									type: "text",
-									"aria-label": "Why not, told to the bot with a Deny",
-									placeholder: "Why not (optional, sent with Deny)",
-									maxlength: "2000",
-									autocomplete: "off",
-								})
-								.value(model.why[ask.id] ?? "")
-								.on("input", ({ value }) => BotAsksMessage.Typed({ ask: ask.id, why: value })),
 						)
 				}),
 			)

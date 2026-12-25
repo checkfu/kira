@@ -230,6 +230,8 @@ const RepoMessage = UiSchema.TaggedEnum({
 	/** the workspace's app on GitHub, in place of a token */
 	ClickedApp: {},
 	ClickedRemove: {},
+	KeptAccess: {},
+	ConfirmedRemove: {},
 	Settled: { error: Schema.NullOr(Schema.String) },
 })
 
@@ -246,16 +248,18 @@ export const ProjectRepoAccess = Html.component({
 		open: Schema.Boolean,
 		token: Schema.Redacted(Schema.String),
 		save: SaveField,
+		/** asking whether to take the access away */
+		removing: Schema.Boolean,
 	}),
 	message: RepoMessage,
 	// a token being typed is never written to the browser's history: Back finds the sheet shut
 	restore: false,
 	queries: { access: { query: RepoAccessOf, args: ({ props }) => ({ id: props.id }) } },
 }).make({
-	init: () => ({ open: false, token: NOTHING, save: IDLE }),
+	init: () => ({ open: false, token: NOTHING, save: IDLE, removing: false }),
 	update: ($, message) =>
 		RepoMessage.match(message, {
-			ChangedOpen: ({ open }) => $.evolve({ open, token: NOTHING, save: IDLE }),
+			ChangedOpen: ({ open }) => $.evolve({ open, token: NOTHING, save: IDLE, removing: false }),
 			TypedToken: ({ value }) => $.evolve({ token: value, save: cleared }),
 			ClickedSave: () => {
 				if (isSaving($.model.save)) {
@@ -287,9 +291,12 @@ export const ProjectRepoAccess = Html.component({
 							),
 						),
 			ClickedRemove: () =>
+				isSaving($.model.save) ? $.model : $.evolve({ removing: true, save: IDLE }),
+			KeptAccess: () => $.evolve({ removing: false }),
+			ConfirmedRemove: () =>
 				isSaving($.model.save)
 					? $.model
-					: $.evolve({ save: SAVING }).run(
+					: $.evolve({ save: SAVING, removing: false }).run(
 							RemoveRepoAccess.make({ id: $.props.id }).pipe(
 								Command.match({
 									onSuccess: () => RepoMessage.Settled({ error: null }),
@@ -391,21 +398,40 @@ export const ProjectRepoAccess = Html.component({
 									),
 							),
 							why !== null && InlineNotice(h, { tone: "danger", text: why }),
+							model.removing &&
+								h.p
+									.attrs({ role: "status", ...sx(styles.note) })
+									.children(
+										"New sessions of this project start without it. A token taken away can't be read back: it is given again, or a new one is made.",
+									),
 						),
 					],
-					footer: [
-						shown !== undefined &&
-							shown._tag !== "None" &&
-							Button(h, { size: "sm", emphasis: "ghost" })
-								.attrs({ "aria-disabled": locked ? "true" : "false" })
-								.on("click", RepoMessage.ClickedRemove())
-								.children("Take it away"),
-						Button(h, { size: "sm", type: "submit" })
-							.attrs({ form: "repo-access-form", "aria-disabled": locked ? "true" : "false" })
-							.children(
-								isSaving(model.save) ? "Saving…" : shown?._tag === "Set" ? "Replace it" : "Save",
-							),
-					],
+					footer: model.removing
+						? [
+								Button(h, { size: "sm", emphasis: "ghost" })
+									.on("click", RepoMessage.KeptAccess())
+									.children("Keep it"),
+								Button(h, { size: "sm", tone: "danger" })
+									.on("click", RepoMessage.ConfirmedRemove())
+									.children("Take access away"),
+							]
+						: [
+								shown !== undefined &&
+									shown._tag !== "None" &&
+									Button(h, { size: "sm", emphasis: "ghost" })
+										.attrs({ "aria-disabled": locked ? "true" : "false" })
+										.on("click", RepoMessage.ClickedRemove())
+										.children("Take it away"),
+								Button(h, { size: "sm", type: "submit" })
+									.attrs({ form: "repo-access-form", "aria-disabled": locked ? "true" : "false" })
+									.children(
+										isSaving(model.save)
+											? "Saving…"
+											: shown?._tag === "Set"
+												? "Replace it"
+												: "Save",
+									),
+							],
 				}),
 		)
 	},
@@ -420,6 +446,8 @@ const SecretsMessage = UiSchema.TaggedEnum({
 	TypedValue: { value: Schema.Redacted(Schema.String) },
 	ClickedSave: {},
 	ClickedRemove: { name: Schema.String },
+	KeptSecret: {},
+	ConfirmedRemove: { name: Schema.String },
 	Settled: { error: Schema.NullOr(Schema.String), kept: Schema.Boolean },
 })
 
@@ -434,6 +462,8 @@ export const Secrets = Html.component({
 		hosts: Schema.String,
 		header: Schema.String,
 		save: SaveField,
+		/** the secret asked about: whether to take it away */
+		removing: Schema.NullOr(Schema.String),
 	}),
 	message: SecretsMessage,
 	// a value being typed is never written to the browser's history: Back finds the sheet shut
@@ -442,10 +472,10 @@ export const Secrets = Html.component({
 		secrets: { query: SecretsOf, args: ({ props }) => ({ of: props.of, id: props.id }) },
 	},
 }).make({
-	init: () => ({ open: false, ...EMPTY, save: IDLE }),
+	init: () => ({ open: false, ...EMPTY, save: IDLE, removing: null }),
 	update: ($, message) =>
 		SecretsMessage.match(message, {
-			ChangedOpen: ({ open }) => $.evolve({ open, ...EMPTY, save: IDLE }),
+			ChangedOpen: ({ open }) => $.evolve({ open, ...EMPTY, save: IDLE, removing: null }),
 			Typed: ({ field, value }) => $.evolve({ [field]: value, save: cleared }),
 			TypedValue: ({ value }) => $.evolve({ value, save: cleared }),
 			ClickedSave: () => {
@@ -474,9 +504,12 @@ export const Secrets = Html.component({
 				)
 			},
 			ClickedRemove: ({ name }) =>
+				isSaving($.model.save) ? $.model : $.evolve({ removing: name, save: IDLE }),
+			KeptSecret: () => $.evolve({ removing: null }),
+			ConfirmedRemove: ({ name }) =>
 				isSaving($.model.save)
 					? $.model
-					: $.evolve({ save: SAVING }).run(
+					: $.evolve({ save: SAVING, removing: null }).run(
 							RemoveSecret.make({ of: $.props.of, id: $.props.id, name }).pipe(
 								Command.match({
 									onSuccess: () => SecretsMessage.Settled({ error: null, kept: false }),
@@ -545,14 +578,33 @@ export const Secrets = Html.component({
 												.children(
 													h.span.attrs(sx(styles.mono)).children(secret.name),
 													` → ${secret.hosts.join(", ")}${secret.header === undefined ? "" : ` in ${secret.header}`} · set ${setBy(secret.by, secret.at)}`,
+													model.removing === secret.name &&
+														h.span
+															.attrs({ role: "status" })
+															.children(
+																". Its value can't be read back: to have it again, someone gives it anew.",
+															),
 												),
-											Button(h, { size: "sm", emphasis: "ghost" })
-												.attrs({
-													"aria-label": `Take ${secret.name} away`,
-													"aria-disabled": locked ? "true" : "false",
-												})
-												.on("click", SecretsMessage.ClickedRemove({ name: secret.name }))
-												.children("Take away"),
+											model.removing === secret.name
+												? [
+														Button(h, { size: "sm", emphasis: "ghost", tone: "danger" })
+															.key("yes")
+															.attrs({ "aria-label": `Take ${secret.name} away for good` })
+															.on("click", SecretsMessage.ConfirmedRemove({ name: secret.name }))
+															.children("Take away for good"),
+														Button(h, { size: "sm", emphasis: "ghost" })
+															.key("no")
+															.on("click", SecretsMessage.KeptSecret())
+															.children("Keep"),
+													]
+												: Button(h, { size: "sm", emphasis: "ghost" })
+														.key("ask")
+														.attrs({
+															"aria-label": `Take ${secret.name} away`,
+															"aria-disabled": locked ? "true" : "false",
+														})
+														.on("click", SecretsMessage.ClickedRemove({ name: secret.name }))
+														.children("Take away"),
 										),
 								),
 							),

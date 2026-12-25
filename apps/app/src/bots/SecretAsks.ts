@@ -5,10 +5,11 @@ import { Option, Redacted, Schema } from "effect"
 import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { Asked, BUSY, ended, failureOf, IDLE, isBusy, withoutFailure } from "../Asked.ts"
-import { DeclineAsked, failureText, GiveAsked, SecretAsksOf } from "../Kira.ts"
+import { ConnectionOffersOf, DeclineAsked, failureText, GiveAsked, SecretAsksOf } from "../Kira.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { FormField, Input } from "../ui/uicontext/components/FormControls.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
+import { guarded, PressGuard } from "../ui/uicontext/components/PressGuard.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, font, space } from "../ui/uicontext/components/tokens.stylex.ts"
 import { stillOpen } from "../StillOpen.ts"
@@ -98,7 +99,11 @@ export const SecretAskCards = Html.component({
 	events: SecretAsksEvents,
 	// a value being typed is the form's alone, and nothing of it is kept for Back or a reload
 	restore: false,
-	queries: { asks: { query: SecretAsksOf, args: ({ props }) => ({ bot: props.bot }) } },
+	queries: {
+		asks: { query: SecretAsksOf, args: ({ props }) => ({ bot: props.bot }) },
+		// the cards under these in the chat: one that comes or goes moves them
+		offers: { query: ConnectionOffersOf, args: ({ props }) => ({ bot: props.bot }) },
+	},
 }).make({
 	init: () => ({ asked: IDLE, on: null }),
 	update: ($, message) => {
@@ -164,6 +169,15 @@ export const SecretAskCards = Html.component({
 			return h.div
 		}
 		const busy = isBusy(model.asked)
+		const among = [
+			...asks,
+			...Option.getOrElse(
+				stillOpen(h.queries.offers),
+				(): ReadonlyArray<{ readonly id: string }> => [],
+			),
+		]
+			.map(({ id }) => id)
+			.join(" ")
 		return h.ul.attrs({ "aria-label": "Secrets asked for", ...sx(styles.list) }).children(
 			asks.map((ask) =>
 				h.li
@@ -210,7 +224,7 @@ export const SecretAskCards = Html.component({
 								model.on === ask.id &&
 									failureOf(model.asked) !== null &&
 									InlineNotice(h, { tone: "danger", text: failureOf(model.asked) ?? "" }),
-								h.div.attrs(sx(styles.row)).children(
+								h.div.attrs(sx(styles.row, guarded)).children(
 									Button(h, { size: "sm", tone: "primary", type: "submit" })
 										.attrs({ disabled: busy ? "" : undefined })
 										.children(busy && model.on === ask.id ? "Saving…" : "Save"),
@@ -218,6 +232,7 @@ export const SecretAskCards = Html.component({
 										.attrs({ disabled: busy ? "" : undefined })
 										.on("click", SecretAsksMessage.Declined({ ask: ask.id }))
 										.children("Decline"),
+									PressGuard(h, among),
 								),
 							),
 					),

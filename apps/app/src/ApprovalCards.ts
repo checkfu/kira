@@ -27,10 +27,12 @@ import {
 	AnswerApproval,
 	AnswerApprovals,
 	ApprovalsOf,
+	ConnectionOffersOf,
 	failureText,
 	GetMe,
 	People,
 	RefreshAll,
+	SecretAsksOf,
 } from "./Kira.ts"
 import type { ApprovalAnswered } from "./Kira.ts"
 import { linksMade } from "./LinkMade.ts"
@@ -580,6 +582,15 @@ export const ApprovalCards = Html.component({
 		// every member's bots, by name: someone else's bot is named like your own
 		named: { query: BotNames, args: () => ({}) },
 		me: { query: GetMe, args: () => ({}) },
+		// the cards under these in a chat: one that comes or goes moves them
+		secrets: {
+			query: SecretAsksOf,
+			args: ({ props }) => (props.chat === undefined ? undefined : { bot: props.chat.bot }),
+		},
+		offers: {
+			query: ConnectionOffersOf,
+			args: ({ props }) => (props.chat === undefined ? undefined : { bot: props.chat.bot }),
+		},
 	},
 }).make({
 	init: () => ({ outcome: null, forAll: { _tag: "None" as const }, settled: [], opened: [] }),
@@ -714,7 +725,14 @@ export const ApprovalCards = Html.component({
 		// those it settled are gone, though the list was last read before that
 		const sent = new Set([...model.settled, ...(forAll._tag === "Sent" ? forAll.ids : [])])
 		const waiting = inChat ? shown.filter((approval) => !sent.has(approval.id)) : shown
-		const among = waiting.map((approval) => approval.id).join(" ")
+		const none = (): ReadonlyArray<{ readonly id: string }> => []
+		const among = [
+			...waiting,
+			...Option.getOrElse(stillOpen(h.queries.secrets), none),
+			...Option.getOrElse(stillOpen(h.queries.offers), none),
+		]
+			.map(({ id }) => id)
+			.join(" ")
 		/** One request's card, or its row when it is one of several in a list. */
 		const cardOf = (approval: HeldCommand, look: "card" | "row", inGroup: boolean) =>
 			Approval(h, {

@@ -519,7 +519,7 @@ export const makeCodeRoutes = (
 				run,
 				body.text,
 				pictures,
-				saidOnce(id, body.said),
+				yield* saidOnce(id, body.said),
 				body.mode,
 				read.length === 0 && files.length === 0
 					? undefined

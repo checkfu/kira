@@ -5,6 +5,7 @@ import { Effect, Option, Queue, Schedule, Schema, Stream } from "effect"
 import { Mount, Renderer, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { AppCommand } from "./AppCommand.ts"
+import { waitToRetry } from "./RetryWait.ts"
 import { heard, inPieces, JOINING, LOST, Standing, waitBefore } from "./TerminalLine.ts"
 
 // A shell on a person's machine, shown in an element of the page: its line to kira for as long as the
@@ -163,7 +164,7 @@ const keepLine = (
 			tries = (yield* dial) ? 0 : tries + 1
 			if (!hasEnded()) {
 				stands(LOST)
-				yield* Effect.sleep(waitBefore(tries))
+				yield* waitToRetry(waitBefore(tries))
 			}
 		}
 	}).pipe(
