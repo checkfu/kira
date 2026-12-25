@@ -25,6 +25,7 @@ const ChoicesMessage = UiSchema.TaggedEnum({
 	PickedMode: { mode: BotMode },
 	SwitchedTool: { tool: BotTool, to: Schema.Boolean },
 	SwitchedPictures: { to: Schema.Boolean },
+	SwitchedManage: { to: Schema.Boolean },
 	Settled: { reason: Schema.NullOr(Schema.String) },
 })
 
@@ -125,6 +126,12 @@ export const BotChoices = Html.component({
 						edit: { pictures: to },
 					}).pipe(settledAs((reason) => ChoicesMessage.Settled({ reason }))),
 				),
+			SwitchedManage: ({ to }) =>
+				$.evolve({ asked: IDLE }).run(
+					EditHostedBot.make({ id: BotId.make($.props.bot), edit: { mayManage: to } }).pipe(
+						settledAs((reason) => ChoicesMessage.Settled({ reason })),
+					),
+				),
 			Settled: ({ reason }) => $.evolve({ asked: ended(reason) }),
 		}),
 	view: (h, model) => {
@@ -195,6 +202,14 @@ export const BotChoices = Html.component({
 				hosted !== undefined &&
 					choice("pictures", "Make pictures", PICTURES, hosted.pictures, (to) =>
 						ChoicesMessage.SwitchedPictures({ to }),
+					),
+				hosted !== undefined &&
+					choice(
+						"mayManage",
+						"Let it set up your other bots",
+						"In a conversation with you, it can ask to make a bot, change one or retire one. You see the whole of it, and nothing happens until you say yes. It can't ask while it isn't trusted, or on a day it read something from outside.",
+						hosted.mayManage,
+						(to) => ChoicesMessage.SwitchedManage({ to }),
 					),
 			),
 		)

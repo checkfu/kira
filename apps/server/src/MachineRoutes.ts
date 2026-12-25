@@ -2414,7 +2414,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 			gated(() => {
 				const { machine, over } = shellMachine(session, onScreen(board, email, at))
 				if (over) {
-					throw refusal("Unavailable", "This session has ended, and its terminals with it.")
+					throw refusal("NotAllowedHere", "This session has ended, and its terminals with it.")
 				}
 				return { machine }
 			}),
