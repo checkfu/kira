@@ -10,6 +10,14 @@ export interface PersonsCommit {
 export const FILES_PUT_BACK =
 	"[From kira, not your person: they put files in this folder back to how they were earlier, after your last turn. What you wrote may be gone, though this conversation still tells of it. Commits were left alone. Read a file again before you change it, and don't redo that work unless they ask.]"
 
+/** Said to the agent of a session made from a turn of another, ahead of its first words. */
+export const forkedNote = (soFar: string): string =>
+	[
+		"[From kira, not your person: this session was made from an earlier one, to go on from there another way. The files in this folder are as they were at that point, on a branch of your own; the earlier session keeps its own folder and branch, so leave those alone. The conversation until then is below, for you to know what was done. Answer only the message after it.]",
+		soFar,
+		"[That is the end of the earlier conversation. Your person's message follows.]",
+	].join("\n\n")
+
 /** The most commits named; the rest are counted. */
 const NAMED_MOST = 10
 

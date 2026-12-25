@@ -245,6 +245,10 @@ const noFolderWords = (title: string, repo: string): string => {
 	return `No folder for ${name} on this machine yet. Keep one for it here with: bun connector folder "${title}" <its folder>. Then start a new session.`
 }
 
+/** What a person is told where a session made from a turn of another has nothing to begin from. */
+const NO_FORK =
+	"This session could not begin from that turn: this machine no longer has the files as they were then, or git could not put them in a folder of their own. The earlier session is as it was. Fork a later turn of it."
+
 /** What a person is told when the folder kept for their workspace on this machine will not do. */
 const keptFolderWords = (repo: string, fault: FolderFault): string => {
 	const name = repo.replace(/^https:\/\/github\.com\//u, "")
@@ -537,6 +541,7 @@ export const makeBridge = (
 									cwd,
 									prompt: session.prompt ?? null,
 									attached: session.attached,
+									soFar: session.fork?.soFar,
 									lastSeq: session.lastSeq,
 									kept: yield* readKept(session.id).pipe(
 										Effect.provideService(FileSystem.FileSystem, files),
@@ -1061,7 +1066,14 @@ export const makeBridge = (
 					const housed =
 						places === undefined
 							? { place: { _tag: "Folder", path: folder } as const, cwd: folder }
-							: yield* places.house(session.id, folder, session.start)
+							: session.fork === undefined
+								? yield* places.house(session.id, folder, session.start)
+								: yield* places.fork(session.id, session.fork)
+					if (housed === undefined) {
+						yield* log(`"${oneLine(session.title)}": ${NO_FORK}`)
+						yield* acpSessions.start(session, options.cwd, agents, NO_FORK)
+						continue
+					}
 					cwds.set(session.id, housed.cwd)
 					const ready = yield* readied(session, housed.cwd)
 					if (ready._tag === "NotYet") {

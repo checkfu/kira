@@ -1010,6 +1010,44 @@ describe("a save whose answer was lost on the way back", () => {
 	})
 })
 
+describe("a first read that does not get through", () => {
+	it("is asked again after a wait that grows, not at once and without end", async () => {
+		const { board, layer } = seeded()
+		const line = { mended: false, asked: 0 }
+		const failing = EditDocBody.toLayer(
+			Effect.succeed(({ id, since, ops }) =>
+				Effect.suspend(() => {
+					line.asked += 1
+					return line.mended
+						? Effect.sync(() => board.docs.editBody(id, since, ops, person(BEA, 60), "read"))
+						: Effect.fail(refusal("NotYours", "You can look, not change."))
+				}),
+			),
+		)
+		await Effect.gen(function* () {
+			// the first words typed in it wait for that read too
+			yield* HtmlPlay.fromCase(typing(board, heldOf(board), 0, "One, typed.", { unread: true }))
+			yield* TestHost.settle
+			assert.strictEqual(line.asked, 1)
+			yield* TestClock.adjust("1 minute")
+			yield* TestHost.settle
+			assert.isAbove(line.asked, 1)
+			assert.isBelow(line.asked, 10)
+			line.mended = true
+			yield* TestClock.adjust("2 minutes")
+			yield* TestHost.settle
+			const asked = line.asked
+			yield* TestClock.adjust("5 minutes")
+			yield* TestHost.settle
+			assert.strictEqual(line.asked, asked)
+		}).pipe(
+			Effect.scoped,
+			Effect.provide([withOutside(layer), TestClock.layer(), failing]),
+			Effect.runPromise,
+		)
+	})
+})
+
 describe("a save that did not get through", () => {
 	it("goes again by itself, with nothing typed, and lands once the line is back", async () => {
 		const { board, layer } = seeded()
