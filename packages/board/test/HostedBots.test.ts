@@ -558,7 +558,7 @@ describe("bots that live in kira", () => {
 		for (const name of ["Maxine", "Max", "Maxine"]) {
 			b.hosted.edit(MAX, { name }, now)
 		}
-		for (const limit of [100, 200]) {
+		for (const limit of [1_000_000, 2_000_000]) {
 			b.hosted.edit(MAX, { limit }, now)
 		}
 		assert.strictEqual(b.hosted.get(MAX)?.name, "Maxine")

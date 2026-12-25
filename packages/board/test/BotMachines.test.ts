@@ -645,10 +645,10 @@ describe("what goes to a machine by itself", () => {
 		)
 		const { state, cut } = board.botMachines.turn(chat)
 		assert.strictEqual(state, "ended")
+		assert.include(cut ?? "", "ended on that machine")
 		board.tasks.told(chat, { _tag: "Cut", why: cut ?? "" }, NINE + 3)
 		assert.deepStrictEqual(board.tasks.unheard(), [])
 		assert.strictEqual(board.tasks.history(task, ada())[0]?.state, "stopped")
-		assert.include(JSON.stringify(board.notices.inbox(ADA)), "ended on that machine")
 	})
 
 	it("is nothing of another member's, who can't write to the bot at all", () => {
