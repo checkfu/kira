@@ -144,11 +144,12 @@ const answered = (id: typeof Id.Type, option: string | undefined) => {
 		return
 	}
 	wanted.delete(id)
-	note({ answered: one.file, option: option ?? null })
 	const isAllowed = option === "yes"
 	if (isAllowed) {
 		writeFileSync(one.file, one.after)
 	}
+	// once the file is as it will be: the walk reads it then
+	note({ answered: one.file, option: option ?? null })
 	update({
 		sessionUpdate: "tool_call_update",
 		toolCallId: one.call,
