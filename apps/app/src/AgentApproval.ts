@@ -4,6 +4,7 @@ import type { AgentAsk } from "@kira/board/CodeFeed"
 import { Schema } from "effect"
 import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
+import { leftOutOf } from "./CallReading.ts"
 import { PickCodeAsk } from "./CodeRun.ts"
 import type { ApprovalStanding } from "./CodeRun.ts"
 import { Approval } from "./ui/uicontext/components/Approval.ts"
@@ -146,6 +147,7 @@ export const AgentApproval = Html.component({
 					id: h.props.ask.id,
 					title: unseenWritten(h.props.title),
 					fields: inFullOf(h.props),
+					warnings: leftOutOf(`${h.props.title}\n${h.props.input}`),
 					digest: h.props.ask.id,
 					actor: { id: h.props.session, name: "The agent", kind: "agent" },
 					choices: choicesOf(h.props.ask),
