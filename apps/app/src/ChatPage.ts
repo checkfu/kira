@@ -256,7 +256,7 @@ const moreMenu = <M>(
 		readonly archive: M
 		/** a channel's name is changed here, as every record's is: left out where it has none */
 		readonly rename?: M
-		/** the reader may only look: muting is theirs alone, and all they are offered */
+		/** the reader may only look: they are offered what is every reader's */
 		readonly looking: boolean
 	},
 ) =>
@@ -275,7 +275,9 @@ const moreMenu = <M>(
 						{ runsOn: { on: "channel", record: given.channel.id } },
 						{ automates: postedIn(given.channel.id) },
 					],
-			[{ value: "mute", label: given.channel.muted ? "Unmute" : "Mute", does: given.mute }],
+			given.looking
+				? []
+				: [{ value: "mute", label: given.channel.muted ? "Unmute" : "Mute", does: given.mute }],
 			...(given.looking
 				? []
 				: [

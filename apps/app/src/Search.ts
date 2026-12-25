@@ -893,6 +893,7 @@ const commandsOf = (
 		readonly labels: Read<ReadonlyArray<Label>>
 	},
 	step: SearchStep,
+	looking: boolean,
 ): ReadonlyArray<PaletteEntry> =>
 	// New channel's step has no issue's commands: it takes a name
 	Option.match(step === "channel" ? Option.none() : openIssue(queries.issue), {
@@ -900,7 +901,7 @@ const commandsOf = (
 		onSome: (issue) => {
 			const people = peopleOf(queries.people)
 			const me = Option.getOrUndefined(stillOpen(queries.me))?.email
-			return paletteEntries(
+			const entries = paletteEntries(
 				{
 					items: [issue.id],
 					step: step === "channel" ? "commands" : step,
@@ -913,6 +914,8 @@ const commandsOf = (
 				liveProjectsOf(queries.projects),
 				labelsOf(queries.labels),
 			)
+			// for one who may only look, what copies its link, key or branch name
+			return looking ? entries.filter(({ does }) => "copy" in does) : entries
 		},
 	})
 
@@ -1128,7 +1131,7 @@ const SearchShown = Html.component({
 		),
 	],
 	update: ($, message) => {
-		const commands = () => commandsOf($.queries, $.model.step)
+		const commands = () => commandsOf($.queries, $.model.step, lookingOf($))
 		/** a command's answer: said only when the board refused it */
 		const refusal = (reason: string | null) =>
 			reason === null
@@ -1351,7 +1354,7 @@ const SearchShown = Html.component({
 		const shown = Option.getOrUndefined(openIssue(h.queries.issue))
 		const commands = ownEntries(
 			ownKeysOf(h),
-			shownEntries(commandsOf(h.queries, model.step), model.query),
+			shownEntries(commandsOf(h.queries, model.step, lookingOf(h)), model.query),
 		)
 		const stepping = model.step !== "commands"
 		// in a step, what the field asks for

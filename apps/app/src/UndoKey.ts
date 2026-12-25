@@ -14,6 +14,7 @@ import {
 	undoToast,
 	UndoSettled,
 } from "./Kira.ts"
+import { lookingOf, lookingSource } from "./Looking.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 
 // Ctrl+Z (⌘Z on a Mac) anywhere outside a text field puts back your own latest change, and a
@@ -62,6 +63,7 @@ export const UndoKey = Html.component({
 		inside: Schema.NullOr(UndoInside),
 	}),
 	message: UndoKeyMessage,
+	reads: { looking: lookingSource },
 	// an undo on its way is not after Back, forward or a reload: the key starts ready
 	restore: false,
 }).make({
@@ -75,6 +77,10 @@ export const UndoKey = Html.component({
 		]),
 	],
 	update: ($, message) => {
+		// one who may only look has changed nothing to put back: the keys do nothing
+		if (lookingOf($)) {
+			return $.model
+		}
 		const { inside } = $.props
 		const here = $.model.inside?.type === inside?.type && $.model.inside?.id === inside?.id
 		// what waits or was undone elsewhere is not this page's to go on with

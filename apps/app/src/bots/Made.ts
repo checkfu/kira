@@ -1,3 +1,4 @@
+import { lookingOf, lookingSource } from "../Looking.ts"
 import { Made, receiptsOf, madeIn } from "@kira/board/ChatMade"
 import type { MadeAsked } from "@kira/board/ChatMade"
 import type { CodeEvent } from "@kira/board/CodeFeed"
@@ -376,7 +377,7 @@ export const MadeCards = Html.component({
 	props: Schema.Struct({ made: Schema.Array(Made) }),
 	model: Schema.Struct({ undoing: Undoing, all: Schema.Boolean }),
 	message: MadeMessage,
-	reads: { locale: localeSource, now: nowSource },
+	reads: { looking: lookingSource, locale: localeSource, now: nowSource },
 	queries: {
 		me: { query: GetMe, args: () => ({}) },
 		people: { query: People, args: () => ({}) },
@@ -434,6 +435,7 @@ export const MadeCards = Html.component({
 							),
 						back._tag === "Done" && h.span.attrs(sx(styles.end)).children("Undone"),
 						back._tag === "Can" &&
+							!lookingOf(h) &&
 							Button(h, { size: "sm", emphasis: "ghost" })
 								.disabled(undoing._tag === "Pending")
 								.attrs({ "aria-label": `Undo what was done to ${name}` })

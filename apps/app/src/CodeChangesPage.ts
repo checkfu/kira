@@ -74,6 +74,7 @@ import {
 	SetCodeViewed,
 } from "./Kira.ts"
 import { settledAs } from "./kira/Edits.ts"
+import { lookingOf, lookingSource } from "./Looking.ts"
 import { NoSuchPage } from "./NoSuchPage.ts"
 import { NotLoaded } from "./NotLoaded.ts"
 import { codeHref, codeSessionHref } from "./routes.ts"
@@ -365,7 +366,7 @@ export const pathParts = (path: string) => {
 
 export const CodeChangesPage = Html.component({
 	name: "CodeChangesPage",
-	reads: { locale: localeSource },
+	reads: { looking: lookingSource, locale: localeSource },
 	props: Schema.Struct({ id: Schema.String }),
 	model: Schema.Struct({
 		reading: Reading,
@@ -566,9 +567,13 @@ export const CodeChangesPage = Html.component({
 		const me = Option.getOrUndefined(stillOpen(h.queries.me))
 		const session = detail?.session
 		const hosted = session !== undefined && session.machine === null
-		const mine = session !== undefined && session.owner === me?.email
+		const looking = lookingOf(h)
+		// a viewer reads their own as anyone else's
+		const mine = !looking && session !== undefined && session.owner === me?.email
+		const reads =
+			hosted || mine || (looking && session !== undefined && session.owner === me?.email)
 		// who reads its changes writes on them, and marks what they looked at
-		const reads = hosted || mine
+		const writes = reads && !looking
 		const hostWork = Option.getOrNull(stillOpen(h.queries.work))
 		const { turn } = model
 		const turnWork = turn === null ? null : workOfTurn(h.queries.turnWork, turn)
@@ -701,7 +706,8 @@ export const CodeChangesPage = Html.component({
 										.children(where)
 								: // a file these changes do not list has nothing to open
 									h.span.attrs({ title: path, ...sx(styles.unlisted) }).children(where),
-						comment.state._tag !== "Sending" &&
+						writes &&
+							comment.state._tag !== "Sending" &&
 							Button(h, { size: "sm", emphasis: "ghost" })
 								.attr("aria-label", `${removeWord(comment)} the comment on ${where}`)
 								.on("click", Message.ClickedDelete({ id: comment.id }))
@@ -839,7 +845,7 @@ export const CodeChangesPage = Html.component({
 							title: file.path,
 							language: languageOfPath(file.path),
 							layout: model.layout,
-							...(reads && turn === null ? { can: CAN_COMMENT } : {}),
+							...(writes && turn === null ? { can: CAN_COMMENT } : {}),
 							comments: markersOf([...placed, ...written]),
 							openComment:
 								open === null
@@ -900,6 +906,7 @@ export const CodeChangesPage = Html.component({
 													edit: model.edits[placeKey(open)] ?? null,
 													me: me?.email ?? null,
 													sends,
+													writes,
 												},
 												onEmit: {
 													Edited: ({ edit }) => Message.Edited({ place: open, edit }),
@@ -1123,7 +1130,7 @@ export const CodeChangesPage = Html.component({
 										Button(h, { size: "sm", emphasis: "ghost", style: styles.back })
 											.on("click", Message.ClickedBack())
 											.children("Back to the files"),
-										reads &&
+										writes &&
 											shown.mark !== undefined &&
 											Checkbox(h, {
 												key: `viewed:${shown.path}`,

@@ -1,3 +1,4 @@
+import { lookingOf, lookingSource } from "./Looking.ts"
 import { APPROVAL_LASTS, isTheirsAlone } from "@kira/board/Approvals"
 import type { Approval as HeldCommand, Holdable } from "@kira/board/Approvals"
 import { groupOf } from "@kira/board/ApprovalGroups"
@@ -506,7 +507,7 @@ export const ApprovalCards = Html.component({
 	}),
 	message: ApprovalCardsMessage,
 	events: ApprovalCardsEvents,
-	reads: { now: nowSource },
+	reads: { looking: lookingSource, now: nowSource },
 	queries: {
 		approvals: { query: ApprovalsOf, args: () => ({}) },
 		people: { query: People, args: () => ({}) },
@@ -590,6 +591,7 @@ export const ApprovalCards = Html.component({
 		const actors = actorsOf(h.queries.people, h.queries.bots, h.queries.named)
 		const me = Option.getOrUndefined(stillOpen(h.queries.me))?.email
 		const now = nowOf(h)
+		const looking = lookingOf(h)
 		const chat = h.props.chat
 		// a chat's: its bot's, for the person signed in, who answers them here
 		const { only: alone, together } = h.props
@@ -636,7 +638,7 @@ export const ApprovalCards = Html.component({
 					actor: { id: approval.bot, name: askerOf(approval, actors, me), kind: "agent" },
 					askedAbove: inGroup,
 					choices: CHOICES,
-					can: !isTheirsAlone(approval) || approval.for === me ? ["answer"] : [],
+					can: !looking && (!isTheirsAlone(approval) || approval.for === me) ? ["answer"] : [],
 					whoMayAnswer:
 						chat !== undefined
 							? "You: it waits in your chat"

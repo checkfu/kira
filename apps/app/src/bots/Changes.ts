@@ -1,8 +1,9 @@
-import { lookingOf, lookingSource } from "../Looking.ts"
+import { lookingOf, lookingSource, looksOnly } from "../Looking.ts"
 import { an } from "@kira/board/Automations"
 import { GroupPreview, UndoRun } from "@kira/board/Sessions"
 import type { SessionLine, UndoGroup } from "@kira/board/Sessions"
 import { Option, Schema } from "effect"
+import { AsyncResult } from "effect/reactivity"
 import { Command, Head, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { archiveSaid, saidOf } from "../ActivityFeed.ts"
@@ -430,7 +431,13 @@ export const Changes = Html.component({
 		},
 		group: {
 			query: GroupChangesOf,
-			args: ({ props }) => ({ group: groupOf(props.shows) }),
+			// the board answers it to a member alone, so it waits for who is reading
+			args: ({ props, queries }) =>
+				AsyncResult.isInitial(queries.me) ||
+				AsyncResult.isInitial(queries.people) ||
+				looksOnly(queries.me, queries.people)
+					? undefined
+					: { group: groupOf(props.shows) },
 		},
 	},
 }).make({
@@ -618,15 +625,16 @@ export const Changes = Html.component({
 				h,
 				{ style: part.body },
 				h.div.attrs(sx(part.head)).children(
-					// with none left, the page says that once, below
+					// with none left, or for one who may not ask, the page says that once, below
 					lines?.length !== 0 &&
+						!lookingOf(h) &&
 						h.p
 							.attrs(sx(part.lede, part.lineText))
 							.children(
 								`${groupWords(shows, who).lists} that still stands${lines === undefined ? "" : `: ${changes(lines.length)}`}. Undo all puts back each, newest first; a change someone has made since is left as it is.`,
 							),
 					// the spans count back from the shared time: offered once it has been read
-					...(shows._tag !== "Changes" || now === null
+					...(shows._tag !== "Changes" || now === null || lookingOf(h)
 						? []
 						: (
 								[

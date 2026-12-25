@@ -1,3 +1,4 @@
+import { lookingOf, lookingSource } from "./Looking.ts"
 import { ownKeysOf, ownKeysQuery } from "./OwnKeysHere.ts"
 import { isAtRest, isLive, isOver } from "@kira/board/CodeSessions"
 import type { CodeSessionListed } from "@kira/board/CodeSessions"
@@ -89,6 +90,7 @@ const CodeKeysShown = Html.component({
 	/** the session whose page, or whose changes, is open */
 	props: Schema.Struct({ session: Schema.NullOr(Schema.String) }),
 	message: CodeKeysMessage,
+	reads: { looking: lookingSource },
 	queries: {
 		preferences: ownKeysQuery,
 		me: { query: GetMe, args: () => ({}) },
@@ -157,8 +159,9 @@ const CodeKeysShown = Html.component({
 					: $.run(OpenTab.make({ href: pull.url }))
 			}
 			const status = SHOWN[standingOf(session)].status
+			const mine = !lookingOf($) && session.owner === me
 			if (act === "stop") {
-				return session.owner === me && (status === "running" || status === "waiting")
+				return mine && (status === "running" || status === "waiting")
 					? $.run(
 							SendCode.make({ id: session.id, text: null }).pipe(
 								Command.match({
@@ -172,7 +175,7 @@ const CodeKeysShown = Html.component({
 						? says("Nothing of yours is running here.")
 						: $.model
 			}
-			if (session.owner !== me) {
+			if (!mine) {
 				return says("Only its owner can change this session.")
 			}
 			if (act === "archive") {
