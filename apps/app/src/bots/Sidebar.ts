@@ -52,7 +52,7 @@ import { stillOpen } from "../StillOpen.ts"
 // first, each a row with its faces, its name, what was last said in it, and a dot while something
 // in it waits to be read; a row's menu pins it, puts it in a section of the person's own, marks it
 // unread or mutes it. What is pinned stands first, then the sections. Over the list, a way to begin one: a bot to talk
-// to, or two or more of theirs together. At the foot, Your bots and the connectors page.
+// to, or two or more of theirs together. At the foot, Your bots and the connections page.
 
 /** The most chats shown under the open conversation: the rest are on the bot's own page. */
 export const SESSIONS_SHOWN = CHATS_SPEAKING
@@ -360,7 +360,7 @@ export const BotsSidebar = Html.component({
 		/** the open group conversation, if one is */
 		group: Schema.NullOr(Schema.String),
 		/** which of the section's other pages is open, if one is */
-		page: Schema.NullOr(Schema.Literals(["new", "activity", "files", "connectors"])),
+		page: Schema.NullOr(Schema.Literals(["new", "activity", "files", "connections"])),
 	}),
 	model: Schema.Struct({
 		open: Schema.Boolean,
@@ -894,10 +894,10 @@ export const BotsSidebar = Html.component({
 					label: "Saved files",
 				}),
 				sidebarLink(h, {
-					href: AppRoute.BotsConnectors.href(),
-					current: h.props.page === "connectors",
+					href: AppRoute.BotsConnections.href(),
+					current: h.props.page === "connections",
 					icon: "plug",
-					label: "Connectors",
+					label: "Connections",
 				}),
 			),
 		)

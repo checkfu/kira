@@ -894,7 +894,7 @@ export const startsNothing = (trigger: Trigger): string | undefined => {
 
 /** Why a step that calls a connected app can't run, and what does the same in kira. */
 export const NO_APPS =
-	"kira holds no connected apps yet, so it can't run. Connect an app under Connectors. For something in kira, such as posting a message or changing an issue, add its action from the step menu."
+	"kira holds no connected apps yet, so it can't run. Connect an app under Connections. For something in kira, such as posting a message or changing an issue, add its action from the step menu."
 
 export const tableAsked = (trigger: Conditioned): string | undefined =>
 	conditionsOf(trigger).flatMap((condition) =>

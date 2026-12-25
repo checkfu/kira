@@ -124,8 +124,8 @@ const ofConnection = ofConnectionWith(answering)
 const answeringPage = answeringPageWith(
 	"connections: a sign-in failed",
 	"kira couldn't finish that sign-in.",
-	"/bots/connectors",
-	"Connectors",
+	"/bots/connections",
+	"Connections",
 )
 
 export const makeConnectionSignInRoutes = (

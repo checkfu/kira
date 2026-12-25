@@ -2112,7 +2112,7 @@ const toolStepFields = <M>(
 						.children(
 							"No app is connected yet. ",
 							h.a
-								.attrs({ href: AppRoute.BotsConnectors.href(), ...sx(styles.link) })
+								.attrs({ href: AppRoute.BotsConnections.href(), ...sx(styles.link) })
 								.children("Connect an app"),
 							", then pick it here.",
 						),
@@ -2133,7 +2133,7 @@ const toolStepFields = <M>(
 						.children(
 							`${connection.server} has nothing to call yet. Connect it, and what it offers is listed here. `,
 							h.a
-								.attrs({ href: AppRoute.BotsConnectors.href(), ...sx(styles.link) })
+								.attrs({ href: AppRoute.BotsConnections.href(), ...sx(styles.link) })
 								.children(
 									options_.appName === undefined || options_.appName === null
 										? "Connect the app"
