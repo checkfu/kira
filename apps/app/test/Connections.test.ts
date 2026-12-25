@@ -58,7 +58,9 @@ describe("the connections screen", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage, {})
 			yield* page.click(
-				HtmlLocator.role("button", { name: /https:\/\/tools\.example\.com\/mcp, Checking/u }),
+				HtmlLocator.role("button", {
+					name: /https:\/\/tools\.example\.com\/mcp, Tools to confirm/u,
+				}),
 			)
 			// the hidden character is written out, so the person reads exactly what the server says
 			yield* page
@@ -110,7 +112,9 @@ describe("the connections screen", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage, {})
 			yield* page.click(
-				HtmlLocator.role("button", { name: /https:\/\/tools\.example\.com\/mcp, Checking/u }),
+				HtmlLocator.role("button", {
+					name: /https:\/\/tools\.example\.com\/mcp, Tools to confirm/u,
+				}),
 			)
 			const filter = HtmlLocator.role("textbox", { name: "Filter tools" })
 			yield* page.expect(filter).toExist()

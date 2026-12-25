@@ -2,6 +2,7 @@ import { assert, describe, it, vi } from "@effect/vitest"
 import * as Effect from "effect/Effect"
 import { execFileSync } from "node:child_process"
 import {
+	chmodSync,
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
@@ -232,6 +233,138 @@ describe("what several repositories hold of a session", () => {
 			const notes = (yield* places.turnBegins("code_a", 4)).join("")
 			assert.include(notes, '"web/a.txt"')
 			assert.notInclude(notes, FILES_PUT_BACK)
+		}),
+	)
+})
+
+describe("the turns of a session with several repositories", () => {
+	/** A turn that changed both, after files of its person's stood in each. */
+	const turned = Effect.gen(function* () {
+		const session = yield* going
+		const { places, cwd } = session
+		put(cwd, "api/mine.txt", "mine\n")
+		put(cwd, "web/b/deep.txt", "mine\n")
+		yield* places.turnBegins("code_a", 1)
+		put(cwd, "api/a.txt", "by the agent\n")
+		rmSync(join(cwd, "api/mine.txt"))
+		put(cwd, "web/b/deep.txt", "by the agent\n")
+		put(cwd, "web/new.txt", "by the agent\n")
+		return session
+	})
+	const texts = (cwd: string) =>
+		["api/a.txt", "api/mine.txt", "web/b/deep.txt", "web/new.txt"].map((name) =>
+			existsSync(join(cwd, name)) ? read(cwd, name) : null,
+		)
+	const BEFORE = ["api\n", "mine\n", "mine\n", null]
+	const AFTER = ["by the agent\n", null, "by the agent\n", "by the agent\n"]
+	const CHANGED = ["api/a.txt", "api/mine.txt", "web/b/deep.txt", "web/new.txt"]
+
+	it.effect("are read as one, each file by its repository", () =>
+		Effect.gen(function* () {
+			const { places, cwd } = yield* turned
+			const listed = yield* places.turns("code_a", { _tag: "List" })
+			assert.deepStrictEqual(
+				listed._tag === "List" ? listed.turns.map(({ number, said }) => [number, said]) : [],
+				[[1, 1]],
+			)
+			yield* places.turnBegins("code_a", 5)
+			put(cwd, "web/new.txt", "since\n")
+			const turn = yield* places.turns("code_a", { _tag: "Read", turn: 1 })
+			assert.deepStrictEqual(
+				turn._tag === "Read" ? turn.work.files.map(({ path }) => path).toSorted() : [],
+				CHANGED,
+			)
+			const file = (path: string) => places.turns("code_a", { _tag: "File", turn: 1, path })
+			assert.deepStrictEqual(yield* file("web/new.txt"), {
+				_tag: "File",
+				patch: { _tag: "Shown", before: "", after: "by the agent\n" },
+			})
+			assert.deepNestedInclude(yield* file("new.txt"), { "patch._tag": "Failed" })
+		}),
+	)
+
+	it.effect("go back in both at once, and that is taken back in both", () =>
+		Effect.gen(function* () {
+			const { places, cwd } = yield* turned
+			const seen = yield* places.turns("code_a", { _tag: "Look", turn: 1 })
+			const now = seen._tag === "Look" ? seen.now : ""
+			assert.deepStrictEqual(
+				seen._tag === "Look" ? seen.work.files.map(({ path }) => path).toSorted() : [],
+				CHANGED,
+			)
+			const done = yield* places.turns("code_a", { _tag: "PutBack", turn: 1, now })
+			assert.deepInclude(done, { _tag: "PutBack", kept: 2 })
+			assert.deepStrictEqual(texts(cwd), BEFORE)
+			const undone = yield* places.turns("code_a", {
+				_tag: "PutBack",
+				turn: 2,
+				now: done._tag === "PutBack" ? done.now : "",
+			})
+			assert.strictEqual(undone._tag, "PutBack")
+			assert.deepStrictEqual(texts(cwd), AFTER)
+		}),
+	)
+
+	it.effect("leave both as they are where the second can't go back", () =>
+		Effect.gen(function* () {
+			const { places, cwd } = yield* turned
+			const back = Effect.gen(function* () {
+				const seen = yield* places.turns("code_a", { _tag: "Look", turn: 1 })
+				const now = seen._tag === "Look" ? seen.now : ""
+				return yield* places.turns("code_a", { _tag: "PutBack", turn: 1, now })
+			})
+			// changed since its person was shown it
+			const stale = yield* places.turns("code_a", { _tag: "Look", turn: 1 })
+			put(cwd, "web/a.txt", "theirs\n")
+			assert.deepStrictEqual(
+				yield* places.turns("code_a", {
+					_tag: "PutBack",
+					turn: 1,
+					now: stale._tag === "Look" ? stale.now : "",
+				}),
+				{ _tag: "Not", why: "changed" },
+			)
+			assert.deepStrictEqual(texts(cwd), AFTER)
+			// git ignores what stands where a file of the second would go
+			rmSync(join(cwd, "web/b"), { recursive: true })
+			put(cwd, "web/.gitignore", ".env\nb\n")
+			put(cwd, "web/b", "ignored, and mine\n")
+			assert.deepStrictEqual(yield* back, { _tag: "Not", why: "in_the_way" })
+			assert.strictEqual(read(cwd, "web/b"), "ignored, and mine\n")
+			assert.strictEqual(read(cwd, "api/a.txt"), "by the agent\n")
+			assert.isFalse(existsSync(join(cwd, "api/mine.txt")))
+		}),
+	)
+
+	it.effect("bring the first back where git stops in the second", () =>
+		Effect.gen(function* () {
+			const { places, cwd } = yield* turned
+			const seen = yield* places.turns("code_a", { _tag: "Look", turn: 1 })
+			// nothing in this folder can be written over
+			chmodSync(join(cwd, "web/b"), 0o555)
+			const told = yield* places
+				.turns("code_a", {
+					_tag: "PutBack",
+					turn: 1,
+					now: seen._tag === "Look" ? seen.now : "",
+				})
+				.pipe(Effect.ensuring(Effect.sync(() => chmodSync(join(cwd, "web/b"), 0o755))))
+			assert.deepStrictEqual(told, { _tag: "Not", why: "failed" })
+			assert.deepStrictEqual(texts(cwd), AFTER)
+			// no file of the first was put back in the end, so it keeps its turn alone
+			const refs = sh(join(cwd, "api"), "for-each-ref", "refs/kira/turns")
+			assert.lengthOf(refs.split("\n"), 1)
+		}),
+	)
+
+	it.effect("are not there once one of its worktrees is gone", () =>
+		Effect.gen(function* () {
+			const { places, cwd } = yield* turned
+			rmSync(join(cwd, "web"), { recursive: true })
+			assert.deepStrictEqual(yield* places.turns("code_a", { _tag: "List" }), {
+				_tag: "Not",
+				why: "no_worktree",
+			})
 		}),
 	)
 })

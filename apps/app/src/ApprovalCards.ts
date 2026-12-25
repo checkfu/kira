@@ -423,8 +423,8 @@ const promptedBy = ({ asked }: Pick<HeldCommand, "asked">): ReadonlyArray<Fact> 
 				},
 			]
 
-/** What a settled approval tells the person who answered. */
-export const settledText = (approval: HeldCommand) =>
+/** What came of a settled approval, as its bot is told it: with the ids it goes on by. */
+export const settledFor = (approval: HeldCommand) =>
 	approval.state === "used"
 		? (approval.result ?? "Done.")
 		: approval.state === "failed"
@@ -434,6 +434,10 @@ export const settledText = (approval: HeldCommand) =>
 				: approval.state === "expired"
 					? "It expired before anyone answered: nothing ran."
 					: "Denied: nothing ran."
+
+/** What a settled approval tells the person who answered: the same, without the ids. */
+export const settledText = (approval: HeldCommand) =>
+	settledFor(approval).replace(/ \([a-z]+_[a-z0-9]{16,}\)/gu, "")
 
 /**
  * What a bot is told in its chat once its person answered there: what they said, and what came
@@ -586,7 +590,7 @@ export const ApprovalCards = Html.component({
 									tell:
 										chat === undefined || asked === undefined
 											? null
-											: answerWords(asked, yes, settledText(settled)),
+											: answerWords(asked, yes, settledFor(settled)),
 								}),
 							onFailure: (failure) =>
 								ApprovalCardsMessage.Answered({
