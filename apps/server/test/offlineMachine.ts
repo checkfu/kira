@@ -24,6 +24,7 @@ export const NOT_CONNECTED: MachineHand = {
 	arrange: () => Effect.succeed({ _tag: "Offline" }),
 	files: () => Effect.succeed({ _tag: "Offline" }),
 	shells: () => Effect.succeed({ _tag: "Offline" }),
+	folderAct: () => Effect.succeed({ _tag: "Offline" }),
 	runLog: () => Effect.succeed({ _tag: "Offline" }),
 	pick: () => Effect.succeed({ _tag: "Offline" }),
 	turns: () => Effect.succeed({ _tag: "Offline" }),

@@ -225,6 +225,7 @@ export {
 	ReviewSession,
 	SessionChangesOf,
 	BotTimelineOf,
+	PutBackOnMachine,
 	ReadTimeline,
 	PlanSessionUndo,
 	UndoSession,

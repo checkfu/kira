@@ -15,6 +15,7 @@ import {
 	Model,
 	changedSince,
 } from "./HostedBotTypes.ts"
+import { MachineFoldersText, machineFoldersOf } from "./MachineFolders.ts"
 import { emailOf, personOnly } from "./People.ts"
 import type { RecordType } from "./Records.ts"
 import { refusal } from "./Refused.ts"
@@ -59,6 +60,7 @@ export const BotRow = Schema.Struct({
 	skills: Schema.String,
 	backups: Schema.String,
 	engine: Schema.NullOr(Schema.String),
+	machineFolders: Schema.String,
 	secrets: Flag,
 	mayManage: Flag,
 })
@@ -71,7 +73,7 @@ export const STAY = `CASE WHEN b.connected = 1 THEN 'live' WHEN h.retired_at IS 
 
 export const BOT_SELECT = `SELECT h.bot AS id, h.name, h.emoji, h.instructions, h.model, b.owner, h.agent, h.vault,
 	h.door, h.failure, h.behind, h.created_at AS createdAt, h.updated_at AS updatedAt, b.may_write AS mayWrite, b.paused, h.offered, ${USED_BY_OTHERS} AS shared,
-	h.purpose, h.draft, h.spend_limit AS "limit", h.effort, h.mode, h.tools_off AS toolsOff, h.sites, h.pictures, h.remade_at AS remadeAt, ${STAY} AS stay, b.disconnected_at AS endedAt, h.skills, h.backups, h.secrets, h.may_manage AS mayManage, h.engine
+	h.purpose, h.draft, h.spend_limit AS "limit", h.effort, h.mode, h.tools_off AS toolsOff, h.sites, h.pictures, h.remade_at AS remadeAt, ${STAY} AS stay, b.disconnected_at AS endedAt, h.skills, h.backups, h.secrets, h.may_manage AS mayManage, h.engine, h.machine_folders AS machineFolders
 	FROM hosted_bots h JOIN bots b ON b.id = h.bot`
 
 /**
@@ -173,6 +175,7 @@ export const shownBot = (row: typeof BotRow.Type): HostedBot => ({
 	mayManage: row.mayManage === 1,
 	backups: backupsOf(row.backups),
 	engine: engineOf(row.engine),
+	machineFolders: machineFoldersOf(row.machineFolders),
 	skills: skillIdsOf(row.skills),
 })
 
@@ -308,6 +311,7 @@ export const hostedBotType = (
 		may_manage: Flag,
 		backups: BackupsText,
 		engine: Schema.NullOr(EngineText),
+		machine_folders: MachineFoldersText,
 	},
 	mayChange: (record, actor, field, undoing) => {
 		const [owned] = rows(
@@ -332,8 +336,8 @@ export const hostedBotType = (
 		if (undoing === true && actor.by !== String(record["bot"])) {
 			personOnly("ChangeBot", actor)
 		}
-		// what it may spend, what it asks before, what it goes without, what it may read and
-		// whether it sets up others are not for the bot itself to change
+		// what it may spend, what it asks before, what it goes without, what it may read, whether it sets up
+		// others and where on their machines it may work are not for the bot itself to change
 		if (
 			field === "spend_limit" ||
 			field === "mode" ||
@@ -341,7 +345,8 @@ export const hostedBotType = (
 			field === "sites" ||
 			field === "pictures" ||
 			field === "may_manage" ||
-			field === "engine"
+			field === "engine" ||
+			field === "machine_folders"
 		) {
 			personOnly("ChangeBot", actor)
 		}
@@ -414,7 +419,8 @@ export type HostedBotChanged = (
 		| "pictures"
 		| "may_manage"
 		| "backups"
-		| "engine",
+		| "engine"
+		| "machine_folders",
 	was: string | number | null,
 	to: string | number | null,
 	actor: Actor,

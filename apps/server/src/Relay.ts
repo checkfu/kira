@@ -27,6 +27,7 @@ import {
 	RUN_LOGS,
 	SHELLS,
 	RUNS_BOTS,
+	ACTS_IN_FOLDERS,
 	MAX_KEYS,
 	packView,
 	readFromMachine,
@@ -61,6 +62,8 @@ import type {
 	FilePatch,
 	FilesTold,
 	FilesWant,
+	FolderActAsked,
+	FolderActTold,
 	ShellsTold,
 	ShellsWant,
 	TurnTold,
@@ -793,6 +796,24 @@ export const makeRelay = (lines: Lines, first: number) => {
 					if (reply === null) {
 						answer({ _tag: "Unanswered" })
 					} else if (reply._tag === "shelled") {
+						answer({ _tag: "Answered", outcome: reply.told })
+					}
+				},
+			)
+		},
+		/** Has the machine do one thing for a bot in a folder of its person's (see `put`). */
+		askFolderAct: (asked: FolderActAsked, answer: (answer: LandAnswer<FolderActTold>) => void) => {
+			const not = cannot(({ can }) => can.includes(ACTS_IN_FOLDERS))
+			if (not !== undefined) {
+				answer(not)
+				return () => {}
+			}
+			return put(
+				(ask) => ({ _tag: "folderAct", ask, asked }),
+				(reply) => {
+					if (reply === null) {
+						answer({ _tag: "Unanswered" })
+					} else if (reply._tag === "folderActed") {
 						answer({ _tag: "Answered", outcome: reply.told })
 					}
 				},

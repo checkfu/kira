@@ -37,6 +37,7 @@ import { plainly } from "./KeyCalls.ts"
 import { makeLanding, runningHere } from "./Landing.ts"
 import { dial, kiraOf } from "./Line.ts"
 import { passing } from "./Mcp.ts"
+import { makeFolderActs } from "./FolderActs.ts"
 import { makePictures, picturesPath } from "./Pictures.ts"
 import { thisMachine } from "./Machine.ts"
 import { tryServer } from "./ToolServers.ts"
@@ -55,7 +56,7 @@ import {
 import type { Standing } from "./Sessions.ts"
 import { AGENT, doorOf, keptPath, readKept, signedInAs, signIn } from "./SignIn.ts"
 import type { Kept } from "./SignIn.ts"
-import { switching, terminalsAllowed } from "./TerminalsSwitch.ts"
+import { botCommands, terminals } from "./Switches.ts"
 import { randomUUID } from "node:crypto"
 
 const { resolve } = paths
@@ -84,7 +85,8 @@ const { resolve } = paths
  * starts, what it runs when you press Run, what it would run when one is archived, and the tool
  * servers its agents would use, and asks whether it may. So does a browser for agents. Nothing of it
  * runs until it was allowed this way.
- * Then it asks whether you may open terminals on this machine from kira: not until you say so there.
+ * Then it asks whether you may open terminals on this machine from kira, and whether your bots may ask
+ * to run commands on it: not until you say so there.
  * `agent add` sets up another agent, such as one already here on a second account: what is set for it
  * is given to it as it starts, and kira is told the names alone.
  * `browser` is not for a person: the connector has an agent start it, for the tools of the browser it
@@ -193,7 +195,7 @@ const hold = (signed: Kept, { dir }: Going) =>
 			find: findBrowser,
 			listen: BunHttpServer.make({ hostname: "127.0.0.1", port: 0 }),
 			itself: itself(),
-			mayType: Effect.provideContext(terminalsAllowed, files),
+			mayType: Effect.provideContext(terminals.allowed, files),
 		})
 		// one bridge over every line this program holds: the agents it runs go on while a line is
 		// away, and what they say waits for the next
@@ -215,7 +217,8 @@ const hold = (signed: Kept, { dir }: Going) =>
 				Effect.provideContext(isArchiveAgreed(project, script), files),
 			),
 			pictures: yield* makePictures(picturesPath(signedIn.door)),
-			shells: { allowed: Effect.provideContext(terminalsAllowed, files), open: openPty },
+			folderActs: yield* makeFolderActs(),
+			shells: { allowed: Effect.provideContext(terminals.allowed, files), open: openPty },
 			data: {
 				dial: Effect.flatMap(signedIn.current, (current) =>
 					Effect.provideService(dial(current, DATA_PATH), WebSocketConstructor, connect),
@@ -320,7 +323,8 @@ const cli = runCli<CliError.UserError, Needs>({
 			say,
 			ask,
 		})
-		return yield* switching({ say, ask })
+		yield* terminals.asking({ say, ask })
+		return yield* botCommands.asking({ say, ask })
 	}).pipe(saying),
 	agents: Effect.gen(function* () {
 		const agents = yield* readAgents

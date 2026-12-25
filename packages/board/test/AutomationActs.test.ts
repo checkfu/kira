@@ -77,6 +77,7 @@ describe("the commands an act step may take", () => {
 			"AutomationCreate",
 			"AutomationSaveDraft",
 			"WatchAdd",
+			"MachineRun",
 			"TaskAdd",
 		]) {
 			assert.isTrue(ACTS_EXCLUDED.has(command), command)

@@ -61,6 +61,7 @@ import type { BotVersion, NewBotChat } from "./HostedBotTypes.ts"
 import { makeBotReviews } from "./BotReviews.ts"
 import { makeBotSites } from "./BotSiteAnswers.ts"
 import { makeBotTimeline } from "./BotTimeline.ts"
+import { makeMachineActs } from "./MachineActs.ts"
 import { makeConversationRuns } from "./ConversationRuns.ts"
 import { makeBotWatches } from "./BotWatches.ts"
 import { makeHostHook } from "./HostHook.ts"
@@ -672,6 +673,7 @@ export const makeBoard = (
 		() => sealed.read("picture_key") !== undefined,
 		() => records.beat(),
 	)
+	const machineActs = makeMachineActs(sql, hosted, bots, () => records.beat())
 	const github = makeGitHubApps(sql, (repo) => {
 		hookEvents.listed(repo, HookEvent.literals)
 	})
@@ -887,7 +889,7 @@ export const makeBoard = (
 		}
 	}
 	const undoGroups = makeUndoGroups({ all: sql.all, run: sql.run, atomically }, records, putsBack)
-	const timeline = makeBotTimeline(sql, records, (bot) => bots.get(bot)?.owner)
+	const timeline = makeBotTimeline(sql, records, (bot) => bots.get(bot)?.owner, machineActs)
 	/**
 	 * Whether the reader may read a thread's home and what is said there, a message's, or a
 	 * file's where it is attached: the one rule in Channels.ts, asked of one place. Only a direct
@@ -2331,6 +2333,8 @@ export const makeBoard = (
 		botAsks,
 		/** The pictures bots make, each a file of the conversation it was asked for in. */
 		pictures,
+		/** What bots do in their person's folders on their own computers. */
+		machineActs,
 		scriptKeys,
 		botGroups,
 		botFiles,

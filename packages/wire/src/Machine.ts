@@ -1,6 +1,7 @@
 import { AttachedItem, AttachedItems } from "@kira/board/Attached"
 import { KiraNote, sentWithBlock, withAttached } from "@kira/board/SentWith"
 import { LEFT_BEHIND_MOST, LeftBehind } from "@kira/board/CodeSessions"
+import { FolderActAsked, FolderActTold } from "@kira/board/FolderWords"
 import { ArrangeChange, Arranged, StartBranches } from "@kira/board/MachineArranging"
 import {
 	TrackedNames,
@@ -467,6 +468,11 @@ export const ToMachine = Schema.Union([
 		session: Schema.String.check(Schema.isMaxLength(200)),
 		want: PickWant,
 	}),
+	/**
+	 * A bot of the machine's person reads, writes or runs in a folder they gave it here, or they have
+	 * a file it wrote put back. Sent once, only to a machine that has said it `acts_in_folders`.
+	 */
+	Schema.TaggedStruct("folderAct", { ask: Ask, asked: FolderActAsked }),
 ])
 export type ToMachine = typeof ToMachine.Type
 
@@ -540,6 +546,8 @@ export const LANDS = "lands"
 export const ARRANGES = "arranges"
 /** What a connector says it can do, on every call and at its hello: run its owner's bots on an agent of the machine. */
 export const RUNS_BOTS = "runs_bots"
+/** What a connector says it can do: read, write and run in the folders its owner gave a bot of theirs. */
+export const ACTS_IN_FOLDERS = "acts_in_folders"
 /** What a connector says it can do: give its agents a project's tool servers, and try one. */
 export const TAKES_SERVERS = "takes_servers"
 
@@ -697,6 +705,8 @@ export const FromMachine = Schema.Union([
 	Schema.TaggedStruct("shelled", { ask: Ask, told: ShellsTold }),
 	/** What a `runLog` came to. */
 	Schema.TaggedStruct("runLogged", { ask: Ask, told: RunLogTold }),
+	/** What a `folderAct` came to. */
+	Schema.TaggedStruct("folderActed", { ask: Ask, told: FolderActTold }),
 	/** What a `pick` came to. */
 	Schema.TaggedStruct("picking", { ask: Ask, told: PickTold }),
 	/** What a `forget` came to. */

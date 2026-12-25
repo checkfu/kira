@@ -228,6 +228,7 @@ const BOT_FIELDS: ReadonlyMap<string, string> = new Map([
 	["backups", "backup models"],
 	["mode", "what it asks before"],
 	["engine", "where it runs"],
+	["machine_folders", "folders on your computer"],
 	["tools_off", "tools"],
 	["sites", "websites"],
 	["pictures", "making pictures"],

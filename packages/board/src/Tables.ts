@@ -4135,4 +4135,31 @@ ALTER TABLE hosted_bots ADD COLUMN engine TEXT;
 ALTER TABLE machines ADD COLUMN runs_bots INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE code_sessions ADD COLUMN stood_at INTEGER;
 `,
+	// the folders on its person's own machines a bot may work in (MachineFolders.ts), and each thing it did
+	// there or was refused (MachineActs.ts); and when a conversation's person last spoke in it, none where
+	// other words came since, as a bot works there only while they are in one
+	`
+ALTER TABLE hosted_bots ADD COLUMN machine_folders TEXT NOT NULL DEFAULT '[]';
+ALTER TABLE code_sessions ADD COLUMN person_spoke_at INTEGER;
+CREATE TABLE bot_machine_acts (
+	id TEXT PRIMARY KEY,
+	bot TEXT NOT NULL,
+	person TEXT NOT NULL,
+	machine TEXT NOT NULL,
+	project TEXT NOT NULL,
+	folder TEXT NOT NULL,
+	kind TEXT NOT NULL,
+	what TEXT NOT NULL,
+	act TEXT,
+	undoes TEXT,
+	state TEXT NOT NULL,
+	said TEXT,
+	at INTEGER NOT NULL,
+	begun_at INTEGER,
+	done_at INTEGER
+);
+CREATE INDEX bot_machine_acts_bot ON bot_machine_acts (bot, at);
+CREATE INDEX bot_machine_acts_undoes ON bot_machine_acts (undoes) WHERE undoes IS NOT NULL;
+CREATE INDEX bot_machine_acts_open ON bot_machine_acts (state) WHERE state IN ('asked', 'sent');
+`,
 ]

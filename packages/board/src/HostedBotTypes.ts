@@ -3,6 +3,7 @@ import { BotEngine } from "./BotEngine.ts"
 import { BotId, ClientName, cannotRun } from "./Bots.ts"
 import { SiteChange, Sites } from "./BotSites.ts"
 import { ToolSwitch, ToolsOff } from "./BotTools.ts"
+import { MachineFolderChange, MachineFolders } from "./MachineFolders.ts"
 import { BotMode } from "./Outward.ts"
 import type { Bot } from "./Bots.ts"
 import { SentFiles } from "./SentWith.ts"
@@ -118,6 +119,8 @@ export const HostedBotChanges = Schema.Struct({
 	mayManage: Schema.optional(Schema.Boolean),
 	/** What runs its person's conversations with it: a tool on a machine of theirs; null for the service. */
 	engine: Schema.optional(Schema.NullOr(BotEngine)),
+	/** A folder on a machine of its person's that it may work in, given, changed or taken away. */
+	machineFolder: Schema.optional(MachineFolderChange),
 })
 
 export type HostedBotChanges = typeof HostedBotChanges.Type
@@ -190,6 +193,8 @@ export const HostedBot = Schema.Struct({
 	mayManage: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 	/** The tool on a machine of its person's that runs their conversations with it; null for the service. */
 	engine: Schema.NullOr(BotEngine).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+	/** The folders on its person's own machines it may work in (MachineFolders.ts): none for a teammate. */
+	machineFolders: MachineFolders.pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 	/** The skills it has, by id (Skills.ts). */
 	skills: SkillIds.pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 })

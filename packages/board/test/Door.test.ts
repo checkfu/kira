@@ -869,6 +869,9 @@ describe("the door", () => {
 			["BotChange", { bot: "Owl", name: "Scout" }],
 			["BotRetire", { bot: "Owl" }],
 			["PictureMake", { name: "Harbour", prompt: "A harbour" }],
+			["MachineRead", { folder: "App" }],
+			["MachineWrite", { folder: "App", path: "a.md", text: "a" }],
+			["MachineRun", { folder: "App", command: "ls" }],
 		] as const
 		for (const [command, input] of asks) {
 			const refused = refusedBy(() => act({ command, input, key: `k-${command}` }, call))

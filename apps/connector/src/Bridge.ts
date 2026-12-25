@@ -52,6 +52,7 @@ import {
 	TAKES_SERVERS,
 	RUNS_BOTS,
 	LANDS_EACH,
+	ACTS_IN_FOLDERS,
 	PULL_WORDS,
 	KEEPS_TURNS,
 	READS_FILES,
@@ -107,6 +108,7 @@ import { Broken, serveChannels } from "./DataLine.ts"
 import type { Landing } from "./Landing.ts"
 import { deliverToAgent } from "./Pictures.ts"
 import type { Pictures } from "./Pictures.ts"
+import type { FolderActs } from "./FolderActs.ts"
 import { makePickServer } from "./PickServer.ts"
 import { reaching } from "./Reach.ts"
 import { makeRunScripts } from "./RunScripts.ts"
@@ -238,6 +240,8 @@ export interface BridgeOptions {
 		readonly dial: Effect.Effect<{ readonly line: Line }, { readonly message: string }, Scope>
 		readonly connect: WebSocketConstructor["Service"]
 	}
+	/** Does what a bot of this machine's owner does in the folders they gave it here. Left out, none does. */
+	readonly folderActs?: FolderActs
 	readonly log?: (line: string) => Effect.Effect<void>
 }
 
@@ -1399,6 +1403,7 @@ export const makeBridge = (
 						GOES_ON,
 						RUNS_BOTS,
 						RUN_LOGS,
+						...(options.folderActs === undefined ? [] : [ACTS_IN_FOLDERS]),
 						PICKS_ELEMENTS,
 						...(options.data === undefined ? [] : [DATA_LINE]),
 						...(places === undefined ? [] : [NAMES, KEEPS_TURNS, READS_FILES, WRITES_FILES]),
@@ -1729,6 +1734,16 @@ export const makeBridge = (
 									say({ _tag: "filed", ask: words.ask, told }),
 								),
 							)
+						}
+						case "folderAct": {
+							// one still at work when the line goes ends with it: a command is stopped
+							return options.folderActs === undefined
+								? Effect.void
+								: Effect.forkScoped(
+										Effect.flatMap(options.folderActs(words.asked), (told) =>
+											say({ _tag: "folderActed", ask: words.ask, told }),
+										),
+									)
 						}
 						case "runLog": {
 							return Effect.forkScoped(

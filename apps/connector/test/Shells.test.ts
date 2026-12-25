@@ -15,7 +15,7 @@ import { join } from "node:path"
 import { PtyError } from "../src/Pty.ts"
 import type { OpenPty } from "../src/Pty.ts"
 import { makeShells } from "../src/Shells.ts"
-import { switching, terminalsAllowed } from "../src/TerminalsSwitch.ts"
+import { terminals as terminalsSwitch } from "../src/Switches.ts"
 
 // The shells a machine's owner opens from kira: when one is opened at all, whose it is, how long it
 // lasts and what a page is sent of it. The terminals are the test's own, so nothing here runs a shell.
@@ -346,29 +346,29 @@ describe("whether terminals may be opened from kira", () => {
 			const types = (typed: string) =>
 				Effect.gen(function* () {
 					const said: Array<string> = []
-					yield* switching({
+					yield* terminalsSwitch.asking({
 						say: (words) => Effect.sync(() => void said.push(words)),
 						ask: () => Effect.succeed(typed),
 					})
 					return said.join("\n")
 				})
-			assert.isFalse(yield* terminalsAllowed)
+			assert.isFalse(yield* terminalsSwitch.allowed)
 			assert.include(yield* types(""), "Left off.")
 			assert.include(yield* types("yes"), "Left off.")
-			assert.isFalse(yield* terminalsAllowed)
+			assert.isFalse(yield* terminalsSwitch.allowed)
 			const said = yield* types(" On ")
 			assert.include(said, "as you, in the session's folder")
 			assert.include(said, "take over a browser")
-			assert.isTrue(yield* terminalsAllowed)
+			assert.isTrue(yield* terminalsSwitch.allowed)
 			assert.include(yield* types(""), "Left on.")
-			assert.isTrue(yield* terminalsAllowed)
+			assert.isTrue(yield* terminalsSwitch.allowed)
 			const file = join(folder, "terminals.json")
 			assert.strictEqual(readFileSync(file, "utf8"), '{"allowed":true}\n')
 			yield* types("off")
-			assert.isFalse(yield* terminalsAllowed)
+			assert.isFalse(yield* terminalsSwitch.allowed)
 			// a file nobody can read says no
 			writeFileSync(file, '{"allowed":"tru')
-			assert.isFalse(yield* terminalsAllowed)
+			assert.isFalse(yield* terminalsSwitch.allowed)
 		}).pipe(Effect.provide(NodeServices.layer)),
 	)
 })
