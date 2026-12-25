@@ -11,6 +11,7 @@
 //   In newest mode, fork with title "Retry fork" to receive a 409 once.
 //   keep: <name> <text> it keeps a file of that name between its conversations
 //   question: it asks its person a question with choices, and says what they answered
+//   limit: the service ends its turn at the most tool calls, and each turn after it, until it is told "enough"
 //   long: it writes a long reply, streamed in pieces over a few seconds
 //   door: <tool> <json> it calls that tool of kira's door: for real, with the bot's own key, once it was
 //         told where the door is (POST /standin/door {"url": "http://localhost:1337/bot/mcp"}); else as a held custom tool
@@ -62,6 +63,8 @@ interface Session {
 	readonly vaults: ReadonlyArray<string>
 	/** the memory store it was given, when it was */
 	readonly store?: string | undefined
+	/** its turns end at the service's limit, until a message says "enough" */
+	atLimit?: boolean
 	agent: string
 	title: string | null
 	metadata: { [key: string]: string }
@@ -272,6 +275,20 @@ const answer = async (session: Session, text: string): Promise<void> => {
 		)
 		session.waiting = call.id
 		resting(session, { type: "requires_action", event_ids: [call.id] })
+		return
+	}
+	session.atLimit = /limit:/iu.test(text) || (session.atLimit === true && !/enough/iu.test(text))
+	if (session.atLimit) {
+		log(session, { type: "agent.message", content: message("Still at it.") })
+		log(session, {
+			type: "session.error",
+			error: {
+				type: "tool_limit",
+				message: "The harness reached its tool call limit.",
+				retry_status: { type: "exhausted" },
+			},
+		})
+		resting(session, { type: "retries_exhausted" })
 		return
 	}
 	const [, name, content] = /keep: (\S+) (.+)/su.exec(text) ?? []

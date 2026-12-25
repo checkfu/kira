@@ -100,9 +100,32 @@ export class KeepDraft extends Command.Service<KeepDraft>()("uicontext/KeptDraft
 	})
 }
 
+/** Words kept for one place, kept for another from now on: unless that one has words of its own. */
+export class MoveDraft extends Command.Service<MoveDraft>()("uicontext/KeptDraft/Move", {
+	args: { from: Schema.String, to: Schema.String },
+}) {
+	static readonly layer = this.toLayer(({ from, to }) =>
+		Effect.gen(function* () {
+			const { text } = (yield* read({ key: from })) ?? { text: "" }
+			if (text.trim() === "" || (yield* read({ key: to })) !== null) {
+				return
+			}
+			yield* Effect.sync(() => {
+				try {
+					sessionStorage.setItem(storedAt(to), encodeKept({ text }))
+					sessionStorage.removeItem(storedAt(from))
+				} catch {
+					// nothing to keep it in
+				}
+			})
+		}),
+	)
+}
+
 /** Drafts kept in the tab's session storage. */
 export const keptDraftLayer = /* @__PURE__ */ Layer.mergeAll(
 	ReadDraft.layer,
 	ReadKeptWords.layer,
 	KeepDraft.layer,
+	MoveDraft.layer,
 )

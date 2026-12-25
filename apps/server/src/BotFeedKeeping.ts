@@ -26,9 +26,15 @@ export const keepingChat =
 		if (item._tag !== "Event" || standing === undefined) {
 			return Effect.void
 		}
+		const happened = Date.parse(item.event.at)
+		/** Whether it began to work before it stopped to wait: a page that opens hears that again. */
+		const isBeforeWait = () => {
+			const chat = board.hosted.chat(id)
+			return standing === "working" && chat?.standing === "waiting" && happened <= chat.updatedAt
+		}
 		return Effect.flatMap(Clock.currentTimeMillis, (at) =>
 			// a page that opens replays the chat from its start: only a readable time, new now, counts
-			!(Date.parse(item.event.at) >= at - FRESH)
+			!(happened >= at - FRESH) || isBeforeWait()
 				? Effect.void
 				: Effect.andThen(
 						Effect.sync(() => board.hosted.stood(id, standing, at)),
