@@ -788,6 +788,19 @@ type Placement =
 	| { readonly _tag: "Gone"; readonly gone: AcpGone }
 	| { readonly _tag: "Placed"; readonly id: number }
 
+/** Shorter than this is no key, and hiding it, as a "1", would only spoil the words around it. */
+const HIDDEN_FROM = 8
+
+/** What an agent wrote, without what was set for it: its last words are told to everyone who sees the session. */
+const hiding = (env: Readonly<Record<string, string>> = {}) => {
+	// the longest first: one may begin with another
+	const values = Object.values(env)
+		.filter((value) => value.length >= HIDDEN_FROM)
+		.toSorted((a, b) => b.length - a.length)
+	return (said: string) =>
+		values.reduce((words, value) => words.replaceAll(value, "[hidden]"), said)
+}
+
 /** Starts agents in ACP mode, one connection a call, for as long as its scope lasts. */
 export const makeAcp = Effect.gen(function* () {
 	const spawner = yield* ChildProcessSpawner
@@ -799,6 +812,7 @@ export const makeAcp = Effect.gen(function* () {
 		readonly env?: Readonly<Record<string, string>> | undefined
 	}): Effect.Effect<AcpConnection, AcpError, Scope.Scope> =>
 		Effect.gen(function* () {
+			const hide = hiding(options.env)
 			const processScope = yield* Scope.fork(yield* Effect.scope)
 			const child = yield* spawner
 				.spawn(
@@ -862,7 +876,7 @@ export const makeAcp = Effect.gen(function* () {
 					tail:
 						fromStdout && Option.isSome(readWire(line.trim()))
 							? state.tail
-							: `${state.tail}${line}\n`.slice(-TAIL_KEPT),
+							: hide(`${state.tail}${line}\n`).slice(-TAIL_KEPT),
 					...(line.trim() === ""
 						? {}
 						: {
@@ -1021,7 +1035,7 @@ export const makeAcp = Effect.gen(function* () {
 							yield* Deferred.fail(
 								wait,
 								new AcpRefused({
-									message: message.error.message ?? "The agent refused.",
+									message: hide(message.error.message ?? "The agent refused."),
 									tail,
 									...(message.error.code === undefined ? {} : { code: message.error.code }),
 								}),
