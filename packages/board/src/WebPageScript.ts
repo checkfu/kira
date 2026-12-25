@@ -22,7 +22,7 @@ export interface LayAsked {
 const HEIGHT = 900
 
 const laid = async () => {
-	const asked: LayAsked = JSON.parse(document.querySelector("#asked")?.textContent ?? "")
+	const asked = JSON.parse(document.querySelector("#asked")?.textContent ?? "") as LayAsked
 	const { page, cut } = webDocument(asked.html)
 	if (isBare(page)) {
 		return { _tag: "Bare" }

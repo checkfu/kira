@@ -67,23 +67,24 @@ export const makeCapturePage =
 			const drawings = new Map<string, string>()
 			const data: Array<readonly [string, string]> = []
 			let room = PICTURES_BYTES
+			const keep = (each: string, bytes: Uint8Array, kind: string) => {
+				room -= bytes.length
+				if (room < 0) {
+					return
+				}
+				data.push([each, `data:${kind};base64,${Base64.encode(bytes)}`])
+				const drawing = kind === "image/svg+xml" ? drawingIn(bytes) : undefined
+				if (drawing !== undefined) {
+					drawings.set(each, drawing)
+				} else if (kind !== "image/svg+xml") {
+					pictures.set(each, bytes)
+				}
+			}
 			yield* Effect.forEach(
 				imagesNamed(html, base).slice(0, PICTURES_FIRST),
 				(each) =>
 					web.picture(each).pipe(
-						Effect.map(({ bytes, kind }) => {
-							room -= bytes.length
-							if (room < 0) {
-								return
-							}
-							data.push([each, `data:${kind};base64,${Base64.encode(bytes)}`])
-							const drawing = kind === "image/svg+xml" ? drawingIn(bytes) : undefined
-							if (drawing !== undefined) {
-								drawings.set(each, drawing)
-							} else if (kind !== "image/svg+xml") {
-								pictures.set(each, bytes)
-							}
-						}),
+						Effect.map(({ bytes, kind }) => keep(each, bytes, kind)),
 						// one that can't be read keeps its address, and the answer says so
 						Effect.ignore,
 					),
