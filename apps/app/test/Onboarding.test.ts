@@ -15,6 +15,7 @@ import {
 	started,
 } from "../src/Onboarding.ts"
 import { SetupConnect, SetupEvents, SetupKey, SetupMachine } from "../src/SetupScreens.ts"
+import { ToastProvider } from "../src/ui/uicontext/components/Toast.ts"
 import { ForMembers, Welcome, WelcomeEvents } from "../src/Welcome.ts"
 import { StageMessage, world } from "./world.ts"
 
@@ -315,7 +316,11 @@ const TheApp = Html.component({
 	init: () => ({}),
 	update: ($) => $.model,
 	view: (h) =>
-		ForMembers(h, { key: "for-members", slots: { content: Draft(h, { key: "draft" }) } }),
+		ToastProvider(h, {
+			props: {},
+			view: () =>
+				ForMembers(h, { key: "for-members", slots: { content: Draft(h, { key: "draft" }) } }),
+		}),
 })
 
 describe("the app beside its first steps", () => {

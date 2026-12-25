@@ -194,7 +194,7 @@ describe("a bot on its person's machine", () => {
 
 				// the connector stops while it waits: a yes given now goes nowhere, and is not kept for later
 				yield* stop
-				const away = yield* Effect.flip(host.confirm(RUN, first?.id ?? "", true))
+				const away = yield* Effect.flip(host.confirm(RUN, first?.id ?? "", true, null))
 				assert.include(away.message, "not connected")
 
 				// started again, it says the turn was cut off, and the old question is no more
@@ -204,7 +204,7 @@ describe("a bot on its person's machine", () => {
 				assert.strictEqual(cut.turn, "ready")
 				assert.include(cut.cut ?? "", "started again")
 				assert.deepStrictEqual(yield* host.asks(RUN), [])
-				const late = yield* Effect.flip(host.confirm(RUN, first?.id ?? "", true))
+				const late = yield* Effect.flip(host.confirm(RUN, first?.id ?? "", true, null))
 				assert.include(late.message, "no longer waiting")
 				assert.strictEqual(given().length, 1)
 				assert.strictEqual(ran(), "")
@@ -215,7 +215,7 @@ describe("a bot on its person's machine", () => {
 				const [second] = yield* host.asks(RUN)
 				assert.notStrictEqual(second?.id, first?.id)
 				assert.strictEqual(ran(), "")
-				yield* host.confirm(RUN, second?.id ?? "", true)
+				yield* host.confirm(RUN, second?.id ?? "", true, null)
 				yield* until(() => board.botMachines.turn(CHAT).state === "idle", "its answer")
 				const done = yield* host.latest(RUN)
 				assert.strictEqual(done.turn, "ready")

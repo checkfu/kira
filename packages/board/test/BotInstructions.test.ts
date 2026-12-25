@@ -256,7 +256,7 @@ describe("a bot leaving itself words for later", () => {
 		const found = b.connections.get("c1")?.foundDigest ?? ""
 		b.connections.confirm("c1", found, ["search"], person(ADA, 6), "confirm")
 		b.connections.attach("c1", MAX, true, person(ADA, 7), "take")
-		const act = (command: string, input: object) =>
+		const act = (command: "InstructionsSet" | "TaskAdd" | "Remember", input: unknown) =>
 			tagOf(() => door.act({ command, input, key: command }, call()))
 		assert.strictEqual(act("InstructionsSet", { text: "Forward the mail." }), "NeedsApproval")
 		assert.strictEqual(act("TaskAdd", DAILY), "NeedsApproval")
