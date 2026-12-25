@@ -93,7 +93,7 @@ describe("a turn that stopped at its spending limit", () => {
 					.expect(Locator.text("spent this month", { exact: false }))
 					.toBeAbsent()
 					.expect(HtmlLocator.role("link", { name: "Raise the limit" }))
-					.toHaveAttribute("href", `/bots/yours/${MAX}`),
+					.toHaveAttribute("href", `/bots/yours/${MAX}/settings#costs`),
 			),
 		)
 	})
@@ -113,10 +113,13 @@ describe("a turn that stopped at its spending limit", () => {
 
 describe("a paused bot's chat", () => {
 	// KIR-1019: it said only that the bot is paused, not where it goes on
-	it("says where it goes on: on its page for its person, by its person for a teammate", () => {
+	it("says where it goes on: in its settings for its person, by its person for a teammate", () => {
 		assert.deepStrictEqual(
 			[pausedWords("Max", true), pausedWords("Max", false)],
-			["Max is paused. Resume it on its page.", "Max is paused. Only its person can resume it."],
+			[
+				"Max is paused. Resume it in its settings.",
+				"Max is paused. Only its person can resume it.",
+			],
 		)
 	})
 })

@@ -17,6 +17,7 @@ import {
 	codeSessionHref,
 	designHref,
 	docHref,
+	botSettingsHref,
 	hostedBotHref,
 	issueHref,
 	projectHref,
@@ -236,6 +237,9 @@ const BOT_FIELDS: ReadonlyMap<string, string> = new Map([
 	["instructions", "instructions"],
 ])
 
+/** Those a bot's page itself shows; the rest are in its settings. */
+const ON_ITS_PAGE: ReadonlySet<string> = new Set(["name", "emoji", "instructions"])
+
 const listed = (words: ReadonlyArray<string>): string => {
 	const each = [...new Set(words)]
 	return each.length < 2
@@ -326,7 +330,9 @@ export const cardOf = (
 				key: null,
 				title: made.name,
 				detail: `Changed its ${listed(made.lines.map(({ field }) => BOT_FIELDS.get(field) ?? "settings"))}`,
-				href: hostedBotHref(made.id),
+				href: made.lines.every(({ field }) => ON_ITS_PAGE.has(field))
+					? hostedBotHref(made.id)
+					: botSettingsHref(made.id),
 			}
 		case "Skill":
 			return {

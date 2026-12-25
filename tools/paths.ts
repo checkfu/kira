@@ -539,38 +539,31 @@ const PATHS: ReadonlyArray<Path> = [
 			await form.getByLabel("Instructions").fill("Say it in five lines.")
 			await form.getByRole("button", { name: "Save skill" }).click()
 			await seen(page.getByRole("button", { name: "weekly-report" }))
-			const more = page.getByText(/^More about Ivy/u)
 			const given = page.getByRole("switch", { name: /weekly-report/u })
-			await open(`/bots/yours/${BOT}`, more)
-			await more.click()
+			const on = page.getByRole("switch", { name: /weekly-report/u, checked: true })
+			await open(`/bots/yours/${BOT}/settings`, given)
 			await given.click()
-			await seen(page.getByRole("switch", { name: /weekly-report/u, checked: true }))
-			await open(`/bots/yours/${BOT}`, more)
-			await more.click()
-			await seen(page.getByRole("switch", { name: /weekly-report/u, checked: true }))
+			await seen(on)
+			await open(`/bots/yours/${BOT}/settings`, on)
 		},
 	},
 	{
-		name: "a bot's page says it can run on a machine of its person's, and leads to connecting one",
+		name: "a bot's settings say it can run on a machine of its person's, and leads to connecting one",
 		walk: async ({ page, open }) => {
 			const connect = page
 				.getByRole("region", { name: "Where it runs" })
 				.getByRole("link", { name: "connect a machine" })
-			const more = page.getByText(/^More about Ivy/u)
-			await open(`/bots/yours/${BOT}`, more)
-			await more.click()
+			await open(`/bots/yours/${BOT}/settings`, connect)
 			await connect.click()
 			await page.waitForURL(/\/code\/machines/u)
 		},
 	},
 	{
-		name: "a bot's page says it has no folder on its person's computer until they give it one, and leads to connecting it",
+		name: "a bot's settings say it has no folder on its person's computer until they give it one, and leads to connecting it",
 		walk: async ({ page, open, seen }) => {
 			const folders = page.getByRole("region", { name: "Folders on your computer" })
 			const connect = folders.getByRole("link", { name: "connect your computer" })
-			const more = page.getByText(/^More about Ivy/u)
-			await open(`/bots/yours/${BOT}`, more)
-			await more.click()
+			await open(`/bots/yours/${BOT}/settings`, connect)
 			await seen(folders.getByText("It has none until you give it one."))
 			await connect.click()
 			await page.waitForURL(/\/code\/machines/u)
