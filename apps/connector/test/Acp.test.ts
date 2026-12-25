@@ -175,6 +175,7 @@ describe("the ACP client", () => {
 								// allowed by what it would run, not by the name the agent gives it
 								assert.strictEqual(ask?.title, "rm")
 								assert.strictEqual(ask?.rawInput, 'rm {"args":["-rf","/"]}')
+								assert.deepStrictEqual(ask?.diffs, [{ path: "a.ts", oldText: "1", newText: "2" }])
 								yield* connection.answerPermission(ask?.id ?? 0, ask?.options[0]?.id ?? null)
 								const { why } = yield* Fiber.join(turn)
 								assert.strictEqual(why, "end_turn")

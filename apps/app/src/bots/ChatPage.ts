@@ -271,11 +271,15 @@ const heardOf = (events: ReadonlyArray<CodeEvent>) =>
  * Whether the bot is at work, as the page shows it: its feed's last turn goes on; or the board
  * has it at work (`working`) and the feed has yet to tell of the message that set it to work: the
  * chat's first, or the one this page sent last (`sentAfter`, how many the feed had told of then).
+ * Or its last turn ended at the service's limit, and the board has it at work until it goes on.
  * Its answer is read from the feed, so the chat rests only once the feed has that turn whole.
  */
 const atWork = (turns: ReadonlyArray<Turn>, working: boolean, sentAfter: number | null): boolean =>
 	isWorking(turns) ||
-	(working && (turns.length === 0 || (sentAfter !== null && turns.length <= sentAfter)))
+	(working &&
+		(turns.length === 0 ||
+			(sentAfter !== null && turns.length <= sentAfter) ||
+			turns.at(-1)?.capped !== undefined))
 
 /** What the page says, once, while its chat's feed is broken and asked for less often. */
 export const CHAT_FEED_BROKEN =

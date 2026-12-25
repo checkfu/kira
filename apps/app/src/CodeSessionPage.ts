@@ -88,6 +88,7 @@ import {
 	END_WORDS,
 	endingWords,
 	endAgentWords,
+	firstWaiting,
 	SessionNames,
 	HostWork,
 	CodeAsks,
@@ -263,6 +264,7 @@ const spin = stylex.keyframes({ to: { transform: "rotate(360deg)" } })
 
 /** A turn of the conversation: the Shell panel brings it into view. */
 const TurnAt = Html.ref("CodeSession.turn", "article")
+const AskAt = Html.ref("CodeSession.ask", "div")
 
 /** The shell is narrow, below AppShell's NARROW (640px), as on a phone. */
 const NARROW_SHELL = "@container shell (max-width: 639px)"
@@ -684,7 +686,8 @@ const CodeSessionMessage = UiSchema.TaggedEnum({
 	/** a command in the Shell panel was pressed: its turn is brought into view */
 	ShowedTurn: { turn: Schema.String },
 	/** what an agent on a machine asks is brought into view: it is the last thing in its turn */
-	ShowedAsk: { turn: Schema.String },
+	/** `ask`: the first yes that waits in the turn, null when it waits on something else */
+	ShowedAsk: { turn: Schema.String, ask: Schema.NullOr(Schema.String) },
 	/** the window turned as narrow as the phone layout, or wide again */
 	ChangedWidth: { narrow: Schema.Boolean },
 	ChangedRoom: { tight: Schema.Boolean },
@@ -1333,9 +1336,18 @@ export const CodeSessionPage = Html.component({
 				($.model.narrow ? $.evolve({ panel: "none" }) : $.set($.model)).run(
 					HtmlCommand.scrollIntoView(TurnAt.at(turn), () => Component.noop, { block: "start" }),
 				),
-			ShowedAsk: ({ turn }) =>
+			// the keyboard goes there too: on the card, so its answers are the next stops, and no key
+			// pressed again answers it
+			ShowedAsk: ({ turn, ask }) =>
 				($.model.narrow ? $.evolve({ panel: "none" }) : $.set($.model)).run(
-					HtmlCommand.scrollIntoView(TurnAt.at(turn), () => Component.noop, { block: "end" }),
+					...(ask === null
+						? [HtmlCommand.scrollIntoView(TurnAt.at(turn), () => Component.noop, { block: "end" })]
+						: [
+								HtmlCommand.focus(AskAt.at(ask), () => Component.noop),
+								HtmlCommand.scrollIntoView(AskAt.at(ask), () => Component.noop, {
+									block: "start",
+								}),
+							]),
 				),
 			ConfirmedEnd: () =>
 				$.evolve({ action: IDLE, error: null }).run(
@@ -2844,7 +2856,13 @@ export const CodeSessionPage = Html.component({
 							.children(
 								h.span.attrs(sx(styles.enterNote)).children("It waits for your answer."),
 								Button(h, { size: "sm", emphasis: "outline" })
-									.on("click", CodeSessionMessage.ShowedAsk({ turn: lastTurn.id }))
+									.on(
+										"click",
+										CodeSessionMessage.ShowedAsk({
+											turn: lastTurn.id,
+											ask: firstWaiting(lastTurn),
+										}),
+									)
 									.children("Show what it asks"),
 							),
 					// an Ask session's answer is a way into work: the box opens with the answer, quoted as words
@@ -3272,17 +3290,26 @@ const turnView = <M, R = never>(
 						})
 					}
 					case "Approval": {
-						return AgentApproval(h, {
-							key: `${turn.id}:${item.id}`,
-							props: {
-								session,
-								ask: item.ask,
-								title: item.title,
-								input: item.input,
-								standing: item.standing,
-								owner: theirs,
-							},
-						})
+						return h.div
+							.key(`${turn.id}:${item.id}`)
+							.ref(AskAt.at(item.ask.id))
+							.attrs({ tabindex: "-1" })
+							.children(
+								AgentApproval(h, {
+									key: `${turn.id}:${item.id}`,
+									props: {
+										session,
+										ask: item.ask,
+										title: item.title,
+										input: item.input,
+										said: item.said,
+										changes: item.changes,
+										moreChanges: item.moreChanges,
+										standing: item.standing,
+										owner: theirs,
+									},
+								}),
+							)
 					}
 					default:
 						return null

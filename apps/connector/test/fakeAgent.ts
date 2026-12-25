@@ -638,7 +638,16 @@ const onMessage = (message: Wire) => {
 							sessionId,
 							...(mode === "two-asks"
 								? { toolCall: { toolCallId: `call_${index}`, title: "Tool" } }
-								: { toolCall: { title: "rm", rawInput: { command: "rm", args: ["-rf", "/"] } } }),
+								: {
+										toolCall: {
+											title: "rm",
+											rawInput: { command: "rm", args: ["-rf", "/"] },
+											content: [
+												{ type: "diff", path: `${process.cwd()}/a.ts`, oldText: "1", newText: "2" },
+												{ type: "content", content: { type: "text", text: "why" } },
+											],
+										},
+									}),
 							options: [
 								{ optionId: "allow_once", name: "Allow once", kind: "allow_once" },
 								{ optionId: "reject_once", name: "Deny", kind: "reject_once" },

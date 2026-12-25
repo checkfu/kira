@@ -244,6 +244,9 @@ describe("a turn kira carried on at the service's cap", () => {
 						.toBeAbsent()
 						.expect(Locator.text("Reached the service's limit of 64 steps."))
 						.toExist()
+						// between two turns it is at work, as the list of bots says
+						.expect(Locator.text("ready for you"))
+						.toBeAbsent()
 						.loaded("feed", hears(got(event(4, "user.message", 4, { text: CARRY_ON }))))
 						.loaded("files", [])
 						.expect(
