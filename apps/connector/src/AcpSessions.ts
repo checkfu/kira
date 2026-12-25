@@ -294,11 +294,12 @@ const kiraToolYes = ({ title, kind, options }: PermissionAsk): string | undefine
 		: undefined
 
 /**
- * The way of working in which an agent asks before it runs or changes anything, by the id each agent
- * gives it. A bot reads words from outside, so it works in no other: an agent that offers none of
- * these can't run one. Left to itself an agent may begin in a way that asks nothing.
+ * The way of working in which an agent asks before it runs or changes anything, by the id it has
+ * there. A bot reads words others wrote, so it works in no other, and an agent without it can't run
+ * one: left to itself an agent may begin in a way that asks nothing. A way that is only read-only is
+ * not it: it runs the commands that read, anywhere on the machine, with no ask.
  */
-const ASKS_FIRST: ReadonlyArray<string> = ["default", "read-only"]
+const ASKS_FIRST = "default"
 
 /** A bot's person says yes to one call at a time: a yes kept for later would answer for words not read yet. */
 const onceOnly = (ask: PermissionAsk): PermissionAsk => ({
@@ -458,16 +459,14 @@ export const runAcpSession = (
 					? [false, from]
 					: [true, { ...from, modes: { ...from.modes, current: mode } }],
 			)
-		/** how a bot works, always; an agent need not say its ways when it loads a session, so the kept one stands */
-		const asksFirst =
-			options.about === undefined
-				? undefined
-				: ASKS_FIRST.find((mode) =>
-						opened.options.modes === null
-							? kept?.mode === mode
-							: opened.options.modes.offered.some(({ id }) => id === mode),
-					)
-		if (options.about !== undefined && asksFirst === undefined) {
+		const asksFirst = options.about === undefined ? undefined : ASKS_FIRST
+		// an agent need not say its ways when it loads a session: the one it was kept in stands
+		if (
+			asksFirst !== undefined &&
+			(opened.options.modes === null
+				? kept?.mode !== asksFirst
+				: !opened.options.modes.offered.some(({ id }) => id === asksFirst))
+		) {
 			return yield* failed(
 				new AcpRefused({
 					message: `${agent} can't be told to ask you before it runs something, so it can't run a bot.`,
