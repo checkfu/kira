@@ -1,15 +1,55 @@
-import { MachineAgent } from "@kira/wire/MachineApi"
+import type { MachineAgent } from "@kira/wire/MachineApi"
 import * as Config from "effect/Config"
 import * as Effect from "effect/Effect"
 import * as FileSystem from "effect/FileSystem"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
+import { homedir } from "node:os"
 import { delimiter, dirname, join } from "node:path"
 import { keptPath } from "./SignIn.ts"
 
 // The agents a machine runs, each by the command that starts it speaking the protocol. They are
 // kept in the machine's own file beside its sign-in: the usual ones until its owner keeps a
 // list, and exactly their list after.
+
+/**
+ * An agent as it is kept here: beside what kira is shown, what is set for it when it starts, as for a
+ * second account of the same agent. Those values may be keys: they are given to the agent and to
+ * nothing else, and only `shownAgent` makes what is said of one to kira.
+ */
+export const KeptAgent = Schema.Struct({
+	id: Schema.String,
+	name: Schema.String,
+	command: Schema.String,
+	env: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
+})
+export type KeptAgent = typeof KeptAgent.Type
+
+/** An agent as kira is shown it: the names of what is set for it, and none of the values. */
+export const shownAgent = ({ id, name, command, env }: KeptAgent): MachineAgent => ({
+	id,
+	name,
+	command,
+	...(env === undefined ? {} : { variables: Object.keys(env) }),
+})
+
+/**
+ * The list its owner sent from kira, each with what is set for it here. What is set was given for one
+ * command, so it goes to no other. One that is sent as having something set which is not here any more
+ * is left out: it would start on another account.
+ */
+export const withWhatIsSet = (
+	sent: ReadonlyArray<MachineAgent>,
+	kept: ReadonlyArray<KeptAgent>,
+): ReadonlyArray<KeptAgent> =>
+	sent.flatMap(({ id, name, command, variables = [] }) => {
+		const env = kept.find((each) => each.id === id && each.command === command)?.env
+		return env !== undefined
+			? [{ id, name, command, env }]
+			: variables.length > 0
+				? []
+				: [{ id, name, command }]
+	})
 
 /** Where the agents are kept: `agents.json`, beside the sign-in. */
 const agentsPath = () => join(dirname(keptPath()), "agents.json")
@@ -18,7 +58,7 @@ const agentsPath = () => join(dirname(keptPath()), "agents.json")
  * The usual agents, offered until its owner keeps a list. Each command is the one the protocol's
  * registry, or the tool's own documentation, gives for speaking it over stdio.
  */
-const AGENT_PRESETS: ReadonlyArray<MachineAgent> = [
+const AGENT_PRESETS: ReadonlyArray<KeptAgent> = [
 	{ id: "claude", name: "Claude Code", command: "npx -y @agentclientprotocol/claude-agent-acp" },
 	{ id: "codex", name: "Codex", command: "npx -y @agentclientprotocol/codex-acp" },
 	{ id: "gemini", name: "Gemini CLI", command: "gemini --acp" },
@@ -30,7 +70,7 @@ const AGENT_PRESETS: ReadonlyArray<MachineAgent> = [
 ]
 
 /** The agents file as kept: a list of the machine's agents. */
-const Kept = Schema.fromJsonString(Schema.Array(MachineAgent))
+const Kept = Schema.fromJsonString(Schema.Array(KeptAgent))
 
 const readKept = Effect.gen(function* () {
 	const files = yield* FileSystem.FileSystem
@@ -72,9 +112,100 @@ export const readAgents = Effect.gen(function* () {
 		: yield* Effect.filter(AGENT_PRESETS, (agent) => isInstalled(agent.command))
 })
 
-export const writeAgents = (agents: ReadonlyArray<MachineAgent>) =>
+/** Keeps the list, in a file only this account can read, whole or not at all. */
+export const writeAgents = (agents: ReadonlyArray<KeptAgent>) =>
 	Effect.gen(function* () {
 		const files = yield* FileSystem.FileSystem
-		yield* files.makeDirectory(dirname(agentsPath()), { recursive: true })
-		yield* files.writeFileString(agentsPath(), `${JSON.stringify(agents, null, "\t")}\n`)
+		const path = agentsPath()
+		const next = `${path}.new`
+		yield* files.makeDirectory(dirname(path), { recursive: true, mode: 0o700 })
+		yield* files.writeFileString(next, `${JSON.stringify(agents, null, "\t")}\n`, { mode: 0o600 })
+		yield* files.chmod(next, 0o600)
+		yield* files.rename(next, path)
+	})
+
+/** Why an agent was not added. */
+export class AgentNotAdded extends Schema.TaggedErrorClass<AgentNotAdded>()("AgentNotAdded", {
+	message: Schema.String,
+}) {}
+
+const VARIABLE = /^[A-Za-z_]\w*$/u
+
+/** An id from a name that none of these has. */
+const idFor = (name: string, taken: ReadonlyArray<string>): string => {
+	const plain =
+		name
+			.toLowerCase()
+			.replaceAll(/[^a-z0-9]+/gu, "-")
+			.replaceAll(/^-|-$/gu, "") || "agent"
+	let id = plain
+	for (let next = 2; taken.includes(id); next += 1) {
+		id = `${plain}-${next}`
+	}
+	return id
+}
+
+/** What is typed for a folder in the home folder, which only a shell would read so. */
+const whole = (value: string) =>
+	value === "~" || value.startsWith("~/") ? join(homedir(), value.slice(1)) : value
+
+/** An agent as its owner adds it at the machine. */
+export interface Adding {
+	readonly name: string
+	/** the command of one that is here, or a usual one, by its id; or a command of its own */
+	readonly runs:
+		| { readonly _tag: "Like"; readonly id: string }
+		| { readonly _tag: "Command"; readonly command: string }
+	readonly env: ReadonlyArray<readonly [name: string, value: string]>
+}
+
+/** Adds an agent beside those here, with what is set for it: a second account of one, for example. */
+export const addAgent = ({ name: typed, runs, env }: Adding) =>
+	Effect.gen(function* () {
+		const no = (message: string) => new AgentNotAdded({ message })
+		const here = yield* readAgents
+		const name = typed.trim()
+		if (name === "" || name.length > 80) {
+			return yield* no("Give the agent a name of 80 letters or fewer.")
+		}
+		if (here.some((each) => each.name === name)) {
+			return yield* no(
+				`There is an agent called "${name}" here already. Give this one another name.`,
+			)
+		}
+		const wrong = env.find(([variable]) => !VARIABLE.test(variable) || variable.startsWith("KIRA_"))
+		if (wrong !== undefined) {
+			return yield* no(`"${wrong[0]}" can't be set for an agent. Nothing was kept.`)
+		}
+		const command =
+			runs._tag === "Command"
+				? runs.command.trim()
+				: [...here, ...AGENT_PRESETS].find(({ id }) => id === runs.id)?.command
+		if (
+			command === undefined ||
+			command === "" ||
+			command.length > 400 ||
+			/\p{Cc}/u.test(command)
+		) {
+			return yield* no(
+				runs._tag === "Like"
+					? `There is no agent "${runs.id}" here. bun connector agent list shows them.`
+					: "The command is one line of 400 letters or fewer.",
+			)
+		}
+		const added: KeptAgent = {
+			id: idFor(
+				name,
+				here.map(({ id }) => id),
+			),
+			name,
+			command,
+			...(env.length === 0
+				? {}
+				: { env: Object.fromEntries(env.map(([key, value]) => [key, whole(value)])) }),
+		}
+		yield* writeAgents([...here, added]).pipe(
+			Effect.mapError(() => no(`Could not write ${agentsPath()}.`)),
+		)
+		return shownAgent(added)
 	})
