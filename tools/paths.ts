@@ -610,7 +610,7 @@ const PATHS: ReadonlyArray<Path> = [
 			await dialog.getByRole("button", { name: "Open", exact: true }).click()
 			await page.waitForURL(/\/design\/doc_/u)
 			await seen(page.locator("[data-plane] [data-kind][data-name='Checkout']"))
-			await page.getByRole("button", { name: "Comments", exact: true }).click()
+			await page.getByRole("button", { name: "Comments 1", exact: true }).click()
 			await seen(page.getByText("Opened from Shop.abc: 1 page, 1 layer"))
 		},
 	},
