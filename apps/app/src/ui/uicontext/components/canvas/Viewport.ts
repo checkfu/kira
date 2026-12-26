@@ -712,7 +712,12 @@ export const Track = /* @__PURE__ */ Mount.makeStream(
 							return
 						}
 						if (!node.contains(document.activeElement) && !hovered && worksControl(e.key)) {
-							return
+							const leaving = e.key === "Tab" && node.getAttribute("data-selected") === "0"
+							if (focus() !== "nothing" || leaving) {
+								return
+							}
+							// no control has it to work, as when words were just ended: the canvas takes the focus
+							node.focus({ preventScroll: true })
 						}
 						if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === "v") {
 							clearTimeout(pasting)

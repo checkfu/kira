@@ -1159,6 +1159,17 @@ const lineChange = (index: SceneIndex, line: Shape, drag: LineDrag): CanvasChang
 /** What Alt draws from its middle: everything with a box. A line's ends and a text's start stay where they were pressed. */
 const fromMiddle = (kind: string) => kind !== "line" && kind !== "arrow" && kind !== "text"
 
+/** A place no shape on the board was placed at: this one, or the next down and to the right. */
+const clearOf = (shapes: ReadonlyArray<Shape>, at: Point): Point =>
+	shapes.some(
+		(s) =>
+			Math.abs(s.y + s.h / 2 - at.y) < 10 &&
+			// a text starts where it was placed, and grows from there
+			Math.abs((s.kind === "text" ? s.x : s.x + s.w / 2) - at.x) < 10,
+	)
+		? clearOf(shapes, { x: at.x + 20, y: at.y + 20 })
+		: at
+
 /** The box of the shape on the draw: from corner to corner, or about the pressed point. */
 export const creatingBox = (g: Extract<Gesture, { readonly _tag: "Creating" }>): Box =>
 	boxFromPoints(
@@ -4381,6 +4392,52 @@ const step = (
 			if (g._tag !== "Idle") {
 				return none
 			}
+			// Enter with a tool that a click places something with places it in the middle of the view, clear
+			// of what was placed there before; a line needs two places, so its tool waits for the pointer
+			const placing = props.tool ?? "select"
+			if (
+				shortcut === "enter" &&
+				edit &&
+				!message.repeat &&
+				editTools.has(placing) &&
+				isShapeKind(placing) &&
+				placing !== "line" &&
+				placing !== "arrow"
+			) {
+				const at = clearOf(props.shapes, {
+					x: Math.round(view.x + view.w / 2),
+					y: Math.round(view.y + view.h / 2),
+				})
+				const pressed: CanvasViewportModel = {
+					...m,
+					gesture: {
+						_tag: "Creating",
+						kind: placing,
+						start: at,
+						current: at,
+						centred: false,
+						from: null,
+						to: null,
+					},
+				}
+				const { x, y } = toScreen(m.camera, at)
+				return reduce(
+					props,
+					pressed,
+					CanvasViewportMessage.ReleasedPointer({ x, y, shift: false, alt: false, mod: false }),
+				)
+			}
+			// with nothing picked it picks the first, and Tab goes on from there
+			if (shortcut === "enter" && placing === "select" && ids.length === 0) {
+				const first = (index.children.get(m.scope) ?? []).find(
+					(s) => !isHidden(index, s) && !isLocked(index, s),
+				)
+				if (first === undefined) {
+					return none
+				}
+				const seen = seeing(m, boundsOf(index, first))
+				return { ...seen, events: [requestSelect([first.id]), ...seen.events] }
+			}
 			// Enter on one picked bare shape starts its words, as a double-click on it does
 			if (shortcut === "enter" && ids.length === 1) {
 				const shape = index.byId.get(ids[0] ?? "")
@@ -4539,7 +4596,11 @@ const step = (
 					return none
 				}
 				const next = siblings[(at + (message.shift ? -1 : 1) + siblings.length) % siblings.length]
-				return next === undefined ? none : { model: m, events: [requestSelect([next.id])] }
+				if (next === undefined) {
+					return none
+				}
+				const seen = seeing(m, boundsOf(index, next))
+				return { ...seen, events: [requestSelect([next.id]), ...seen.events] }
 			}
 			if (!edit) {
 				const tool = keysFor(props)[shortcut]
