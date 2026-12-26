@@ -1,3 +1,4 @@
+import { modelName } from "@kira/board/CarryOn"
 import { rowOf } from "@kira/board/ModelProviders"
 import { UiRpc } from "effect/ui"
 import { Effect, Option, Schema } from "effect"
@@ -259,15 +260,8 @@ export const modelProvider = (id: string): string | null => {
  */
 export const modelLabel = (id: string) => {
 	const parts = id.split("/")
-	const name = parts.at(-1) ?? id
-	const words = name
-		.replaceAll(/(\d)-(\d)/gu, "$1.$2")
-		.split("-")
-		.map((word) => (word === "gpt" ? "GPT" : word.charAt(0).toUpperCase() + word.slice(1)))
-	const shown =
-		words[0] === "GPT" && words[1] !== undefined ? [`GPT-${words[1]}`, ...words.slice(2)] : words
 	const route = parts.length > 1 ? parts[0] : undefined
 	return route === undefined
-		? shown.join(" ")
-		: `${shown.join(" ")} · ${PROVIDER_NAMES.get(route) ?? route}`
+		? modelName(id)
+		: `${modelName(id)} · ${PROVIDER_NAMES.get(route) ?? route}`
 }

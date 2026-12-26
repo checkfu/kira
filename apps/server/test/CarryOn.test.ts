@@ -231,7 +231,7 @@ describe("a turn that ended at the service's cap", () => {
 				assert.include(blocks[1]?.text ?? "", "Hello Bingo")
 				const shown = codeEventOf({ id: "m", seq: 135, type: "user.message", content: blocks })
 				assert.strictEqual(shown.text, WENT_OVER)
-				assert.strictEqual(shown.kira?.line, "a didn't answer. On b for an hour")
+				assert.strictEqual(shown.kira?.line, "A didn't answer. On B for an hour")
 				const since = host([IDLE, FAILING], [said(140, "Never mind"), said(10, "Hello Bingo")])
 				yield* (yield* client(since.layer)).goOnWith("sesn_1", 134, move)
 				assert.lengthOf(since.posts, 0)

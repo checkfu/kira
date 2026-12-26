@@ -1,6 +1,6 @@
 import { lookingOf, lookingSource } from "../Looking.ts"
 import type { HelperSet, HelperShown, HelperState } from "@kira/board/BotHelpers"
-import { shortModel } from "@kira/board/CarryOn"
+import { modelName } from "@kira/board/CarryOn"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { UiSchema } from "effect/ui"
@@ -150,7 +150,7 @@ export const HelperCards = Html.component({
 										h.a
 											.attrs({ href: botChatHref(helper.chat), ...sx(styles.hint) })
 											.children(
-												`${helperWords(helper.state)}${helper.model === null ? "" : ` · on ${shortModel(helper.model)}`} · read its run`,
+												`${helperWords(helper.state)}${helper.model === null ? "" : ` · on ${modelName(helper.model)}`} · read its run`,
 											),
 									),
 							),

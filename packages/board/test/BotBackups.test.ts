@@ -176,7 +176,7 @@ describe("a model that gave out", () => {
 
 	it("is said in a line that is kira's, not a person's", () => {
 		const kira = backupNote({ was: "house/claude-a", model: "house/claude-b" })
-		assert.strictEqual(kira.line, "claude-a didn't answer. On claude-b for an hour")
+		assert.strictEqual(kira.line, "Claude A didn't answer. On Claude B for an hour")
 		assert.isTrue(isCarryOn({ text: WENT_OVER, kira }))
 	})
 })

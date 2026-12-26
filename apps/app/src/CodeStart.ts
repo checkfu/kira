@@ -80,6 +80,7 @@ import {
 } from "./ui/uicontext/components/domain/Outcome.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
+import { namedApart } from "./MachineNames.ts"
 import { stillOpen } from "./StillOpen.ts"
 
 /** What a session on the agent service costs, said beside what it shares: no price, only whose key. */
@@ -109,7 +110,12 @@ export const remadeWords = (at: number, now: number | null): string => {
 /** The "Runs on" choice that is no machine. */
 const HOST = "host"
 
-type Mine = { readonly id: string; readonly name: string; readonly online: boolean }
+type Mine = {
+	readonly id: string
+	readonly name: string
+	readonly online: boolean
+	readonly connectedAt: number
+}
 
 /**
  * Where a person said a session runs: nowhere yet (the host when there is one, else their first
@@ -427,13 +433,9 @@ const WhereToggle = <M>(
 			key: "machine",
 			title: "Runs on",
 			value: options.machine.id,
-			among: options.machines.flatMap(({ id, name, online: here }) =>
-				here
-					? [{ id, name }]
-					: id === options.machine?.id
-						? [{ id, name: `${name} (offline)` }]
-						: [],
-			),
+			among: namedApart(
+				options.machines.filter(({ id, online: here }) => here || id === options.machine?.id),
+			).map(({ id, name, online: here }) => ({ id, name: here ? name : `${name} (offline)` })),
 			only: (name) => `On ${name}`,
 			picked: options.picked,
 		})
@@ -777,7 +779,7 @@ export const mineOf = (queries: {
 	const me = Option.getOrUndefined(stillOpen(queries.me))
 	return Option.getOrElse(stillOpen(queries.machines), () => [])
 		.filter((machine) => machine.owner === me?.email)
-		.map(({ id, name, online }) => ({ id, name, online }))
+		.map(({ id, name, online, connectedAt }) => ({ id, name, online, connectedAt }))
 }
 
 /** The models the host can run; none while unread, or when no host is set up. */
