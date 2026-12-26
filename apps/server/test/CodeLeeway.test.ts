@@ -7,7 +7,7 @@ import { Deferred, Effect, Fiber } from "effect"
 import { memory } from "../../../packages/board/test/sqlite.ts"
 import { CheckfuError } from "../src/Checkfu.ts"
 import type { Checkfu } from "../src/Checkfu.ts"
-import { moveLeeway, moveModel, withLeeway } from "../src/CodeLeeway.ts"
+import { isHeldBack, moveLeeway, moveModel, withLeeway } from "../src/CodeLeeway.ts"
 import { sendNext } from "../src/CodeWaitingSend.ts"
 
 // What a session may do is what its person said last, on the board and at the host, whatever the host
@@ -43,7 +43,10 @@ const setUp = (
 	/** the model changes answered so, in turn, and the model the host has it on */
 	const models: Array<Answer> = []
 	const on = { model: "m" }
-	const plain: Pick<Checkfu, "allow" | "runOn" | "tellContext" | "message" | "credentials"> = {
+	const plain: Pick<
+		Checkfu,
+		"allow" | "runOn" | "tellContext" | "message" | "carryOn" | "credentials"
+	> = {
 		credentials: () => Effect.succeed([]),
 		allow: (_run, may) =>
 			Effect.gen(function* () {
@@ -81,6 +84,10 @@ const setUp = (
 			Effect.sync(() => {
 				heard.push(`${text}, as ${at.host}`)
 				return "asked"
+			}),
+		carryOn: () =>
+			Effect.sync(() => {
+				heard.push(`carried on, as ${at.host} on ${on.model}`)
 			}),
 	}
 	const host = withLeeway(board, plain)
@@ -184,6 +191,35 @@ describe("what a session may do by itself", () => {
 			answers.push(404)
 			yield* host.message(RUN, "Go")
 			assert.strictEqual(heard.length, 1)
+		}),
+	)
+})
+
+// SEEN on a stage: a model picked while a session was carried on by itself, turn after turn, held for
+// none of those turns; what it may do without asking came the same way
+describe("a session carried on after a turn that ended at the service's cap", () => {
+	it.effect("goes on with what its person said during that turn", () =>
+		Effect.gen(function* () {
+			const seen = setUp("works", "working")
+			yield* seen.pick("asks_first")
+			yield* moveModel(seen.board, seen.host, SESSION, "m2")
+			assert.strictEqual(seen.at.host, "works")
+			yield* seen.host.carryOn(RUN, 1)
+			assert.deepStrictEqual(seen.heard, ["carried on, as asks_first on m2"])
+			assert.deepStrictEqual(seen.now(), ["asks_first", null])
+		}),
+	)
+
+	it.effect("does not go on while the service has not made the change, and does once it has", () =>
+		Effect.gen(function* () {
+			const seen = setUp("works", "working")
+			yield* seen.pick("asks_first")
+			seen.answers.push(400, "lost")
+			assert.isTrue(isHeldBack(yield* Effect.flip(seen.host.carryOn(RUN, 1))))
+			assert.isTrue(isHeldBack(yield* Effect.flip(seen.host.carryOn(RUN, 1))))
+			assert.deepStrictEqual(seen.heard, [])
+			yield* seen.host.carryOn(RUN, 1)
+			assert.deepStrictEqual(seen.heard, ["carried on, as asks_first on m"])
 		}),
 	)
 })
