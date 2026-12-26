@@ -50,7 +50,7 @@ import {
 	unsavedKey,
 	unsavedOf,
 } from "../UnsavedText.ts"
-import { botChatHref } from "../routes.ts"
+import { botChatHref, botSettingsHref } from "../routes.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { FormField, Input, Select, Textarea } from "../ui/uicontext/components/FormControls.ts"
 import { ConfirmDialog } from "../ui/uicontext/components/Dialog.ts"
@@ -740,7 +740,11 @@ export const Watches = Html.component({
 												h.p
 													.attrs(sx(part.hint))
 													.children(
-														`${h.props.name} has no app with such a tool yet: connect one, or take one the workspace has, further up this page.`,
+														`${h.props.name} has no app with such a tool yet: connect one, or take one the workspace has, in `,
+														h.a
+															.attrs({ href: botSettingsHref(h.props.bot, "may-use") })
+															.children("its settings"),
+														".",
 													),
 											]
 										: watchedAppFields(h, {
