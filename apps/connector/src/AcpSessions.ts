@@ -349,6 +349,9 @@ const BEAT = "150 millis"
 /** How long an agent asked to stop has to leave its turn before it is said to be still at work. */
 const STOPS_WITHIN = "3 seconds"
 
+/** How long an agent whose session ends has to say the last of its turn before its process is ended. */
+const LAST_WORDS = "2 seconds"
+
 /** How often a reply being written is written down: the most of it that a computer's sudden end takes. */
 const REPLY_KEPT = "1 second"
 
@@ -761,20 +764,24 @@ export const runAcpSession = (
 		yield* checkpoint(seed)
 		let refused = false
 		const sendEvents = (events: ReadonlyArray<CodeEvent>) => {
+			if (refused || events.length === 0) {
+				return Effect.void
+			}
+			const was = turning
 			turning = events.reduce(turningAfter, turning)
-			return refused || events.length === 0
-				? Effect.void
-				: uploadFeed(options.session, events, options.said, checkpoint).pipe(
-						Effect.catch((error) =>
-							Effect.gen(function* () {
-								refused = true
-								yield* log(`Could not deliver the session feed. ${error.message}`)
-								if (yield* markEnded(error.message)) {
-									yield* connection.kill
-								}
-							}),
-						),
-					)
+			return uploadFeed(options.session, events, options.said, checkpoint).pipe(
+				Effect.catch((error) =>
+					Effect.gen(function* () {
+						refused = true
+						// kira took no word of how it ended: that is still to be said, and what it had come to
+						turning = was
+						yield* log(`Could not deliver the session feed. ${error.message}`)
+						if (yield* markEnded(error.message)) {
+							yield* connection.kill
+						}
+					}),
+				),
+			)
 		}
 		if (wasTurning) {
 			yield* sendEvents([
@@ -862,7 +869,7 @@ export const runAcpSession = (
 		const keepReply = ordered(
 			Effect.suspend(() => {
 				const written = previewOf(feed.unsaid())
-				if (written === reply) {
+				if (refused || written === reply) {
 					return Effect.void
 				}
 				reply = written
@@ -1016,7 +1023,9 @@ export const runAcpSession = (
 				}
 				untold = undefined
 				// everything the agent said in the turn is said before the end, never after
-				yield* said(() => feed.ended(how.success.why, how.success.spent))
+				// one ended by its person was cut short, whatever its agent calls that
+				const over = (yield* Ref.get(phase))._tag === "Ended"
+				yield* said(() => feed.ended(over ? "interrupted" : how.success.why, how.success.spent))
 				yield* clearWriting
 				if (refused) {
 					return
@@ -1110,7 +1119,14 @@ export const runAcpSession = (
 						}
 						const last = yield* Ref.get(phase)
 						const failure = last._tag === "Ended" ? last.failure : null
-						yield* said(() => (failure === null ? [] : feed.died(failure)))
+						// ended at work by its person, and it did not say the end of its turn itself
+						yield* said(() =>
+							failure !== null
+								? feed.died(failure)
+								: turning
+									? feed.ended("interrupted", null)
+									: [],
+						)
 						yield* clearWriting
 						yield* options.told("ended")
 						yield* Deferred.succeed(
@@ -1185,7 +1201,7 @@ export const runAcpSession = (
 				}),
 			)
 
-		const cancel = (end: boolean) =>
+		const cancelled = (end: boolean) =>
 			ordered(
 				Effect.gen(function* () {
 					const current = yield* Ref.get(phase)
@@ -1210,11 +1226,20 @@ export const runAcpSession = (
 					}
 					// asked again when its person presses Stop again: it may not have heard the first
 					yield* connection.cancel(sessionId)
-					if (end) {
-						yield* connection.kill
-					}
 				}),
 			)
+		// outside of the order of what is said, as the end of its turn is said in it
+		const end = cancelled(true).pipe(
+			Effect.andThen(
+				// written down first, for where kira takes none of it. Neither holds up the end of the process
+				keepReply.pipe(
+					Effect.andThen(Fiber.await(turns)),
+					Effect.timeout(LAST_WORDS),
+					Effect.ignore,
+				),
+			),
+			Effect.andThen(connection.kill),
+		)
 		if (waits.length > 0) {
 			yield* move(() => ({ _tag: "Turning" }))
 			yield* Queue.offerAll(waiting, waits)
@@ -1284,7 +1309,7 @@ export const runAcpSession = (
 					return came
 				}),
 			pick: (key, option) => Effect.map(answer({ key, option }), (taken) => taken === true),
-			stop: cancel(false),
+			stop: cancelled(false),
 			atRest: (work) => resting.withPermitsIfAvailable(1)(work),
 			setMode: (mode) =>
 				asksFirst !== undefined && mode !== asksFirst
@@ -1323,7 +1348,7 @@ export const runAcpSession = (
 					),
 				),
 			options: Ref.get(offered),
-			end: cancel(true),
+			end,
 			exited: Deferred.await(exited),
 		}
 

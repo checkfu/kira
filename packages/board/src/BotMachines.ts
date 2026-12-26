@@ -26,11 +26,12 @@ import { Email } from "./Values.ts"
  * machine, `h` and `b` its bot. Every way of ending it ends this at once: the machine revoked, the bot
  * retired or paused or moved, the conversation put away, its person removed.
  */
-const OPEN = `s.bot IS NOT NULL AND s.machine IS NOT NULL AND s.archived = 0 AND s.failure IS NULL
+const HERE = `s.bot IS NOT NULL AND s.machine IS NOT NULL AND s.failure IS NULL
 	AND s.state IS NOT 'ended' AND m.revoked_at IS NULL AND m.owner = s.owner
 	AND b.connected = 1 AND b.paused = 0 AND b.owner = s.owner AND NOT ${USED_BY_OTHERS}
 	AND json_extract(h.engine, '$.machine') = s.machine AND json_extract(h.engine, '$.tool') = s.agent
 	AND ${DOES_WORK("s.owner")}`
+const OPEN = `${HERE} AND s.archived = 0`
 const FROM = `code_sessions s JOIN machines m ON m.id = s.machine
 	JOIN hosted_bots h ON h.bot = s.bot JOIN bots b ON b.id = s.bot`
 
@@ -45,6 +46,11 @@ const CLOSED = "Its bot no longer runs there. Try again to start it where the bo
 export const MACHINE_AWAY = "its machine was away"
 /** Why a time whose conversation never began did not run, when its bot was moved or its machine disconnected first. */
 const NO_LONGER_THERE = "its bot no longer ran on that machine"
+/** Whether a turn is over with this: one that rests on its person's yes is not. */
+const restsAt = ({ type, text }: CodeEvent): boolean =>
+	type === "session.status_terminated" ||
+	(type === "session.status_idle" && text !== "requires_action")
+
 /** Why a turn ended short of its answer, where the agent said nothing of it. */
 const CUT_OFF = "The connector on its machine was started again in the middle of it."
 const STOPPED_THERE = "It ended on that machine before it was done."
@@ -184,6 +190,24 @@ export const makeBotMachines = (sql: Sql, beat: () => void) => {
 			chat,
 			machine,
 		)[0]
+
+	/**
+	 * Whether a conversation was put away with a turn at work that its machine has not said the end of:
+	 * it may still say that. Nothing of one put away at rest.
+	 */
+	const endsYet = (chat: string, machine: string): boolean => {
+		const [stands] = rows(
+			sql,
+			Schema.Struct({ payload: Schema.fromJsonString(CodeEvent) }),
+			`SELECT e.payload FROM session_events e WHERE e.session = ?1
+				AND e.type IN ('user.message', 'session.status_running', 'session.status_idle', 'session.status_terminated')
+				AND EXISTS (SELECT 1 FROM ${FROM} WHERE s.id = ?1 AND s.machine = ?2 AND s.archived = 1 AND ${HERE})
+			ORDER BY e.seq DESC LIMIT 1`,
+			chat,
+			machine,
+		)
+		return stands !== undefined && !restsAt(stands.payload)
+	}
 
 	return {
 		engine,
@@ -398,7 +422,9 @@ export const makeBotMachines = (sql: Sql, beat: () => void) => {
 
 		/** What its agent said, as its machine says it. */
 		said: (chat: string, machine: string, events: ReadonlyArray<CodeEvent>): void => {
-			if (open(chat, machine) === undefined) {
+			// whole or not at all: the connector counts what is taken as kept, so what was cut from it would
+			// be lost, and a turn its person had left waiting may have begun there while it was away
+			if (open(chat, machine) === undefined && !endsYet(chat, machine)) {
 				throw refusal("NotFound", "This bot does not run on this machine now.")
 			}
 			keepEvents(sql, chat, events)

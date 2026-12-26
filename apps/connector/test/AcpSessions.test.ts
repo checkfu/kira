@@ -917,6 +917,57 @@ describe("a session's runner", () => {
 		)
 	}, 60_000)
 
+	// SEEN: a bot's chat archived at work read "Stopped after 0s" with none of what it had been saying
+	it("what the agent had written is said as its session is ended, and not again when it is taken up", async () => {
+		const ended = world("slow", null, 60_000)
+		await run(
+			Effect.gen(function* () {
+				const runner = yield* runAcpSession(yield* ended.make)
+				yield* runner.say("a long one")
+				yield* until(() => ended.previews.length > 0, "it writes")
+				yield* runner.say("one that waits")
+				yield* runner.end
+				yield* runner.exited
+			}),
+		)
+		assert.deepStrictEqual(
+			ended.events
+				.filter(({ type }) => type !== "session.status_running")
+				.map((event) => [event.type, event.text]),
+			[
+				["user.message", "a long one"],
+				["agent.message", "heard a long one"],
+				["session.status_idle", "interrupted"],
+			],
+		)
+		const kept = ended.written.at(-1) ?? assert.fail("nothing kept")
+		assert.isFalse(kept.turning)
+		assert.isUndefined(kept.reply)
+	}, 60_000)
+
+	it("what kira takes no more is kept, and said when its session is taken up again", async () => {
+		const ended = world("slow", null, 60_000)
+		let away = false
+		await run(
+			Effect.gen(function* () {
+				const options = yield* ended.make
+				const runner = yield* runAcpSession({
+					...options,
+					said: (events) =>
+						away ? Effect.fail({ message: "it is not here now" }) : options.said(events),
+				})
+				yield* runner.say("a long one")
+				yield* until(() => ended.previews.length > 0, "it writes")
+				away = true
+				yield* runner.end
+				yield* runner.exited
+			}),
+		)
+		const kept = ended.written.at(-1) ?? assert.fail("nothing kept")
+		assert.isTrue(kept.turning)
+		assert.strictEqual(kept.reply, "heard a long one")
+	}, 60_000)
+
 	it("what the agent had written is said too where the agent can't be started again", async () => {
 		const back = world(
 			"load",
