@@ -116,20 +116,25 @@ const WHENS = [
 ] as const
 const When = Schema.Literals(["message", "event", "webhook", "page", "app"])
 
-/** What starts the watch, as the form says it so far. */
-interface StartTyped {
-	readonly when: typeof When.Type
-	readonly phrase: string
-	readonly page: string
-	readonly pick: string
-	readonly app: AppPicked
-}
+const Draft = Schema.Struct({
+	prompt: Schema.String,
+	phrase: Schema.String,
+	filters: Schema.String,
+	page: Schema.String,
+	pick: Schema.String.pipe(Schema.withDecodingDefaultKey(Effect.succeed(""))),
+	app: AppPicked.pipe(Schema.withDecodingDefaultKey(Effect.succeed(NO_APP))),
+})
+type Draft = typeof Draft.Type
+const EMPTY: Draft = { prompt: "", phrase: "", filters: "", page: "", pick: "", app: NO_APP }
 
 /**
  * Whether the form says what starts the watch: a phrase, a page's address, all an app is asked
  * (`call`), or a kind that needs none of them.
  */
-const startsOn = (model: StartTyped, call: AppCall | undefined): boolean => {
+const startsOn = (
+	model: Draft & { readonly when: typeof When.Type },
+	call: AppCall | undefined,
+): boolean => {
 	switch (model.when) {
 		case "message":
 			return model.phrase.trim().length >= 2
@@ -143,15 +148,15 @@ const startsOn = (model: StartTyped, call: AppCall | undefined): boolean => {
 	}
 }
 
-/** Whether anything typed in the form would be lost with it. */
-const holdsWords = (model: StartTyped & { readonly prompt: string }): boolean =>
+const firstTyped = (model: Draft) =>
 	[
 		model.prompt,
 		model.phrase,
+		model.filters,
 		model.page,
 		model.pick,
-		...(model.when === "app" ? Object.values(model.app.given) : []),
-	].some((text) => text.trim() !== "")
+		...Object.values(model.app.given),
+	].find((text) => text !== "") ?? ""
 
 /** The bot's apps a watch can ask, as far as they are read: none before that. */
 const appsRead = (
@@ -166,15 +171,15 @@ const appsRead = (
 	)
 
 /** What Discard let go of, until it is typed over, set, or brought back with Undo. */
-const LetGo = Schema.Union([Kept, Schema.TaggedStruct("Discarded", { prompt: Schema.String })])
+const LetGo = Schema.Union([Kept, Schema.TaggedStruct("Discarded", { draft: Draft })])
 
 const WatchesMessage = UiSchema.TaggedEnum({
 	TypedPrompt: { value: Schema.String },
 	/** what to do, typed before a reload and not set: the form's again */
 	RestoredPrompt: { text: Schema.String },
-	/** Discard: what to do, typed and not set, is let go of */
-	DiscardedPrompt: {},
-	/** Undo, after Discard: what to do is the form's again */
+	/** Discard the unsaved watch */
+	DiscardedDraft: {},
+	/** Restore the discarded watch */
 	UndidDiscard: {},
 	TypedPhrase: { value: Schema.String },
 	PickedWhen: { value: When },
@@ -216,9 +221,8 @@ const WatchesMessage = UiSchema.TaggedEnum({
 	Left: {},
 })
 
-/** What to do, against nothing set: sent with Set watch, nothing asks while it is on its way. */
-const unsavedHere = (model: { readonly prompt: string; readonly asked: Asked }) =>
-	unsavedOf("", isBusy(model.asked) ? SENT : typedWords(model.prompt))
+const unsavedHere = (model: Draft & { readonly asked: Asked }) =>
+	unsavedOf("", isBusy(model.asked) ? SENT : typedWords(firstTyped(model)))
 
 const styles = stylex.create({
 	list: { display: "flex", flexDirection: "column", gap: 8, margin: 0, padding: 0 },
@@ -283,8 +287,7 @@ export const Watches = Html.component({
 	name: "BotWatches",
 	props: Schema.Struct({ bot: Schema.String, name: Schema.String }),
 	model: Schema.Struct({
-		prompt: Schema.String,
-		phrase: Schema.String,
+		...Draft.fields,
 		/** what starts a new watch: a message, something that happens in kira, a webhook, a
 		 * page that changed, or a connected app that answers something new */
 		when: When,
@@ -292,15 +295,10 @@ export const Watches = Html.component({
 		adding: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 		/** the event picked, and the `field = value` lines that narrow it, one to a line */
 		event: Schema.String,
-		filters: Schema.String,
 		/** a webhook address just made, shown this once, with the watch it is for */
 		address: Schema.NullOr(Schema.Struct({ id: Schema.String, text: Schema.String })),
 		/** a page's address, the words its lines must say, and how often it is read, in minutes */
-		page: Schema.String,
-		pick: Schema.String.pipe(Schema.withDecodingDefaultKey(Effect.succeed(""))),
 		every: Schema.Int.pipe(Schema.withDecodingDefaultKey(Effect.succeed(60))),
-		/** what a connected app is asked */
-		app: AppPicked.pipe(Schema.withDecodingDefaultKey(Effect.succeed(NO_APP))),
 		/** where a new watch runs */
 		runsIn: RunsIn,
 		/** the add on its way, or the last thing asked here that did not happen */
@@ -331,17 +329,12 @@ export const Watches = Html.component({
 	},
 }).make({
 	init: () => ({
-		prompt: "",
-		phrase: "",
+		...EMPTY,
 		when: "message",
 		adding: false,
 		event: "issue.created",
-		filters: "",
 		address: null,
-		page: "",
-		pick: "",
 		every: 60,
-		app: NO_APP,
 		runsIn: "conversation",
 		removing: null,
 		leaving: STAYING,
@@ -357,34 +350,46 @@ export const Watches = Html.component({
 		return WatchesMessage.match(message, {
 			TypedPrompt: ({ value }) => $.evolve({ prompt: value, letGo: KEPT }),
 			RestoredPrompt: ({ text }) => $.evolve({ prompt: text, letGo: KEPT }),
-			DiscardedPrompt: () =>
-				$.evolve({ prompt: "", letGo: { _tag: "Discarded", prompt: $.model.prompt } }),
+			DiscardedDraft: () => {
+				const { prompt, phrase, filters, page, pick, app } = $.model
+				return $.evolve({
+					...EMPTY,
+					letGo: { _tag: "Discarded", draft: { prompt, phrase, filters, page, pick, app } },
+				})
+			},
 			UndidDiscard: () =>
 				$.model.letGo._tag === "Discarded"
-					? $.evolve({ prompt: $.model.letGo.prompt, letGo: KEPT })
+					? $.evolve({ ...$.model.letGo.draft, letGo: KEPT })
 					: $.model,
-			TypedPhrase: ({ value }) => $.evolve({ phrase: value }),
-			PickedRunsIn: ({ value }) => $.evolve({ runsIn: value }),
-			PickedWhen: ({ value }) => $.evolve({ when: value }),
+			TypedPhrase: ({ value }) => $.evolve({ letGo: KEPT, phrase: value }),
+			PickedRunsIn: ({ value }) => $.evolve({ letGo: KEPT, runsIn: value }),
+			PickedWhen: ({ value }) => $.evolve({ letGo: KEPT, when: value }),
 			OpenedForm: () =>
-				$.evolve({ adding: true }).run(
+				$.evolve({ letGo: KEPT, adding: true }).run(
 					HtmlCommand.Focus.make({ ref: WhenField }).pipe(Command.asNoop),
 				),
 			ClosedForm: () =>
-				isBusy($.model.asked) || holdsWords($.model)
+				isBusy($.model.asked) || firstTyped($.model) !== ""
 					? $.model
-					: $.evolve({ adding: false, asked: withoutFailure($.model.asked), letGo: KEPT }),
-			PickedEvent: ({ value }) => $.evolve({ event: value }),
-			TypedFilters: ({ value }) => $.evolve({ filters: value }),
-			TypedPage: ({ value }) => $.evolve({ page: value }),
-			TypedPick: ({ value }) => $.evolve({ pick: value }),
+					: $.evolve({ letGo: KEPT, adding: false, asked: withoutFailure($.model.asked) }),
+			PickedEvent: ({ value }) => $.evolve({ letGo: KEPT, event: value }),
+			TypedFilters: ({ value }) => $.evolve({ letGo: KEPT, filters: value }),
+			TypedPage: ({ value }) => $.evolve({ letGo: KEPT, page: value }),
+			TypedPick: ({ value }) => $.evolve({ letGo: KEPT, pick: value }),
 			PickedEvery: ({ value }) =>
-				$.evolve({ every: PAGE_EVERY.find(([each]) => String(each) === value)?.[0] ?? 60 }),
-			PickedApp: ({ id }) => $.evolve({ app: { ...NO_APP, connection: id } }),
+				$.evolve({
+					letGo: KEPT,
+					every: PAGE_EVERY.find(([each]) => String(each) === value)?.[0] ?? 60,
+				}),
+			PickedApp: ({ id }) => $.evolve({ letGo: KEPT, app: { ...NO_APP, connection: id } }),
 			PickedTool: ({ name }) =>
-				$.evolve({ app: { ...NO_APP, connection: $.model.app.connection, tool: name } }),
+				$.evolve({
+					letGo: KEPT,
+					app: { ...NO_APP, connection: $.model.app.connection, tool: name },
+				}),
 			TypedGiven: ({ path, value }) =>
 				$.evolve({
+					letGo: KEPT,
 					app: { ...$.model.app, given: { ...$.model.app.given, [path]: value } },
 				}),
 			ClickedCheck: ({ id }) =>
@@ -437,12 +442,7 @@ export const Watches = Html.component({
 				reason === null
 					? $.evolve({
 							asked: IDLE,
-							prompt: "",
-							phrase: "",
-							filters: "",
-							page: "",
-							pick: "",
-							app: NO_APP,
+							...EMPTY,
 							adding: false,
 							letGo: KEPT,
 						})
@@ -512,10 +512,10 @@ export const Watches = Html.component({
 			model.adding ||
 			// words let go of keep the form, so that Undo is there to bring them back
 			model.letGo._tag === "Discarded" ||
-			holdsWords(model)
+			firstTyped(model) !== ""
 		// Cancel: closes a form with nothing typed in it; typed words are let go of by Discard
 		const closer =
-			!formOpen || holdsWords(model)
+			!formOpen || firstTyped(model) !== ""
 				? false
 				: Button(h, { size: "sm", emphasis: "ghost" })
 						.attrs({ type: "button", disabled: isBusy(model.asked) ? "" : undefined })
@@ -850,7 +850,7 @@ export const Watches = Html.component({
 									.children(isBusy(model.asked) ? "Setting…" : "Set watch"),
 								unsaved,
 								letGo: model.letGo,
-								discard: WatchesMessage.DiscardedPrompt(),
+								discard: WatchesMessage.DiscardedDraft(),
 								undo: WatchesMessage.UndidDiscard(),
 								after: closer,
 							}),
