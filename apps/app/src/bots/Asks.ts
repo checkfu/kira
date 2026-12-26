@@ -25,11 +25,11 @@ import type { FormShown } from "@kira/board/ServerForms"
 import { Approval } from "../ui/uicontext/components/Approval.ts"
 import { accepted, Outcome, pending, refused } from "../ui/uicontext/components/domain/Outcome.ts"
 import { only } from "../ui/uicontext/components/Emit.ts"
-import { Input } from "../ui/uicontext/components/FormControls.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, font } from "../ui/uicontext/components/tokens.stylex.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { stillOpen } from "../StillOpen.ts"
+import { WhyNot } from "../WhyNot.ts"
 
 // What a bot's run waits on a yes for, on the agents' host: each tool call it stopped to ask about,
 // in the bot's conversation, for its person to allow once, or deny with a reason the bot is told.
@@ -466,18 +466,14 @@ export const BotAsks = Html.component({
 										outcome: model.outcome,
 									},
 									slots: {
-										beforeAnswer: Input(h, { size: "sm" })
-											.attrs({
-												type: "text",
-												"aria-label": "Why not, told to the bot with a Deny",
-												placeholder: "Why not (optional, sent with Deny)",
-												maxlength: "2000",
-												autocomplete: "off",
-											})
-											.value(model.why[ask.id] ?? "")
-											.on("input", ({ value }) =>
-												BotAsksMessage.Typed({ ask: ask.id, why: value }),
-											),
+										beforeAnswer: WhyNot(h, {
+											label: "Why not, told to the bot with a Deny",
+											why: model.why[ask.id] ?? "",
+											answering:
+												model.outcome?._tag === "Pending" && model.outcome.request === ask.id,
+											typed: (why) => BotAsksMessage.Typed({ ask: ask.id, why }),
+											denied: BotAsksMessage.Picked({ ask: ask.id, allow: false }),
+										}),
 									},
 									onEmit: only({
 										RequestedPick: ({ choice }) =>

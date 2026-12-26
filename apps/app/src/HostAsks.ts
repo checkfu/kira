@@ -26,6 +26,7 @@ import { Prose } from "./ui/uicontext/components/Prose.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, font } from "./ui/uicontext/components/tokens.stylex.ts"
 import { stillOpen } from "./StillOpen.ts"
+import { WhyNot } from "./WhyNot.ts"
 
 // What a coding session's agent waits on a yes for, on the agents' host: each tool call it stopped
 // to ask about, the tool and a short reading of what it would run, for the session's person to
@@ -346,18 +347,14 @@ export const HostAsks = Html.component({
 									slots: {
 										beforeAnswer:
 											read.answerable &&
-											Input(h, { size: "sm" })
-												.attrs({
-													type: "text",
-													"aria-label": `Why not, told to ${named} with a Deny`,
-													placeholder: "Why not (optional, sent with Deny)",
-													maxlength: "2000",
-													autocomplete: "off",
-												})
-												.value(model.why[ask.id] ?? "")
-												.on("input", ({ value }) =>
-													HostAsksMessage.Typed({ ask: ask.id, why: value }),
-												),
+											WhyNot(h, {
+												label: `Why not, told to ${named} with a Deny`,
+												why: model.why[ask.id] ?? "",
+												answering:
+													model.outcome?._tag === "Pending" && model.outcome.request === ask.id,
+												typed: (why) => HostAsksMessage.Typed({ ask: ask.id, why }),
+												denied: HostAsksMessage.Picked({ ask: ask.id, allow: false }),
+											}),
 									},
 									onEmit: only({
 										RequestedPick: ({ choice }) =>
