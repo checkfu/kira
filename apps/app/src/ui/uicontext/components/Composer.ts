@@ -48,7 +48,8 @@ import type { Received } from "./upload/Receive.ts"
 // takes the next words at once: "Sending…" shows beside Send if it is slow (with `arrived`, its words too), and Send waits
 // until the answer comes (one message on its way at a time; the box stays open for the next).
 // Refused, the words go back into the box if it is still empty; if new words were written, the
-// refused ones are offered to put back, before the new ones, so neither is lost.
+// refused ones are offered to put back, before the new ones, so neither is lost. An offer stays,
+// whatever is sent meanwhile, until the person puts it back or discards it.
 // In a thread, `broadcast` adds a checkbox that sends the reply to the channel too.
 
 /** A file the person attached: plain facts about it, and a preview URL for an image. */
@@ -147,7 +148,9 @@ const ComposerMessage = UiSchema.TaggedEnum({
 	HeardWords: { text: Schema.String, final: Schema.Boolean },
 	EndedDictation: { why: Schema.NullOr(Schema.String) },
 	/** the words of a refused send, offered beside new ones: put them back in the box */
-	ClickedPutBack: {},
+	/** which of the offers: back into the box, or let go of */
+	ClickedPutBack: { at: Schema.Int },
+	ClickedDiscard: { at: Schema.Int },
 	/** the app gave words back (`given`): they go before what is written, with the caret after them */
 	GaveWords: { text: Schema.String, after: Schema.optional(Schema.Boolean) },
 	/** Up or Down where `recall` walks: the message before the one shown, or the one after it */
@@ -710,7 +713,7 @@ type Queued = typeof Queued.Type
  * A send the app answers (with `outcome`), one state at a time: none; one on its way, its words and
  * files out of the box at once (kept to put back), with those sent after it `queued` in order, each
  * to go once the one before is taken; refused, its words (and the queued ones') put back in the box
- * that was still empty, with why; or refused once new words were written, offered, with why.
+ * that was still empty, with why. Refused once new words were written, they are an `Offer`.
  * The queue is part of Sending: there is nothing queued without one on its way.
  */
 const Send = Schema.Union([
@@ -732,21 +735,33 @@ const Send = Schema.Union([
 	}),
 	Schema.TaggedStruct("PutBack", {
 		why: Schema.String,
-		/** the words put back, where one message was */
+		/** the words put back, and their files' ids */
 		words: Schema.optional(Schema.String),
-		repeats: Schema.optional(Schema.Boolean),
-	}),
-	Schema.TaggedStruct("Offered", {
-		words: Schema.String,
-		files: Schema.Array(ComposerFile),
-		why: Schema.String,
-		/** not refused: nobody knows whether they were sent */
-		unsure: Schema.optional(Schema.Boolean),
+		files: Schema.optional(Schema.Array(Schema.String)),
 		repeats: Schema.optional(Schema.Boolean),
 	}),
 ])
 type Send = typeof Send.Type
 const IDLE: Send = { _tag: "Idle" }
+
+/** The latest send that got no answer, alone: the same words and files sent again are that message. */
+const Again = Schema.Struct({
+	id: Schema.String,
+	words: Schema.String,
+	files: Schema.Array(Schema.String),
+})
+
+/** Words that came back while others were in the box: beside it until their person answers. */
+const Offer = Schema.Struct({
+	words: Schema.String,
+	files: Schema.Array(ComposerFile),
+	why: Schema.String,
+	/** not refused: nobody knows whether they were sent */
+	unsure: Schema.optional(Schema.Boolean),
+	repeats: Schema.optional(Schema.Boolean),
+	again: Schema.optional(Again),
+})
+type Offer = typeof Offer.Type
 
 /** How long a send may take before its words are shown as on their way: most are over well before. */
 const SLOW_AFTER = "3 seconds"
@@ -764,8 +779,8 @@ interface Keeps {
 const keepsOnItsWay = (props: Keeps) => props.keepsSending === true || props.arrived !== undefined
 
 /** What is said of words that were on their way when the page went. */
-const unsureOf = (hadFiles: boolean) =>
-	`This may have been sent before the page was closed. Look in the conversation before you send it again.${hadFiles ? " Its files are to be attached again." : ""}`
+const UNSURE =
+	"This may have been sent before the page was closed. Look in the conversation before you send it again."
 
 /** Whether the app shows these words among what arrived: then they are not shown here too. */
 const hasArrived = (
@@ -776,54 +791,83 @@ const hasArrived = (
 	send.words.trim() !== "" &&
 	props.arrived?.includes(send.words.trim()) === true
 
+/** An offer as kept: its files are not, which it says. */
+const KeptOffer = /* @__PURE__ */ Schema.Struct({
+	words: Schema.String,
+	why: Schema.String,
+	unsure: Schema.optional(Schema.Boolean),
+	repeats: Schema.optional(Schema.Boolean),
+})
+const keptOffer = ({ words, files, why, unsure, repeats }: Offer): typeof KeptOffer.Type => ({
+	words,
+	why:
+		files.length === 0
+			? why
+			: `${why.replace(/[.!?]+$/u, "")}. Its files are to be attached again.`,
+	...(unsure === true && { unsure }),
+	...(repeats === true && { repeats }),
+})
+
 /** The messages on their way, as kept: each with its own name, without files (those are not kept). */
 const Items = /* @__PURE__ */ Schema.Array(Schema.Struct({ ...Queued.fields, id: Schema.String }))
 const KeptSending = /* @__PURE__ */ Schema.fromJsonString(
 	Schema.Union([
-		Schema.TaggedStruct("Pending", { items: Items }),
-		Schema.TaggedStruct("Offered", {
-			words: Schema.String,
-			why: Schema.String,
-			unsure: Schema.optional(Schema.Boolean),
-			repeats: Schema.optional(Schema.Boolean),
+		Schema.TaggedStruct("Pending", {
+			items: Items,
+			offers: Schema.optional(Schema.Array(KeptOffer)),
 		}),
-		Items, // older tabs kept a bare array
+		// older tabs kept one offer, or a bare array
+		Schema.TaggedStruct("Offered", KeptOffer.fields),
+		Items,
 	]),
 )
 const decodeSending = /* @__PURE__ */ Schema.decodeUnknownOption(KeptSending)
 const encodeSending = /* @__PURE__ */ Schema.encodeSync(KeptSending)
 
-const recovered = (props: Keeps, text: string) =>
+/**
+ * Keeps words put back into the box, and lets go of them as sent or offered: in one write where
+ * nothing else is on its way or offered, else the box first, so a page closed between the two loses nothing.
+ */
+const recovered = (
+	props: Keeps,
+	text: string,
+	left: { readonly send: Send; readonly offers: ReadonlyArray<Offer> },
+) =>
 	props.draftKey === undefined || !keepsOnItsWay(props)
 		? kept(props, text)
-		: [KeepDraft.make({ key: props.draftKey, text, consumes: sendingAt(props.draftKey) })]
+		: left.offers.length === 0 && left.send._tag !== "Sending"
+			? [KeepDraft.make({ key: props.draftKey, text, consumes: sendingAt(props.draftKey) })]
+			: [KeepDraft.make({ key: props.draftKey, text, now: true }), ...sendingKept(props, left)]
 
 /** What is on its way, as words to offer back: their page went before anyone heard of them. */
-const unsureOffer = (sending: Extract<Send, { readonly _tag: "Sending" }>): Send => {
-	const { words, files } = joined([sending, ...sending.queued])
-	return {
-		_tag: "Offered",
-		words,
-		files: [],
-		why: unsureOf(files.length > 0),
-		unsure: true,
-		...(sending.repeats === true && { repeats: true }),
-	}
-}
+const unsureOffer = (sending: Extract<Send, { readonly _tag: "Sending" }>): Offer => ({
+	...joined([sending, ...sending.queued]),
+	why: UNSURE,
+	unsure: true,
+	repeats: sending.repeats,
+})
 
 /**
  * Keeps the messages on their way (the one sent and those queued behind it) until the app confirms
  * them, so a reload or leaving the page brings them back to be sent, each once under its own name.
- * Nothing on its way lets go of the record at once. Where the app can't know a message sent twice for
+ * Nothing on its way and nothing offered lets go of the record at once. Where the app can't know a message sent twice for
  * one (`arrived`), they are kept as words to offer back.
  */
-const sendingKept = (props: Keeps, held: Send) => {
+const sendingKept = (
+	props: Keeps,
+	held: { readonly send: Send; readonly offers: ReadonlyArray<Offer> } | undefined,
+) => {
 	if (props.draftKey === undefined || !keepsOnItsWay(props)) {
 		return []
 	}
-	const send = held._tag === "Sending" && props.keepsSending !== true ? unsureOffer(held) : held
+	const send = held?.send
+	const resends = props.keepsSending === true
+	const offers = [
+		...(held?.offers ?? []),
+		...(send?._tag === "Sending" && !resends ? [unsureOffer(send)] : []),
+	].flatMap((offer) => (offer.words === "" ? [] : [keptOffer(offer)]))
 	const items =
-		send._tag === "Sending"
+		send?._tag === "Sending" && resends
 			? [
 					...(send.message === undefined || send.files.length > 0
 						? []
@@ -839,17 +883,9 @@ const sendingKept = (props: Keeps, held: Send) => {
 		KeepDraft.make({
 			key: sendingAt(props.draftKey),
 			text:
-				send._tag === "Offered" && send.words !== ""
-					? encodeSending({
-							_tag: "Offered",
-							words: send.words,
-							why: send.why,
-							...(send.unsure === true && { unsure: true }),
-							...(send.repeats === true && { repeats: true }),
-						})
-					: items.length === 0
-						? ""
-						: encodeSending({ _tag: "Pending", items }),
+				items.length === 0 && offers.length === 0
+					? ""
+					: encodeSending({ _tag: "Pending", items, ...(offers.length > 0 && { offers }) }),
 			// a message sent is kept before the page can close on it, not once the typing rests
 			now: true,
 		}),
@@ -894,17 +930,8 @@ const ComposerModel = Schema.Struct({
 			sequence: Schema.Finite,
 			// a page kept by an earlier build has none: nothing is on its way
 			send: Send.pipe(Schema.withDecodingDefaultKey(Effect.succeed(IDLE))),
-			/**
-			 * The latest send that got no answer it could take as taken, alone: its message's name, words
-			 * and files. The same words and files sent again are that message, not a second one.
-			 */
-			again: Schema.optional(
-				Schema.Struct({
-					id: Schema.String,
-					words: Schema.String,
-					files: Schema.Array(Schema.String),
-				}),
-			),
+			offers: Schema.Array(Offer).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
+			again: Schema.optional(Again),
 		}),
 	),
 })
@@ -1090,7 +1117,12 @@ const ReleasePreview = Mount.makeStream(
 		),
 )
 
-const initializeSubmission = () => ({ nonce: makeRequestNonce(), sequence: 0, send: IDLE })
+const initializeSubmission = () => ({
+	nonce: makeRequestNonce(),
+	sequence: 0,
+	send: IDLE,
+	offers: [],
+})
 /**
  * The mode in force: the app's, when it says which; else the one picked, while it is still offered;
  * else the first offered. Modes may come after the composer does.
@@ -1210,8 +1242,7 @@ const joined = (
 })
 /** Why the latest send was refused, while it says so. */
 const refusalIn = (model: ComposerModel, props: ComposerProps): string | null => {
-	const send = model.submission?.send
-	return send?._tag === "Offered" ? send.why : putBackFor(model, props)
+	return model.submission?.offers.at(-1)?.why ?? putBackFor(model, props)
 }
 /** Why the words are back in the box: said until the app says what stood in the way is gone. */
 const putBackFor = (model: ComposerModel, props: ComposerProps): string | null => {
@@ -1219,16 +1250,20 @@ const putBackFor = (model: ComposerModel, props: ComposerProps): string | null =
 	return send?._tag === "PutBack" && props.refusalOver !== true ? send.why : null
 }
 /**
- * Words that came back unsent as far as anyone knew, and stand here still: offered, or in the box as
- * they were put back. A computer that wakes may have taken them after all.
+ * What came back unsent as far as anyone knew, stands here still, and has arrived after all, as a
+ * computer that wakes may have taken it: the offers, and the box's words as they were put back.
  */
-const returnedOf = (model: ComposerModel) => {
+const arrivedOf = (model: ComposerModel, props: Keeps) => {
 	const send = model.submission?.send
-	return send?._tag === "Offered"
-		? send
-		: send?._tag === "PutBack" && send.words !== undefined && send.words === model.draft
-			? { words: send.words, repeats: send.repeats }
-			: undefined
+	return {
+		offers: model.submission?.offers.filter((offer) => hasArrived(props, offer)) ?? [],
+		box:
+			send?._tag === "PutBack" &&
+			send.words === model.draft &&
+			hasArrived(props, { words: send.words, repeats: send.repeats })
+				? send
+				: undefined,
+	}
 }
 /** The other of steering and queueing. */
 const otherOf = (how: "steer" | "queue"): "steer" | "queue" => (how === "steer" ? "queue" : "steer")
@@ -1437,9 +1472,12 @@ const extensionOf = (name: string) => {
 	return dot <= 0 ? "FILE" : name.slice(dot + 1, dot + 5).toUpperCase()
 }
 
-const retained = (send: Send | undefined) => {
-	const messages =
-		send?._tag === "Sending" ? [send, ...send.queued] : send?._tag === "Offered" ? [send] : []
+const retained = (submission: ComposerModel["submission"]) => {
+	const send = submission?.send
+	const messages = [
+		...(submission?.offers ?? []),
+		...(send?._tag === "Sending" ? [send, ...send.queued] : []),
+	]
 	const ids = messages.flatMap((message) => message.files.map((file) => file.id))
 	return ids.length === 0 ? {} : { retained: ids }
 }
@@ -1462,7 +1500,7 @@ const addFiles = (
 	return {
 		fields: { files: all, fileSequence: start + added.length, dropping: false },
 		event: ComposerEvents.Attached({
-			...retained($.model.submission?.send),
+			...retained($.model.submission),
 			names: all.map((f) => f.name),
 			files: all,
 			added: added.map(({ id, file }) => ({ id, file })),
@@ -1593,7 +1631,7 @@ const ComposerShown = Html.component({
 		keepsSending: Schema.optional(Schema.Boolean),
 		/**
 		 * In place of `keepsSending`, for an app where a message sent twice may be two: the words that
-		 * arrived last, as the app shows them. One slow on its way is shown above the box, and after a
+		 * arrived, as the app shows them. One slow on its way is shown above the box, and after a
 		 * reload it is offered back, never sent by itself; either only while it is not among these.
 		 */
 		arrived: Schema.optional(Schema.Array(Schema.String)),
@@ -1656,9 +1694,16 @@ const ComposerShown = Html.component({
 	slots: ["tools", "leading"],
 	restore: (model, props) => {
 		// messages still waiting behind one on its way were never sent: back in the box, before
-		// what was written since
+		// what was written since, but for those kept beside the draft, which come back from there
 		const send = model.submission?.send
-		const waiting = joined(send?._tag === "Sending" ? send.queued : [])
+		const isKept = props.draftKey !== undefined && keepsOnItsWay(props)
+		const waiting = joined(
+			send?._tag === "Sending"
+				? send.queued.filter(
+						({ files }) => !isKept || (props.keepsSending === true && files.length > 0),
+					)
+				: [],
+		)
 		return {
 			...model,
 			draft: [waiting.words, model.draft].filter((words) => words !== "").join("\n\n"),
@@ -1701,7 +1746,8 @@ const ComposerShown = Html.component({
 	subscriptions: ($) => {
 		const outcome = $.props.outcome
 		const send = $.model.submission?.send
-		const returned = returnedOf($.model)
+		const arrived = arrivedOf($.model, $.props)
+		const arrivedWords = [...arrived.offers, ...(arrived.box === undefined ? [] : [arrived.box])]
 		return [
 			ComposerAgent($),
 			$.props.keepsSending === true &&
@@ -1722,10 +1768,11 @@ const ComposerShown = Html.component({
 						Effect.as(Effect.sleep(SLOW_AFTER), ComposerMessage.GrewSlow({ request })),
 					),
 				),
-			returned !== undefined &&
-				hasArrived($.props, returned) &&
-				Subscription.make("composer-arrived", returned.words, () =>
-					Stream.make(ComposerMessage.FoundArrived()),
+			arrivedWords.length > 0 &&
+				Subscription.make(
+					"composer-arrived",
+					arrivedWords.map(({ words }) => words).join("\u0001"),
+					() => Stream.make(ComposerMessage.FoundArrived()),
 				),
 			// the microphone is held only while dictation is on, and let go of as it goes off
 			$.model.hearing?._tag === "On" &&
@@ -1764,29 +1811,58 @@ const ComposerShown = Html.component({
 				return $.model
 			}
 			const entry = "_tag" in stored ? stored : { _tag: "Pending" as const, items: stored }
-			if (entry._tag === "Offered") {
-				return $.evolve({ submission: { ...submission, send: { ...entry, files: [] } } })
+			const [items, offers] =
+				entry._tag === "Offered" ? [[], [entry]] : [entry.items, entry.offers ?? []]
+			const back = {
+				...submission,
+				offers:
+					submission.offers.length > 0
+						? submission.offers
+						: offers.map(({ words, why, unsure, repeats }) => ({
+								words,
+								files: [],
+								why,
+								unsure,
+								repeats,
+							})),
 			}
-			const [first, ...rest] = entry.items
+			const [first, ...rest] = items
 			if (first === undefined) {
-				return $.model
+				return $.evolve({ submission: back })
 			}
-			const go = goes($.props, $.model.online, submission, first, rest)
+			const go = goes($.props, $.model.online, back, first, rest)
 			const started = $.evolve({ submission: go.submission })
 			return go.sent === undefined ? started : started.emit(ComposerEvents.Sent(go.sent))
 		},
 		GrewSlow: ($, { request }) => $.evolve({ slow: request }),
 		FoundArrived: ($) => {
 			const { submission } = $.model
-			if (submission === undefined || returnedOf($.model) === undefined) {
+			if (submission === undefined) {
 				return $.model
 			}
-			const settled = { submission: { ...submission, again: undefined, send: IDLE } }
-			return submission.send._tag === "Offered"
-				? $.evolve(settled).run(...sendingKept($.props, IDLE))
-				: $.evolve({ ...settled, draft: "", caret: null, files: [] })
-						.emit(ComposerEvents.Drafted({ text: "" }))
-						.run(...kept($.props, ""))
+			const arrived = arrivedOf($.model, $.props)
+			const offers = submission.offers.filter((offer) => !arrived.offers.includes(offer))
+			const { box } = arrived
+			if (box === undefined) {
+				const left = { ...submission, offers }
+				return $.evolve({ submission: left }).run(...sendingKept($.props, left))
+			}
+			const left = { ...submission, offers, again: undefined, send: IDLE }
+			// a file attached since is not of the message that arrived
+			const files = $.model.files.filter(({ id }) => box.files?.includes(id) !== true)
+			const taken = $.evolve({ submission: left, draft: "", caret: null, files })
+				.emit(ComposerEvents.Drafted({ text: "" }))
+				.run(...kept($.props, ""), ...sendingKept($.props, left))
+			return files.length === $.model.files.length
+				? taken
+				: taken.emit(
+						ComposerEvents.Attached({
+							...retained(left),
+							names: files.map((f) => f.name),
+							files,
+							added: [],
+						}),
+					)
 		},
 		ChangedConnection: ($, { online }) => {
 			const { submission } = $.model
@@ -1973,7 +2049,7 @@ const ComposerShown = Html.component({
 			return $.evolve({ files })
 				.emit(
 					ComposerEvents.Attached({
-						...retained($.model.submission?.send),
+						...retained($.model.submission),
 						names: files.map((f) => f.name),
 						files,
 						added: [],
@@ -2063,8 +2139,7 @@ const ComposerShown = Html.component({
 			// comes next: Send goes quiet (disabled) once nothing is left to send, and the focus on
 			// it would fall to the page, where letters run the page's keys. The microphone is let go
 			// of, and the kept draft with it. Where the app answers, the words are on their way
-			// until it does (an offer of refused words is let go of by sending anew); while one is
-			// on its way, these wait behind it, in order
+			// until it does; while one is on its way, these wait behind it, in order
 			const cleared = { draft: "", caret: null, files: [], broadcast: false, hearing: undefined }
 			const go =
 				submission === undefined
@@ -2099,18 +2174,45 @@ const ComposerShown = Html.component({
 								)
 			return next
 				.emit(ComposerEvents.Drafted({ text: "" }))
-				.run(
-					...kept($.props, ""),
-					...sendingKept($.props, waiting?.send ?? go?.submission.send ?? IDLE),
-				)
+				.run(...kept($.props, ""), ...sendingKept($.props, waiting ?? go?.submission))
 				.run(HtmlCommand.focus(Draft, silent))
 		},
-		ClickedPutBack: ($) => {
+		ClickedDiscard: ($, { at }) => {
 			const { submission } = $.model
-			if (submission?.send._tag !== "Offered") {
+			const offered = submission?.offers[at]
+			if (submission === undefined || offered === undefined) {
 				return $.model
 			}
-			const offered = submission.send
+			const left = { ...submission, offers: submission.offers.filter((offer) => offer !== offered) }
+			const gone = $.evolve({ submission: left }).run(
+				...sendingKept($.props, left),
+				HtmlCommand.focus(Draft, silent),
+			)
+			const { files } = $.model
+			return offered.files.length === 0
+				? gone
+				: gone.emit(
+						ComposerEvents.Attached({
+							...retained(left),
+							names: files.map((f) => f.name),
+							files,
+							added: [],
+						}),
+					)
+		},
+		ClickedPutBack: ($, { at }) => {
+			const { submission } = $.model
+			const offered = submission?.offers[at]
+			if (submission === undefined || offered === undefined) {
+				return $.model
+			}
+			const left = {
+				...submission,
+				offers: submission.offers.filter((offer) => offer !== offered),
+				again: offered.again ?? submission.again,
+				// what the box held of an earlier refusal is not all it holds now
+				send: submission.send._tag === "PutBack" ? IDLE : submission.send,
+			}
 			// before what was written since, on a line of its own: neither is lost
 			const draft = $.model.draft === "" ? offered.words : `${offered.words}\n${$.model.draft}`
 			const files = [...offered.files, ...$.model.files]
@@ -2118,15 +2220,22 @@ const ComposerShown = Html.component({
 				draft,
 				caret: offered.words.length,
 				files,
-				submission: { ...submission, send: IDLE },
+				submission: left,
 			})
 				.emit(ComposerEvents.Drafted({ text: draft }))
-				.run(...recovered($.props, draft))
+				.run(...recovered($.props, draft, left))
 				.run(HtmlCommand.focus(Draft, silent))
 				.run(HtmlCommand.select(Draft, silent, { start: offered.words.length }))
 			return offered.files.length === 0
 				? back
-				: back.emit(ComposerEvents.Attached({ names: files.map((f) => f.name), files, added: [] }))
+				: back.emit(
+						ComposerEvents.Attached({
+							...retained(left),
+							names: files.map((f) => f.name),
+							files,
+							added: [],
+						}),
+					)
 		},
 		SettledSubmission: ($, { outcome }) => {
 			const { submission } = $.model
@@ -2143,14 +2252,13 @@ const ComposerShown = Html.component({
 			if (why === null) {
 				const [first, ...rest] = sent.queued
 				if (first === undefined) {
-					return $.evolve({
-						submission: { ...submission, send: IDLE, again: undefined },
-					}).run(...sendingKept($.props, IDLE))
+					const left = { ...submission, send: IDLE, again: undefined }
+					return $.evolve({ submission: left }).run(...sendingKept($.props, left))
 				}
 				const go = goes($.props, $.model.online, { ...submission, again: undefined }, first, rest)
 				const next = $.evolve({ submission: go.submission })
 				return (go.sent === undefined ? next : next.emit(ComposerEvents.Sent(go.sent))).run(
-					...sendingKept($.props, go.submission.send),
+					...sendingKept($.props, go.submission),
 				)
 			}
 			// refused: it and all queued behind it, in order; back in the box if nothing was written
@@ -2166,18 +2274,14 @@ const ComposerShown = Html.component({
 						}
 					: undefined
 			if (hasContent($.model)) {
-				const offer: Send = {
-					_tag: "Offered",
-					words: back.words,
-					files: back.files,
-					why,
-					...(sent.repeats === true && { repeats: true }),
+				const left = {
+					...submission,
+					send: IDLE,
+					again,
+					offers: [...submission.offers, { ...back, why, repeats: sent.repeats, again }],
 				}
-				const withoutFiles = joined(
-					[sent, ...sent.queued].filter((message) => message.files.length === 0),
-				)
-				return $.evolve({ submission: { ...submission, again, send: offer } }).run(
-					...sendingKept($.props, { ...offer, ...withoutFiles }),
+				return $.evolve({ submission: left }).run(
+					...sendingKept($.props, left),
 					...(keepsOnItsWay($.props) && $.props.draftKey !== undefined
 						? [KeepDraft.make({ key: $.props.draftKey, text: $.model.draft, now: true })]
 						: []),
@@ -2194,16 +2298,18 @@ const ComposerShown = Html.component({
 						_tag: "PutBack",
 						why,
 						words: back.words,
-						...(sent.repeats === true && { repeats: true }),
+						files: back.files.map(({ id }) => id),
+						repeats: sent.repeats,
 					},
 				},
 			})
 				.emit(ComposerEvents.Drafted({ text: back.words }))
-				.run(...recovered($.props, back.words))
+				.run(...recovered($.props, back.words, { ...submission, send: IDLE }))
 			return back.files.length === 0
 				? put
 				: put.emit(
 						ComposerEvents.Attached({
+							...retained({ ...submission, send: IDLE }),
 							names: back.files.map((f) => f.name),
 							files: back.files,
 							added: [],
@@ -2683,26 +2789,37 @@ const ComposerShown = Html.component({
 					),
 			),
 			// refused once new words were written: the refused ones, to put back before them
-			send?._tag === "Offered" &&
+			// and those nobody heard of before the page went
+			...(model.submission?.offers ?? []).map((offer, at) =>
 				h.div
-					.key("offer")
-					.attrs(sx(styles.onItsWay, styles.offered))
+					.key(`offer:${at}`)
+					.attrs({
+						role: "group",
+						"aria-label": `Not sent: ${sentShown(offer)}`,
+						...sx(styles.onItsWay, styles.offered),
+					})
 					.children(
 						h.div.attrs(sx(styles.offeredWhy)).children(
-							send.unsure === true
-								? InlineNotice(h, { tone: "warning", text: send.why })
+							offer.unsure === true
+								? InlineNotice(h, { tone: "warning", text: offer.why })
 								: InlineNotice(h, {
 										tone: "danger",
-										text: `Couldn't send: ${send.why.replace(/[.!?]+$/u, "")}.`,
+										text: `Couldn't send: ${offer.why.replace(/[.!?]+$/u, "")}.`,
 									}),
 						),
-						h.span.attrs(sx(styles.onItsWayWords, styles.offeredWords)).children(sentShown(send)),
+						h.span.attrs(sx(styles.onItsWayWords, styles.offeredWords)).children(sentShown(offer)),
 						h.button
 							.key("put-back")
 							.attrs({ type: "button", ...sx(...buttonStyle({ size: "sm", emphasis: "ghost" })) })
-							.on("click", ComposerMessage.ClickedPutBack())
+							.on("click", ComposerMessage.ClickedPutBack({ at }))
 							.children("Put it back"),
+						h.button
+							.key("discard")
+							.attrs({ type: "button", ...sx(...buttonStyle({ size: "sm", emphasis: "ghost" })) })
+							.on("click", ComposerMessage.ClickedDiscard({ at }))
+							.children("Discard"),
 					),
+			),
 			model.dropping === true &&
 				h.div
 					.key("drop")
