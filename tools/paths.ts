@@ -183,6 +183,8 @@ const opened = async (on: Page, address: string, ready: Locator) => {
 	await settled(on)
 }
 
+const fillOf = (layer: Locator) => layer.evaluate((node) => getComputedStyle(node).backgroundColor)
+
 const PATHS: ReadonlyArray<Path> = [
 	{
 		name: "files an issue, and it is there after a reload",
@@ -492,20 +494,21 @@ const PATHS: ReadonlyArray<Path> = [
 			const frame = page.frameLocator("iframe[title='Invitations']")
 			const invite = frame.getByRole("button", { name: "Invite a teammate" })
 			const sent = frame.getByRole("button", { name: "Invitation sent" })
-			const fill = (button: Locator) =>
-				button.evaluate((node) => getComputedStyle(node).backgroundColor)
 			await seen(invite)
 			must(await sent.isDisabled(), "An invitation already sent can be sent again")
 			await invite.hover()
-			must((await fill(invite)) === "rgb(30, 64, 175)", "The button did not show its hover fill")
+			must((await fillOf(invite)) === "rgb(30, 64, 175)", "The button did not show its hover fill")
 			await page.mouse.down()
 			try {
-				must((await fill(invite)) === "rgb(23, 37, 84)", "The button did not show its pressed fill")
+				must(
+					(await fillOf(invite)) === "rgb(23, 37, 84)",
+					"The button did not show its pressed fill",
+				)
 			} finally {
 				await page.mouse.up()
 			}
 			await sent.hover()
-			must((await fill(sent)) === "rgb(100, 116, 139)", "The disabled button changed on hover")
+			must((await fillOf(sent)) === "rgb(100, 116, 139)", "The disabled button changed on hover")
 			await page.keyboard.press("Escape")
 			await gone(page.locator("iframe[title='Invitations']"))
 		},
@@ -600,11 +603,7 @@ const PATHS: ReadonlyArray<Path> = [
 			const shop = page.locator("[data-plane] [data-name='Shop']")
 			await seen(shop)
 			const buy = shop.locator("[data-name='buy']")
-			must(
-				(await buy.evaluate((node) => getComputedStyle(node).backgroundColor)) ===
-					"rgb(200, 30, 60)",
-				"The style sheet's color did not come",
-			)
+			must((await fillOf(buy)) === "rgb(200, 30, 60)", "The style sheet's color did not come")
 			must(
 				(await shop
 					.locator("[data-name='bar']")
