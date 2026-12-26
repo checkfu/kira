@@ -5,6 +5,8 @@ import http from "node:http"
 import type { Buffer } from "node:buffer"
 import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
+import * as Option from "effect/Option"
+import * as Stream from "effect/Stream"
 import * as Redacted from "effect/Redacted"
 import * as Schema from "effect/Schema"
 import { BOOT, drifted, idsOf, matched, startStandin } from "../tools/host-standin.ts"
@@ -79,6 +81,56 @@ describe("the stand-in agent service", () => {
 			server.close()
 		}
 	}, 20_000)
+
+	it("mounts a file at chat start and another of the same name later, preserving the bytes", async () => {
+		const server = await startStandin(0)
+		const address = server.address()
+		const port = typeof address === "object" && address !== null ? address.port : 0
+		try {
+			await Effect.gen(function* () {
+				const checkfu = yield* makeCheckfu({
+					url: `http://localhost:${port}`,
+					key: Redacted.make("made-up"),
+				})
+				const made = yield* checkfu.makeBot(BOT, "https://door.standin.example", "kbt_test")
+				const file = {
+					name: "notes.txt",
+					type: "text/plain",
+					bytes: new TextEncoder().encode("Mei: Blue."),
+				}
+				const first = yield* checkfu.attach(null, file, "one")
+				const session = yield* checkfu.startChat({
+					kiraId: "chat_00000002",
+					attempt: "kira-chat-chat_00000002",
+					agent: made.agent,
+					vault: made.vault,
+					title: "Notes",
+					text: "Notes, please",
+					files: [{ file: first.file, path: first.mount }],
+				})
+				const bytes = new Uint8Array([0, 255, 192, 128])
+				const next = yield* checkfu.attach(session, { ...file, bytes }, "two")
+				for (const [attached, expected] of [
+					[first, file.bytes],
+					[next, bytes],
+				] as const) {
+					const stored = yield* checkfu.attachedFile(session, attached.path)
+					assert.strictEqual(Option.getOrUndefined(stored), attached.file)
+					const chunks = yield* Stream.runCollect(yield* checkfu.fileBytes(attached.file))
+					assert.deepStrictEqual(
+						chunks.flatMap((chunk) => [...chunk]),
+						[...expected],
+					)
+					yield* checkfu.dropFile(attached.file)
+					yield* checkfu.dropFile(attached.file)
+					assert.strictEqual((yield* Effect.flip(checkfu.fileBytes(attached.file))).status, 404)
+				}
+			}).pipe(Effect.runPromise)
+		} finally {
+			server.close()
+		}
+		assert.deepStrictEqual(drifted, [])
+	})
 
 	it("makes a bot, speaks with it, holds a call for a yes and goes on once it is answered", async () => {
 		const server = await startStandin(0)

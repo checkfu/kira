@@ -56,6 +56,7 @@ interface Event {
 	readonly type: string
 }
 interface Session {
+	readonly files: Array<Json>
 	readonly from?: number
 	forkRefused?: boolean
 	/** the model its next turn runs on, and the one each turn that is over ran on */
@@ -677,14 +678,71 @@ const take = (session: Session, incoming: ReadonlyArray<{ readonly [key: string]
 type Reply = { readonly status: number; readonly body: Json }
 const ok = (body: Json): Reply => ({ status: 200, body })
 
+const uploads = new Map<string, { readonly bytes: Buffer; readonly sha256: string }>()
+
+const mounted = (resource: { readonly [key: string]: Json }) => {
+	const file = String(resource["file_id"])
+	const upload = uploads.get(file)
+	if (upload === undefined) {
+		return undefined
+	}
+	const path = String(resource["mount_path"])
+	return {
+		id: idOf("res"),
+		type: "file",
+		file_id: file,
+		size: upload.bytes.length,
+		sha256: upload.sha256,
+		mount_path: path.startsWith("/") ? path : `/mnt/session/uploads/${path}`,
+		created_at: now(),
+		updated_at: now(),
+	}
+}
+
 const route = async (
 	method: string,
 	url: URL,
 	body: { readonly [key: string]: Json },
+	bytes: Buffer,
 	res: http.ServerResponse,
 ): Promise<Reply | "streamed"> => {
 	const path = url.pathname
 	const at = (pattern: RegExp) => pattern.exec(path)
+	if (method === "POST" && path === "/v1/files") {
+		const id = idOf("file")
+		const sha256 = createHash("sha256").update(bytes).digest("hex")
+		uploads.set(id, { bytes, sha256 })
+		return {
+			status: 201,
+			body: {
+				id,
+				type: "file",
+				filename: url.searchParams.get("filename") ?? "upload",
+				content_type: url.searchParams.get("content_type") ?? "application/octet-stream",
+				size: bytes.length,
+				sha256,
+				origin: { type: "upload" },
+				created_at: now(),
+			},
+		}
+	}
+	const uploadPath = at(/^\/v1\/files\/([^/]+)(\/content)?$/u)
+	if (uploadPath !== null) {
+		const id = uploadPath[1] ?? ""
+		const upload = uploads.get(id)
+		if (upload === undefined) {
+			return missing(`File ${id} not found.`)
+		}
+		if (method === "GET" && uploadPath[2] !== undefined) {
+			res.writeHead(200, { "content-type": "application/octet-stream" })
+			res.end(upload.bytes)
+			return "streamed"
+		}
+		if (method === "DELETE" && uploadPath[2] === undefined) {
+			uploads.delete(id)
+			return ok({ id, type: "file_deleted" })
+		}
+	}
 	if (method === "GET" && path === "/openapi.json") {
 		// STANDIN_RELEASE=newest: the release that can browse a session's saved files (the live host's cannot yet)
 		return ok((process.env["STANDIN_RELEASE"] === "newest" ? newest : release) as unknown as Json)
@@ -1035,6 +1093,7 @@ const route = async (
 			const agent =
 				typeof named === "string" ? named : String((named as { id?: string } | null)?.id ?? "")
 			const opened: Session = {
+				files: [],
 				id: idOf("sess"),
 				model: agents.get(agent)?.model.id ?? FIRST_MODEL,
 				ranOn: [],
@@ -1131,7 +1190,20 @@ const route = async (
 		const { model } = ((body["agent"] as { overrides?: Json } | null)?.overrides ?? {}) as {
 			model?: Json
 		}
+		const files: Array<Json> = []
+		for (const item of (body["resources"] ?? []) as ReadonlyArray<{
+			readonly [key: string]: Json
+		}>) {
+			if (item["type"] === "file") {
+				const resource = mounted(item)
+				if (resource === undefined) {
+					return missing("File not found.")
+				}
+				files.push(resource)
+			}
+		}
 		const made: Session = {
+			files,
 			id: idOf("sess"),
 			model: typeof model === "string" ? model : (agents.get(agentId)?.model.id ?? FIRST_MODEL),
 			ranOn: [],
@@ -1202,6 +1274,7 @@ const route = async (
 				}
 				const kept = held.events.slice(0, at)
 				const fork: Session = {
+					files: [...held.files],
 					agent: held.agent,
 					model: held.model,
 					ranOn: held.ranOn.slice(
@@ -1405,7 +1478,18 @@ const route = async (
 		if (sub === "archive") {
 			return ok({ id: held.id })
 		}
-		if (sub === "resources") {
+		if (sub === "resources" && method === "GET") {
+			return ok(page(held.files))
+		}
+		if (sub === "resources" && method === "POST") {
+			if (body["type"] === "file") {
+				const resource = mounted(body)
+				if (resource === undefined) {
+					return missing("File not found.")
+				}
+				held.files.push(resource)
+				return { status: 201, body: resource }
+			}
 			return ok({ id: idOf("res") })
 		}
 	}
@@ -1712,12 +1796,13 @@ const serve = async (req: http.IncomingMessage, res: http.ServerResponse): Promi
 	for await (const chunk of req) {
 		chunks.push(chunk as Buffer)
 	}
-	const text = Buffer.concat(chunks).toString("utf8")
+	const bytes = Buffer.concat(chunks)
+	const text = url.pathname === "/v1/files" ? "" : bytes.toString("utf8")
 	let body: { readonly [key: string]: Json } = {}
 	try {
 		body = text === "" ? {} : (JSON.parse(text) as { readonly [key: string]: Json })
 	} catch {
-		// not JSON (a file upload): nothing of it is read
+		// Only JSON requests have fields to read.
 	}
 	const method = req.method ?? "GET"
 	// the stand-in app that signs people in, beside the agent service's own calls
@@ -1726,7 +1811,7 @@ const serve = async (req: http.IncomingMessage, res: http.ServerResponse): Promi
 	}
 	let reply: Reply | "streamed"
 	try {
-		reply = await route(method, url, body, res)
+		reply = await route(method, url, body, bytes, res)
 	} catch (error) {
 		process.stdout.write(`FAILED ${method} ${url.pathname}: ${String(error)}\n`)
 		res.writeHead(500, { "content-type": "application/json" })
