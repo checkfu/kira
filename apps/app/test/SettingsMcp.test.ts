@@ -39,7 +39,7 @@ describe("settings: keys for scripts", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(ScriptKeys, {})
 			// nothing in a closed fold takes the focus, and a press on it is the browser's own to answer
-			page.root.get(Locator.tag("details")).attrs["open"] = ""
+			Object.assign(page.root.get(Locator.tag("details")).attrs ?? {}, { open: "" })
 			yield* page.type(HtmlLocator.label("New key's name"), "Nightly build")
 			yield* page.click(HtmlLocator.role("button", { name: "Make key" }))
 			yield* page.expect(HtmlLocator.label("The key for Nightly build")).toExist()
