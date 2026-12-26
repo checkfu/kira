@@ -4,6 +4,7 @@ export const turnFooterLabels = {
 	"turnFooter.filesChangedInThis": "Files changed in this turn",
 	"turnFooter.formatnumberMore": "+{formatNumber} more",
 	"turnFooter.openPath": "Open {path}",
+	"turnFooter.notBegun": "Not begun",
 	"turnFooter.stoppedAfterFormatelapsed": "Stopped after {formatElapsed}",
 	"turnFooter.token": "token",
 	"turnFooter.tokens": "tokens",

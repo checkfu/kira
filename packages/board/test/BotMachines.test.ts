@@ -4,6 +4,7 @@ import { chatOfMachineRun, machineRun } from "../src/BotEngine.ts"
 import { MACHINE_AWAY_MOST } from "../src/BotMachines.ts"
 import { makeBoard } from "../src/Board.ts"
 import { actorOf } from "../src/Bots.ts"
+import { NEVER_BEGUN } from "../src/CodeFeed.ts"
 import type { CodeEvent } from "../src/CodeFeed.ts"
 import type { Definition } from "../src/Automations.ts"
 import { isRefused } from "../src/Refused.ts"
@@ -424,6 +425,24 @@ describe("a conversation on a machine", () => {
 		said(event(6, "session.status_idle", { text: "interrupted" }))
 		const { said: words, ended } = board.botMachines.turn(NEXT)
 		assert.deepStrictEqual([words, ended], ["Now this", 6])
+	})
+
+	it("put away, is still told the words that waited and never began, after the end of its last turn", () => {
+		const board = beside()
+		const said = (machine: string, ...events: ReadonlyArray<CodeEvent>) =>
+			refusedAs(() => board.botMachines.said(NEXT, machine, events))
+		const waited = (seq: number, kind: string | null) => [
+			event(seq, "user.message", { text: "And now?" }),
+			event(seq + 1, "session.error", { text: "Never read.", kind }),
+			event(seq + 2, "session.status_idle", { text: "interrupted" }),
+		]
+		said(MINI, event(1, "user.message", { text: "Hi" }), event(2, "session.status_running"))
+		board.editChat(NEXT, "archived", false, true, ada(T0 + 1), "put-away")
+		assert.strictEqual(said(MINI, event(3, "session.status_idle", { text: "end_turn" })), "none")
+		assert.strictEqual(said(MINI, ...waited(4, null)), "NotFound")
+		assert.strictEqual(said(MINI, ...waited(4, NEVER_BEGUN), event(7, "user.message")), "NotFound")
+		assert.strictEqual(said(MINI, ...waited(4, NEVER_BEGUN)), "none")
+		assert.strictEqual(board.botMachines.turn(NEXT).ended, 6)
 	})
 
 	it("put away at rest, or gone from its machine too, is told nothing more", () => {
