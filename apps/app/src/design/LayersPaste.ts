@@ -1232,7 +1232,7 @@ export const archivePages = (bytes: Uint8Array, pictureAt = noPictures): Archive
 				if (mask) {
 					return undefined
 				}
-				// A page has no mode in Kira. Its top frames, including wrappers, carry it.
+				// Top frames, including wrappers, carry the page mode.
 				const mode = at === undefined ? DEFAULT_MODE : variables.modeOf(node, pageMode)
 				const made = draw(node, { _tag: "Page", mode }, [], new Set())
 				return at === undefined || made === undefined
