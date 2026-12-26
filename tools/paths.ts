@@ -367,6 +367,17 @@ const PATHS: ReadonlyArray<Path> = [
 		},
 	},
 	{
+		name: "a primary button stays readable in dark mode while hovered",
+		walk: async ({ page, open, checked }) => {
+			await page.emulateMedia({ colorScheme: "dark" })
+			const save = page.getByRole("button", { name: "Save draft", exact: true })
+			await open("/automations/new", save)
+			await checked("new automation in dark mode")
+			await save.hover()
+			await checked("new automation in dark mode on hover")
+		},
+	},
+	{
 		name: "answers what a bot asked at the door, and what it held is done",
 		walk: async ({ page, door, open, checked }) => {
 			const words = "Water the plants every Monday."
