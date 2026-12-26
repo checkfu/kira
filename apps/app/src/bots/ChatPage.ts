@@ -567,11 +567,11 @@ const BotChatShown = Html.component({
 					: {}
 			},
 		},
-		// whether the machine it runs on is up: read only of one on a machine
+		// whether the machine it runs on is up: read only of one on a machine, and not over there
 		machines: {
 			query: Machines,
 			args: ({ queries }) =>
-				Option.getOrUndefined(stillOpen(queries.chat))?.place ? {} : undefined,
+				Option.getOrUndefined(stillOpen(queries.chat))?.place?.over === false ? {} : undefined,
 		},
 		// the skills its slash commands name: not asked where no bot has any
 		skills: {
