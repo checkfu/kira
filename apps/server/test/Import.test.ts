@@ -991,6 +991,38 @@ describe("an export's tables and files", () => {
 		}),
 	)
 
+	it.effect("keeps a row page's zip as an attachment inside a split export", () =>
+		Effect.gen(function* () {
+			const attachment = yield* Effect.promise(() =>
+				zipOf([words("Prices.csv", "Item,Cost\nPen,3\n")]),
+			)
+			const part = yield* Effect.promise(() =>
+				zipOf([
+					words("Tables/Leads.csv", "Name\nAcme\n"),
+					words("Tables/Leads/Acme/Call.md", "# Call\n\n[Quote](../../../Files/quote.zip)"),
+					{ path: "Files/quote.zip", bytes: attachment },
+				]),
+			)
+			const { board, bring, uploads } = yield* exported([{ path: "Part-1.zip", bytes: part }])
+			const first = yield* bring("i1")
+			assert.deepStrictEqual(cameIn(first.import), { tables: 1, rows: 1, documents: 1, files: 1 })
+			assert.deepStrictEqual(first.import?.left, [])
+			const [table] = board.tables.list()
+			const [row] = board.tables.rows(table?.id ?? "", { take: 1 }).rows
+			const [call] = board.docs.list({ row: row?.id ?? "" })
+			const [file] = board.files.of("doc", call?.id ?? "")
+			assert.strictEqual(board.docs.get(call?.id ?? "")?.text, `[Quote](/api/files/${file?.id})`)
+			assert.strictEqual(file?.name, "quote.zip")
+			const { blob } = board.files.bytesOf(file?.id ?? "", person(BEN, 200))
+			assert.deepStrictEqual(uploads.get(blob), attachment)
+			const again = yield* bring("i2")
+			assert.deepStrictEqual(
+				[again.import?.state, cameIn(again.import), again.import?.left],
+				["done", {}, []],
+			)
+		}),
+	)
+
 	it.effect("brings every doc in a row's folder in on that row", () =>
 		Effect.gen(function* () {
 			const { board, bring } = yield* exported([
