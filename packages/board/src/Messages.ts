@@ -848,16 +848,33 @@ export const makeMessages = (sql: Sql, records: Records) => {
 		},
 
 		/** A record's thread, oldest first: retracted messages too, so the thread keeps their place. */
-		thread: (homeType: HomeType, home: string, take = -1): ReadonlyArray<Message> =>
-			rows(
+		thread: (
+			homeType: HomeType,
+			home: string,
+			take = -1,
+			before?: string,
+		): ReadonlyArray<Message> => {
+			let edge = PAST_THE_NEWEST
+			if (before !== undefined) {
+				const message = read(before)
+				if (message === undefined || message.homeType !== homeType || message.home !== home) {
+					throw refusal("BadInput", "Use the first message id from this thread as beforeMessage.")
+				}
+				edge = { at: message.createdAt, id: message.id }
+			}
+			return rows(
 				sql,
 				MessageRow,
-				`SELECT ${COLUMNS} FROM messages WHERE home_type = ? AND home = ? ORDER BY created_at DESC, id DESC LIMIT ?`,
+				`SELECT ${COLUMNS} FROM messages WHERE home_type = ? AND home = ?
+				 AND (created_at, id) < (?, ?) ORDER BY created_at DESC, id DESC LIMIT ?`,
 				homeType,
 				home,
+				edge.at,
+				edge.id,
 				take,
 			)
 				.map(shaped)
-				.reverse(),
+				.reverse()
+		},
 	}
 }
