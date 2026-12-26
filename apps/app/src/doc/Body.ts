@@ -780,8 +780,13 @@ export const DocBody = Html.component({
 		history: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 		/** a doc made inside this one, to open once the line that links it is kept */
 		opening: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
-		/** the table just made here, until its name has taken the caret */
-		unnamed: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+		/** a table made here, whose name takes the caret: until it has, or the writer typed on in the doc */
+		unnamed: Schema.NullOr(
+			Schema.Union([
+				Schema.TaggedStruct("Asked", { block: Schema.String }),
+				Schema.TaggedStruct("Made", { table: Schema.String }),
+			]),
+		).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 		/** the page's own archive or restore, while it is on its way */
 		archiving: ArchivingField,
 		/** the blocks the reader's last edit changed: a key in them is drawn as typed until they edit elsewhere */
@@ -1192,6 +1197,8 @@ export const DocBody = Html.component({
 					// a move held by a save that is long in coming is let go by typing on: it would take
 					// the reader away in the middle of a word, whenever the board is back
 					leaving: (leaving) => (changed.length > 0 && onItsWay($.model.sync) ? null : leaving),
+					// nor does a table's name take the caret from words already begun below it
+					unnamed: (unnamed) => (changed.length > 0 ? null : unnamed),
 					wait: SAVE_AFTER,
 					stopped: false,
 					tick: (tick) => tick + 1,
@@ -1762,7 +1769,9 @@ export const DocBody = Html.component({
 					? asking.run(
 							CreateDoc.make({ doc: { title: UNTITLED, home: `doc:${$.props.id}` } }).pipe(made),
 						)
-					: asking.run(CreateTable.make({ title: UNTITLED_TABLE, doc: $.props.id }).pipe(made))
+					: asking
+							.evolve({ unnamed: { _tag: "Asked", block } })
+							.run(CreateTable.make({ title: UNTITLED_TABLE, doc: $.props.id }).pipe(made))
 			},
 			// the link is text to save. A doc opens to be written, once that is kept (OpeningStep). A
 			// table's rows show on the line, so the writer stays
@@ -1783,7 +1792,16 @@ export const DocBody = Html.component({
 					stopped: false,
 					tick: (tick) => tick + 1,
 				})
-				return placed.evolve(kind === "doc" ? { opening: id } : { unnamed: id })
+				return placed.evolve(
+					kind === "doc"
+						? { opening: id }
+						: {
+								unnamed: (asked) =>
+									asked?._tag === "Asked" && asked.block === block
+										? { _tag: "Made", table: id }
+										: asked,
+							},
+				)
 			},
 			TableTookCaret: () => $.evolve({ unnamed: null }),
 			EditedChart: ({ block }) => $.evolve({ chart: block }),
@@ -2397,7 +2415,7 @@ export const DocBody = Html.component({
 											table: view.table,
 											view: view.tableView,
 											readOnly,
-											unnamed: model.unnamed === view.table,
+											unnamed: model.unnamed?._tag === "Made" && model.unnamed.table === view.table,
 										},
 										onEmit: only({
 											RequestedView: ({ href }) =>
