@@ -4397,6 +4397,8 @@ const step = (
 			const placing = props.tool ?? "select"
 			if (
 				shortcut === "enter" &&
+				// a tool kept picked leaves what it just drew picked: Enter is that shape's then
+				ids.length === 0 &&
 				edit &&
 				!message.repeat &&
 				editTools.has(placing) &&

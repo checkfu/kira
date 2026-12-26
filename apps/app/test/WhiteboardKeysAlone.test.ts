@@ -26,18 +26,27 @@ describe("Enter with a tool", () => {
 	})
 
 	it("places the next one clear of the last, as one step to undo", () => {
-		const made = worked([], "ellipse", [])
-		made.press("Enter")
+		const made = worked([box("a", 450, { y: 360 })], "ellipse", [])
 		made.press("Enter")
 		assert.deepStrictEqual(
 			made.shapes().map((each) => [each.x, each.y]),
 			[
-				[450, 350],
+				[450, 360],
 				[470, 370],
 			],
 		)
 		made.undo()
 		assert.strictEqual(made.shapes().length, 1)
+	})
+
+	it("opens the words of what a tool kept picked just drew", () => {
+		const made = worked([], "rect", [])
+		made.press("Enter")
+		made.press("Enter")
+		made.type("Start")
+		const words = made.shapes().find((each) => each.kind === "text")
+		assert.strictEqual(words?.text, "Start")
+		assert.strictEqual(made.shapes().length, 2)
 	})
 
 	it("opens a text's and a note's words", () => {
