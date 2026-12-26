@@ -9,10 +9,13 @@ export const ChangeList = Schema.Struct({
 		Schema.Struct({
 			id: Schema.String,
 			name: Schema.String,
+			renamedFrom: Schema.NullOr(Schema.String),
 			change: Schema.Literals(["Added", "Removed", "Changed"]),
 		}),
 	),
 })
+
+const nameOf = (layer: Layer | undefined) => layer?.name || "Untitled frame"
 
 const tops = (canvas: Canvas) =>
 	new Map(
@@ -75,7 +78,8 @@ export const frameChanges = (before: Canvas, after: Canvas): typeof ChangeList.T
 		}
 		frames.push({
 			id,
-			name: (b ?? a)?.name || "Untitled frame",
+			name: nameOf(b ?? a),
+			renamedFrom: a && b && nameOf(a) !== nameOf(b) ? nameOf(a) : null,
 			change: a === undefined ? "Added" : b === undefined ? "Removed" : "Changed",
 		})
 	}
