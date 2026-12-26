@@ -94,6 +94,9 @@ export type AskOnMachine = typeof AskOnMachine.Type
 /** The kind of an error that says a turn did not go because its person's own plan has nothing left. */
 export const PLAN_LIMIT = "plan_limit"
 
+/** The kind of the error in a turn that never began: its session was ended, or put away, while its words waited. */
+export const NEVER_BEGUN = "never_begun"
+
 const Tokens = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))
 
 /** What a turn's model requests read and wrote, in tokens: no token is in two of them. */

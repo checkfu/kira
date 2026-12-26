@@ -32,6 +32,7 @@ import {
 	callStates,
 	CodeEvent,
 	CodeFeedLine,
+	NEVER_BEGUN,
 	PLAN_LIMIT,
 	RUN_GONE,
 	pathIn,
@@ -1517,6 +1518,8 @@ export interface Turn {
 	readonly restsOn?: string
 	/** its session is over and nothing told how it ended: it may have gone on where it ran */
 	readonly cutOff?: true
+	/** its words waited as the session was ended or put away: the agent never read them */
+	readonly neverBegun?: true
 }
 
 /**
@@ -1538,8 +1541,17 @@ export const workedFor = (
  * conversation, so its footer says only how long it went, as a finished turn's does ("Stopped
  * after 7s" over an Allow card read as if the bot had given up).
  */
-export const footerState = (state: Turn["state"]): "running" | "done" | "stopped" | "failed" =>
-	state === "unanswered" ? "stopped" : state === "asked" ? "done" : state
+export const footerState = ({
+	state,
+	neverBegun,
+}: Pick<Turn, "state" | "neverBegun">): "running" | "done" | "stopped" | "failed" | "notBegun" =>
+	neverBegun === true
+		? "notBegun"
+		: state === "unanswered"
+			? "stopped"
+			: state === "asked"
+				? "done"
+				: state
 
 /** The words a tool call reads with: what it is, by its name first and Checkfu's category second. */
 /** The kinds of call whose target is one file's path. */
@@ -1964,6 +1976,7 @@ export const turnsOf = (
 		restsOn?: string
 		thought?: true
 		cutOff?: true
+		neverBegun?: true
 	}> = []
 	/** the error that ended each turn at the service's limit, by the turn's id */
 	const caps = new Map<string, CodeEvent>()
@@ -2133,13 +2146,18 @@ export const turnsOf = (
 					turn.failure = { said: MODEL_DID_NOT_ANSWER, raw: failureSaid(event.text) }
 					break
 				}
+				if (event.kind === NEVER_BEGUN) {
+					turn.neverBegun = true
+				}
 				turn.items.push({
 					_tag: "Text",
 					id: event.id,
 					body:
-						event.kind === PLAN_LIMIT
-							? `**The agent's plan has nothing left for now.** ${event.text} Send your message again once it has.`
-							: `**Something went wrong.** ${failureSaid(event.text)}`,
+						event.kind === NEVER_BEGUN
+							? event.text
+							: event.kind === PLAN_LIMIT
+								? `**The agent's plan has nothing left for now.** ${event.text} Send your message again once it has.`
+								: `**Something went wrong.** ${failureSaid(event.text)}`,
 				})
 				break
 			case "agent.message":

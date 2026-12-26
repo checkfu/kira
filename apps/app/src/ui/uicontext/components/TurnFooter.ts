@@ -55,7 +55,8 @@ export interface TurnFooterOptions<
 	readonly elapsed: number
 	/** when it finished, as an ISO time; left out while it runs */
 	readonly at?: string | undefined
-	readonly state?: "running" | "done" | "stopped" | "failed"
+	/** `notBegun`: its words were never read, so it says no time */
+	readonly state?: "running" | "done" | "stopped" | "failed" | "notBegun"
 	readonly timeZone?: string
 	readonly locale?: string
 	/** tokens the turn used, in and out together */
@@ -315,18 +316,21 @@ export const TurnFooter = <
 			h.span
 				.attrs(sx(state === "stopped" && styles.stopped, state === "failed" && styles.failed))
 				.children(
-					state === "stopped"
-						? t(h, "turnFooter.stoppedAfterFormatelapsed", {
-								formatElapsed: formatElapsed(o.elapsed),
-							})
-						: state === "failed"
-							? t(h, "turnFooter.failedAfterFormatelapsed", {
+					state === "notBegun"
+						? t(h, "turnFooter.notBegun")
+						: state === "stopped"
+							? t(h, "turnFooter.stoppedAfterFormatelapsed", {
 									formatElapsed: formatElapsed(o.elapsed),
 								})
-							: formatElapsed(o.elapsed),
+							: state === "failed"
+								? t(h, "turnFooter.failedAfterFormatelapsed", {
+										formatElapsed: formatElapsed(o.elapsed),
+									})
+								: formatElapsed(o.elapsed),
 				),
 		o.at !== undefined &&
 			state !== "running" &&
+			state !== "notBegun" &&
 			h.time
 				.attrs({ datetime: o.at, title: new Date(o.at).toISOString() })
 				.children(timeOf(o.at, timeZoneOf(h, o.timeZone), locale)),

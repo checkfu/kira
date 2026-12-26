@@ -9,6 +9,7 @@ import type {
 	SessionState,
 } from "@kira/wire/MachineApi"
 import {
+	NEVER_BEGUN,
 	CodeEvent,
 	isHeldBack,
 	MACHINE_EVENTS_MOST,
@@ -50,6 +51,15 @@ import { botNote } from "./TurnNotes.ts"
 // are kept in the connector's config dir, never in the worktree. So are the words
 // that wait: they were answered "sent", and go on waiting when it is started again.
 
+/** A person's words as they are written down. */
+const KeptWords = Schema.Struct({
+	text: Schema.String,
+	attached: Schema.Array(AttachedItem),
+	paths: Schema.optionalKey(Schema.Array(Schema.String)),
+	before: Schema.optionalKey(Schema.String),
+	kira: Schema.optionalKey(KiraNote),
+})
+
 /** The acp state beside the connector's sign-in, one file a session: where the agent's session
  * went, whether it can be asked for again, and how far the feed has counted. */
 export const SessionKept = Schema.Struct({
@@ -57,17 +67,9 @@ export const SessionKept = Schema.Struct({
 	 * the person's words that no turn has begun on, in order, the session's first among them. Those
 	 * with a name are kept by kira, which sends them again
 	 */
-	waits: Schema.optionalKey(
-		Schema.Array(
-			Schema.Struct({
-				text: Schema.String,
-				attached: Schema.Array(AttachedItem),
-				paths: Schema.optionalKey(Schema.Array(Schema.String)),
-				before: Schema.optionalKey(Schema.String),
-				kira: Schema.optionalKey(KiraNote),
-			}),
-		),
-	),
+	waits: Schema.optionalKey(Schema.Array(KeptWords)),
+	/** those that waited as the session was ended or put away: never begun on, and kept until kira has them */
+	unbegun: Schema.optionalKey(Schema.Array(KeptWords)),
 	/** the names of kira's messages a turn was begun on, and when: one sent again is not begun again */
 	begun: Schema.optionalKey(Schema.Array(Schema.Struct({ id: Schema.String, at: Schema.Finite }))),
 	sessionId: Schema.NullOr(Schema.String),
@@ -163,11 +165,11 @@ export const forgetKept = (
 	Effect.flatMap(FileSystem.FileSystem, (files) => files.remove(keptFile(session), { force: true }))
 
 /**
- * Lets go the words that waited in sessions kira no longer names: archived, or taken off this machine.
- * They are a person's, and nothing will ever begin on them. Where the agent's session is stays, for one
- * that is restored. `gone` holds those looked at already, so each is read once.
+ * Sets aside the words that waited in sessions kira no longer names: archived, or taken off this
+ * machine. No turn ever begins on them. One that is restored says them, as not begun. `gone` holds
+ * those looked at already, so each is read once.
  */
-export const letWaitsGo = (
+export const setWaitsAside = (
 	door: string | undefined,
 	named: ReadonlySet<string>,
 	gone: Set<string>,
@@ -187,8 +189,8 @@ export const letWaitsGo = (
 			}
 			const kept = yield* readKept(session)
 			if (kept?.waits !== undefined && kept.door === door) {
-				const { waits: _, ...rest } = kept
-				yield* writeKept(session, rest)
+				const { waits, unbegun = [], ...rest } = kept
+				yield* writeKept(session, { ...rest, unbegun: [...unbegun, ...waits] })
 			}
 			gone.add(session)
 		}
@@ -399,6 +401,18 @@ interface Said {
 	/** set when kira put them together */
 	readonly kira?: KiraNote
 }
+
+/** What a person sees of their words: a picture is only counted. */
+const shownOf = ({ text, paths = [] }: Said): string =>
+	paths.length === 0
+		? text
+		: [text, paths.length === 1 ? "[1 picture]" : `[${paths.length} pictures]`]
+				.filter(Boolean)
+				.join("\n")
+
+/** Said under words that waited as their session ended. */
+const NOT_BEGUN =
+	"The agent never read this: the conversation was ended or archived while it waited."
 
 /** A tool of kira's door, by its own name: all that is left of the title, so no command passes for one. */
 const KIRA_TOOL = /^[a-z_]{1,40}$/u
@@ -724,6 +738,10 @@ export const runAcpSession = (
 							...(options.before === undefined ? {} : { before: options.before }),
 						},
 					]
+		/** those that waited as it was ended: never begun on, and here until kira has them */
+		let unbegun: ReadonlyArray<Said> = kept?.unbegun ?? []
+		/** where in the feed each of them was said */
+		const saidAt = new Map<Said, number>()
 		let begun = kept?.begun ?? []
 		let counted = seed
 		let reply = cutReply
@@ -739,6 +757,9 @@ export const runAcpSession = (
 					turning,
 					...(reply === "" ? {} : { reply }),
 					...(waits.length === 0 ? {} : { waits: waits.map(({ attempt: _, ...words }) => words) }),
+					...(unbegun.length === 0
+						? {}
+						: { unbegun: unbegun.map(({ attempt: _, ...words }) => words) }),
 					...(begun.length === 0 ? {} : { begun }),
 					...(works === undefined ? {} : { mode: works }),
 					...(set.size === 0 ? {} : { set: Object.fromEntries(set) }),
@@ -759,6 +780,7 @@ export const runAcpSession = (
 					reply = ""
 				}
 				counted = seq
+				unbegun = unbegun.filter((words) => (saidAt.get(words) ?? Infinity) > seq)
 				return keep
 			})
 		yield* checkpoint(seed)
@@ -783,12 +805,23 @@ export const runAcpSession = (
 				),
 			)
 		}
+		/** Says what waited as the session was ended, after the end of the turn at work: each a turn that never began. */
+		const sayUnbegun = (): ReadonlyArray<CodeEvent> =>
+			unbegun.flatMap((words) => {
+				const events = [
+					feed.userSaid(shownOf(words), words.attached, words.kira),
+					...feed.notBegun(NOT_BEGUN, NEVER_BEGUN),
+				]
+				saidAt.set(words, feed.nextSeq() - 1)
+				return events
+			})
 		if (wasTurning) {
 			yield* sendEvents([
 				...feed.update({ _tag: "message", text: cutReply }),
 				...feed.ended("interrupted", null),
 			])
 		}
+		yield* sendEvents(sayUnbegun())
 		if (kept !== null && kept.sessionId !== null && loaded === null) {
 			yield* sendEvents(feed.startedOver())
 		}
@@ -912,18 +945,11 @@ export const runAcpSession = (
 				}
 				let opened = 0
 				yield* said(() => {
-					const message = feed.userSaid(
-						paths.length === 0
-							? text
-							: [text, paths.length === 1 ? "[1 picture]" : `[${paths.length} pictures]`]
-									.filter(Boolean)
-									.join("\n"),
-						attached,
-						kira,
-					)
+					const message = feed.userSaid(shownOf(words), attached, kira)
 					opened = message.seq
 					// it begins: cut off from here on it is a turn that was interrupted, and is not begun again
 					waits = waits.filter((each) => each !== words)
+					unbegun = unbegun.filter((each) => each !== words)
 					// each is numbered as it is made: made in the order they are said, or the later is dropped
 					const events = [message, feed.running(), ...(left.length === 0 ? [] : feed.leftOut(left))]
 					left = []
@@ -1025,7 +1051,11 @@ export const runAcpSession = (
 				// everything the agent said in the turn is said before the end, never after
 				// one ended by its person was cut short, whatever its agent calls that
 				const over = (yield* Ref.get(phase))._tag === "Ended"
-				yield* said(() => feed.ended(over ? "interrupted" : how.success.why, how.success.spent))
+				yield* said(() => [
+					...feed.ended(over ? "interrupted" : how.success.why, how.success.spent),
+					// in one with the end: of a chat put away kira takes no more after that
+					...(over ? sayUnbegun() : []),
+				])
 				yield* clearWriting
 				if (refused) {
 					return
@@ -1120,13 +1150,14 @@ export const runAcpSession = (
 						const last = yield* Ref.get(phase)
 						const failure = last._tag === "Ended" ? last.failure : null
 						// ended at work by its person, and it did not say the end of its turn itself
-						yield* said(() =>
-							failure !== null
+						yield* said(() => [
+							...(failure !== null
 								? feed.died(failure)
 								: turning
 									? feed.ended("interrupted", null)
-									: [],
-						)
+									: []),
+							...sayUnbegun(),
+						])
 						yield* clearWriting
 						yield* options.told("ended")
 						yield* Deferred.succeed(
@@ -1211,7 +1242,8 @@ export const runAcpSession = (
 					if (end) {
 						yield* markEnded()
 						yield* Queue.end(waiting)
-						// ended by its person, with what still waited: taken up again it does not begin on that
+						// ended by its person, with what still waited: no turn begins on that, now or later
+						unbegun = [...unbegun, ...waits]
 						waits = []
 						yield* keep
 					} else {

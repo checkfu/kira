@@ -12,6 +12,7 @@ import { BrowserLink } from "../src/BrowserPane.ts"
 import { FileOf, FolderOf, FoundIn, HostOffers } from "../src/SavedFiles.ts"
 import { ReadEnter } from "../src/EnterKept.ts"
 import {
+	footerState,
 	AnswerCodeAsk,
 	CodeAsks,
 	EndCode,
@@ -2645,6 +2646,24 @@ describe("a turn's calls", () => {
 			null,
 		)
 		assert.deepStrictEqual([turn?.state, turn?.endSeq, next?.state], ["done", 4, "done"])
+	})
+
+	it("says words that waited as the session ended were never begun, and leaves the turn before as it ended", () => {
+		const turns = turnsOf(
+			[
+				event(1, "user.message", "Count to ninety", null, null),
+				event(2, "session.status_idle", "interrupted", null, null),
+				event(3, "user.message", "And then this", null, null),
+				event(4, "session.error", "The agent never read this.", null, "never_begun"),
+				event(5, "session.status_idle", "interrupted", null, null),
+			],
+			null,
+		)
+		assert.deepStrictEqual(turns.map(footerState), ["stopped", "notBegun"])
+		assert.deepStrictEqual(
+			turns[1]?.items.map((item) => (item._tag === "Text" ? item.body : item._tag)),
+			["The agent never read this."],
+		)
 	})
 
 	it("says a turn an agent on a computer calls cancelled was stopped", () => {

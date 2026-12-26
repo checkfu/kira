@@ -3254,7 +3254,11 @@ const turnView = <M, R = never>(
 	/** whose yes an approval is, when it is not the reader's */
 	theirs: string | null = null,
 ) => {
-	const answer = [...turn.items].reverse().find((item) => item._tag === "Text")
+	// under words never read stands only that they were not
+	const answer =
+		turn.neverBegun === true
+			? undefined
+			: [...turn.items].reverse().find((item) => item._tag === "Text")
 	const opening = openedBy(
 		bot === undefined ? turn : { ...turn, prompt: wordsOfAgent(turn.prompt) },
 	)
@@ -3347,10 +3351,15 @@ const turnView = <M, R = never>(
 					key: `${session}:${turn.id}`,
 					elapsed: workedFor(turn, now),
 					at: turn.endedAt ?? undefined,
-					state: footerState(turn.state),
+					state: footerState(turn),
 					model,
 					...(turn.tokens > 0 ? { tokens: turn.tokens } : {}),
-					copy: answer?._tag === "Text" ? answer.body : undefined,
+					copy:
+						turn.neverBegun === true
+							? turn.prompt
+							: answer?._tag === "Text"
+								? answer.body
+								: undefined,
 					...(forked === undefined ? {} : { branched: forked, branchLabel: FORK_FROM_HERE }),
 					...(edited === undefined ? {} : { edited }),
 					...(reverted === undefined ? {} : { reverted }),

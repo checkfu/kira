@@ -6,6 +6,7 @@ import {
 	CodeChange,
 	CodeEvent,
 	cutSaying,
+	NEVER_BEGUN,
 	PLAN_LIMIT,
 	PLAN_TOOL,
 } from "@kira/wire/MachineApi"
@@ -101,7 +102,7 @@ export interface AcpFeed {
 	/** the turn did not go: its person's plan has nothing left, in the agent's own words */
 	readonly usedUp: (words: string) => ReadonlyArray<FeedEvent>
 	/** the turn did not begin, and why: its words are in the conversation, and the agent never had them */
-	readonly notBegun: (why: string) => ReadonlyArray<FeedEvent>
+	readonly notBegun: (why: string, kind?: typeof NEVER_BEGUN) => ReadonlyArray<FeedEvent>
 	/** the agent died: what it wrote last is said */
 	readonly died: (tail: string) => ReadonlyArray<FeedEvent>
 	/** the agent began a new session where it had one: it remembers none of the earlier turns */
@@ -576,13 +577,13 @@ export const make = (
 				...ended("end_turn", null),
 			]
 		},
-		notBegun: (why) => [
+		notBegun: (why, kind) => [
 			event({
 				type: FEED_TYPES.error,
 				text: said(why),
 				tool: null,
 				toolId: null,
-				kind: null,
+				kind: kind ?? null,
 				isError: true,
 				tokens: 0,
 			}),

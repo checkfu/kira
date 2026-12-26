@@ -311,7 +311,11 @@ export const turnView = <M>(
 	/** the computer it ran on is not connected: how a turn cut off there ended is not known yet */
 	away = false,
 ) => {
-	const answer = [...turn.items].reverse().find((item) => item._tag === "Text")
+	// under words never read stands only that they were not
+	const answer =
+		turn.neverBegun === true
+			? undefined
+			: [...turn.items].reverse().find((item) => item._tag === "Text")
 	const lost = away && turn.cutOff === true
 	const opened = openedBy(turn)
 	// the last turn, begun by a person: its words go again as they were
@@ -413,12 +417,17 @@ export const turnView = <M>(
 						elapsed: workedFor(turn, now),
 						at: turn.endedAt ?? undefined,
 						// a bot's chat has nobody to give a yes: its turns are never `asked`, and read as stopped
-						state: footerState(turn.state),
+						state: footerState(turn),
 						...(turn.tokens > 0 ? { tokens: turn.tokens } : {}),
 						...(cost === null
 							? {}
 							: { cost: cost._tag === "NotKnown" ? "cost not known" : costWords(cost) }),
-						copy: answer?._tag === "Text" ? answer.body : undefined,
+						copy:
+							turn.neverBegun === true
+								? turn.prompt
+								: answer?._tag === "Text"
+									? answer.body
+									: undefined,
 						// any finished answer may be quoted in the next message
 						...(live && moves !== undefined && answer?._tag === "Text" && answer.body.trim() !== ""
 							? { quoted: moves.quote(answer.body) }

@@ -29,6 +29,9 @@ import { BOT_SESSION } from "../src/Agents.ts"
 import { forgetKept, readKept, runAcpSession, writeKept, uploadFeed } from "../src/AcpSessions.ts"
 import type { SessionKept } from "../src/AcpSessions.ts"
 
+const NEVER_READ =
+	"The agent never read this: the conversation was ended or archived while it waited."
+
 // The runner of one agent session, on a real fake agent over real pipes: how a
 // session starts (a kept one picked back up, a refused one begun again), how
 // the person's words queue, and what the person is told when the agent cannot.
@@ -938,11 +941,17 @@ describe("a session's runner", () => {
 				["user.message", "a long one"],
 				["agent.message", "heard a long one"],
 				["session.status_idle", "interrupted"],
+				// what waited is said after that end, with an end of its own
+				["user.message", "one that waits"],
+				["session.error", NEVER_READ],
+				["session.status_idle", "interrupted"],
 			],
 		)
 		const kept = ended.written.at(-1) ?? assert.fail("nothing kept")
 		assert.isFalse(kept.turning)
 		assert.isUndefined(kept.reply)
+		assert.isUndefined(kept.waits)
+		assert.isUndefined(kept.unbegun)
 	}, 60_000)
 
 	it("what kira takes no more is kept, and said when its session is taken up again", async () => {
@@ -958,6 +967,9 @@ describe("a session's runner", () => {
 				})
 				yield* runner.say("a long one")
 				yield* until(() => ended.previews.length > 0, "it writes")
+				yield* runner.say("one that waits", [
+					{ name: "KIR-7", title: "The plan", text: "Its words" },
+				])
 				away = true
 				yield* runner.end
 				yield* runner.exited
@@ -966,6 +978,36 @@ describe("a session's runner", () => {
 		const kept = ended.written.at(-1) ?? assert.fail("nothing kept")
 		assert.isTrue(kept.turning)
 		assert.strictEqual(kept.reply, "heard a long one")
+		assert.isUndefined(kept.waits)
+		assert.deepStrictEqual(
+			kept.unbegun?.map(({ text }) => text),
+			["one that waits"],
+		)
+		const back = world("load", { ...kept, loadSession: true })
+		await run(
+			Effect.gen(function* () {
+				const runner = yield* runAcpSession(yield* back.make)
+				yield* until(() => back.told.includes("idle"), "it is ready")
+				yield* runner.end
+			}),
+		)
+		// said once, never begun on, and kept no more
+		assert.deepStrictEqual(
+			back.events
+				.filter(({ type }) => type !== "agent.message")
+				.map((event) => [event.type, event.text]),
+			[
+				["session.status_idle", "interrupted"],
+				["user.message", "one that waits"],
+				["session.error", NEVER_READ],
+				["session.status_idle", "interrupted"],
+			],
+		)
+		assert.deepStrictEqual(
+			back.events.find(({ type }) => type === "user.message")?.attached?.map(({ name }) => name),
+			["KIR-7"],
+		)
+		assert.isUndefined(back.written.at(-1)?.unbegun)
 	}, 60_000)
 
 	it("what the agent had written is said too where the agent can't be started again", async () => {
