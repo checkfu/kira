@@ -86,6 +86,8 @@ export interface AcpFeed {
 	readonly running: () => FeedEvent
 	/** one saying or change of the agent, as feed events (none where there is nothing to say) */
 	readonly update: (update: Update) => ReadonlyArray<FeedEvent>
+	/** the agent's words that gather and are not said yet */
+	readonly unsaid: () => string
 	/** where the agent asks to run something gated */
 	readonly ask: (ask: PermissionAsk) => ReadonlyArray<FeedEvent>
 	/** the answer to one of those: the gate lands on the call it belongs to, and the last answer resumes the turn; none for an ask that is not open */
@@ -345,6 +347,7 @@ export const make = (
 				tokens: 0,
 			}),
 		running,
+		unsaid: () => buffer ?? "",
 		update: (update) => {
 			switch (update._tag) {
 				// the agent's words gather: one reply, not one bubble a chunk

@@ -84,6 +84,8 @@ export const frame = stylex.create({
 	middle: { justifyContent: "center" },
 	scroll: { flexGrow: 1, minHeight: 0, overflowY: "auto", overscrollBehavior: "contain" },
 	bar: {
+		// what a page lays over the row, as a name being typed on a phone, is placed by it
+		position: "relative",
 		// gone while something in the page has the frame to itself (frameAlone.stylex.ts)
 		display: {
 			default: "flex",

@@ -7,7 +7,7 @@ import { fileSrc } from "../doc/Pictures.ts"
 import { AddLibraryItem, failureText } from "../Kira.ts"
 import * as stylex from "@stylexjs/stylex"
 import { Button } from "../ui/uicontext/components/Button.ts"
-import { color, density, space } from "../ui/uicontext/components/tokens.stylex.ts"
+import { color, density, font, space } from "../ui/uicontext/components/tokens.stylex.ts"
 import {
 	ContextMenu,
 	contextMenuClosed,
@@ -236,6 +236,20 @@ const styles = stylex.create({
 	},
 	mainMenu: { position: "absolute", insetBlockStart: 12, insetInlineStart: 12 },
 	help: { position: "absolute", insetBlockEnd: 12, insetInlineEnd: 12 },
+	// beside the menu's button, across the board's top
+	pictureNext: {
+		position: "absolute",
+		insetBlockStart: 12,
+		insetInline: 72,
+		minHeight: 44,
+		margin: 0,
+		display: "grid",
+		placeItems: "center",
+		textAlign: "center",
+		fontSize: font.sm,
+		color: color.muted,
+		pointerEvents: "none",
+	},
 	modes: {
 		position: "absolute",
 		// a phone's tools are at the foot
@@ -1099,6 +1113,16 @@ export const Board = Html.component({
 					m.canvas.shapes.length === 0 &&
 					tool === "select" &&
 					Welcome(h, { phone }),
+				// SEEN at 390 wide: a picture was chosen and nothing came of it. A phone has no line of
+				// hints, and no pointer with the picture on it, to say that it waits to be placed
+				phone &&
+					!locked &&
+					tool === "image" &&
+					m.picture._tag !== "None" &&
+					h.p
+						.key("picture-next")
+						.attrs({ role: "status", ...sx(styles.pictureNext) })
+						.children("Tap where the picture goes"),
 				h.div
 					.key("main-menu")
 					.attrs(sx(chrome.island, styles.mainMenu))

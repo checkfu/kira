@@ -869,6 +869,69 @@ describe("a session's runner", () => {
 		assert.isFalse(back.written.at(-1)?.turning)
 	}, 60_000)
 
+	// SEEN: seven lines of an answer were read, the connector was stopped or killed, and once it was back
+	// the turn said "Stopped" with none of them
+	it("what the agent had written of a reply is said once the connector is back, and once only", async () => {
+		const cut = world("slow", null, 60_000)
+		let killed: SessionKept | undefined
+		await run(
+			Effect.gen(function* () {
+				const runner = yield* runAcpSession(yield* cut.make)
+				yield* runner.say("a long one")
+				// as a connector that is killed leaves it: nothing is written as it ends
+				yield* until(() => cut.written.at(-1)?.reply !== undefined, "the reply is written down")
+				killed = cut.written.at(-1)
+			}),
+		)
+		const kept = killed ?? assert.fail("nothing kept")
+		assert.strictEqual(kept.reply, "heard a long one")
+		const startedAgain = async (from: SessionKept, lastSeq?: number) => {
+			const back = world("load", { ...from, loadSession: true })
+			await run(
+				Effect.gen(function* () {
+					const runner = yield* runAcpSession({
+						...(yield* back.make),
+						...(lastSeq === undefined ? {} : { lastSeq }),
+					})
+					yield* until(() => back.told.includes("idle"), "it is ready")
+					yield* runner.end
+				}),
+			)
+			return back
+		}
+		const back = await startedAgain(kept)
+		assert.deepStrictEqual(
+			back.events.map((event) => [event.type, event.text]),
+			[
+				["agent.message", "heard a long one"],
+				["session.status_idle", "interrupted"],
+			],
+		)
+		// said, it is not kept for another time
+		assert.isUndefined(back.written.at(-1)?.reply)
+		// kira heard more than was written down: the reply is there already
+		const heard = await startedAgain(kept, (kept.lastSeq ?? 0) + 1)
+		assert.deepStrictEqual(
+			heard.events.map(({ text }) => text),
+			["interrupted"],
+		)
+	}, 60_000)
+
+	it("what the agent had written is said too where the agent can't be started again", async () => {
+		const back = world(
+			"load",
+			{ sessionId: "old", loadSession: true, lastSeq: 7, turning: true, reply: "Half of it" },
+			500,
+			"",
+		)
+		await run(Effect.flatMap(back.make, runAcpSession))
+		assert.deepStrictEqual(
+			back.events.map(({ type, text }) => (type === "agent.message" ? text : type)),
+			["Half of it", "session.status_terminated"],
+		)
+		assert.isUndefined(back.written.at(-1)?.reply)
+	}, 60_000)
+
 	// SEEN: its agent, started again, asked under the number it had asked under before, and a yes
 	// pressed late on the old question ran the new command
 	it("a yes to what it asked before it was started again is no yes to what it asks now", async () => {

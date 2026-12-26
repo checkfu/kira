@@ -2,7 +2,8 @@ import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
-import { assert, describe, it } from "vitest"
+import { assert, describe, it, vi } from "vitest"
+import { AttachFiles } from "../src/Kira.ts"
 import { Board, MeasureWidth } from "../src/whiteboard/Board.ts"
 import { FIRST, ReadChoices } from "../src/whiteboard/Choices.ts"
 import { offered } from "../src/whiteboard/Offered.ts"
@@ -277,6 +278,45 @@ describe("a whiteboard's canvas", () => {
 			yield* page.expect(tool(/^Diamond/u)).toExist()
 			yield* page.expect(HtmlLocator.role("group", { name: "Style" })).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("on a phone says that a picture chosen waits to be placed: a wide board's hint does", async () => {
+		const { layer } = world(() => {})
+		// it is still being kept with the whiteboard, which takes nothing from placing it
+		const keeping = AttachFiles.toLayer(Effect.succeed(() => Effect.never))
+		// a browser's picture, there as soon as it is asked for
+		vi.stubGlobal(
+			"Image",
+			class extends EventTarget {
+				naturalWidth = 200
+				naturalHeight = 100
+				set src(_: string) {
+					queueMicrotask(() => this.dispatchEvent(new Event("load")))
+				}
+			},
+		)
+		const says = Locator.text("Tap where the picture goes")
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheBoard, { locked: false, bare: false })
+			yield* page.mounted(MeasureWidth, { _tag: "MeasuredWidth", narrow: true })
+			yield* page.expect(says).toBeAbsent()
+			yield* page.fire(HtmlLocator.label("Add a picture"), "change", {
+				files: [new File(["x"], "photo.png", { type: "image/png" })],
+			})
+			yield* Effect.promise(
+				() =>
+					new Promise<void>((done) => {
+						setTimeout(done, 50)
+					}),
+			)
+			yield* page.expect(says).toExist()
+			yield* page.mounted(MeasureWidth, { _tag: "MeasuredWidth", narrow: false })
+			yield* page.expect(says).toBeAbsent()
+			yield* page.mounted(MeasureWidth, { _tag: "MeasuredWidth", narrow: true })
+			yield* page.click(tool(/^Select/u))
+			yield* page.expect(says).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide([layer, keeping]), Effect.runPromise)
+		vi.unstubAllGlobals()
 	})
 
 	it("on a phone keeps the look off the board: a sheet over the tools, opened from the bar, closed by a touch of the board", async () => {
