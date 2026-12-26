@@ -256,6 +256,31 @@ describe("a file of bots, brought in", () => {
 	}
 	const first = { time: 1, zone: "Asia/Tokyo" }
 
+	it("keeps watches in their own chats when a bot moves to another workspace", () => {
+		const source = adas()
+		for (const id of ["watch_phrase01", "watch_page0001", "watch_webhook1"]) {
+			source.watches.runsIn(id, "chat", person(ADA, NOW))
+		}
+		const { file } = source.botFiles.of({ _tag: "Bot", id: MAX }, person(ADA, NOW))
+		const read = readBotFile(JSON.stringify(file))
+		if ("why" in read) {
+			throw new Error(read.why)
+		}
+		const target = bobs()
+		const { bots } = target.botFiles.bring(read.file, first, person(BOB, NOW), null)
+		assert.sameDeepMembers(
+			target.watches
+				.of(bots[0] ?? "", BOB)
+				.map(({ kind, runsIn, paused }) => [kind, runsIn, paused]),
+			[
+				["phrase", "chat", true],
+				["page", "chat", true],
+				["hook", "chat", true],
+				["event", "conversation", true],
+			],
+		)
+	})
+
 	it("makes the group and its bots again, the bringer's own", () => {
 		const b = bobs()
 		const file = crew()

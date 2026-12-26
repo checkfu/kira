@@ -16,6 +16,7 @@ import { BotId, ClientName } from "./Bots.ts"
 import type { Bots } from "./Bots.ts"
 import type { Connection } from "./Connections.ts"
 import { scheduleEnded } from "./AutomationSchedule.ts"
+import { RUNS_IN_NEW, RunsIn } from "./ConversationRuns.ts"
 import { isZone } from "./Cron.ts"
 import { webAddress } from "./FromWeb.ts"
 import { Instructions, Mark, PURPOSE_MOST } from "./HostedBotTypes.ts"
@@ -48,17 +49,18 @@ const FileTask = Schema.Struct({
 	catchUp: Schema.optionalKey(Schema.Boolean),
 })
 
+const watchFields = { prompt: WatchPrompt, runsIn: Schema.optionalKey(RunsIn) }
 const FileWatch = Schema.Union([
-	Schema.Struct({ kind: Schema.Literal("phrase"), prompt: WatchPrompt, phrase: WatchPhrase }),
+	Schema.Struct({ kind: Schema.Literal("phrase"), ...watchFields, phrase: WatchPhrase }),
 	Schema.Struct({
 		kind: Schema.Literal("event"),
-		prompt: WatchPrompt,
+		...watchFields,
 		event: Schema.String.check(Schema.isMaxLength(60)),
 		filters: WatchFilters.pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 	}),
 	/** its address is made where it is brought in, by its person */
-	Schema.Struct({ kind: Schema.Literal("hook"), prompt: WatchPrompt }),
-	Schema.Struct({ kind: Schema.Literal("page"), prompt: WatchPrompt, page: PageAsked }),
+	Schema.Struct({ kind: Schema.Literal("hook"), ...watchFields }),
+	Schema.Struct({ kind: Schema.Literal("page"), ...watchFields, page: PageAsked }),
 ])
 export type FileWatch = typeof FileWatch.Type
 
@@ -204,21 +206,22 @@ const madeAs = (file: BotFile, person: string, time: number) => {
 
 /** A watch as a file has it, its prompt already read for keys: none when what starts it is somebody's. */
 const fileWatch = (watch: BotWatch, prompt: string): ReadonlyArray<FileWatch> => {
+	const asked = watch.runsIn === RUNS_IN_NEW ? { prompt } : { prompt, runsIn: watch.runsIn }
 	switch (watch.kind) {
 		case "phrase":
-			return isWhole(watch.phrase) ? [{ kind: "phrase", prompt, phrase: watch.phrase }] : []
+			return isWhole(watch.phrase) ? [{ kind: "phrase", ...asked, phrase: watch.phrase }] : []
 		case "event":
 			return watch.event !== null && watch.filters.every(isWhole)
-				? [{ kind: "event", prompt, event: watch.event, filters: watch.filters }]
+				? [{ kind: "event", ...asked, event: watch.event, filters: watch.filters }]
 				: []
 		case "hook":
-			return [{ kind: "hook", prompt }]
+			return [{ kind: "hook", ...asked }]
 		case "page":
 			return watch.page !== null && isWhole(watch.page.url) && isWhole(watch.page.pick ?? "")
 				? [
 						{
 							kind: "page",
-							prompt,
+							...asked,
 							page: {
 								url: watch.page.url,
 								every: watch.page.every,

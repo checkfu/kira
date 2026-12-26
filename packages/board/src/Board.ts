@@ -64,7 +64,7 @@ import { makeBotReviews } from "./BotReviews.ts"
 import { makeBotSites } from "./BotSiteAnswers.ts"
 import { makeBotTimeline } from "./BotTimeline.ts"
 import { makeMachineActs } from "./MachineActs.ts"
-import { makeConversationRuns } from "./ConversationRuns.ts"
+import { makeConversationRuns, RUNS_IN_NEW } from "./ConversationRuns.ts"
 import { makeBotWatches } from "./BotWatches.ts"
 import { makeHostHook } from "./HostHook.ts"
 import { guestFiles, guestPage, hiddenIn } from "./DesignGuest.ts"
@@ -2758,6 +2758,7 @@ export const makeBoard = (
 								})),
 								watches: ready.watches.map((watch) => ({
 									kind: "phrase" as const,
+									runsIn: RUNS_IN_NEW,
 									phrase: "",
 									event: null,
 									page: null,
@@ -2774,6 +2775,7 @@ export const makeBoard = (
 							timezone: mine === undefined ? zone : each.timezone,
 						})),
 						watches: copied.watches.map((each) => ({
+							runsIn: each.runsIn,
 							prompt: each.prompt,
 							kind: each.kind,
 							...(each.kind === "phrase" ? { phrase: each.phrase } : {}),

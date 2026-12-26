@@ -155,7 +155,13 @@ describe("a template's copy", () => {
 			person(ADA, at + 1),
 		)
 		b.watches.add(
-			{ id: `watch_${"1".repeat(32)}`, bot: MAX, prompt: "What happened?", phrase: "outage" },
+			{
+				id: `watch_${"1".repeat(32)}`,
+				bot: MAX,
+				prompt: "What happened?",
+				phrase: "outage",
+				runsIn: "chat",
+			},
 			person(ADA, at + 1),
 		)
 		const { bot } = b.copyBot(
@@ -182,8 +188,8 @@ describe("a template's copy", () => {
 			[[false, "Check launch", "UTC"]],
 		)
 		assert.deepStrictEqual(
-			b.watches.of(copy, ADA).map(({ paused, phrase }) => [paused, phrase]),
-			[[true, "outage"]],
+			b.watches.of(copy, ADA).map(({ paused, phrase, runsIn }) => [paused, phrase, runsIn]),
+			[[true, "outage", "chat"]],
 		)
 		// the first bot is as it was
 		assert.isTrue(b.automations.ofBot(MAX, at + 3)[0]?.on)

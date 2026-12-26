@@ -22,7 +22,7 @@ const MAX = {
 	purpose: "Keeps the week",
 	instructions: "Say what closed.",
 	tasks: [{ prompt: "Write the report", cron: "0 9 * * 1" }],
-	watches: [{ kind: "phrase", prompt: "Look into it", phrase: "outage" }],
+	watches: [{ kind: "phrase", prompt: "Look into it", phrase: "outage", runsIn: "chat" }],
 	apps: ["mcp.example.com"],
 }
 const picked = (file: unknown) =>
@@ -40,7 +40,9 @@ describe("bringing in a file of bots", () => {
 			yield* page.change(input, { files: [picked({ "kira-bots": 1, bots: [MAX] })] })
 			yield* page.expect(said("Say what closed.")).toExist()
 			yield* page.expect(said("Every Monday at 9:00: Write the report")).toExist()
-			yield* page.expect(said(`When a message says "outage": Look into it`)).toExist()
+			yield* page
+				.expect(said(`When a message says "outage": Look into it · in chats of its own`))
+				.toExist()
 			yield* page.expect(said("mcp.example.com")).toExist()
 			assert.lengthOf(board.hosted.of(BEA), 0)
 			yield* page.click(HtmlLocator.role("button", { name: "Bring in" }))
@@ -77,7 +79,7 @@ describe("bringing in a file of bots", () => {
 			yield* stage
 				.expect(
 					said(
-						'When a line that says "down" on https://status.example.com/ changes, read every hour: Tell me',
+						'When a line that says "down" on https://status.example.com/ changes, read every hour: Tell me · in your conversation',
 					),
 				)
 				.toExist()
