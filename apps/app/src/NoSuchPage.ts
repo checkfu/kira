@@ -43,7 +43,7 @@ const WAY_BACK = {
 	design: { label: "Go to Designs", href: designsHref() },
 	whiteboard: { label: "Go to Whiteboards", href: whiteboardsHref() },
 	bot: { label: "Go to Bots", href: botsYoursHref() },
-	workspace: { label: "Go to Code", href: codeHref() },
+	"project in Code": { label: "Go to Code", href: codeHref() },
 	"pull request": { label: "Go to Pull requests", href: codePullsHref() },
 	automation: { label: "Go to Automations", href: automationsHref() },
 }
