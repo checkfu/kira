@@ -558,19 +558,20 @@ describe("a connected agent that keeps its memory in the doc it always had", () 
 			text: "Ada likes short PRs.",
 		})
 		// it sends the base it read: a stale one is refused, with nothing overwritten
-		assert.strictEqual(
-			doorTag(() =>
-				act(
-					{
-						command: "DocWrite",
-						input: { doc: memoryId(CLAUDE), base: digestOf(""), markdown: "Lost" },
-						key: "w2",
-					},
-					call(),
-				),
+		const stale = answering(() =>
+			act(
+				{
+					command: "DocWrite",
+					input: { doc: memoryId(CLAUDE), base: digestOf(""), markdown: "Lost" },
+					key: "w2",
+				},
+				call(),
 			),
-			"Changed",
 		)
+		assert.deepStrictEqual(Result.isFailure(stale) ? stale.failure : undefined, {
+			refused: "Changed",
+			reason: `Your memory changed since you read it, so nothing was kept. Its base is now ${next?.base}: read it again with whoami, then write.`,
+		})
 		// on a day it read outside words, it keeps nothing, and is told so
 		assert.include(
 			doorReason(() =>
