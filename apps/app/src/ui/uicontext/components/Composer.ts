@@ -2689,15 +2689,12 @@ const ComposerShown = Html.component({
 					.attrs(sx(styles.onItsWay, styles.offered))
 					.children(
 						h.div.attrs(sx(styles.offeredWhy)).children(
-							InlineNotice(
-								h,
-								send.unsure === true
-									? { tone: "warning", text: send.why }
-									: {
-											tone: "danger",
-											text: `Couldn't send: ${send.why.replace(/[.!?]+$/u, "")}.`,
-										},
-							),
+							send.unsure === true
+								? InlineNotice(h, { tone: "warning", text: send.why })
+								: InlineNotice(h, {
+										tone: "danger",
+										text: `Couldn't send: ${send.why.replace(/[.!?]+$/u, "")}.`,
+									}),
 						),
 						h.span.attrs(sx(styles.onItsWayWords, styles.offeredWords)).children(sentShown(send)),
 						h.button

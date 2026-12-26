@@ -26,7 +26,7 @@ const Asked = UiSchema.TaggedEnum({
 /** A session: it sends what its box sends, answers when pressed, and shows what arrived in it. */
 const Stage = Html.component({
 	name: "Stage",
-	props: { before: Schema.Array(Schema.String) },
+	props: Schema.Struct({ before: Schema.Array(Schema.String) }),
 	model: Schema.Struct({
 		request: Schema.String,
 		outcome: Schema.NullOr(Outcome),
