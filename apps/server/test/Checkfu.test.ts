@@ -2009,6 +2009,28 @@ describe("a host that does not answer", () => {
 		}),
 	)
 
+	it.effect("retries creating a model key but never replays a replacement", () =>
+		Effect.gen(function* () {
+			const keys: Array<string | undefined> = []
+			const checkfu = yield* client(
+				slow((_, request) => {
+					keys.push(request.headers["idempotency-key"])
+					return Effect.succeed(new Response("busy", { status: 503 }))
+				}),
+			)
+			const value = Redacted.make("example")
+			const updated = yield* waitedOut(Effect.flip(checkfu.replaceModelKey("pcrd_1", value, "Ada")))
+			assert.strictEqual(updated.status, 503)
+			assert.deepStrictEqual(keys, [undefined])
+			keys.length = 0
+			const added = yield* waitedOut(Effect.flip(checkfu.addModelKey("openai", value, "Ada")))
+			assert.strictEqual(added.status, 503)
+			assert.isAbove(keys.length, 1)
+			assert.isString(keys[0])
+			assert.strictEqual(new Set(keys).size, 1)
+		}),
+	)
+
 	it.effect("is given a key with everything it is asked to make, the same on each try", () =>
 		Effect.gen(function* () {
 			const made: Array<{ path: string; key: string | undefined }> = []

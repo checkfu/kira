@@ -37,6 +37,10 @@ Your own machine's sessions work against the local `door` as they do against a d
 | `apps/desktop`     | The Mac app: a window, and the connector in the menu bar.                      |
 | `apps/www`         | The site at kira.io.                                                           |
 
+## Refresh the agent service request fixtures
+
+At release, run `bun run --cwd apps/server export:requests`. It exercises the client against synthetic new and existing hosts with the current contract. Review `apps/server/.vitest/client-requests.json` for private names, instructions and credentials before copying it to `tools/release/fixtures/client-requests.json` in Checkfu. Only copy the file after a successful run. It records JSON bodies and query parameters, omitting headers and binary content.
+
 ## Check it
 
 An agent can do all of this alone: nothing below asks a person to press, type or sign in. If a check seems to need one, build the place where it doesn't, and never loosen what kira asks a person for.
