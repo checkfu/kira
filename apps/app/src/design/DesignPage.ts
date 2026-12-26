@@ -208,7 +208,7 @@ import { cameraUpdates } from "./DesignPageCamera.ts"
 import { penUpdates } from "./DesignPagePen.ts"
 import { textUpdates } from "./DesignPageText.ts"
 import { presentUpdates } from "./DesignPagePresent.ts"
-import { threadOf } from "../thread/ChannelRead.ts"
+import { commentsWord, openIn, threadOf } from "../thread/ChannelRead.ts"
 import { stillOpen } from "../StillOpen.ts"
 
 /** One control of the instance's props, as the inspector draws it. */
@@ -1144,7 +1144,7 @@ const DesignPageMade = DesignPageSpec.make({
 							Button(h, { size: "sm", emphasis: "ghost" })
 								.attrs({ "aria-pressed": model.side._tag === "Comments" ? "true" : "false" })
 								.on("click", DesignPageMessage.ClickedComments())
-								.children(commented.length > 0 ? `Comments ${commented.length}` : "Comments"),
+								.children(commentsWord(openIn(thread))),
 							// the selected layer's HTML to copy. Not on a phone: it ran over the file's name
 							h.span
 								.key("layer-tools")
