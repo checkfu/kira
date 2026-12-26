@@ -150,34 +150,19 @@ export interface Paced {
 
 /** What pacing needs of the line: where to send, and which record the page is on. */
 interface PointLine {
-	readonly socket: { readonly send: (said: string) => void } | null
+	readonly socket: { readonly readyState: number; readonly send: (said: string) => void } | null
 	readonly here: string | null
 	readonly paced: Paced
 }
 
-const sayHere = (line: Line) => {
-	try {
-		line.socket?.send(JSON.stringify({ here: line.here }))
-	} catch {
-		// a socket on its way down: the next one says it
+const send = ({ socket }: PointLine, said: string) => {
+	if (socket?.readyState === WebSocket.OPEN) {
+		socket.send(said)
 	}
 }
 
-const sayFront = (line: Line) => {
-	try {
-		line.socket?.send(JSON.stringify({ front: line.front }))
-	} catch {
-		// a socket on its way down: the next one says it
-	}
-}
-
-const sendPoint = (line: PointLine, said: string) => {
-	try {
-		line.socket?.send(said)
-	} catch {
-		// a socket on its way down: the next move says it
-	}
-}
+const sayHere = (line: Line) => send(line, JSON.stringify({ here: line.here }))
+const sayFront = (line: Line) => send(line, JSON.stringify({ front: line.front }))
 
 /**
  * Sends a point now, or holds it back until POINT_GAP_MS after the last one went: the room drops
@@ -189,7 +174,7 @@ export const pointPaced = (line: PointLine, id: string, said: string, now: numbe
 	const wait = paced.last + POINT_GAP_MS - now
 	if (wait <= 0 && paced.timer === null) {
 		paced.last = now
-		sendPoint(line, said)
+		send(line, said)
 		return
 	}
 	paced.held = { id, said }
@@ -202,7 +187,7 @@ export const pointPaced = (line: PointLine, id: string, said: string, now: numbe
 				// said only while the page is still on the record it was said for
 				if (held !== null && line.here === held.id) {
 					paced.last = Date.now()
-					sendPoint(line, held.said)
+					send(line, held.said)
 				}
 			},
 			Math.max(0, wait),
