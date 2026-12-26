@@ -31,7 +31,7 @@ import { settingsIn } from "@kira/board/SettingChanged"
 import { FORM_TOOL } from "@kira/board/ServerForms"
 import { enterWords, KeepEnter, ReadEnter, WhileRunning } from "./EnterKept.ts"
 import { CodeHelperSessions } from "./CodeHelperSessions.ts"
-import { Given, WaitingMessages } from "./WaitingMessages.ts"
+import { CodeWaitingList, Given, WaitingMessages } from "./WaitingMessages.ts"
 import { archivedWords } from "./ArchivedBanner.ts"
 import { SessionRestore } from "./SessionRestore.ts"
 import { costWhy, costWords } from "./CostWords.ts"
@@ -859,6 +859,18 @@ export const CodeSessionPage = Html.component({
 			},
 			restore: false,
 		},
+		// what waits to go to its agent, as the list above the box reads it: only its person's
+		waiting: {
+			query: CodeWaitingList,
+			args: ({ props, model, queries }) => {
+				const card = sessionOf(queries.detail)
+				const isTheirs =
+					card !== undefined && card.owner === Option.getOrUndefined(stillOpen(queries.me))?.email
+				return isTheirs && startOf(card.life, false) === "running" && whereRuns(card) !== "terminal"
+					? { id: props.id, tick: model.latest }
+					: undefined
+			},
+		},
 		// whose bots said something to it: theirs, and everyone's connected ones
 		bots: { query: Bots, args: () => ({}) },
 		named: { query: BotNames, args: () => ({}) },
@@ -1483,6 +1495,11 @@ export const CodeSessionPage = Html.component({
 			() => [],
 		)
 		const said = saidBy(turns, history)
+		const theirWords = earlierWords(turns.filter((turn) => !said.has(turn.id)))
+		const waitingWords = Option.match(stillOpen(h.queries.waiting), {
+			onNone: () => [],
+			onSome: (list) => list.map((one) => one.text.trim()),
+		})
 		const unsent = history.filter((line) => line.field === "unsent")
 		const keptFrom = new Set(
 			Option.match(stillOpen(h.queries.kept), {
@@ -2951,7 +2968,10 @@ export const CodeSessionPage = Html.component({
 								agentId: `code-composer:${h.props.id}`,
 								given: model.given,
 								handed: model.handed,
-								recall: earlierWords(turns.filter((turn) => !said.has(turn.id))),
+								recall: theirWords,
+								// what its person sent last, and what waits: a computer's agent does not know a
+								// message it is sent twice for one
+								arrived: [...theirWords.slice(0, 1), ...waitingWords],
 								dictation: true,
 								...keptAs(h.queries.me, `code:${h.props.id}`),
 								placeholder: starting
