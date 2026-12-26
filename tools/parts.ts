@@ -65,18 +65,18 @@ const lint = (paths: ReadonlyArray<string>, without: ReadonlyArray<string> = [])
 	"--type-aware",
 	"--deny-warnings",
 	"--threads=1",
-	...without.map((path) => `--ignore-pattern=${path}/**`),
+	...without.map((path) => `--ignore-pattern=${path.endsWith("*") ? path : `${path}/**`}`),
 	...paths,
 ]
 
 const KIT = "apps/app/src/ui/uicontext"
+const TESTS = "apps/app/test"
 const LINTED: ReadonlyMap<string, string> = new Map([
 	["packages", "packages"],
 	["server", "apps/server"],
 	["door", "apps/door"],
 	["connector", "apps/connector"],
 	["app", "apps/app/src"],
-	["tests", "apps/app/test"],
 ])
 
 const PARTS = new Map<string, ReadonlyMap<string, ReadonlyArray<string>>>([
@@ -96,9 +96,12 @@ const PARTS = new Map<string, ReadonlyMap<string, ReadonlyArray<string>>>([
 		"lint",
 		new Map([
 			...Array.from(LINTED, ([name, path]) => [name, lint([path], [KIT])] as const),
+			// by their first letter, about half in each: together they came within half a gigabyte of the budget
+			["tests-a-d", lint([TESTS], [`${TESTS}/[!A-Da-d]*`])],
+			["tests-e-z", lint([TESTS], [`${TESTS}/[A-Da-d]*`])],
 			["kit", lint([KIT])],
 			// whatever no part above names, so a new folder is linted from its first day
-			["rest", lint(["."], [...LINTED.values()])],
+			["rest", lint(["."], [...LINTED.values(), TESTS])],
 		]),
 	],
 ])
