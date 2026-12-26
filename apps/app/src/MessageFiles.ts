@@ -18,5 +18,9 @@ export const filesFor = (held: typeof HeldFiles.Type, ids: ReadonlyArray<string>
 	return files
 }
 
+/** What the files are called, as their person picked them. */
+export const namesOf = (held: typeof HeldFiles.Type): ReadonlyArray<string> =>
+	held.map(({ file }) => file.name)
+
 export const withoutSent = (held: typeof HeldFiles.Type, sent: ReadonlyArray<string>) =>
 	held.filter((each) => !sent.includes(each.id))
