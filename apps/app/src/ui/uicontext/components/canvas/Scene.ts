@@ -1,6 +1,13 @@
 import { Schema } from "effect"
 import { ConnectorEnd as End } from "@kira/board/SketchBinding"
-import { box, boxFromPoints, rotatedBounds, rotatePoint, union } from "@kira/board/SketchGeometry"
+import {
+	box,
+	boxFromPoints,
+	center,
+	rotatedBounds,
+	rotatePoint,
+	union,
+} from "@kira/board/SketchGeometry"
 import type { Box, Point } from "@kira/board/SketchGeometry"
 import { keptOnMove, movedBy, turnedGroupOver, turnsTakenOff } from "@kira/board/SketchPlace"
 import { seen, turned, turnIn, turnOver, wayUnturned } from "@kira/board/SketchTurn"
@@ -447,6 +454,45 @@ export const boundsOf = (index: SceneIndex, shape: Shape): Box => {
 	const { a, b, via } = connectorRoute(index, shape)
 	return boxAround(onBoard(index, shape, lineThrough(a, via ?? [], b, shape.route)))
 }
+
+/**
+ * The side of a frame its name is written along: the one seen on top, so the name stands by the
+ * frame however it is turned and never upside down. Where it begins, how it slants (at most 45
+ * degrees either way), and how long it is.
+ */
+export interface NamedSide {
+	readonly at: Point
+	readonly turn: number
+	readonly length: number
+}
+
+/** The side of a frame, as it is seen, that its name is written along. */
+export const namedSide = (f: Pick<Shape, "x" | "y" | "w" | "h" | "rotation">): NamedSide => {
+	const rotation = f.rotation ?? 0
+	const quarters = Math.round(rotation / 90)
+	const side = ((quarters % 4) + 4) % 4
+	// the corner that has come to the top left
+	const corner = {
+		x: side === 2 || side === 3 ? f.x + f.w : f.x,
+		y: side === 1 || side === 2 ? f.y + f.h : f.y,
+	}
+	return {
+		at: rotatePoint(corner, center(box(f.x, f.y, f.w, f.h)), rotation),
+		turn: rotation - quarters * 90,
+		length: side % 2 === 0 ? f.w : f.h,
+	}
+}
+
+/** The box round what stands along a side, from `from` to `to` over it. */
+export const overSide = ({ at, turn, length }: NamedSide, from: number, to: number): Box =>
+	boxAround(
+		[
+			{ x: 0, y: -from },
+			{ x: length, y: -from },
+			{ x: 0, y: -to },
+			{ x: length, y: -to },
+		].map((p) => rotatePoint({ x: at.x + p.x, y: at.y + p.y }, at, turn)),
+	)
 
 /** The box a shape covers as it is kept: with its own turn, before that of what it is in. */
 export const boxKept = (index: SceneIndex, shape: Shape): Box => {

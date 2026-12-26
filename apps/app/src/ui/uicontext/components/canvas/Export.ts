@@ -14,7 +14,15 @@ import { angularWedges, gradientLine, sortedStops } from "./Paint.ts"
 import { outlinesData, outlinesOf } from "./Path.ts"
 import { arrowLabel } from "./ArrowLabel.ts"
 import { turnOver } from "@kira/board/SketchTurn"
-import { boundsOf, connectorRoute, indexScene, isConnector, isHidden } from "./Scene.ts"
+import {
+	boundsOf,
+	connectorRoute,
+	indexScene,
+	isConnector,
+	isHidden,
+	namedSide,
+	overSide,
+} from "./Scene.ts"
 import type { Paint, SceneIndex, Shape } from "./Scene.ts"
 import { headedLine } from "./Heads.ts"
 import { heldBy, labelLines } from "./Labels.ts"
@@ -341,18 +349,21 @@ const shapeSvg = (index: SceneIndex, s: Shape, o: SvgOptions, ctx: Context): str
 			if (ctx.alone === s.id) {
 				return inside
 			}
-			const label = textBlock(
-				[s.name],
-				0,
-				-20,
-				BOARD_FRAME.name,
-				17,
-				"start",
-				o.dark === true ? BOARD_FRAME.nameDark : BOARD_FRAME.nameColor,
-				appSans,
-				400,
-			)
-			return `<g ${at}${opacity}>${label}<rect width="${n(s.w)}" height="${n(s.h)}" rx="${BOARD_FRAME.radius}" fill="none" stroke="${BOARD_FRAME.color}" stroke-width="${BOARD_FRAME.line}"/></g>${inside}`
+			const side = namedSide(s)
+			const label = !isNamed(s)
+				? ""
+				: `<g transform="translate(${n(side.at.x)} ${n(side.at.y)})${side.turn === 0 ? "" : ` rotate(${n(side.turn)})`}"${opacity}>${textBlock(
+						[s.name],
+						0,
+						-20,
+						BOARD_FRAME.name,
+						17,
+						"start",
+						o.dark === true ? BOARD_FRAME.nameDark : BOARD_FRAME.nameColor,
+						appSans,
+						400,
+					)}</g>`
+			return `${label}<g ${at}${opacity}><rect width="${n(s.w)}" height="${n(s.h)}" rx="${BOARD_FRAME.radius}" fill="none" stroke="${BOARD_FRAME.color}" stroke-width="${BOARD_FRAME.line}"/></g>${inside}`
 		}
 		case "rect":
 		case "ellipse":
@@ -463,6 +474,9 @@ const shownDark = (s: Shape): Shape => ({
 	...(s.strokes !== undefined && { strokes: paintsDark(s.strokes) }),
 })
 
+/** Whether a frame's name is written: as on the page, only on the board itself. */
+const isNamed = (s: Shape) => s.kind === "frame" && (s.parent ?? null) === null
+
 /** The one frame of a whiteboard a picture is asked for: it is drawn without its line and its name, to its edges. */
 const aloneIn = (
 	index: SceneIndex,
@@ -492,9 +506,9 @@ export const exportBounds = (
 			.filter((s) => !isHidden(index, s))
 			.map((s) => {
 				const b = boundsOf(index, s)
-				// a board frame's name sits above it
-				return s.kind === "frame" && look === "board" && aloneIn(index, ids, look) === null
-					? { ...b, y: b.y - 24, h: b.h + 24 }
+				// a board frame's name stands along its top side
+				return isNamed(s) && look === "board" && aloneIn(index, ids, look) === null
+					? (union([b, overSide(namedSide(s), 0, 24)]) ?? b)
 					: b
 			}),
 	)
