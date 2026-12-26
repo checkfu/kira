@@ -62,6 +62,8 @@ const styles = stylex.create({
 		// edge would cut them. The padding is taken back by a negative margin, so nothing moves
 		paddingInline: { default: null, "@media (pointer: coarse)": 22 },
 		marginInline: { default: null, "@media (pointer: coarse)": -22 },
+		// ... and is let past its place by as much: held to it, a row alone there cut its last pill
+		maxInlineSize: { default: "100%", "@media (pointer: coarse)": "calc(100% + 44px)" },
 	},
 	pill: {
 		boxSizing: "border-box",
