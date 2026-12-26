@@ -47,7 +47,7 @@ export const IssueCodeSessions = Html.component({
 			href: codeFromIssueHref(h.props.issueKey),
 			"aria-label": START_SESSION.label,
 			title: START_SESSION.label,
-			...sx(quietList.row, quiet.control),
+			...sx(quietList.row, quiet.control, sessions.length === 0 && quietList.alone),
 		})
 		if (sessions.length === 0) {
 			return h.props.archived
