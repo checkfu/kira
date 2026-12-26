@@ -53,6 +53,8 @@ jobs:
             echo "::error::$(grep -v '% of' goldens.log | tail -n 30 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
             exit 1
           fi
+      - name: Check the 8,000-layer canvas and a single opacity change
+        run: bun run look design-large-8000 --do tools/DesignSpeed.ts
       # an update run pushes the pictures it took, as the tool's own `--update` means
       - if: success() && inputs.update
         shell: bash

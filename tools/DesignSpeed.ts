@@ -1,4 +1,6 @@
 import type { Page } from "playwright-core"
+import { large8000 } from "../apps/app/scenes/large.ts"
+import { SIZES } from "./Camera.ts"
 
 // How the design editor does on the design open: the elements it holds, the elements one style
 // change touches, and how long it takes to draw, to go about the canvas and to show an edit.
@@ -36,6 +38,10 @@ const edited = (page: Page, percent: number) =>
 			}
 			await new Promise(requestAnimationFrame)
 			const took = Math.round(performance.now() - began)
+			if (getComputedStyle(layer).opacity !== wanted) {
+				watch.disconnect()
+				throw new Error(`The layer did not reach ${percent}% opacity.`)
+			}
 			// the board's answer draws again
 			await new Promise((done) => {
 				setTimeout(done, 4000)
@@ -86,17 +92,28 @@ export default async (page: Page) => {
 	await page.goto(address.href)
 	await page.locator("[data-plane] [data-kind]").first().waitFor({ timeout: 120_000 })
 	const drawn = Date.now() - began
-	const held = () =>
-		page.evaluate(() => ({
-			canvas: document.querySelectorAll("[data-plane] *").length,
-			page: document.querySelectorAll("*").length,
-		}))
-	const elements = await held()
+	const elements = await page.evaluate(() => ({
+		canvas: document.querySelectorAll("[data-plane] *").length,
+		page: document.querySelectorAll("*").length,
+	}))
+	const width = page.viewportSize()?.width
+	// Count only the canvas. The rest of the page changes as panels and notices appear.
+	if (address.pathname === large8000.path && elements.canvas > 8092) {
+		throw new Error(`The 8,000-layer canvas held ${elements.canvas} elements, up from 8,092.`)
+	}
+	// On a phone the canvas is for viewing, presenting and commenting. There is no inspector.
+	if (width === SIZES.phone.width) {
+		process.stdout.write(`${JSON.stringify({ width, drawn, elements })}\n`)
+		return
+	}
 	const opacity = page.getByLabel("Opacity", { exact: true })
 	await opacity.waitFor()
 	await edited(page, 90)
 	const edit = await edited(page, 80)
+	if (address.pathname === large8000.path && edit.canvas !== 1) {
+		throw new Error(`Changing one opacity touched ${edit.canvas} canvas elements instead of one.`)
+	}
 	const pan = await turned(page, false)
 	const zoom = await turned(page, true)
-	process.stdout.write(`${JSON.stringify({ drawn, elements, edit, pan, zoom })}\n`)
+	process.stdout.write(`${JSON.stringify({ width, drawn, elements, edit, pan, zoom })}\n`)
 }
