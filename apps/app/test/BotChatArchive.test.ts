@@ -4,9 +4,10 @@ import { person } from "@kira/board/Values"
 import { Effect } from "effect"
 import { Command, Component, Router } from "effect/ui"
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing"
-import { Locator } from "effect/ui/testing"
-import { describe, it } from "vitest"
+import { Locator, Scene } from "effect/ui/testing"
+import { assert, describe, it } from "vitest"
 import { BotChatPage, CONVERSATION_NOTE } from "../src/bots/ChatPage.ts"
+import { Composer } from "../src/ui/uicontext/components/Composer.ts"
 import { Menu } from "../src/ui/uicontext/components/Menu.ts"
 import { DialogFrame } from "../src/ui/uicontext/components/Dialog.ts"
 import { FollowLink } from "../src/ui/uicontext/components/app/FollowLink.ts"
@@ -202,6 +203,22 @@ describe("a chat archived from its page", () => {
 				.toBeAbsent()
 				.expect(Locator.text("Not now."))
 				.toExist()
+		})
+	})
+
+	// SEEN with a long job asked of an archived chat: kira stops what goes on in one, and said nothing
+	it("takes no words while it is archived, and says to restore it first", () => {
+		const { chat } = made(true)
+		play(true, (s) => {
+			const told = Locator.text("This conversation is archived. Restore it to write in it.")
+			// a scene draws nothing of a child, so the box is counted
+			const boxes = () => Scene.children(s.view, Composer).length
+			s.expect(told).toExist()
+			assert.strictEqual(boxes(), 0)
+			s.loaded("chat", { ...chat, archived: false })
+				.expect(told)
+				.toBeAbsent()
+			assert.strictEqual(boxes(), 1)
 		})
 	})
 
