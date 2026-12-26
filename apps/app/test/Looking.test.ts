@@ -18,6 +18,7 @@ import { AutomationVersionPage } from "../src/AutomationVersionPage.ts"
 import { BuiltInRulesPage } from "../src/BuiltInRulesPage.ts"
 import { CyclePage } from "../src/CyclePage.ts"
 import { CyclesPage } from "../src/CyclesPage.ts"
+import { DashboardsPage } from "../src/DashboardsPage.ts"
 import { DesignPage } from "../src/design/DesignPage.ts"
 import { DocPage } from "../src/DocPage.ts"
 import { RowPage } from "../src/RowPage.ts"
@@ -110,6 +111,11 @@ const PAGES: Readonly<
 	>
 > = {
 	issue: { reads: "Activity", offers: [/^Undo:/u] },
+	dashboards: {
+		reads: "No dashboards yet",
+		offers: ["New dashboard"],
+		says: "Start one with New dashboard",
+	},
 	cycles: { reads: "First cycle", offers: ["New cycle"] },
 	cycle: { reads: "0 of 0 issues done", offers: ["Delete First cycle"] },
 	docs: { reads: "Handbook", offers: ["New doc inside Handbook", "Actions for Handbook"] },
@@ -140,6 +146,7 @@ const PAGES: Readonly<
 
 const Which = Schema.Literals([
 	"issue",
+	"dashboards",
 	"cycles",
 	"cycle",
 	"docs",
@@ -175,6 +182,8 @@ const Shown = Html.component({
 			switch (h.props.which) {
 				case "issue":
 					return IssuePage(h, { key: "page", props: { number: 1 } })
+				case "dashboards":
+					return DashboardsPage(h, { key: "page", props: { show: "dashboards" } })
 				case "cycles":
 					return CyclesPage(h, { key: "page" })
 				case "cycle":

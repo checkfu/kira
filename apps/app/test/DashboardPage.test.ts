@@ -6,7 +6,7 @@ import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
-import { AskQuestion } from "../src/Kira.ts"
+import { AskQuestion, CreateDashboard } from "../src/Kira.ts"
 import { blankQuestion } from "../src/dashboard/Charts.ts"
 import { DashboardPage } from "../src/DashboardPage.ts"
 import { DashboardsPage } from "../src/DashboardsPage.ts"
@@ -123,6 +123,18 @@ describe("saved views", () => {
 })
 
 describe("dashboards", () => {
+	it("offers one new dashboard at a time while creation is pending", async () => {
+		const { layer } = world()
+		const pending = CreateDashboard.toLayer(Effect.succeed(() => Effect.never))
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheList, {})
+			yield* page.click(HtmlLocator.role("radio", { name: "Dashboards" }))
+			const create = HtmlLocator.role("button", { name: "New dashboard" })
+			yield* page.click(create)
+			yield* page.expect(create).toBeDisabled()
+		}).pipe(Effect.scoped, Effect.provide([layer, pending]), Effect.runPromise)
+	})
+
 	it("lists each with how many charts it holds", async () => {
 		const { layer } = world((board) => {
 			board.dashboards.create({ id: "dash_1", title: "Work" }, person(BEA, 2), "d1")
