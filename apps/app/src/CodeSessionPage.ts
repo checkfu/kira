@@ -189,7 +189,7 @@ import type { Landing } from "./CodeLanding.ts"
 import { mergeDialog } from "./MergeDialog.ts"
 import { isAboutMerge, lookedToMerge } from "./MergeStep.ts"
 import { HostAsks } from "./HostAsks.ts"
-import { asksRoom } from "./AsksRoom.ts"
+import { AsksRoom } from "./AsksRoom.ts"
 import { FilesBackDialog, FilesBackEvents, FilesBackSaid, filesBackUnder } from "./CodeFilesBack.ts"
 import { SessionTurns } from "./CodeTurns.ts"
 import { filesBackIn } from "@kira/board/FilesBack"
@@ -2847,22 +2847,26 @@ export const CodeSessionPage = Html.component({
 						(asking ||
 							model.action._tag === "Answering" ||
 							model.action._tag === "AnswerRefused") &&
-						asksRoom(
-							h,
-							HostAsks(h, {
-								key: `asks:${h.props.id}`,
-								props: { session: h.props.id },
-								onEmit: (event) =>
-									CodeSessionMessage.AnswerMoved({
-										to:
-											event._tag === "Answering"
-												? "answering"
-												: event._tag === "Refused"
-													? "refused"
-													: "answered",
+						AsksRoom(h, {
+							key: "asks-room",
+							slots: {
+								cards: [
+									HostAsks(h, {
+										key: `asks:${h.props.id}`,
+										props: { session: h.props.id },
+										onEmit: (event) =>
+											CodeSessionMessage.AnswerMoved({
+												to:
+													event._tag === "Answering"
+														? "answering"
+														: event._tag === "Refused"
+															? "refused"
+															: "answered",
+											}),
 									}),
-							}),
-						),
+								],
+							},
+						}),
 					onAgent &&
 						asking &&
 						mineToAnswer &&
