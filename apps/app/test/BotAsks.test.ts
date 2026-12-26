@@ -108,6 +108,20 @@ describe("what a bot's run waits on a yes for", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("is denied with that reason by Enter, and by no Enter without one", async () => {
+		const { layer, given } = server([{ id: "ask_1", tool: "write", input: '{"path":"notes.md"}' }])
+		const reason = HtmlLocator.label("Why not, told to the bot with a Deny")
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, {})
+			yield* page.keydown(reason, "Enter")
+			yield* page.expectIgnored()
+			assert.deepStrictEqual(given, [])
+			yield* page.type(reason, "Not in that folder")
+			yield* page.keydown(reason, "Enter")
+			assert.deepStrictEqual(given, [{ ask: "ask_1", allow: false, why: "Not in that folder" }])
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("reconciles an answer in another tab with stale, empty and subsequent host lists", () => {
 		const call = { id: "ask_1", tool: "bash", input: "{}" }
 		const asked = {

@@ -94,6 +94,34 @@ describe("what a coding session waits on a yes for", () => {
 		})
 	})
 
+	it("denies with the reason on Enter, and Enter answers nothing without one", () => {
+		scene(true, (s) => {
+			s.keydown(reason, "Enter")
+				.expectIgnored()
+				.type(reason, "   ")
+				.keydown(reason, "Enter")
+				.expectIgnored()
+				.type(reason, "Not the build dir")
+				// the Enter that settles a composed word is the input method's
+				.keydown(reason, "Enter", { composing: true })
+				.expectIgnored()
+				.keydown(reason, "Enter", { meta: true })
+				.expectIgnored()
+				.keydown(reason, "Enter")
+				.expectExact(
+					AnswerCodeAsk.make({
+						id: SESSION,
+						ask: "sevt_1",
+						allow: false,
+						why: "Not the build dir",
+					}).pipe(asked),
+				)
+				.emitted(HostAsksEvents.Answering())
+				.resolve(AnswerCodeAsk, undefined)
+				.emitted(HostAsksEvents.Answered())
+		})
+	})
+
 	// CODE-24: the agent's plan, with Approve, Approve with changes and Not this
 	describe("the agent's plan", () => {
 		const proposal = {
