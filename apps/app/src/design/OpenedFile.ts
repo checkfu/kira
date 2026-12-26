@@ -11,7 +11,7 @@ import { bytesOf, callsOf } from "./InParts.ts"
 import { PENDING, PENDING_AT, pendingAt } from "./OpenedAs.ts"
 import type { FileSummary, MadeDesign } from "./OpenedAs.ts"
 import { readDesignFile } from "../ui/uicontext/components/canvas/DesignFile.ts"
-import { archivePages, framed } from "./LayersPaste.ts"
+import { archivePages } from "./LayersPaste.ts"
 import type { ArchivePage } from "./LayersPaste.ts"
 import { writePieces } from "./PastePieces.ts"
 import type { Piece } from "./PastePieces.ts"
@@ -79,17 +79,17 @@ export const openedFile = (bytes: Uint8Array) => {
 	)
 	const units = pages.flatMap((page) =>
 		page.tops.flatMap((top): ReadonlyArray<Unit> => {
-			const made = top.draw()
+			const made = top.draw([
+				["left", `${Math.round(top.left)}px`],
+				["top", `${Math.round(top.top)}px`],
+			])
 			return made === undefined
 				? []
 				: [
 						{
 							page,
 							name: top.name === "" ? "Frame" : top.name,
-							piece: framed(made, top.name, [
-								["left", `${Math.round(top.left)}px`],
-								["top", `${Math.round(top.top)}px`],
-							]),
+							piece: made,
 						},
 					]
 		}),

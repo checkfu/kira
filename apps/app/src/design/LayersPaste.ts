@@ -878,7 +878,7 @@ interface TopLayer {
 	readonly width: number
 	readonly height: number
 	/** as it is, or undefined for one that draws nothing; a mask on a page is one */
-	readonly draw: () => Piece | undefined
+	readonly draw: (at?: Styles) => Piece | undefined
 	readonly mask: boolean
 }
 
@@ -897,7 +897,7 @@ interface ArchivePages {
 }
 
 /** What a page takes of a layer: a frame, so what is none comes in one of its own, as large as it. */
-export const framed = (made: Piece, name: string, at: Styles): Piece =>
+const framed = (made: Piece, name: string, at: Styles): Piece =>
 	made.kind === "frame"
 		? { ...made, styles: new Map([...at, ...made.styles]) }
 		: {
@@ -1214,38 +1214,51 @@ export const archivePages = (bytes: Uint8Array, pictureAt = noPictures): Archive
 		return made
 	}
 
-	const page: Around = { _tag: "Page", mode: DEFAULT_MODE }
-	const topOf = (node: Rec): TopLayer => {
+	const topOf = (node: Rec, pageMode: string): TopLayer => {
 		const size = rec(node["size"])
 		const width = Math.max(0, num(size?.["x"]))
 		const height = Math.max(0, num(size?.["y"]))
 		const { left, top } = spotOf(matrixOf(node), width, height)
 		const mask = node["mask"] === true
+		const name = str(node["name"]).trim()
 		return {
-			name: str(node["name"]).trim(),
+			name,
 			left,
 			top,
 			width,
 			height,
 			mask,
-			draw: () => (mask ? undefined : draw(node, page, [], new Set())),
+			draw: (at) => {
+				if (mask) {
+					return undefined
+				}
+				// A page has no mode in Kira. Its top frames, including wrappers, carry it.
+				const mode = at === undefined ? DEFAULT_MODE : variables.modeOf(node, pageMode)
+				const made = draw(node, { _tag: "Page", mode }, [], new Set())
+				return at === undefined || made === undefined
+					? made
+					: framed(made, name, mode === DEFAULT_MODE ? at : [...at, ["mode", mode]])
+			},
 		}
 	}
 	return {
 		pages: nodes
 			.filter((node) => str(node["type"]) === "CANVAS" && node["internalOnly"] !== true)
 			.toSorted(byPosition)
-			.map((node) => ({
-				id: guidOf(node["guid"]),
-				name: str(node["name"]).trim(),
-				background:
-					rec(node["backgroundColor"]) === undefined || node["backgroundEnabled"] === false
-						? ""
-						: hex8(rec(node["backgroundColor"]), num(node["backgroundOpacity"], 1)),
-				tops: inside(node)
-					.filter((each) => !NOT_LAYERS.has(str(each["type"])))
-					.map(topOf),
-			})),
+			.map((node) => {
+				const mode = variables.modeOf(node, DEFAULT_MODE)
+				return {
+					id: guidOf(node["guid"]),
+					name: str(node["name"]).trim(),
+					background:
+						rec(node["backgroundColor"]) === undefined || node["backgroundEnabled"] === false
+							? ""
+							: hex8(rec(node["backgroundColor"]), num(node["backgroundOpacity"], 1)),
+					tops: inside(node)
+						.filter((each) => !NOT_LAYERS.has(str(each["type"])))
+						.map((each) => topOf(each, mode)),
+				}
+			}),
 		variables,
 	}
 }
@@ -1268,18 +1281,17 @@ export const copiedLayers = (bytes: Uint8Array, spot: CopySpot): CopiedLayers =>
 			2,
 	}
 	const pieces = tops.flatMap((each): ReadonlyArray<Piece> => {
-		const made = each.draw()
-		if (made === undefined || spot._tag === "Into") {
-			return made === undefined ? [] : [made]
-		}
-		const at: Styles =
-			spot.middle === null
-				? []
-				: [
-						["left", `${Math.round(each.left - middle.x + spot.middle.x)}px`],
-						["top", `${Math.round(each.top - middle.y + spot.middle.y)}px`],
-					]
-		return [framed(made, each.name, at)]
+		const at: Styles | undefined =
+			spot._tag === "Into"
+				? undefined
+				: spot.middle === null
+					? []
+					: [
+							["left", `${Math.round(each.left - middle.x + spot.middle.x)}px`],
+							["top", `${Math.round(each.top - middle.y + spot.middle.y)}px`],
+						]
+		const made = each.draw(at)
+		return made === undefined ? [] : [made]
 	})
 	if (pieces.length === 0) {
 		throw new Error("Nothing in that paste can be drawn here.")
