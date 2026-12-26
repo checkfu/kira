@@ -77,6 +77,19 @@ describe("a call kira held for approval", () => {
 		)
 	})
 
+	// SEEN under a picture no key was there for: {"refused":"NotAllowedHere","reason":"This workspace …"}
+	it("gives a refusal's reason in its words, and any other failure as it came", () => {
+		const said = callsOf(TURN).find((call) => call.id === "c_failed")?.output
+		assert.strictEqual(said, "There is no such issue.")
+		const other = '{"refused":"by a server of its own"}'
+		const [call] = callsOf([
+			event("user.message", { text: "Go" }),
+			event("agent.mcp_tool_use", { id: "c1", toolId: "c1", tool: "act" }),
+			event("agent.mcp_tool_result", { toolId: "c1", isError: true, text: other }),
+		])
+		assert.strictEqual(call?.output, other)
+	})
+
 	it("gives way to the session's own ask: while it asks, the header says what it wants", () => {
 		const calls = [
 			{ id: "held", kind: "other" as const, target: "KIR-1", status: "held" as const },
