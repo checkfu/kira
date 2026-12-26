@@ -257,6 +257,9 @@ const started = (
 	return { ...made, session: follow?.code ?? "" }
 }
 
+/** A turn the service ended at its cap: it is carried on, unless it is to be stopped. */
+const CAPPED: Turn = { turn: "ready", said: null, stopped: "retries_exhausted", endedAt: 7 }
+
 describe("the clocks of bots that live in kira", () => {
 	// SEEN 2026-12-19 (KIR-1301): with no agent service, a server added by address read "Checking" for
 	// good: nothing checks it, and the clock that ends a long check ran only with a host
@@ -1258,7 +1261,6 @@ describe("the clocks of bots that live in kira", () => {
 })
 
 describe("a bot's turn that ended at the service's cap", () => {
-	const CAPPED: Turn = { turn: "ready", said: null, stopped: "retries_exhausted", endedAt: 7 }
 	const atWork = (board: ReturnType<typeof makeBoard>) => {
 		board.hosted.startChat({ id: "chat_00000009", bot: MAX, text: "Hi" }, person(ADA, NINE))
 		board.hosted.attach("chat_00000009", "sess_9", NINE)
