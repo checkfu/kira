@@ -1,3 +1,4 @@
+import { carriedOf } from "./Carried.ts"
 import { penOf, disarmed, penAway, playEnded, Mode } from "./Mode.ts"
 import { scrolled, pinched } from "./StageReads.ts"
 import { zoomAt, stepZoom } from "../ui/uicontext/components/canvas/Camera.ts"
@@ -121,6 +122,7 @@ export const cameraUpdates = {
 			order,
 			askClipboard,
 			shownPage,
+			take,
 			fit,
 			zoom,
 			restyledAll,
@@ -357,10 +359,17 @@ export const cameraUpdates = {
 				if (selected === undefined) {
 					return $.evolve({ camera: lookedOn($.model.camera, by, pressed.shift) })
 				}
+				// one alone in the frame made about it takes that frame along, as a drag of it does
+				const going = new Set(
+					pickedLayers().flatMap((each) => (each.locked ? [] : [carriedOf(layers, each.id)])),
+				)
 				const changes = isLocked($)
 					? []
 					: [
-							...nudged(pickedLayers(), by),
+							...nudged(
+								layers.filter((each) => going.has(each.id)),
+								by,
+							),
 							// one in its frame's flow goes a place earlier or later in it
 							...steppedIn(by.x + by.y < 0 ? -1 : 1),
 						]
@@ -425,6 +434,15 @@ export const cameraUpdates = {
 				)
 			// a text is written in and a drawing's points moved; a frame, or several, is gone into
 			case "goIn": {
+				// with a tool in hand it adds its layer, as the tool pressed a second time does
+				if ($.model.mode._tag === "Armed") {
+					return isLocked($) ? $.model : take($.model.mode.shape)
+				}
+				// with nothing picked it is the way in from the keyboard: the page's first frame
+				if ($.model.selected === null) {
+					const first = nextFrame(layers, undefined, shownPage()?.id, 1)
+					return first === undefined ? $.model : pick(first, false).evolve({ seeking: first })
+				}
 				const picked = [$.model.selected, ...alsoOf($.model)].flatMap(
 					(id) => layers.find((each) => each.id === id) ?? [],
 				)

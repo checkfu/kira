@@ -317,15 +317,18 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 				// and with none picked Tab leaves the canvas as it leaves any control
 				if (event.key === "Enter" || node.hasAttribute("data-selected")) {
 					event.preventDefault()
-					offer(
-						StageMessage.PressedStageKey({
-							key: event.key,
-							code: event.code,
-							mod,
-							shift: event.shiftKey,
-							alt: event.altKey,
-						}),
-					)
+					// Enter held down is one press: what it added must not be gone into by the next
+					if (event.key === "Tab" || !event.repeat) {
+						offer(
+							StageMessage.PressedStageKey({
+								key: event.key,
+								code: event.code,
+								mod,
+								shift: event.shiftKey,
+								alt: event.altKey,
+							}),
+						)
+					}
 				}
 			} else if (mod && event.key.toLowerCase() === "d") {
 				event.preventDefault()
