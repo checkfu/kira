@@ -53,6 +53,7 @@ describe("Triage's rules", () => {
 			yield* page.click(button("Add rule"))
 			yield* page.expect(HtmlLocator.role("alert")).toHaveText("Pick at least one thing to set.")
 			yield* page.change(HtmlLocator.label("Priority"), "urgent")
+			yield* page.expect(HtmlLocator.role("alert")).toBeAbsent()
 			yield* page.click(button("Add rule"))
 			yield* page
 				.expect(HtmlLocator.role("alert"))

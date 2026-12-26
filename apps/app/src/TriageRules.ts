@@ -190,17 +190,21 @@ export const TriageRules = Html.component({
 							Command.afterRefetch("5 seconds"),
 						),
 					)
+		/** What was refused is answered by the next change: it is not said over a form that has it now. */
+		const answered = isBusy($.model.asked) ? $.model.asked : IDLE
 		return Message.match(message, {
 			ChangedOpen: ({ open }) => $.evolve({ shown: open ? RULES : SHUT, asked: IDLE }),
 			ClickedAdd: () => $.evolve({ shown: { _tag: "Adding", form: newRule() }, asked: IDLE }),
 			ClickedBack: () => $.evolve({ shown: RULES, asked: IDLE }),
 			Edited: ({ edit }) =>
 				$.evolve({
+					asked: answered,
 					shown: (shown) =>
 						shown._tag === "Adding" ? { ...shown, form: askedWith(shown.form, edit) } : shown,
 				}),
 			Picked: ({ pick, value }) =>
 				$.evolve({
+					asked: answered,
 					shown: (shown) =>
 						shown._tag === "Adding"
 							? { ...shown, form: pickedWith(shown.form, pick, value) }
