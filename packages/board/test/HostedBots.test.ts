@@ -515,6 +515,7 @@ describe("bots that live in kira", () => {
 				person: ADA,
 				paused: false,
 				over: false,
+				putAway: false,
 			},
 		])
 		// one that moved since then is someone's open page at work: left to it

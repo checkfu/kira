@@ -162,13 +162,14 @@ const endOf = (turn: HostTurn, answer: string | null, chat: MayHalt): Heard => {
 	return turn.cut === undefined ? heardOf(answer) : { _tag: "Cut", why: turn.cut }
 }
 
-/** A chat that may be one whose turn is to be stopped: its bot is paused, or it is over. */
+/** A chat that may be one whose turn is to be stopped: its bot is paused, it is over, or it was put away. */
 interface MayHalt {
 	readonly chat: string
 	readonly paused: boolean
 	readonly over: boolean
+	readonly putAway: boolean
 }
-const halts = (chat: MayHalt): boolean => chat.paused || chat.over
+const halts = (chat: MayHalt): boolean => chat.paused || chat.over || chat.putAway
 const halted = (chats: ReadonlyArray<MayHalt>) =>
 	chats.flatMap((chat) => (halts(chat) ? [chat.chat] : []))
 
@@ -456,7 +457,7 @@ const botClocksOf = (
 			unheard,
 			(chat) =>
 				checkfu.latest(chat.run).pipe(
-					// its bot is paused or gone, or its person does no work here now: it goes no further
+					// its bot is paused or gone, its person put it away or does no work here now: it goes no further
 					Effect.filterOrElse(
 						(turn) => !(halts(chat) && (turn.turn === "working" || turn.asks)),
 						() => Effect.andThen(checkfu.interrupt(chat.run), checkfu.latest(chat.run)),
@@ -619,7 +620,7 @@ const botClocksOf = (
 					chats,
 					(chat) =>
 						(halts(chat)
-							? // its bot is paused or gone or no longer theirs to use, or they do no work here now.
+							? // its bot is paused or gone or no longer theirs to use, or they put it away or do no work here now.
 								// Not asked first: what they sent a moment ago may not have begun
 								Effect.andThen(checkfu.interrupt(chat.run), checkfu.latest(chat.run))
 							: checkfu.latest(chat.run)

@@ -16,8 +16,15 @@ export const reachedBy = (person: string): string =>
 export const isOver = (person: string): string =>
 	`(NOT ${DOES_WORK(person)} OR b.connected = 0 OR NOT ${reachedBy(person)})`
 
-/** Whether a turn in a chat of this person's is to be stopped: it is over, or its bot is paused. */
-export const isHalted = (person: string): string => `(b.paused = 1 OR ${isOver(person)})`
+/**
+ * Whether its person put a chat away: archived it, or began their conversation with the bot anew and
+ * left this one with the mark of that (`main` is 0), which the next words said in it take off.
+ */
+export const isPutAway = (chat: string): string => `(${chat}.archived = 1 OR ${chat}.main IS 0)`
+
+/** Whether a turn in a chat is to be stopped: it is over, its bot is paused, or it was put away. */
+export const isHalted = (chat: string): string =>
+	`(b.paused = 1 OR ${isOver(`${chat}.owner`)} OR ${isPutAway(chat)})`
 
 /**
  * Whether a person may read their own chats with a bot, in a query as `reachedBy` has it: while it is
