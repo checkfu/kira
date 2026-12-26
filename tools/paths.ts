@@ -11,7 +11,7 @@ import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http"
 import { RpcClient, RpcSerialization } from "effect/rpc"
 import type { Locator, Page } from "playwright-core"
 import * as pages from "../apps/app/scenes/pages.ts"
-import { basic, lockup } from "../apps/app/scenes/designs.ts"
+import { basic, lockup, states } from "../apps/app/scenes/designs.ts"
 import { node, painted, savedFile } from "../apps/app/test/designArchive.ts"
 import { bea } from "../apps/app/scenes/scene.ts"
 import type { Scene } from "../apps/app/scenes/scene.ts"
@@ -485,6 +485,32 @@ const PATHS: ReadonlyArray<Path> = [
 		},
 	},
 	{
+		name: "a presented button responds to the pointer and its disabled neighbor stays disabled",
+		walk: async ({ page, open }) => {
+			await open(states.path, page.locator("[data-plane] [data-layer]").first())
+			await page.getByRole("button", { name: "Present", exact: true }).click()
+			const frame = page.frameLocator("iframe[title='Invitations']")
+			const invite = frame.getByRole("button", { name: "Invite a teammate" })
+			const sent = frame.getByRole("button", { name: "Invitation sent" })
+			const fill = (button: Locator) =>
+				button.evaluate((node) => getComputedStyle(node).backgroundColor)
+			await seen(invite)
+			must(await sent.isDisabled(), "An invitation already sent can be sent again")
+			await invite.hover()
+			must((await fill(invite)) === "rgb(30, 64, 175)", "The button did not show its hover fill")
+			await page.mouse.down()
+			try {
+				must((await fill(invite)) === "rgb(23, 37, 84)", "The button did not show its pressed fill")
+			} finally {
+				await page.mouse.up()
+			}
+			await sent.hover()
+			must((await fill(sent)) === "rgb(100, 116, 139)", "The disabled button changed on hover")
+			await page.keyboard.press("Escape")
+			await gone(page.locator("iframe[title='Invitations']"))
+		},
+	},
+	{
 		name: "a control is put on a design, and typed in where the design is presented",
 		walk: async ({ page, open }) => {
 			const words = page.locator("[data-plane] [data-kind=text]").first()
@@ -923,7 +949,7 @@ const main = Effect.gen(function* () {
 	}
 	const at = yield* stagedWithDoor(
 		"paths",
-		[pages.issues, pages.chat, pages.table, basic, lockup, extra, layouts],
+		[pages.issues, pages.chat, pages.table, basic, lockup, states, extra, layouts],
 		{
 			standin: true,
 			people: ["member", "viewer", "removed"],
