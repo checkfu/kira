@@ -55,11 +55,15 @@ const chatOf = (paused: boolean) => {
 	if (paused) {
 		void board.bots.set(MAX, "paused", true, person(BEA, 9))
 	}
-	return { chat: board.hosted.ownChat(CHAT, person(BEA, 10)), bots: board.hosted.of(BEA) }
+	return {
+		chat: board.hosted.ownChat(CHAT, person(BEA, 10)),
+		bots: board.hosted.of(BEA),
+		machines: board.machines.of(BEA),
+	}
 }
 
-const page = (paused: boolean) => {
-	const { chat, bots } = chatOf(paused)
+const page = (paused: boolean, online = true) => {
+	const { chat, bots, machines } = chatOf(paused)
 	const hears = hearing()
 	return Effect.map(HtmlScene.make(BotChatPage, { id: CHAT }), (s) =>
 		s
@@ -71,6 +75,10 @@ const page = (paused: boolean) => {
 			.loaded("shared", [])
 			.loaded("approvals", [])
 			.loaded("files", [])
+			.loaded(
+				"machines",
+				machines.map((each) => ({ ...each, online })),
+			)
 			.loaded("me", ME)
 			.loaded("feed", hears(said(1, "user.message", "Hi"), said(2, "agent.message", "Looking"))),
 	)
@@ -84,5 +92,13 @@ describe("a conversation on a person's machine", () => {
 		Effect.runSync(
 			Effect.scoped(Effect.map(page(true), (s) => void s.expect(working).toBeAbsent())),
 		)
+	})
+
+	it("says that the machine is offline, while it is", () => {
+		const away = Locator.text("Studio is offline. Max can't answer until it is back.")
+		Effect.runSync(
+			Effect.scoped(Effect.map(page(false, false), (s) => void s.expect(away).toExist())),
+		)
+		Effect.runSync(Effect.scoped(Effect.map(page(false), (s) => void s.expect(away).toBeAbsent())))
 	})
 })

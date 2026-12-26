@@ -221,7 +221,7 @@ export const shownTurns = (
 	)
 
 /** What a person said, on their side of a conversation. */
-const saidView = <M>(h: Html.H<M>, words: string) =>
+export const saidView = <M>(h: Html.H<M>, words: string) =>
 	h.div.attrs(sx(turnLook.prompt)).children(words)
 
 /** Who answers, above the answer: the face, and the name where more than one bot may. */

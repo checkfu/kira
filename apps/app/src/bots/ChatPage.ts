@@ -32,6 +32,7 @@ import {
 	HostedBots,
 	HostedBotsRetired,
 	HostedBotsShared,
+	Machines,
 	SkillsOf,
 	readFailed,
 	refusedAs,
@@ -74,7 +75,7 @@ import { skillCommands } from "./SkillCommands.ts"
 import { ShowThinking, ThinkingShown } from "./Thinking.ts"
 import { earlierWords } from "../KiraSaid.ts"
 import { quoted, QuoteSelection } from "../QuoteSelection.ts"
-import { shownTurns, TurnAt, turnLook, turnView } from "./TurnView.ts"
+import { saidView, shownTurns, TurnAt, turnLook, turnView } from "./TurnView.ts"
 import { conversationText, ExportConversation, exportName } from "./Export.ts"
 import { chatMenu } from "./ChatMenu.ts"
 import { ASIDE_COMMAND, ASIDE_NOTE, asideIn, AsidePanel } from "./Aside.ts"
@@ -566,6 +567,12 @@ const BotChatShown = Html.component({
 					: {}
 			},
 		},
+		// whether the machine it runs on is up: read only of one on a machine
+		machines: {
+			query: Machines,
+			args: ({ queries }) =>
+				Option.getOrUndefined(stillOpen(queries.chat))?.place ? {} : undefined,
+		},
 		// the skills its slash commands name: not asked where no bot has any
 		skills: {
 			query: SkillsOf,
@@ -1026,6 +1033,14 @@ const BotChatShown = Html.component({
 		const sending = model.sentAfter !== null && heardOf(events) <= model.sentAfter
 		const starting = life._tag === "Starting"
 		const working = life._tag === "Working" || starting
+		// SEEN: its computer stopped in the middle of an answer, and the page said "Working" for as long
+		// as it was away. One that has yet to start says for itself that it waits
+		const away =
+			closed || chat.run === null || !chat.place
+				? undefined
+				: Option.getOrElse(stillOpen(h.queries.machines), () => []).find(
+						(each) => each.id === bot?.engine?.machine && !each.online,
+					)?.name
 		const latest = turns.at(-1)
 		const step = stepOf(latest, tools)
 		const now = nowOf(h)
@@ -1355,6 +1370,9 @@ const BotChatShown = Html.component({
 					},
 					slots: {
 						content: h.div.attrs(sx(turnLook.transcript)).children(
+							// SEEN: a first message to a bot whose computer was away was nowhere on the page, nor
+							// that of one that could not start
+							turns.length === 0 && typeof chat.first === "string" && saidView(h, chat.first),
 							life._tag === "NotStarted" &&
 								ended === undefined &&
 								InlineNotice(h, {
@@ -1378,7 +1396,9 @@ const BotChatShown = Html.component({
 							turns.length === 0 &&
 								ended !== undefined &&
 								chat.run === null &&
-								h.p.attrs(sx(styles.note)).children("Nothing was said here."),
+								h.p
+									.attrs(sx(styles.note))
+									.children(chat.first ? "It never started." : "Nothing was said here."),
 							turns.length === 0 &&
 								life._tag !== "NotStarted" &&
 								!lost &&
@@ -1463,6 +1483,11 @@ const BotChatShown = Html.component({
 							size: "sm",
 							emphasis: "ghost",
 						}).children(`About ${name}`),
+					}),
+				away !== undefined &&
+					InlineNotice(h, {
+						tone: "warning",
+						text: `${away} is offline. ${name} can't answer until it is back.`,
 					}),
 				over &&
 					InlineNotice(h, {
