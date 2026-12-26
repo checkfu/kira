@@ -177,6 +177,44 @@ describe("the Skills page", () => {
 		assert.deepStrictEqual(board.hosted.get(MAX)?.skills, ["s3"])
 	})
 
+	it("opens only the selected path when two files have the same contents", async () => {
+		const { layer } = seeded((made) => {
+			made.skills.bring(
+				{ id: "s1", ...REPORT },
+				{
+					source: "skills.zip",
+					origin: { address: "https://git.example.com/a/b", commit: "abc", folder: "" },
+					files: ["one.sh", "two.sh"].map((path) => ({
+						path,
+						size: 2,
+						digest: "d1",
+						encoding: "utf8" as const,
+						content: "ls",
+					})),
+				},
+				person(BEA, 5),
+				"s1",
+			)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(SkillsStage, {})
+			yield* TestHost.settle
+			yield* page.click(button("weekly-report, a draft"))
+			yield* TestHost.settle
+			const one = button("one.sh (2 B)")
+			const two = button("two.sh (2 B)")
+			yield* page.click(one)
+			yield* TestHost.settle
+			yield* page.expect(one).toHaveAttribute("aria-expanded", "true")
+			yield* page.expect(two).toHaveAttribute("aria-expanded", "false")
+			yield* page.click(two)
+			yield* TestHost.settle
+			yield* page.expect(one).toHaveAttribute("aria-expanded", "false")
+			yield* page.expect(two).toHaveAttribute("aria-expanded", "true")
+			yield* page.expect(Locator.text("ls")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("shows a skill brought in with its files and what to look at first, and marks a file a newer one changes", async () => {
 		const bring = (made: Board, id: string, content: string, digest: string) =>
 			made.skills.bring(

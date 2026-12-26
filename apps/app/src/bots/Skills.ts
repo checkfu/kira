@@ -102,6 +102,11 @@ const unsavedIn = (open: Open) =>
 const AddressField = Html.ref("Skills.address", "input")
 const NameField = Html.ref("Skills.name", "input")
 
+const Preview = Schema.Struct({ path: Schema.String, digest: Schema.String })
+
+const selected = (preview: typeof Preview.Type | null, file: typeof Preview.Type) =>
+	preview?.path === file.path && preview.digest === file.digest
+
 const SkillsMessage = UiSchema.TaggedEnum({
 	ClickedSkill: { id: Schema.String },
 	ClickedNew: {},
@@ -112,7 +117,7 @@ const SkillsMessage = UiSchema.TaggedEnum({
 	ClickedNewer: { address: Schema.String, folder: Schema.String },
 	Imported: { found: Schema.NullOr(SkillsImported), error: Schema.NullOr(Schema.String) },
 	/** a file of the skill that is read, shown or put away */
-	ClickedFile: { digest: Schema.String },
+	ClickedFile: { file: Preview },
 	ClickedChange: { was: Words },
 	/** what the skill says now is read: a save writes over it */
 	ClickedKeep: { now: Words },
@@ -213,8 +218,8 @@ export const Skills = Html.component({
 		away: Schema.Boolean,
 		leaving: Leaving,
 		asked: Asked,
-		/** the file of the open skill whose text is shown, by its digest */
-		file: Schema.NullOr(Schema.String),
+		/** the file of the open skill whose text is shown */
+		file: Schema.NullOr(Preview),
 	}),
 	message: SkillsMessage,
 	restore: (model) => ({ ...model, asked: askedAtRest(model.asked), leaving: STAYING }),
@@ -231,7 +236,7 @@ export const Skills = Html.component({
 			query: SkillFileOf,
 			args: ({ model }) =>
 				model.open._tag === "Reading" && model.file !== null
-					? { id: model.open.id, digest: model.file }
+					? { id: model.open.id, digest: model.file.digest }
 					: undefined,
 		},
 		me: { query: GetMe, args: () => ({}) },
@@ -290,7 +295,7 @@ export const Skills = Html.component({
 				found === null
 					? $.evolve({ asked: ended(error ?? "Nothing was brought in.") })
 					: $.evolve({ asked: IDLE, open: { _tag: "Imported", found }, away: false }),
-			ClickedFile: ({ digest }) => $.evolve({ file: $.model.file === digest ? null : digest }),
+			ClickedFile: ({ file }) => $.evolve({ file: selected($.model.file, file) ? null : file }),
 			ClickedSkill: ({ id }) =>
 				free ? $.evolve({ open: { _tag: "Reading", id }, asked: IDLE, file: null }) : $.model,
 			ClickedNew: () =>
@@ -547,14 +552,14 @@ export const Skills = Html.component({
 				skill.files.length + goes.length > 0 &&
 				h.ul.attrs({ "aria-label": "Its files", ...sx(part.list) }).children(
 					skill.files.map((file) => {
-						const on = model.file === file.digest
+						const on = selected(model.file, file)
 						const now = had.get(file.path)
 						const note =
 							over === null || now === file.digest ? "" : now === undefined ? ", new" : ", changed"
 						return h.li.key(file.path).children(
 							Button(h, { size: "sm", emphasis: "ghost" })
 								.attrs({ "aria-expanded": on ? "true" : "false" })
-								.on("click", SkillsMessage.ClickedFile({ digest: file.digest }))
+								.on("click", SkillsMessage.ClickedFile({ file }))
 								.children(`${file.path} (${bytesWords(file.size)}${note})`),
 							on &&
 								(text === undefined
