@@ -14,6 +14,7 @@
 //   question: it asks its person a question with choices, and says what they answered
 //   limit: the service ends its turn at the most tool calls, and each turn after it, until it is told "enough"
 //   down: its model gives out, while it is the first model; "down: all" and every model does
+//   deaf: it works on and on, and the service fails the first stop it is asked for (503)
 //   long: it writes a long reply, streamed in pieces over a few seconds
 //   door: <tool> <json> it calls that tool of kira's door: for real, with the bot's own key, once it was
 //         told where the door is (POST /standin/door {"url": "http://localhost:1337/bot/mcp"}); else as a held custom tool
@@ -74,6 +75,8 @@ interface Session {
 	watchers: Set<(event: Event) => void>
 	/** the calls it holds for a person's answer */
 	waiting: ReadonlyArray<string>
+	/** at work without end: `deaf` until its first stop has failed */
+	endless?: "deaf" | "hears" | undefined
 }
 interface Agent {
 	readonly id: string
@@ -263,6 +266,14 @@ const answer = async (session: Session, text: string): Promise<void> => {
 	await wait(250)
 	log(session, { type: "session.status_running" })
 	await wait(250)
+	if (/deaf:/iu.test(text)) {
+		session.endless = "deaf"
+		for (let line = 1; session.endless !== undefined; line += 1) {
+			log(session, { type: "agent.message", content: message(`Still at it, ${line}.`) })
+			await wait(3000)
+		}
+		return
+	}
 	const asked = /ask( twice)?( long)?:/iu.exec(text)
 	if (asked !== null) {
 		log(session, { type: "agent.message", content: message("I need to run something. May I?") })
@@ -654,6 +665,7 @@ const take = (session: Session, incoming: ReadonlyArray<{ readonly [key: string]
 		} else if (each["type"] === "user.custom_tool_result") {
 			void answered(session, each)
 		} else if (each["type"] === "user.interrupt") {
+			session.endless = undefined
 			log(session, { type: "user.interrupt" })
 			resting(session, { type: "end_turn" })
 		}
@@ -1246,6 +1258,13 @@ const route = async (
 			return ok(sessionJson(held))
 		}
 		if (sub === "events" && method === "POST") {
+			if (
+				held.endless === "deaf" &&
+				JSON.stringify(body["events"] ?? []).includes('"user.interrupt"')
+			) {
+				held.endless = "hears"
+				return { status: 503, body: { error: { message: "Not now." } } }
+			}
 			take(held, (body["events"] ?? []) as ReadonlyArray<{ readonly [key: string]: Json }>)
 			return ok({ data: [] })
 		}

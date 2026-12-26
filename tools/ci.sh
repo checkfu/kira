@@ -88,13 +88,13 @@ lane_app_lint() {
 }
 
 lane_tests_lint() {
-	lane "bun run lint tests --budget"
+	lane "bun run lint tests-a-d tests-e-z --budget"
 }
 
 # about a second for the format, so it runs first: an unformatted file is named even when the
 # exports below fail
 lane_lint_rest() {
-	lane "bun run format:check" "bun tools/exports.ts" "bun run --cwd apps/www build" "bun run lint --except app tests --budget"
+	lane "bun run format:check" "bun tools/exports.ts" "bun run --cwd apps/www build" "bun run lint --except app tests-a-d tests-e-z --budget"
 }
 
 # a branch on its way to a merge: the files it changes, whose lines are its own to mend

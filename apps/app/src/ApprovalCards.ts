@@ -32,7 +32,7 @@ import { only } from "./ui/uicontext/components/Emit.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, font } from "./ui/uicontext/components/tokens.stylex.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
-import { asksStack } from "./AsksRoom.ts"
+import { asksOver, asksStack } from "./AsksRoom.ts"
 import { stillOpen } from "./StillOpen.ts"
 
 const styles = stylex.create({
@@ -692,7 +692,7 @@ export const ApprovalCards = Html.component({
 							cards.length > 1 &&
 							h.p
 								.key("count")
-								.attrs(sx(styles.count))
+								.attrs({ ...asksOver, ...sx(styles.count) })
 								.children(`${shown.length} requests wait for your yes`),
 						...(inChat ? [asksStack(h, ...cards)] : cards),
 					)
