@@ -4,7 +4,7 @@ import { backupsText } from "./BotBackups.ts"
 import { engineOf, engineText } from "./BotEngine.ts"
 import type { Backups } from "./BotBackups.ts"
 import { confirmAgain, hasUnconfirmed } from "./BotPrograms.ts"
-import { isHalted, isOver, reachedBy, readBy } from "./BotReach.ts"
+import { isHalted, isOver, isPutAway, reachedBy, readBy } from "./BotReach.ts"
 import { BotId, trustOf } from "./Bots.ts"
 import { isZone } from "./Cron.ts"
 import { HOST_AWAY_MOST, NEVER_BEGAN, WAITS_ON_HOST, WORDS_WAIT_MOST } from "./HostAway.ts"
@@ -2155,16 +2155,22 @@ export const makeHostedBots = (
 					person: Schema.String,
 					paused: Flag,
 					over: Flag,
+					putAway: Flag,
 				}),
 				`SELECT s.id AS chat, s.checkfu AS run, s.updated_at AS movedAt, s.bot AS bot, s.owner AS person, (b.paused = 1 OR b.connected = 0) AS paused,
-					${isOver("s.owner")} AS over
+					${isOver("s.owner")} AS over, ${isPutAway("s")} AS putAway
 				FROM code_sessions s JOIN bots b ON b.id = s.bot JOIN hosted_bots h ON h.bot = s.bot
 				WHERE s.bot IS NOT NULL AND s.standing IN ('working', 'waiting') AND s.checkfu IS NOT NULL AND s.woken_at IS NULL
-				AND ((s.standing = 'working' AND s.updated_at <= ?) OR ${isHalted("s.owner")})
+				AND ((s.standing = 'working' AND s.updated_at <= ?) OR ${isHalted("s")})
 				ORDER BY s.updated_at, s.id LIMIT ?`,
 				before,
 				take,
-			).map((row) => ({ ...row, paused: row.paused === 1, over: row.over === 1 })),
+			).map((row) => ({
+				...row,
+				paused: row.paused === 1,
+				over: row.over === 1,
+				putAway: row.putAway === 1,
+			})),
 		/**
 		 * Chats that wait on their person for what only the host holds, the longest first. One on a
 		 * machine of its person's is kept by the machine, and what is to be stopped by `atWork`.
@@ -2176,7 +2182,7 @@ export const makeHostedBots = (
 				`SELECT s.id AS chat, s.checkfu AS run, s.updated_at AS movedAt
 				FROM code_sessions s JOIN bots b ON b.id = s.bot JOIN hosted_bots h ON h.bot = s.bot
 				WHERE s.bot IS NOT NULL AND s.standing = 'waiting' AND s.checkfu IS NOT NULL AND s.machine IS NULL
-				AND b.connected = 1 AND NOT ${isHalted("s.owner")}
+				AND b.connected = 1 AND NOT ${isHalted("s")}
 				ORDER BY s.updated_at, s.id`,
 			),
 		/**
@@ -2308,10 +2314,14 @@ export const makeHostedBots = (
 
 		/** Its person's own words went to the conversation, and none since: the bot may work in their folders. */
 		spoke,
-		/** Words are on their way to a run, whoever's: they are not its person's until `spoke` says so. */
+		/**
+		 * Words are on their way to a run, whoever's: they are not its person's until `spoke` says so. One
+		 * its person had left for a new conversation goes on with them, as any other chat.
+		 */
 		wordGoes: (run: string): void => {
 			sql.run(
-				"UPDATE code_sessions SET person_spoke_at = NULL WHERE checkfu = ? AND person_spoke_at IS NOT NULL",
+				`UPDATE code_sessions SET person_spoke_at = NULL, main = CASE WHEN main = 0 THEN NULL ELSE main END
+				WHERE checkfu = ? AND bot IS NOT NULL AND (person_spoke_at IS NOT NULL OR main = 0)`,
 				run,
 			)
 		},
