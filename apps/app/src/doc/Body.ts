@@ -2146,7 +2146,7 @@ export const DocBody = Html.component({
 		const clashing = Object.keys(model.clash).length > 0
 		const icon = props.icon ?? null
 		const cover = props.cover ?? null
-		const body = [
+		const header = [
 			h.div.attrs(sx(styles.head, docHead)).children(
 				DocMark(h, {
 					key: `mark:${props.id}`,
@@ -2265,6 +2265,8 @@ export const DocBody = Html.component({
 					step: (back) => DocBodyMessage.SteppedFind({ back }),
 					close: DocBodyMessage.ClosedFind(),
 				}),
+		]
+		const editor = () =>
 			Editor(h, {
 				key: `editor:${props.id}`,
 				props: {
@@ -2486,7 +2488,14 @@ export const DocBody = Html.component({
 							? undefined
 							: DocBodyMessage.Followed({ href: mention.href }),
 				}),
-			}),
+			})
+		// A preview swallows a writer's first click and keys. Keep it for failed reads and readers.
+		const loading = !props.archived && readOnly && model.wait === SAVE_AFTER
+		const body = [
+			...header,
+			loading
+				? h.p.attrs({ role: "status", ...sx(styles.meta) }).children("Loading doc text…")
+				: editor(),
 			// the docs and tables inside it, each a link: the sidebar's tree is not beside it on a phone,
 			// nor at hand when the doc is opened from a link
 			DocsOn(h, {

@@ -11,6 +11,7 @@ import { assert, describe, it } from "vitest"
 import { ReadDetailsOpen } from "../src/doc/DetailsOpen.ts"
 import { DocPage } from "../src/DocPage.ts"
 import { nothingChosen } from "../src/FilterBar.ts"
+import { EditDocBody } from "../src/Kira.ts"
 import { NowProvider } from "../src/Now.ts"
 import { TablePage } from "../src/TablePage.ts"
 import { AttachEditor } from "../src/ui/uicontext/components/EditorMount.ts"
@@ -50,6 +51,37 @@ const TheDoc = Html.component({
 
 const comments = HtmlLocator.role("heading", { name: "Comments" })
 const more = HtmlLocator.role("button", { name: "More" })
+
+describe("opening a doc with text", () => {
+	it("waits for the editable paragraphs before showing a writer where to type", async () => {
+		const { board, layer } = world((made) => {
+			made.docs.create({ id: "doc_a", title: "Plan", text: "First words.\n" }, person(BEA, 2), "k1")
+		})
+		const slow = EditDocBody.toLayer(
+			Effect.succeed(({ id, since, ops }) =>
+				Effect.delay(
+					Effect.sync(() => board.docs.editBody(id, since, ops, person(BEA, 60), "read")),
+					"1 second",
+				),
+			),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheDoc, {})
+			yield* page.expect(HtmlLocator.label("Title")).toHaveValue("Plan")
+			yield* page.expect(Locator.text("First words.")).toBeAbsent()
+			yield* page.expect(Locator.text("Loading doc text…")).toExist()
+			yield* TestClock.adjust("1 second")
+			yield* TestHost.settle
+			yield* page.expect(HtmlLocator.role("textbox", { name: "Doc text" })).toExist()
+			yield* page.expect(Locator.text("First words.")).toExist()
+			yield* page.expect(Locator.text("Loading doc text…")).toBeAbsent()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide([withOutside(layer), TestClock.layer(), slow]),
+			Effect.runPromise,
+		)
+	})
+})
 
 describe("a doc someone else is writing in", () => {
 	it("shows their words when the workspace nudges it, before any pulse", async () => {
