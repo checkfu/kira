@@ -377,7 +377,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 				.map((who) => board.people.get(who)?.name || board.botName(who) || who)
 			// at rest since: whoever writes there now, its person too, writes in what somebody else began
 			return names.length === 0
-				? "Somebody else began this conversation, not you. It always asks before this here."
+				? "Somebody else began the conversation this came from, not you. It always asks before this there."
 				: `${new Intl.ListFormat("en").format(names)} set it off, not you. It always asks before this then.`
 		}
 		const bot = board.bots.get(actor.by)

@@ -232,7 +232,7 @@ describe("a conversation of its person's that somebody else woke", () => {
 			"NeedsApproval",
 		)
 		const [asked] = board.approvals.open(DAY)
-		assert.include(asked?.shown, "Somebody else began this conversation, not you.")
+		assert.include(asked?.shown, "Somebody else began the conversation this came from, not you.")
 	})
 
 	it("has none of the automations, answers or changes of its person's own", () => {
