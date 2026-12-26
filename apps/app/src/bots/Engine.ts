@@ -144,8 +144,8 @@ const heldOf = ({ toolsOff, sites }: BotHeld): ReadonlyArray<string> => {
 	]
 }
 
-const optionWords = ({ name, online, runsBots }: MachineListed) =>
-	`${name}${runsBots === 0 ? " (its connector is too old)" : online ? "" : " (offline)"}`
+const optionWords = ({ label, online, runsBots }: MachineListed & { readonly label: string }) =>
+	`${label}${runsBots === 0 ? " (its connector is too old)" : online ? "" : " (offline)"}`
 
 /** Whether a machine is picked for it, or another tool on the one it has: what its person is to say yes to. */
 const isMoving = (

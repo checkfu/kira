@@ -5,12 +5,12 @@ import { pointPaced } from "../src/PulseLine.ts"
 // The room drops a socket's points past its limit a second. A page paces its own, and what it
 // holds back is replaced by later points, so the last place a gesture reached always arrives.
 
-const line = () => {
+const line = (readyState: number = WebSocket.OPEN) => {
 	const sent: Array<string> = []
 	return {
 		sent,
 		line: {
-			socket: { send: (said: string) => sent.push(said) },
+			socket: { readyState, send: (said: string) => sent.push(said) },
 			here: "doc_1" as string | null,
 			paced: { last: 0, held: null, timer: null },
 		},
@@ -43,6 +43,15 @@ describe("a page's points", () => {
 		pointPaced(paced, "doc_1", "first", Date.now())
 		pointPaced(paced, "doc_1", "held", Date.now())
 		paced.here = "doc_2"
+		vi.advanceTimersByTime(POINT_GAP_MS)
+		assert.deepStrictEqual(sent, ["first"])
+	})
+
+	it("does not send a queued point after its socket starts closing", () => {
+		const { sent, line: paced } = line()
+		pointPaced(paced, "doc_1", "first", Date.now())
+		pointPaced(paced, "doc_1", "held", Date.now())
+		paced.socket.readyState = WebSocket.CLOSING
 		vi.advanceTimersByTime(POINT_GAP_MS)
 		assert.deepStrictEqual(sent, ["first"])
 	})

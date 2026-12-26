@@ -435,7 +435,7 @@ const WhereToggle = <M>(
 			value: options.machine.id,
 			among: namedApart(
 				options.machines.filter(({ id, online: here }) => here || id === options.machine?.id),
-			).map(({ id, name, online: here }) => ({ id, name: here ? name : `${name} (offline)` })),
+			).map(({ id, label, online: here }) => ({ id, name: here ? label : `${label} (offline)` })),
 			only: (name) => `On ${name}`,
 			picked: options.picked,
 		})
