@@ -136,6 +136,18 @@ describe("what a bot makes in kira, in its chat", () => {
 		])
 	})
 
+	it("says how soon a scheduled automation runs next", () => {
+		const { act, madeOf } = chatting()
+		const [made] = madeOf(
+			act("TaskAdd", { prompt: "What is due?", cron: "0 9 * * 1-5", timezone: "UTC" }),
+		)
+		if (made?._tag !== "Automation" || made.glance.nextRunAt === null) {
+			assert.fail("no automation with a next run was made")
+		}
+		const now = made.glance.nextRunAt - 3 * 60 * 60_000
+		assert.strictEqual(cardOf(made, { ...KNOWN, now }).detail, "On a schedule · next in 3h")
+	})
+
 	it("stands under the calls that did it, and a call that changed nothing has none", () => {
 		const { act, events, madeOf } = chatting()
 		const first = act("IssueFile", { title: "One" })
