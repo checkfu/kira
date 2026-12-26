@@ -5120,6 +5120,13 @@ const hold = (
 		: { shapes, was: shapes.flatMap((s) => index.byId.get(s.id) ?? []) }
 }
 
+/** Whether each layer of a drop is still as the drop found it: the app hasn't answered yet. */
+const waits = (index: SceneIndex, dropped: NonNullable<CanvasViewportModel["dropped"]>): boolean =>
+	dropped.was.every((w) => {
+		const now = index.byId.get(w.id)
+		return now !== undefined && (now === w || JSON.stringify(now) === JSON.stringify(w))
+	})
+
 /**
  * The layers a gesture is changing, as they'd be now, by id. A drop that hasn't shown in the app's
  * shapes yet (`dropped`) counts too, while each of its layers is still as the drop found it.
@@ -5131,15 +5138,9 @@ export const previewOf = (
 	dropped?: CanvasViewportModel["dropped"],
 ): ReadonlyMap<string, Shape> => {
 	const out = new Map<string, Shape>()
-	if (g._tag === "Idle" && dropped !== undefined && dropped !== null) {
-		const waiting = dropped.was.every((w) => {
-			const now = index.byId.get(w.id)
-			return now !== undefined && (now === w || JSON.stringify(now) === JSON.stringify(w))
-		})
-		if (waiting) {
-			for (const s of dropped.shapes) {
-				out.set(s.id, s)
-			}
+	if (g._tag === "Idle" && dropped !== undefined && dropped !== null && waits(index, dropped)) {
+		for (const s of dropped.shapes) {
+			out.set(s.id, s)
 		}
 	}
 	const apply = (changes: ReadonlyArray<CanvasChange>) => {
@@ -5344,6 +5345,13 @@ export const CanvasViewportLogic = /* @__PURE__ */ CanvasViewportDefinition.logi
 						Stream.fromEffect(
 							Effect.as(Effect.sleep("3 seconds"), CanvasViewportMessage.LetGoOfDrop()),
 						),
+				),
+			// answered: let go for good, or an undo back to what the drop found would show the drop again
+			$.model.dropped !== undefined &&
+				$.model.dropped !== null &&
+				!waits(indexScene($.props.shapes), $.model.dropped) &&
+				Subscription.make("CanvasViewport.answered", "drop", () =>
+					Stream.make(CanvasViewportMessage.LetGoOfDrop()),
 				),
 			$.model.trail.length > 0 &&
 				Subscription.make("CanvasViewport.fade", String($.model.trail.length), () =>
