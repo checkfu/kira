@@ -986,7 +986,8 @@ const BotChatShown = Html.component({
 				: undefined
 		// on a machine its bot was moved from, or where its agent stopped: read, and gone on with elsewhere
 		const over = ended === undefined && chat.place?.over === true
-		const closed = ended !== undefined || over
+		// ... or archived: what its bot began there would be stopped, so it is restored first
+		const closed = ended !== undefined || over || chat.archived === true
 		const faced: Faced | undefined = bot ?? ended
 		const name = bot?.name ?? ended?.name ?? "Your bot"
 		const costs = Option.getOrElse(stillOpen(h.queries.costs), () => [])
@@ -1135,7 +1136,6 @@ const BotChatShown = Html.component({
 			canCall() &&
 			!looking &&
 			!closed &&
-			chat.archived !== true &&
 			bot?.paused !== true &&
 			!starting &&
 			life._tag !== "NotStarted" &&
@@ -1225,7 +1225,7 @@ const BotChatShown = Html.component({
 				h.span
 					.attrs(sx(...factLook()))
 					.children(
-						FrameIcon(h, chat.archived === true || closed ? "archive" : "pulse", 12),
+						FrameIcon(h, closed ? "archive" : "pulse", 12),
 						ended !== undefined
 							? ended.stay === "retired"
 								? "Retired"
@@ -1535,7 +1535,7 @@ const BotChatShown = Html.component({
 					!looking &&
 					WaitingMessages(h, {
 						key: `waiting:${chat.id}`,
-						props: { id: chat.id, tick: model.latest, ended: over, kind: "bot" },
+						props: { id: chat.id, tick: model.latest, ended: closed, kind: "bot" },
 						onEmit: ({ given }) => ChatMessage.TookBack({ given }),
 					}),
 				ended !== undefined &&
@@ -1546,6 +1546,15 @@ const BotChatShown = Html.component({
 							size: "sm",
 							emphasis: "ghost",
 						}).children(`About ${name}`),
+					}),
+				ended === undefined &&
+					!over &&
+					chat.archived === true &&
+					InlineNotice(h, {
+						tone: "info",
+						text: looking
+							? "This conversation is archived."
+							: "This conversation is archived. Restore it to write in it.",
 					}),
 				away !== undefined &&
 					InlineNotice(h, {
