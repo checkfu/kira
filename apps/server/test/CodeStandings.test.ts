@@ -6,6 +6,8 @@ import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
 import { memory } from "../../../packages/board/test/sqlite.ts"
 import { makeCodeDeadlines } from "../src/CodeDeadlines.ts"
+import { CheckfuError } from "../src/Checkfu.ts"
+import { withLeeway } from "../src/CodeLeeway.ts"
 import { Board, Host } from "../src/Services.ts"
 import * as Layer from "effect/Layer"
 import { LOOK_AT_REST_EVERY, LOOK_AT_WORK_EVERY, STANDINGS_A_RING } from "../src/CodeStandings.ts"
@@ -344,6 +346,41 @@ describe("a turn that ended at the host's cap", () => {
 					{ run, turn: 7 },
 					{ run, turn: 19 },
 				])
+			}),
+	)
+
+	it.effect(
+		"rests while what its person changed in it is not made, and is carried on once it is",
+		() =>
+			Effect.gen(function* () {
+				const { board, host, runs, lifeOf } = setUp()
+				const [run = ""] = runs
+				let refuses = true
+				const [clock] = standingsClocks(
+					board,
+					withLeeway(board, {
+						...host,
+						allow: (...said: Parameters<typeof host.allow>) =>
+							refuses
+								? Effect.fail(new CheckfuError({ status: 400, message: "no" }))
+								: host.allow(...said),
+					}),
+				)
+				if (clock === undefined) {
+					throw new Error("no clock")
+				}
+				board.code.moveNext("code_0", "asks_first")
+				host.moves(run, { ...CAPPED, at: START + 40_000 })
+				host.capped(run, { capped: true, carried: 0 })
+				yield* clock.tend(START + MINUTE)
+				assert.deepStrictEqual([host.carriedOn, lifeOf()], [[], "Idle"])
+				refuses = false
+				yield* clock.tend(START + 10 * MINUTE)
+				assert.deepStrictEqual(host.carriedOn, [{ run, turn: 7 }])
+				assert.deepStrictEqual(
+					[board.code.get("code_0")?.nextLeeway, lifeOf(), host.allowed.length],
+					[null, "Working", 1],
+				)
 			}),
 	)
 
