@@ -1521,6 +1521,28 @@ export const makeDataTables = (sql: Sql, records: Records) => {
 			if (words.length === 0) {
 				return []
 			}
+			// SQLite lower() handles only ASCII. Fold the other capitals that could match a
+			// search word, using one bound list regardless of how many letters it contains.
+			const capitals = new Map<string, string>()
+			for (const letter of words.join("")) {
+				const upper = letter.toUpperCase()
+				const lower = letter.toLowerCase()
+				if (upper > "\u007f" && upper !== lower && upper.toLowerCase() === lower) {
+					capitals.set(upper, lower)
+				}
+			}
+			const folded = (value: string) =>
+				capitals.size === 0
+					? `lower(${value})`
+					: `(
+				WITH RECURSIVE folded(line, n) AS (
+					SELECT lower(${value}), 0
+					UNION ALL
+					SELECT replace(line, json_extract(?4, '$[' || n || '][0]'), json_extract(?4, '$[' || n || '][1]')), n + 1
+					FROM folded WHERE n < json_array_length(?4)
+				)
+				SELECT line FROM folded WHERE n = json_array_length(?4)
+			)`
 			return rows(
 				sql,
 				Schema.Struct({
@@ -1529,7 +1551,7 @@ export const makeDataTables = (sql: Sql, records: Records) => {
 					fields: Schema.String,
 				}),
 				// each table's columns are read once: which is its name, and which a search looks in
-				`WITH asked AS (SELECT lower(value) AS word FROM json_each(?1)),
+				`WITH asked AS MATERIALIZED (SELECT ${folded("value")} AS word FROM json_each(?1)),
 				looked AS MATERIALIZED (
 					SELECT t.id, (
 						SELECT '$."' || json_extract(field.value, '$.id') || '"' FROM json_each(t.fields) AS field
@@ -1548,17 +1570,18 @@ export const makeDataTables = (sql: Sql, records: Records) => {
 				WHERE NOT EXISTS (
 					SELECT 1 FROM asked WHERE NOT EXISTS (
 						SELECT 1 FROM json_each(r.cells) AS cell
-						WHERE instr(lower(cell.value), asked.word) > 0
+						WHERE instr(${folded("cell.value")}, asked.word) > 0
 							AND json_extract(looked.cells, '$."' || cell.key || '"') IS NOT NULL
 					)
 				)
 				ORDER BY looked.name IS NOT NULL AND NOT EXISTS (
 					SELECT 1 FROM asked
-					WHERE instr(lower(COALESCE(json_extract(r.cells, looked.name), '')), asked.word) = 0
+					WHERE instr(${folded("COALESCE(json_extract(r.cells, looked.name), '')")}, asked.word) = 0
 				) DESC, r.updated_at DESC, r.id LIMIT ?3`,
 				JSON.stringify(words),
 				JSON.stringify(UNREAD_KINDS),
 				take,
+				...(capitals.size === 0 ? [] : [JSON.stringify([...capitals])]),
 			).map((each) => {
 				const fields = fieldsOf(each.fields).filter((field) => !field.retired)
 				const row = shownRow(each, fields)

@@ -36,6 +36,20 @@ const seeded = () => {
 }
 
 describe("a search", () => {
+	it("finds accented names and words from another alphabet in a second cell across case", () => {
+		const board = seeded()
+		board.tables.addRow(
+			{ id: "r4", table: "t1", cells: { f_name: "Été", f_note: "Новый день" } },
+			person(ADA, 11),
+			"k-r4",
+		)
+		assert.strictEqual(board.search("été", 5, ADA).rows[0]?.title, "Été")
+		assert.deepStrictEqual(board.search("ÉTÉ НОВЫЙ", 5, ADA).rows[0]?.cell, {
+			column: "Note",
+			line: "Новый день",
+		})
+	})
+
 	it("finds a table's row by a word in any cell, names first, and says which cell", () => {
 		const found = seeded().search("walk row", 5, ADA)
 		assert.deepStrictEqual(
