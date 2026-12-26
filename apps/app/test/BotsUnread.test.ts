@@ -129,7 +129,12 @@ describe("what a bot said that its person has not read", () => {
 			const page = yield* HtmlPlay.make(stage(null), {})
 			yield* page.expect(dot).toHaveCount(1)
 			yield* page
-				.expect(HtmlLocator.role("link", { name: "Morning check" }))
+				.expect(
+					Locator.inside(
+						HtmlLocator.role("listitem"),
+						HtmlLocator.role("link", { name: "Morning check" }),
+					),
+				)
 				.toHaveAttribute("href", `/bots/chats/${TASK}`)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})

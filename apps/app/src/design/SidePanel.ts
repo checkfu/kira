@@ -252,11 +252,11 @@ export const panel = stylex.create({
 	// the chevron stands in the room before the row's icon, over the row's own button
 	fold: {
 		position: "absolute",
-		insetInlineStart: 3,
+		insetInlineStart: 0,
 		insetBlock: 0,
 		display: "grid",
 		placeItems: "center",
-		width: 16,
+		width: 24,
 		padding: 0,
 		borderWidth: 0,
 		backgroundColor: "transparent",
@@ -265,7 +265,7 @@ export const panel = stylex.create({
 	},
 	foldShut: { transform: "rotate(-90deg)" },
 	// every row of the tree leaves that room, so names line up whether or not there is a chevron
-	treeRow: { paddingInlineStart: 20 },
+	treeRow: { paddingInlineStart: 24 },
 	flagOn: { opacity: 1, color: color.fg },
 	none: { margin: 0, paddingInline: 8, fontSize: font.base, color: color.muted, lineHeight: 1.5 },
 })
