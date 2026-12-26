@@ -222,6 +222,19 @@ describe("a conversation of its person's that somebody else woke", () => {
 		}
 	})
 
+	// SEEN on a card asked for by its person's own words there: "Somebody else set it off, not you"
+	it("asks there still once that work is done, and says who began it, not who wrote last", () => {
+		const { board, name, act } = woken()
+		const [chat = ""] = name()
+		board.tasks.told(chat, { _tag: "Said", text: "On it" }, DAY)
+		assert.strictEqual(
+			refusedAs(() => act("CodeStart", { prompt: "Fix the crash" }, "c1")),
+			"NeedsApproval",
+		)
+		const [asked] = board.approvals.open(DAY)
+		assert.include(asked?.shown, "Somebody else began the conversation this came from, not you.")
+	})
+
 	it("has none of the automations, answers or changes of its person's own", () => {
 		const { board, door, call, own, act } = woken()
 		door.act(
