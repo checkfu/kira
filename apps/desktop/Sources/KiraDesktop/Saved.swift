@@ -31,7 +31,7 @@ public struct SavedPages: Sendable {
 
 	private static let kept = ["issue", "doc", "row", "table", "design", "whiteboard", "chat", "code", "dashboard"]
 	private static let notRecords: Set<String> = [
-		"/chat/threads", "/code/new", "/code/machines", "/code/reviews",
+		"/chat/threads", "/code/new", "/code/machines", "/code/reviews", "/code/pulls",
 	]
 
 	/// The path to keep a page under, or nil for one that is a list, a form or a setting.
@@ -46,6 +46,10 @@ public struct SavedPages: Sendable {
 	}
 
 	public func all() -> [SavedPage] {
+		index().filter { !Self.notRecords.contains($0.path) }
+	}
+
+	private func index() -> [SavedPage] {
 		let read = JSONDecoder()
 		return (try? read.decode([SavedPage].self, from: Data(contentsOf: list))) ?? []
 	}
@@ -64,7 +68,7 @@ public struct SavedPages: Sendable {
 			at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
 		// the page before the list that names it, and off the list before its file goes
 		try write(bytes, to: file(page))
-		let pages = [page] + all().filter { $0.path != page.path }
+		let pages = [page] + index().filter { $0.path != page.path }
 		try write(JSONEncoder().encode(Array(pages.prefix(SavedPages.most))), to: list)
 		for gone in pages.dropFirst(SavedPages.most) { try? files.removeItem(at: file(gone)) }
 	}

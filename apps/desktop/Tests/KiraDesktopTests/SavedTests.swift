@@ -13,9 +13,19 @@ import Testing
 		#expect(path("/doc/d1?x=1#h") == "/doc/d1")
 		#expect(path("/issue/KIR-1/fix-the-login") == "/issue/KIR-1")
 		#expect(path("/bots/chats/c1") == "/bots/chats/c1")
-		for list in ["/", "/docs", "/chat", "/chat/threads", "/code/new", "/settings/members", "/design/d/play/f"] {
+		for list in ["/", "/docs", "/chat", "/chat/threads", "/code/new", "/code/pulls", "/settings/members", "/design/d/play/f"] {
 			#expect(path(list) == nil, "\(list)")
 		}
+	}
+
+	@Test func leavesOldPullRequestListsOutOfTheReader() throws {
+		defer { try? FileManager.default.removeItem(at: folder) }
+		let saved = SavedPages(in: folder)
+		let record = SavedPage(path: "/code/s1", title: "Fix login", at: .now)
+		try saved.keep(record, html: "<p>Fix login</p>")
+		let list = SavedPage(path: "/code/pulls", title: "Pull requests", at: .now)
+		try JSONEncoder().encode([list, record]).write(to: folder.appending(path: "pages.json"))
+		#expect(saved.all().map(\.path) == [record.path])
 	}
 
 	@Test func keepsTheNewestForThisAccountAlone() throws {
