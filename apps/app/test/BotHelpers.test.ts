@@ -72,6 +72,30 @@ describe("the helpers a bot started", () => {
 		}
 	})
 
+	it("leave a set that is over once a newer one is started", async () => {
+		const { board, layer } = started()
+		const end = () => {
+			for (const { helpers } of board.helpers.open()) {
+				for (const { chat, state } of helpers) {
+					if (state._tag === "Running") {
+						board.helpers.ended(chat, { _tag: "Done", said: "Done" })
+					}
+				}
+			}
+			for (const { id } of board.helpers.open()) {
+				board.helpers.told(id, true, 8)
+			}
+		}
+		end()
+		const three = [{ what: "North" }, { what: "East" }, { what: "South" }]
+		board.helpers.start("k2", MAX, BEA, three, 9)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, {})
+			yield* page.expect(Locator.text("3 helpers, 3 at work")).toExist()
+			yield* page.expect(Locator.text("2 helpers finished")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("says each way a helper can stand", () => {
 		assert.strictEqual(helperWords({ _tag: "Running", standing: "waiting" }), "waiting on a yes")
 		assert.strictEqual(helperWords({ _tag: "Failed", why: "no way in" }), "failed: no way in")
