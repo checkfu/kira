@@ -75,6 +75,11 @@ export const SessionKept = Schema.Struct({
 	lastSeq: Schema.NullOr(Schema.Finite),
 	/** a turn was under way: one still kept so when the session is picked back up was cut off */
 	turning: Schema.optionalKey(Schema.Boolean),
+	/**
+	 * what the agent had written of a reply that the feed has not said yet, as the live page shows it:
+	 * a turn cut off is said with it. Of the place `lastSeq` says, and no other
+	 */
+	reply: Schema.optionalKey(Schema.String),
 	/** how the agent worked last, where it has ways: it works so again when it is started again */
 	mode: Schema.optionalKey(Schema.String),
 	/** what its person set, by the agent's own ids: it is set so again, as `mode` is */
@@ -344,6 +349,9 @@ const BEAT = "150 millis"
 /** How long an agent asked to stop has to leave its turn before it is said to be still at work. */
 const STOPS_WITHIN = "3 seconds"
 
+/** How often a reply being written is written down: the most of it that a computer's sudden end takes. */
+const REPLY_KEPT = "1 second"
+
 /** What an agent says only as it works on a prompt. */
 const WORK: ReadonlySet<Update["_tag"]> = new Set(["message", "thinking", "tool_call", "plan"])
 
@@ -463,6 +471,11 @@ export const runAcpSession = (
 		// the feed continues where the last run of this session stopped: a restart never
 		// restarts the count, or the server would drop everything said after it
 		const stood = options.lastSeq ?? options.kept?.lastSeq ?? 0
+		/** what a turn cut off had come to: nothing where kira has heard more since it was written down */
+		const cutReply =
+			options.kept?.turning === true && stood <= (options.kept.lastSeq ?? 0)
+				? (options.kept.reply ?? "")
+				: ""
 
 		const scope = yield* Effect.scope
 		const phase = yield* Ref.make<Phase>({ _tag: "Idle" })
@@ -484,19 +497,20 @@ export const runAcpSession = (
 		/** the last place of the feed that kira has: past the conversation from before once that is said */
 		const has = yield* Ref.make(stood)
 		const startupFailure = (words: string) =>
-			Effect.flatMap(Ref.get(has), (last) =>
-				uploadFeed(
+			Effect.flatMap(Ref.get(has), (last) => {
+				const ending = makeFeed({ seq: last + 1, id: options.session }, now)
+				return uploadFeed(
 					options.session,
-					makeFeed({ seq: last + 1, id: options.session }, now).died(words),
+					[...ending.update({ _tag: "message", text: cutReply }), ...ending.died(words)],
 					options.said,
 					(lastSeq) => {
 						// said to have stopped, so no turn is under way; all else is as it was, for the next try
 						const none: SessionKept = { sessionId: null, loadSession: false, lastSeq }
-						const { turning: _, ...was } = options.kept ?? none
+						const { turning: _, reply: __, ...was } = options.kept ?? none
 						return Effect.ignore(options.keptWrite({ ...was, lastSeq }))
 					},
-				),
-			).pipe(Effect.catch((error) => log(error.message)))
+				)
+			}).pipe(Effect.catch((error) => log(error.message)))
 		// a session that may not start, or no command for the agent it names: it ends with why
 		if ((options.refusal ?? null) !== null || options.command === null || options.command === "") {
 			const words =
@@ -709,6 +723,7 @@ export const runAcpSession = (
 					]
 		let begun = kept?.begun ?? []
 		let counted = seed
+		let reply = cutReply
 		/** one at a time, each as things stand then, so an older one is never the last written */
 		const keeping = yield* Semaphore.make(1)
 		const written = keeping.withPermits(1)(
@@ -719,6 +734,7 @@ export const runAcpSession = (
 					loadSession: about.loadSession,
 					lastSeq: counted,
 					turning,
+					...(reply === "" ? {} : { reply }),
 					...(waits.length === 0 ? {} : { waits: waits.map(({ attempt: _, ...words }) => words) }),
 					...(begun.length === 0 ? {} : { begun }),
 					...(works === undefined ? {} : { mode: works }),
@@ -736,6 +752,9 @@ export const runAcpSession = (
 		})
 		const checkpoint = (seq: number) =>
 			Effect.suspend(() => {
+				if (seq > counted) {
+					reply = ""
+				}
 				counted = seq
 				return keep
 			})
@@ -758,7 +777,10 @@ export const runAcpSession = (
 					)
 		}
 		if (wasTurning) {
-			yield* sendEvents(feed.ended("interrupted", null))
+			yield* sendEvents([
+				...feed.update({ _tag: "message", text: cutReply }),
+				...feed.ended("interrupted", null),
+			])
 		}
 		if (kept !== null && kept.sessionId !== null && loaded === null) {
 			yield* sendEvents(feed.startedOver())
@@ -836,6 +858,17 @@ export const runAcpSession = (
 			}
 			yield* text === "" ? options.previewClear() : options.preview(text)
 		})
+		/** Writes down what the agent has written of its reply. In order: none of it is on its way to kira. */
+		const keepReply = ordered(
+			Effect.suspend(() => {
+				const written = previewOf(feed.unsaid())
+				if (written === reply) {
+					return Effect.void
+				}
+				reply = written
+				return keep
+			}),
+		)
 		const clearWriting = Effect.gen(function* () {
 			yield* Ref.set(writing, "")
 			yield* showWriting
@@ -1014,6 +1047,10 @@ export const runAcpSession = (
 				said().pipe(Effect.andThen(showWriting), Effect.ignore({ log: true })),
 			),
 		)
+
+		yield* Effect.forkScoped(Stream.runForEach(Stream.tick(REPLY_KEPT), () => keepReply))
+		// a connector that is stopped writes down the last of it
+		yield* Effect.addFinalizer(() => Effect.ignore(Effect.timeout(keepReply, REPLY_KEPT)))
 
 		// the agent's asks: said at once, with nothing gathered thrown away
 		yield* Effect.forkScoped(
