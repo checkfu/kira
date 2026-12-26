@@ -78,6 +78,16 @@ export const layouts: Scene = {
 		)
 		// given to Bea by someone else, which her inbox says
 		board.issues.edit("layout_issue", "assignee", null, BEA, ada(6), "layout-given")
+		board.messages.post(
+			{
+				id: "layout_mention",
+				homeType: "issue",
+				home: "layout_issue",
+				body: `@${BEA} Check the launch date`,
+			},
+			ada(7),
+			"layout-mention",
+		)
 	},
 }
 
@@ -265,6 +275,7 @@ export const LAYOUTS: ReadonlyArray<Path> = [
 		walk: async ({ page, open }) => {
 			const row = page.getByRole("listitem").filter({ hasText: LONG })
 			await open("/inbox", row)
+			await seen(page.getByRole("link", { name: /Check the launch date/u }))
 			const words = row.getByText(LONG)
 			const before = await boxOf(words)
 			await row.hover()
