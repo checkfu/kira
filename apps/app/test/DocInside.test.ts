@@ -1,5 +1,5 @@
 import { person } from "@kira/board/Values"
-import { Effect, Schema } from "effect"
+import { Deferred, Effect, Schema } from "effect"
 import { Router } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
@@ -64,8 +64,11 @@ const line = (id: string, words = ""): Block => ({
 	content: words === "" ? [] : [{ text: words }],
 })
 
-/** Types "/" on an empty line under the doc's words and picks `name`, the first the menu finds for it. */
-const pick = (page: Effect.Success<ReturnType<typeof begun>>, name: string) =>
+/**
+ * Types "/" on an empty line under the doc's words and picks `name`, the first the menu finds for it,
+ * and goes on to type `after` there, before anything is answered.
+ */
+const pick = (page: Effect.Success<ReturnType<typeof begun>>, name: string, after = "") =>
 	Effect.gen(function* () {
 		yield* page.mounted(AttachEditor, { _tag: "Live" })
 		yield* page.mounted(AttachEditor, {
@@ -86,13 +89,37 @@ const pick = (page: Effect.Success<ReturnType<typeof begun>>, name: string) =>
 			key: "Enter",
 			blocks: [line("one", "Before."), line("two", `/${name}`)],
 		})
+		if (after !== "") {
+			const caret = { block: "two", offset: after.length }
+			yield* page.mounted(AttachEditor, {
+				_tag: "Edited",
+				blocks: [line("one", "Before."), line("two", after)],
+				selection: { anchor: caret, focus: caret },
+				change: undefined,
+			})
+		}
 		yield* TestHost.settle
 	})
 
-const seeded = () =>
-	world((made) => {
-		made.docs.create({ id: WHOLE, title: "Plan", text: "Before.\n" }, person(BEA, 2), "k1")
-	})
+/** A doc to write in. A table made in it is there once `rowAdds` lets its rows be made. */
+const seeded = (rowAdds: Effect.Effect<void> | null = null) =>
+	world(
+		(made) => {
+			made.docs.create({ id: WHOLE, title: "Plan", text: "Before.\n" }, person(BEA, 2), "k1")
+		},
+		[],
+		{ environments: [], vaults: [] },
+		null,
+		[],
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		rowAdds,
+	)
 
 /** The file the editor was told to ask for, and on which line. */
 const picksOf = Schema.decodeUnknownSync(
@@ -139,6 +166,20 @@ describe('"/" in a doc', () => {
 			// its rows are drawn on the line; under the text it is not listed again
 			yield* page.expect(HtmlLocator.role("region", { name: "Untitled table" })).toExist()
 			yield* page.expect(HtmlLocator.role("region", { name: "Docs" })).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+
+	it("leaves the caret in the doc when the writer typed on before the table was there", async () => {
+		const gate = Deferred.makeUnsafe<void>()
+		const { layer } = seeded(Deferred.await(gate))
+		await Effect.gen(function* () {
+			const page = yield* begun()
+			yield* pick(page, "table", "Next we")
+			yield* Deferred.succeed(gate, undefined)
+			yield* TestHost.settle
+			const name = HtmlLocator.role("textbox", { name: "Table name" })
+			yield* page.expect(name).toExist()
+			yield* page.expect(name).toBeFocused(false)
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 
