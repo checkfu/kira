@@ -42,7 +42,7 @@ export const heldAt = (
 ): number => (was.cards === 0 ? 0 : room.scrollHeight - room.clientHeight - was.fromEnd)
 
 /** Keeps a person's place among the cards as one comes or goes, and not as one grows (its Details). */
-export const HoldAsks = /* @__PURE__ */ Mount.makeStream("HoldAsks", {}, (room: HTMLElement) =>
+const HoldAsks = /* @__PURE__ */ Mount.makeStream("HoldAsks", {}, (room: HTMLElement) =>
 	Stream.callback<never>(() =>
 		Effect.acquireRelease(
 			Effect.sync(() => {
