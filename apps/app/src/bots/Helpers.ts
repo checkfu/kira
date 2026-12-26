@@ -33,6 +33,8 @@ const styles = stylex.create({
 	},
 	head: { display: "flex", alignItems: "center", gap: space.md },
 	title: { flexGrow: 1, fontSize: font.base, fontWeight: weight.medium, color: color.fg },
+	// as tall as a finger needs: it is all there is to press while the card is folded
+	summary: { cursor: "pointer", paddingBlock: { default: 0, "@media (pointer: coarse)": 10 } },
 	rows: { display: "flex", flexDirection: "column", gap: space.sm, margin: 0, padding: 0 },
 	row: { display: "flex", alignItems: "center", gap: space.md, listStyle: "none" },
 	words: { display: "flex", flexDirection: "column", gap: 2, minWidth: 0, flexGrow: 1 },
@@ -72,14 +74,25 @@ export const helperWords = (state: HelperState): string => {
 
 const isRunning = ({ state }: HelperShown): boolean => state._tag === "Running"
 
-/** What the card is headed by: how many there are, and how many are still at work. */
-export const setWords = ({ helpers, stopping }: HelperSet): string => {
-	const left = helpers.filter(isRunning).length
-	return left === 0
-		? `${helpers.length} helpers, all stopped`
-		: stopping
-			? "Stopping the helpers"
-			: `${helpers.length} helpers, ${left} at work`
+/**
+ * What the card is headed by: how many there are, and how many are still at work. Once none is, it is
+ * all that shows until the card is opened, so it says how each ended.
+ */
+const setWords = ({ helpers, stopping }: HelperSet): string => {
+	const of = (tag: HelperState["_tag"]) => helpers.filter(({ state }) => state._tag === tag).length
+	const left = of("Running")
+	if (left > 0) {
+		return stopping ? "Stopping the helpers" : `${helpers.length} helpers, ${left} at work`
+	}
+	if (of("Done") === helpers.length) {
+		return `${helpers.length} helpers finished`
+	}
+	const ends = [
+		[of("Done"), "done"],
+		[of("Failed"), "failed"],
+		[of("Stopped"), "stopped"],
+	] as const
+	return `${helpers.length} helpers: ${ends.flatMap(([many, how]) => (many === 0 ? [] : [`${many} ${how}`])).join(", ")}`
 }
 
 const HelpersMessage = UiSchema.TaggedEnum({
@@ -117,46 +130,51 @@ export const HelperCards = Html.component({
 		}
 		const failed = failureOf(model.asked)
 		return h.div.attrs(sx(styles.list)).children(
-			...sets.map((set) =>
-				h.section
-					.key(set.id)
-					.attrs({ "aria-label": "Helpers", ...sx(styles.card) })
-					.children(
-						h.div.attrs(sx(styles.head)).children(
-							h.span.attrs({ role: "status", ...sx(styles.title) }).children(setWords(set)),
-							set.helpers.some(isRunning) &&
-								!set.stopping &&
-								!lookingOf(h) &&
-								Button(h, { size: "sm", emphasis: "ghost" })
-									.attrs({
-										type: "button",
-										disabled: isBusy(model.asked) ? "" : undefined,
-									})
-									.on("click", HelpersMessage.Stopped({ set: set.id }))
-									.children("Stop all"),
-						),
-						h.ul.attrs(sx(styles.rows)).children(
-							set.helpers.map((helper) =>
-								h.li
-									.key(helper.chat)
-									.attrs(sx(styles.row))
+			...sets.map((set) => {
+				const title = h.span.attrs({ role: "status", ...sx(styles.title) }).children(setWords(set))
+				const rows = h.ul.attrs(sx(styles.rows)).children(
+					set.helpers.map((helper) =>
+						h.li
+							.key(helper.chat)
+							.attrs(sx(styles.row))
+							.children(
+								BotFace(h, { bot: { id: helper.bot, emoji: helper.emoji }, size: "sm" }),
+								h.div
+									.attrs(sx(styles.words))
 									.children(
-										BotFace(h, { bot: { id: helper.bot, emoji: helper.emoji }, size: "sm" }),
-										h.div
-											.attrs(sx(styles.words))
+										h.span.attrs(sx(styles.part)).children(`${helper.name}: ${helper.title}`),
+										h.a
+											.attrs({ href: botChatHref(helper.chat), ...sx(styles.hint) })
 											.children(
-												h.span.attrs(sx(styles.part)).children(`${helper.name}: ${helper.title}`),
-												h.a
-													.attrs({ href: botChatHref(helper.chat), ...sx(styles.hint) })
-													.children(
-														`${helperWords(helper.state)}${helper.model === null ? "" : ` · on ${shortModel(helper.model)}`} · read its run`,
-													),
+												`${helperWords(helper.state)}${helper.model === null ? "" : ` · on ${shortModel(helper.model)}`} · read its run`,
 											),
 									),
 							),
-						),
 					),
-			),
+				)
+				const card = h.section.key(set.id).attrs({ "aria-label": "Helpers", ...sx(styles.card) })
+				// the cards stand over the message box for as long as the chat does: once a set is over it
+				// folds to a line, or a few sets would leave a phone no room for what was said
+				return set.helpers.some(isRunning)
+					? card.children(
+							h.div.attrs(sx(styles.head)).children(
+								title,
+								!set.stopping &&
+									!lookingOf(h) &&
+									Button(h, { size: "sm", emphasis: "ghost" })
+										.attrs({
+											type: "button",
+											disabled: isBusy(model.asked) ? "" : undefined,
+										})
+										.on("click", HelpersMessage.Stopped({ set: set.id }))
+										.children("Stop all"),
+							),
+							rows,
+						)
+					: card.children(
+							h.details.children(h.summary.attrs(sx(styles.summary)).children(title), rows),
+						)
+			}),
 			failed !== null && InlineNotice(h, { tone: "danger", text: failed }),
 		)
 	},
