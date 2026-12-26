@@ -263,8 +263,8 @@ export type Wanted = (path: string) => boolean | "carried"
 
 /**
  * The files in a zip that are `wanted`, in the order its directory lists them, those of a zip
- * inside it among them. None of their bytes are read yet. An export split in parts comes as zips
- * inside the zip: of those, the one last read from is all that is held.
+ * at its root among them. A split export puts its parts at the root. A zip in a folder is an
+ * attachment. Of the parts, the one last read from is all that is held.
  */
 export const listZip = <E>(
 	from: KeptBytes<E>,
@@ -277,7 +277,7 @@ export const listZip = <E>(
 		const found: Array<ZipFile<E | ZipError>> = []
 		let opened: { readonly part: Listed; readonly bytes: Uint8Array } | undefined
 		for (const file of yield* directoryOf(from)) {
-			const inside = parts && file.path.toLowerCase().endsWith(".zip")
+			const inside = parts && /^[^\\/]+\.zip$/iu.test(file.path)
 			const asked = inside || wanted(file.path)
 			if (asked === false) {
 				continue
