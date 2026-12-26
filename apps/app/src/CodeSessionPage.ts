@@ -2049,7 +2049,7 @@ export const CodeSessionPage = Html.component({
 									href,
 									target: "_blank",
 									rel: "noopener noreferrer",
-									"aria-label": `Works in ${repo}, on its own branch ${branch}, on GitHub`,
+									"aria-label": `${repo} · ${branch} on GitHub`,
 									title: `${repo}, branch ${branch}`,
 									...sx(...factLink(styles.where)),
 								})

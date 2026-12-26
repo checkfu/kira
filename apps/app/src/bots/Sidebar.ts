@@ -503,6 +503,7 @@ export const BotsSidebar = Html.component({
 			title: string,
 			preview: string,
 			opts: {
+				readonly under?: BotChat | undefined
 				readonly unread?: boolean
 				readonly tone?: "needs" | "bad"
 				/** something was said in it to read again */
@@ -559,6 +560,17 @@ export const BotsSidebar = Html.component({
 							},
 						}),
 					),
+				opts.under !== undefined &&
+					h.a
+						.attrs({
+							href: botChatHref(opts.under.id),
+							"aria-current": h.props.chat === opts.under.id ? "page" : undefined,
+							...sx(styles.asking, h.props.chat === opts.under.id && sidebar.current),
+						})
+						.children(
+							opts.under.title ||
+								(opts.tone === "needs" ? "The session that waits" : "The session to read"),
+						),
 			)
 
 		// the conversations: a bot's, then several bots', newest first. A chat a group took as a
@@ -573,7 +585,6 @@ export const BotsSidebar = Html.component({
 				.filter((chat) => chat.main === true && !taken.has(chat.id))
 				.map((chat) => {
 					const one = listedBots.get(chat.bot)
-					const under = one === undefined ? undefined : elsewhere(one)
 					const own = bots.some((each) => each.id === chat.bot)
 					const title =
 						one === undefined
@@ -605,21 +616,9 @@ export const BotsSidebar = Html.component({
 												...(one.tone === "needs" || one.tone === "bad" ? { tone: one.tone } : {}),
 												said: one.sessions.some((each) => each.run !== null),
 												muted: one.muted,
+												under: elsewhere(one),
 											},
 										),
-										under !== undefined &&
-											h.a
-												.attrs({
-													href: botChatHref(under.id),
-													"aria-current": h.props.chat === under.id ? "page" : undefined,
-													...sx(styles.asking, h.props.chat === under.id && sidebar.current),
-												})
-												.children(
-													under.title ||
-														(one.doing._tag === "NeedsYou"
-															? "The session that waits"
-															: "The session to read"),
-												),
 									],
 					}
 				}),
@@ -629,7 +628,6 @@ export const BotsSidebar = Html.component({
 				.filter((bot) => !chats.some((chat) => chat.main === true && chat.bot === bot.id))
 				.map((bot) => {
 					const one = listedBots.get(bot.id)
-					const under = one === undefined ? undefined : elsewhere(one)
 					return {
 						item: bot.id,
 						unread: one?.unread === true,
@@ -652,16 +650,9 @@ export const BotsSidebar = Html.component({
 												...(one.tone === "needs" || one.tone === "bad" ? { tone: one.tone } : {}),
 												said: one.sessions.some((each) => each.run !== null),
 												muted: one.muted,
+												under: elsewhere(one),
 											},
 										),
-										under !== undefined &&
-											h.a
-												.attrs({
-													href: botChatHref(under.id),
-													"aria-current": h.props.chat === under.id ? "page" : undefined,
-													...sx(styles.asking, h.props.chat === under.id && sidebar.current),
-												})
-												.children(under.title ?? "The session to read"),
 									],
 					}
 				}),

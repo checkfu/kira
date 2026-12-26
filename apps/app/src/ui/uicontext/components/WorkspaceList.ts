@@ -260,7 +260,7 @@ const styles = stylex.create({
 		cursor: "pointer",
 	},
 	groupName: { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
-	groupLink: { lineHeight: "24px" },
+	groupLink: { minWidth: 24, lineHeight: "24px" },
 	groupCount: {
 		marginInlineStart: "auto",
 		color: color.faint,

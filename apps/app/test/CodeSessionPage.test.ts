@@ -344,7 +344,7 @@ describe("A hosted session's page", () => {
 			const page = yield* HtmlPlay.make(Page, {})
 			yield* page.expect(HtmlLocator.role("link", { name: "Web" })).toExist()
 			const where = HtmlLocator.role("link", {
-				name: "Works in acme/web, on its own branch kira/code_one, on GitHub",
+				name: "acme/web · kira/code_one on GitHub",
 			})
 			yield* page.expect(where).toHaveAttribute("href", "https://github.com/acme/web")
 			yield* page.expect(where).toHaveText("acme/web · kira/code_one")
