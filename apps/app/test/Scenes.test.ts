@@ -3,7 +3,7 @@ import { Option } from "effect"
 import { assert, describe, it } from "vitest"
 import { memory } from "../../../packages/board/test/sqlite.ts"
 import { SCENES, seeded } from "../scenes/index.ts"
-import { AppRoute } from "../src/routes.ts"
+import { AppRoute, designHref } from "../src/routes.ts"
 
 // `bun run look` moves a scene to a running workspace as a backup: each has to survive that, and to
 // name a page the app has.
@@ -22,6 +22,9 @@ describe("the scenes a page is looked at with", () => {
 
 	it("all go into one workspace together", () => {
 		const board = seeded(makeBoard(memory()), [...SCENES.values()])
-		assert.lengthOf(board.docs.list({ kind: "design" }), 10)
+		assert.sameMembers(
+			board.docs.list({ kind: "design" }).map((doc) => designHref(doc.id)),
+			[...SCENES.values()].flatMap(({ path }) => (path.startsWith("/design/") ? [path] : [])),
+		)
 	})
 })

@@ -37,6 +37,19 @@ export const basic = drawing(
 	</div>`,
 )
 
+const ACTION =
+	"display:flex;justify-content:center;padding:12px;border-radius:8px;background-color:#1d4ed8;hover:background-color:#1e40af;pressed:background-color:#172554;focus:outline-color:#2563eb;focus:outline-style:solid;focus:outline-width:3px;disabled:background-color:#64748b"
+
+export const states = drawing(
+	"states",
+	`
+ <div data-name="Invitations" style="${CARD};width:320px;border:1px solid #cbd5e1;border-radius:12px">
+  <h2 style="font-size:22px;color:#0f172a">Team invitations</h2>
+  <button data-name="Invite" style="${ACTION}"><span style="font-size:16px;color:#ffffff">Invite a teammate</span></button>
+  <button disabled data-name="Pending" style="${ACTION}"><span style="font-size:16px;color:#ffffff">Invitation sent</span></button>
+ </div>`,
+)
+
 /** Layers placed by hand, over each other, one turned. */
 export const placed = drawing(
 	"placed",

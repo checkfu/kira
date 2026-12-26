@@ -11,7 +11,7 @@ import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http"
 import { RpcClient, RpcSerialization } from "effect/rpc"
 import type { Locator, Page } from "playwright-core"
 import * as pages from "../apps/app/scenes/pages.ts"
-import { basic, lockup } from "../apps/app/scenes/designs.ts"
+import { basic, lockup, states } from "../apps/app/scenes/designs.ts"
 import { node, painted, savedFile } from "../apps/app/test/designArchive.ts"
 import { bea } from "../apps/app/scenes/scene.ts"
 import type { Scene } from "../apps/app/scenes/scene.ts"
@@ -182,6 +182,8 @@ const opened = async (on: Page, address: string, ready: Locator) => {
 	await ready.first().waitFor({ state: "visible", timeout: 60_000 })
 	await settled(on)
 }
+
+const fillOf = (layer: Locator) => layer.evaluate((node) => getComputedStyle(node).backgroundColor)
 
 const PATHS: ReadonlyArray<Path> = [
 	{
@@ -485,6 +487,33 @@ const PATHS: ReadonlyArray<Path> = [
 		},
 	},
 	{
+		name: "a presented button responds to the pointer and its disabled neighbor stays disabled",
+		walk: async ({ page, open }) => {
+			await open(states.path, page.locator("[data-plane] [data-layer]").first())
+			await page.getByRole("button", { name: "Present", exact: true }).click()
+			const frame = page.frameLocator("iframe[title='Invitations']")
+			const invite = frame.getByRole("button", { name: "Invite a teammate" })
+			const sent = frame.getByRole("button", { name: "Invitation sent" })
+			await seen(invite)
+			must(await sent.isDisabled(), "An invitation already sent can be sent again")
+			await invite.hover()
+			must((await fillOf(invite)) === "rgb(30, 64, 175)", "The button did not show its hover fill")
+			await page.mouse.down()
+			try {
+				must(
+					(await fillOf(invite)) === "rgb(23, 37, 84)",
+					"The button did not show its pressed fill",
+				)
+			} finally {
+				await page.mouse.up()
+			}
+			await sent.hover()
+			must((await fillOf(sent)) === "rgb(100, 116, 139)", "The disabled button changed on hover")
+			await page.keyboard.press("Escape")
+			await gone(page.locator("iframe[title='Invitations']"))
+		},
+	},
+	{
 		name: "a control is put on a design, and typed in where the design is presented",
 		walk: async ({ page, open }) => {
 			const words = page.locator("[data-plane] [data-kind=text]").first()
@@ -574,11 +603,7 @@ const PATHS: ReadonlyArray<Path> = [
 			const shop = page.locator("[data-plane] [data-name='Shop']")
 			await seen(shop)
 			const buy = shop.locator("[data-name='buy']")
-			must(
-				(await buy.evaluate((node) => getComputedStyle(node).backgroundColor)) ===
-					"rgb(200, 30, 60)",
-				"The style sheet's color did not come",
-			)
+			must((await fillOf(buy)) === "rgb(200, 30, 60)", "The style sheet's color did not come")
 			must(
 				(await shop
 					.locator("[data-name='bar']")
@@ -923,7 +948,7 @@ const main = Effect.gen(function* () {
 	}
 	const at = yield* stagedWithDoor(
 		"paths",
-		[pages.issues, pages.chat, pages.table, basic, lockup, extra, layouts],
+		[pages.issues, pages.chat, pages.table, basic, lockup, states, extra, layouts],
 		{
 			standin: true,
 			people: ["member", "viewer", "removed"],
