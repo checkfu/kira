@@ -1354,6 +1354,7 @@ describe("A hosted session's page", () => {
 						.loaded("people", [])
 						.keepPending("feed")
 						.keepPending("work")
+						.keepPending("waiting")
 						.keepPending("forkable")
 						.keepPending("models")
 						.expectMount(DialogFrame({}))
@@ -3011,7 +3012,7 @@ const read = (seed: (board: Board) => void = () => undefined) => {
 		if (runIn(life) === null) {
 			return page
 		}
-		page.keepPending("forkable")
+		page.keepPending("forkable").keepPending("waiting")
 		return life._tag === "Ended" ? page : page.keepPending("models")
 	})
 }

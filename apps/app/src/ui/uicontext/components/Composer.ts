@@ -45,7 +45,7 @@ import type { Received } from "./upload/Receive.ts"
 // channel opened again) and is let go of once the message is sent.
 //
 // With `outcome` (the app answers each send), the box empties the moment a message is sent and
-// takes the next words at once: "Sending…" shows beside Send if it is slow, and Send waits
+// takes the next words at once: "Sending…" shows beside Send if it is slow (with `arrived`, its words too), and Send waits
 // until the answer comes (one message on its way at a time; the box stays open for the next).
 // Refused, the words go back into the box if it is still empty; if new words were written, the
 // refused ones are offered to put back, before the new ones, so neither is lost.
@@ -93,6 +93,10 @@ const ComposerMessage = UiSchema.TaggedEnum({
 	RestoredDraft: { text: Schema.String },
 	/** the messages kept as sent and not yet confirmed (see `sendingKept`), as read back */
 	RestoredSending: { text: Schema.String },
+	/** a message has been on its way for longer than a send takes (see `arrived`) */
+	GrewSlow: { request: Schema.String },
+	/** words offered or put back, as maybe not sent, are among those that arrived */
+	FoundArrived: {},
 	/** the browser went offline or came back */
 	ChangedConnection: { online: Schema.Boolean },
 	/**
@@ -206,11 +210,8 @@ const restored = (key: string) =>
 	ReadDraft.make({ key }).pipe(Command.map((text) => ComposerMessage.RestoredDraft({ text })))
 
 /** The messages kept as on their way for `key`, read back to be sent again. */
-const restoredSending = (props: {
-	readonly draftKey?: string | undefined
-	readonly keepsSending?: boolean | undefined
-}) =>
-	props.draftKey === undefined || props.keepsSending !== true
+const restoredSending = (props: Keeps) =>
+	props.draftKey === undefined || !keepsOnItsWay(props)
 		? []
 		: [
 				ReadDraft.make({ key: sendingAt(props.draftKey), consumedBy: props.draftKey }).pipe(
@@ -489,6 +490,11 @@ const styles = stylex.create({
 		fontSize: font.sm,
 		color: color.muted,
 	},
+	// why, on a line of its own, then the words and what can be done with them
+	offered: { flexWrap: "wrap", rowGap: 0 },
+	offeredWhy: { flexBasis: "100%", minWidth: 0 },
+	// the button stays beside them
+	offeredWords: { flexBasis: 0 },
 	onItsWayWords: {
 		flexGrow: 1,
 		minWidth: 0,
@@ -721,52 +727,101 @@ const Send = Schema.Union([
 		message: Schema.optional(Queued),
 		/** written offline: kept as on its way, and sent (as `Sent`) once the browser is back */
 		waiting: Schema.optional(Schema.Boolean),
+		/** the same words had arrived before it was sent, so seeing them says nothing of this one */
+		repeats: Schema.optional(Schema.Boolean),
 	}),
-	Schema.TaggedStruct("PutBack", { why: Schema.String }),
+	Schema.TaggedStruct("PutBack", {
+		why: Schema.String,
+		/** the words put back, where one message was */
+		words: Schema.optional(Schema.String),
+		repeats: Schema.optional(Schema.Boolean),
+	}),
 	Schema.TaggedStruct("Offered", {
 		words: Schema.String,
 		files: Schema.Array(ComposerFile),
 		why: Schema.String,
+		/** not refused: nobody knows whether they were sent */
+		unsure: Schema.optional(Schema.Boolean),
+		repeats: Schema.optional(Schema.Boolean),
 	}),
 ])
 type Send = typeof Send.Type
 const IDLE: Send = { _tag: "Idle" }
 
+/** How long a send may take before its words are shown as on their way: most are over well before. */
+const SLOW_AFTER = "3 seconds"
+
 /** Where the messages on their way are kept: beside the draft, never over it. */
 const sendingAt = (key: string) => `${key}:sending`
+
+interface Keeps {
+	readonly draftKey?: string | undefined
+	readonly keepsSending?: boolean | undefined
+	readonly arrived?: ReadonlyArray<string> | undefined
+}
+
+/** Whether what is on its way is kept through a reload: to be sent again, or to be offered back. */
+const keepsOnItsWay = (props: Keeps) => props.keepsSending === true || props.arrived !== undefined
+
+/** What is said of words that were on their way when the page went. */
+const unsureOf = (hadFiles: boolean) =>
+	`This may have been sent before the page was closed. Look in the conversation before you send it again.${hadFiles ? " Its files are to be attached again." : ""}`
+
+/** Whether the app shows these words among what arrived: then they are not shown here too. */
+const hasArrived = (
+	props: Keeps,
+	send: { readonly words: string; readonly repeats?: boolean | undefined },
+) =>
+	send.repeats !== true &&
+	send.words.trim() !== "" &&
+	props.arrived?.includes(send.words.trim()) === true
 
 /** The messages on their way, as kept: each with its own name, without files (those are not kept). */
 const Items = /* @__PURE__ */ Schema.Array(Schema.Struct({ ...Queued.fields, id: Schema.String }))
 const KeptSending = /* @__PURE__ */ Schema.fromJsonString(
 	Schema.Union([
 		Schema.TaggedStruct("Pending", { items: Items }),
-		Schema.TaggedStruct("Offered", { words: Schema.String, why: Schema.String }),
+		Schema.TaggedStruct("Offered", {
+			words: Schema.String,
+			why: Schema.String,
+			unsure: Schema.optional(Schema.Boolean),
+			repeats: Schema.optional(Schema.Boolean),
+		}),
 		Items, // older tabs kept a bare array
 	]),
 )
 const decodeSending = /* @__PURE__ */ Schema.decodeUnknownOption(KeptSending)
 const encodeSending = /* @__PURE__ */ Schema.encodeSync(KeptSending)
 
-const recovered = (
-	props: { readonly draftKey?: string | undefined; readonly keepsSending?: boolean | undefined },
-	text: string,
-) =>
-	props.draftKey === undefined || props.keepsSending !== true
+const recovered = (props: Keeps, text: string) =>
+	props.draftKey === undefined || !keepsOnItsWay(props)
 		? kept(props, text)
 		: [KeepDraft.make({ key: props.draftKey, text, consumes: sendingAt(props.draftKey) })]
+
+/** What is on its way, as words to offer back: their page went before anyone heard of them. */
+const unsureOffer = (sending: Extract<Send, { readonly _tag: "Sending" }>): Send => {
+	const { words, files } = joined([sending, ...sending.queued])
+	return {
+		_tag: "Offered",
+		words,
+		files: [],
+		why: unsureOf(files.length > 0),
+		unsure: true,
+		...(sending.repeats === true && { repeats: true }),
+	}
+}
 
 /**
  * Keeps the messages on their way (the one sent and those queued behind it) until the app confirms
  * them, so a reload or leaving the page brings them back to be sent, each once under its own name.
- * Nothing on its way lets go of the record at once.
+ * Nothing on its way lets go of the record at once. Where the app can't know a message sent twice for
+ * one (`arrived`), they are kept as words to offer back.
  */
-const sendingKept = (
-	props: { readonly draftKey?: string | undefined; readonly keepsSending?: boolean | undefined },
-	send: Send,
-) => {
-	if (props.draftKey === undefined || props.keepsSending !== true) {
+const sendingKept = (props: Keeps, held: Send) => {
+	if (props.draftKey === undefined || !keepsOnItsWay(props)) {
 		return []
 	}
+	const send = held._tag === "Sending" && props.keepsSending !== true ? unsureOffer(held) : held
 	const items =
 		send._tag === "Sending"
 			? [
@@ -785,7 +840,13 @@ const sendingKept = (
 			key: sendingAt(props.draftKey),
 			text:
 				send._tag === "Offered" && send.words !== ""
-					? encodeSending({ _tag: "Offered", words: send.words, why: send.why })
+					? encodeSending({
+							_tag: "Offered",
+							words: send.words,
+							why: send.why,
+							...(send.unsure === true && { unsure: true }),
+							...(send.repeats === true && { repeats: true }),
+						})
 					: items.length === 0
 						? ""
 						: encodeSending({ _tag: "Pending", items }),
@@ -797,6 +858,8 @@ const sendingKept = (
 
 const ComposerModel = Schema.Struct({
 	draft: Schema.String,
+	/** the request that has been on its way for long */
+	slow: Schema.optional(Schema.String),
 	/** false while the browser is offline (only watched where `keepsSending`) */
 	online: Schema.optional(Schema.Boolean),
 	caret: Schema.optional(Schema.NullOr(Schema.Finite)),
@@ -1118,13 +1181,18 @@ const dispatched = (
  * waiting, kept and not yet `Sent`; it goes by itself once the browser is back.
  */
 const goes = (
-	props: { readonly keepsSending?: boolean | undefined; readonly busy?: boolean | undefined },
+	props: Keeps & { readonly busy?: boolean | undefined },
 	online: boolean | undefined,
 	submission: NonNullable<ComposerModel["submission"]>,
 	message: Queued,
 	queued: ReadonlyArray<Queued>,
 ) => {
-	const go = dispatched(submission, message, queued, props.busy === true)
+	const { submission: sent, ...rest } = dispatched(submission, message, queued, props.busy === true)
+	const repeats = hasArrived(props, message)
+	const go = {
+		...rest,
+		submission: { ...sent, send: { ...sent.send, ...(repeats && { repeats }) } },
+	}
 	return props.keepsSending === true && online === false
 		? {
 				submission: { ...go.submission, send: { ...go.submission.send, waiting: true } },
@@ -1149,6 +1217,18 @@ const refusalIn = (model: ComposerModel, props: ComposerProps): string | null =>
 const putBackFor = (model: ComposerModel, props: ComposerProps): string | null => {
 	const send = model.submission?.send
 	return send?._tag === "PutBack" && props.refusalOver !== true ? send.why : null
+}
+/**
+ * Words that came back unsent as far as anyone knew, and stand here still: offered, or in the box as
+ * they were put back. A computer that wakes may have taken them after all.
+ */
+const returnedOf = (model: ComposerModel) => {
+	const send = model.submission?.send
+	return send?._tag === "Offered"
+		? send
+		: send?._tag === "PutBack" && send.words !== undefined && send.words === model.draft
+			? { words: send.words, repeats: send.repeats }
+			: undefined
 }
 /** The other of steering and queueing. */
 const otherOf = (how: "steer" | "queue"): "steer" | "queue" => (how === "steer" ? "queue" : "steer")
@@ -1511,6 +1591,12 @@ const ComposerShown = Html.component({
 		 * that makes one message of every send of one `id`.
 		 */
 		keepsSending: Schema.optional(Schema.Boolean),
+		/**
+		 * In place of `keepsSending`, for an app where a message sent twice may be two: the words that
+		 * arrived last, as the app shows them. One slow on its way is shown above the box, and after a
+		 * reload it is offered back, never sent by itself; either only while it is not among these.
+		 */
+		arrived: Schema.optional(Schema.Array(Schema.String)),
 		/** in a thread: the label of a checkbox that sends the reply to the channel too, "Also send to #general" */
 		broadcast: Schema.optional(Schema.String),
 		/**
@@ -1615,6 +1701,7 @@ const ComposerShown = Html.component({
 	subscriptions: ($) => {
 		const outcome = $.props.outcome
 		const send = $.model.submission?.send
+		const returned = returnedOf($.model)
 		return [
 			ComposerAgent($),
 			$.props.keepsSending === true &&
@@ -1626,6 +1713,19 @@ const ComposerShown = Html.component({
 				outcome.request === send.request &&
 				Subscription.make("composer-submission", outcome.request, () =>
 					Stream.make(ComposerMessage.SettledSubmission({ outcome })),
+				),
+			$.props.arrived !== undefined &&
+				send?._tag === "Sending" &&
+				$.model.slow !== send.request &&
+				Subscription.make("composer-slow", send.request, (request) =>
+					Stream.fromEffect(
+						Effect.as(Effect.sleep(SLOW_AFTER), ComposerMessage.GrewSlow({ request })),
+					),
+				),
+			returned !== undefined &&
+				hasArrived($.props, returned) &&
+				Subscription.make("composer-arrived", returned.words, () =>
+					Stream.make(ComposerMessage.FoundArrived()),
 				),
 			// the microphone is held only while dictation is on, and let go of as it goes off
 			$.model.hearing?._tag === "On" &&
@@ -1674,6 +1774,19 @@ const ComposerShown = Html.component({
 			const go = goes($.props, $.model.online, submission, first, rest)
 			const started = $.evolve({ submission: go.submission })
 			return go.sent === undefined ? started : started.emit(ComposerEvents.Sent(go.sent))
+		},
+		GrewSlow: ($, { request }) => $.evolve({ slow: request }),
+		FoundArrived: ($) => {
+			const { submission } = $.model
+			if (submission === undefined || returnedOf($.model) === undefined) {
+				return $.model
+			}
+			const settled = { submission: { ...submission, again: undefined, send: IDLE } }
+			return submission.send._tag === "Offered"
+				? $.evolve(settled).run(...sendingKept($.props, IDLE))
+				: $.evolve({ ...settled, draft: "", caret: null, files: [] })
+						.emit(ComposerEvents.Drafted({ text: "" }))
+						.run(...kept($.props, ""))
 		},
 		ChangedConnection: ($, { online }) => {
 			const { submission } = $.model
@@ -2053,13 +2166,19 @@ const ComposerShown = Html.component({
 						}
 					: undefined
 			if (hasContent($.model)) {
-				const offer: Send = { _tag: "Offered", words: back.words, files: back.files, why }
+				const offer: Send = {
+					_tag: "Offered",
+					words: back.words,
+					files: back.files,
+					why,
+					...(sent.repeats === true && { repeats: true }),
+				}
 				const withoutFiles = joined(
 					[sent, ...sent.queued].filter((message) => message.files.length === 0),
 				)
 				return $.evolve({ submission: { ...submission, again, send: offer } }).run(
 					...sendingKept($.props, { ...offer, ...withoutFiles }),
-					...($.props.keepsSending === true && $.props.draftKey !== undefined
+					...(keepsOnItsWay($.props) && $.props.draftKey !== undefined
 						? [KeepDraft.make({ key: $.props.draftKey, text: $.model.draft, now: true })]
 						: []),
 				)
@@ -2068,7 +2187,16 @@ const ComposerShown = Html.component({
 				draft: back.words,
 				caret: null,
 				files: back.files,
-				submission: { ...submission, again, send: { _tag: "PutBack", why } },
+				submission: {
+					...submission,
+					again,
+					send: {
+						_tag: "PutBack",
+						why,
+						words: back.words,
+						...(sent.repeats === true && { repeats: true }),
+					},
+				},
 			})
 				.emit(ComposerEvents.Drafted({ text: back.words }))
 				.run(...recovered($.props, back.words))
@@ -2090,6 +2218,8 @@ const ComposerShown = Html.component({
 		const whenRunning = h.props.running === true ? h.props.whileRunning : undefined
 		const send = model.submission?.send
 		const sending = send?._tag === "Sending"
+		/** its words are above the box: it is slow, and the app does not show them yet */
+		const slow = sending && model.slow === send.request && !hasArrived(h.props, send)
 		const refusal = putBackFor(model, h.props)
 		const mentionables = h.props.mentionables ?? []
 		const ahead = typeahead(model, h.props)
@@ -2400,6 +2530,7 @@ const ComposerShown = Html.component({
 				// in the row that is always there, so the box keeps its size while a message goes.
 				// SEEN: a row of its own came and went with each send, and the box jumped (KIR-530)
 				sending &&
+					!slow &&
 					h.span
 						.key("on-its-way")
 						.attrs({ role: "status", ...sx(styles.progress, styles.late) })
@@ -2526,7 +2657,16 @@ const ComposerShown = Html.component({
 							),
 			)
 		return receiving.children(
-			// a message on its way is not echoed here, so its words show once, where the thread puts
+			// SEEN: to a computer asleep, one was on its way for 50 seconds with its words nowhere
+			slow &&
+				h.div
+					.key("slow")
+					.attrs(sx(styles.onItsWay))
+					.children(
+						h.span.attrs(sx(styles.onItsWayWords)).children(sentShown(send)),
+						h.span.attrs({ role: "status", ...sx(styles.progress) }).children("Sending…"),
+					),
+			// any other on its way is not echoed here, so its words show once, where the thread puts
 			// them when it lands; that it is on its way is said beside Send. Those sent after it wait
 			// here, in the order they will go, with their words
 			// written offline, the first waits too, and is listed first: it is not on its way yet
@@ -2546,13 +2686,17 @@ const ComposerShown = Html.component({
 			send?._tag === "Offered" &&
 				h.div
 					.key("offer")
-					.attrs(sx(styles.onItsWay))
+					.attrs(sx(styles.onItsWay, styles.offered))
 					.children(
-						InlineNotice(h, {
-							tone: "danger",
-							text: `Couldn't send: ${send.why.replace(/[.!?]+$/u, "")}.`,
-						}),
-						h.span.attrs(sx(styles.onItsWayWords)).children(sentShown(send)),
+						h.div.attrs(sx(styles.offeredWhy)).children(
+							send.unsure === true
+								? InlineNotice(h, { tone: "warning", text: send.why })
+								: InlineNotice(h, {
+										tone: "danger",
+										text: `Couldn't send: ${send.why.replace(/[.!?]+$/u, "")}.`,
+									}),
+						),
+						h.span.attrs(sx(styles.onItsWayWords, styles.offeredWords)).children(sentShown(send)),
 						h.button
 							.key("put-back")
 							.attrs({ type: "button", ...sx(...buttonStyle({ size: "sm", emphasis: "ghost" })) })
