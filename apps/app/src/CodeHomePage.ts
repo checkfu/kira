@@ -428,7 +428,10 @@ export const CodeFromMessage = Html.component({
 		const found = Option.getOrUndefined(stillOpen(read))
 		const { me, people, named } = h.queries
 		// nothing until the message is read, and whom it names: the field takes its first words once, as it appears
-		return found === undefined || [me, people, named].some(AsyncResult.isInitial)
+		return found === undefined ||
+			AsyncResult.isInitial(me) ||
+			AsyncResult.isInitial(people) ||
+			AsyncResult.isInitial(named)
 			? h.div
 			: CodeHome(h, {
 					key: "home",
