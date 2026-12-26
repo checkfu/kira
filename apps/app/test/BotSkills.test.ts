@@ -76,6 +76,22 @@ describe("the Skills page", () => {
 		assert.deepStrictEqual([made?.name, made?.when, made?.saved], [REPORT.name, REPORT.when, BEA])
 	})
 
+	it("shows a newly saved skill even when I started among those put away", async () => {
+		const { layer } = seeded(() => undefined)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(SkillsStage, {})
+			yield* page.click(button("Show those put away"))
+			yield* page.expect(Locator.text("None put away.")).toExist()
+			yield* page.click(button("New skill"))
+			yield* page.type(field("Name"), REPORT.name)
+			yield* page.type(field("When to use it"), REPORT.when)
+			yield* page.type(field("Instructions"), REPORT.text)
+			yield* page.click(button("Save skill"))
+			yield* TestHost.settle
+			yield* page.expect(button(REPORT.name)).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("opens with the caret in its name, and says what is wrong with a skill before it is sent", async () => {
 		const { layer, board } = seeded(() => undefined)
 		await Effect.gen(function* () {

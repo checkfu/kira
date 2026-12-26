@@ -74,11 +74,15 @@ const readKept = Schema.decodeUnknownOption(KeptText)
 const NONE: Words = { name: "", when: "", text: "" }
 const wordsOf = (skill: Skill): Words => ({ name: skill.name, when: skill.when, text: skill.text })
 
+// Keep the original words with an edit so a reload cannot hide a concurrent change.
+const Changing = Schema.TaggedStruct("Changing", { id: Schema.String, was: Words, words: Words })
+const readEdit = Schema.decodeUnknownOption(Schema.fromJsonString(Changing))
+
 /** What the page has open: nothing, a skill read, one being changed, or a new one being written. */
 const Open = Schema.Union([
 	Schema.TaggedStruct("Closed", {}),
 	Schema.TaggedStruct("Reading", { id: Schema.String }),
-	Schema.TaggedStruct("Changing", { id: Schema.String, was: Words, words: Words }),
+	Changing,
 	Schema.TaggedStruct("Writing", { words: Words }),
 	Schema.TaggedStruct("Importing", { address: Schema.String }),
 	/** what an import found: drafts to read, and what could be none */
@@ -362,14 +366,21 @@ export const Skills = Html.component({
 				isBusy(asked)
 					? $.model
 					: $.evolve({ asked: BUSY }).run(UndoChange.make({ seq }).pipe(then(open))),
-			Restored: ({ text }) =>
-				Option.match(readKept(text), {
+			Restored: ({ text }) => {
+				if (open._tag === "Changing") {
+					const edit = Option.getOrUndefined(readEdit(text))
+					return edit?.id === open.id && textOf(edit.words) !== textOf(open.was)
+						? $.evolve({ open: edit })
+						: $.model
+				}
+				return Option.match(readKept(text), {
 					onNone: () => $.model,
 					onSome: ([name, when, words]) =>
 						open._tag === "Closed" || open._tag === "Writing"
 							? $.evolve({ open: { _tag: "Writing", words: { name, when, text: words } } })
 							: $.model,
-				}),
+				})
+			},
 			Leaving: ({ attempt }) => $.evolve({ leaving: { _tag: "Asking", attempt } }),
 			KeptEditing: () => $.evolve({ leaving: STAYING }),
 			Left: () => {
@@ -378,7 +389,11 @@ export const Skills = Html.component({
 			},
 			Settled: ({ reason, then: next }) =>
 				reason === null
-					? $.evolve({ asked: IDLE, open: next })
+					? $.evolve({
+							asked: IDLE,
+							open: next,
+							away: open._tag === "Writing" ? false : $.model.away,
+						})
 					: $.evolve({ asked: ended(reason) }),
 		})
 	},
@@ -704,7 +719,6 @@ export const Skills = Html.component({
 				{},
 				h.div.attrs(sx(part.body, styles.column)).children(
 					h.p.attrs(sx(part.hint)).children(SKILLS_LEDE),
-					// typed and not saved: kept for a reload while new, and asked about before leaving
 					UnsavedText(h, {
 						key: "unsaved:skill",
 						props: {
@@ -713,7 +727,12 @@ export const Skills = Html.component({
 								open._tag === "Changing" ? `skill:${open.id}` : "skill",
 							),
 							saved: textOf(open._tag === "Changing" ? open.was : NONE),
-							typed: unsaved._tag === "Dirty" ? unsaved.typed : null,
+							typed:
+								unsaved._tag === "Clean"
+									? null
+									: open._tag === "Changing"
+										? JSON.stringify(open)
+										: unsaved.typed,
 							leaving: model.leaving,
 						},
 						onEmit: {

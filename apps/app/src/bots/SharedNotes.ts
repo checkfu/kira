@@ -63,11 +63,15 @@ const readKept = Schema.decodeUnknownOption(
 	Schema.fromJsonString(Schema.Tuple([Schema.String, Schema.String])),
 )
 
+// Keep the original words with an edit so a reload cannot hide a concurrent change.
+const Changing = Schema.TaggedStruct("Changing", { id: Schema.String, was: Words, words: Words })
+const readEdit = Schema.decodeUnknownOption(Schema.fromJsonString(Changing))
+
 /** What the page has open: nothing, a note read, one being changed, or a new one being written. */
 const Open = Schema.Union([
 	Schema.TaggedStruct("Closed", {}),
 	Schema.TaggedStruct("Reading", { id: Schema.String }),
-	Schema.TaggedStruct("Changing", { id: Schema.String, was: Words, words: Words }),
+	Changing,
 	Schema.TaggedStruct("Writing", { was: Words, words: Words }),
 ])
 type Open = typeof Open.Type
@@ -370,8 +374,14 @@ export const SharedNotes = Html.component({
 				isBusy(asked)
 					? $.model
 					: $.evolve({ asked: BUSY }).run(AnswerSharedNote.make({ id, yes }).pipe(then(open))),
-			Restored: ({ text }) =>
-				Option.match(readKept(text), {
+			Restored: ({ text }) => {
+				if (open._tag === "Changing") {
+					const edit = Option.getOrUndefined(readEdit(text))
+					return edit?.id === open.id && textOf(edit.words) !== textOf(open.was)
+						? $.evolve({ open: edit })
+						: $.model
+				}
+				return Option.match(readKept(text), {
 					onNone: () => $.model,
 					onSome: ([path, words]) =>
 						open._tag === "Closed"
@@ -383,7 +393,8 @@ export const SharedNotes = Html.component({
 									},
 								})
 							: $.model,
-				}),
+				})
+			},
 			Leaving: ({ attempt }) => $.evolve({ leaving: { _tag: "Asking", attempt } }),
 			KeptEditing: () => $.evolve({ leaving: STAYING }),
 			Left: () => {
@@ -582,7 +593,6 @@ export const SharedNotes = Html.component({
 						h.p
 							.attrs(sx(part.hint))
 							.children(`An admin adds them: ask ${writer}. Or propose one, or ask a bot to.`),
-					// typed and not saved: kept for a reload while new, and asked about before leaving
 					UnsavedText(h, {
 						key: "unsaved:shared-note",
 						props: {
@@ -595,7 +605,12 @@ export const SharedNotes = Html.component({
 									? open.was
 									: { path: "", text: "" },
 							),
-							typed: unsaved._tag === "Dirty" ? unsaved.typed : null,
+							typed:
+								unsaved._tag === "Clean"
+									? null
+									: open._tag === "Changing"
+										? JSON.stringify(open)
+										: unsaved.typed,
 							leaving: model.leaving,
 						},
 						onEmit: {
