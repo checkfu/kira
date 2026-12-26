@@ -124,7 +124,11 @@ export const HelperCards = Html.component({
 			Settled: ({ reason }) => $.evolve({ asked: ended(reason) }),
 		}),
 	view: (h, model) => {
-		const sets = Option.getOrElse(stillOpen(h.queries.helpers), () => [])
+		// these stand over the message box, where a phone has little room: those at work, and of those that
+		// are over the newest, folded to a line. Every helper's run is among the bot's earlier conversations
+		const sets = Option.getOrElse(stillOpen(h.queries.helpers), () => []).filter(
+			(set, at, all) => set.helpers.some(isRunning) || at === all.length - 1,
+		)
 		if (sets.length === 0) {
 			return h.div.attrs({ hidden: "" })
 		}
@@ -153,8 +157,6 @@ export const HelperCards = Html.component({
 					),
 				)
 				const card = h.section.key(set.id).attrs({ "aria-label": "Helpers", ...sx(styles.card) })
-				// the cards stand over the message box for as long as the chat does: once a set is over it
-				// folds to a line, or a few sets would leave a phone no room for what was said
 				return set.helpers.some(isRunning)
 					? card.children(
 							h.div.attrs(sx(styles.head)).children(
