@@ -86,6 +86,33 @@ describe("a thread", () => {
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
 	})
 
+	// SEEN: "starting" there, and "Queued" on the same session's row and page
+	it("says a session is queued while its person has all their runs going", async () => {
+		const { layer } = world((board) => {
+			board.channels.create({ id: "c1", title: "general" }, person(BEA, 2), "c1")
+			board.messages.post(
+				{ id: "m1", homeType: "channel", home: "c1", body: "Someone fix the login bug" },
+				person(BEA, 2),
+				"m1",
+			)
+			for (const id of ["s1", "s2", "s3"]) {
+				board.code.host({ id, title: id, project: null, prompt: "Go" }, person(BEA, 3), id)
+				board.code.attach(id, `run_${id}`, person(BEA, 4), `run_${id}`)
+				board.code.stood(id, "working", 5)
+			}
+			board.code.host(
+				{ id: "s4", title: "Fix login", project: null, prompt: "Fix the login bug" },
+				person(BEA, 6),
+				"s4",
+				"m1",
+			)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(General, {})
+			yield* page.expect(Locator.inside(started, Locator.text("queued"))).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("offers to start a session from a message that stands, by its address", async () => {
 		const { layer } = world((board) => {
 			const bea = person(BEA, 2)

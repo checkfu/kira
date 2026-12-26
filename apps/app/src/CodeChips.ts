@@ -127,18 +127,17 @@ export const CodeChip = Html.component({
 				),
 			}),
 			h.span.attrs(sx(styles.name)).children(session?.title || "A Code session"),
-			h.span
-				.attrs(sx(styles.state))
-				.children(
-					session === undefined
-						? ""
-						: [
-								lifeWords(session.life, session.endedWhy),
-								where === undefined ? null : `on ${where}`,
-							]
-								.filter((word) => typeof word === "string" && word !== "")
-								.join(" "),
-				),
+			h.span.attrs(sx(styles.state)).children(
+				session === undefined
+					? ""
+					: [
+							// its person has all their runs going: as its row and its page say it
+							session.waitsForSlot === true ? "queued" : lifeWords(session.life, session.endedWhy),
+							where === undefined ? null : `on ${where}`,
+						]
+							.filter((word) => typeof word === "string" && word !== "")
+							.join(" "),
+			),
 		)
 	},
 })
