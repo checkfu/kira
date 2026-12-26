@@ -10,13 +10,25 @@ import { editProject, MilestonesOf } from "./Kira.ts"
 import type { MilestoneListed } from "./Kira.ts"
 import { projectRing } from "./Project.ts"
 import { projectHref } from "./routes.ts"
-import { daysIn, End, markOf, moved, placeOf, shapeOf, spanOf, stepOf, Zoom } from "./Timeline.ts"
+import {
+	daysIn,
+	End,
+	limitsOf,
+	markOf,
+	moved,
+	placeOf,
+	shapeOf,
+	spanOf,
+	stepOf,
+	Track,
+	Zoom,
+} from "./Timeline.ts"
 import type { Span } from "./Timeline.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { dragMount } from "./ui/uicontext/components/canvas/Drag.ts"
 import { DateField } from "./ui/uicontext/components/DateField.ts"
-import { epochDay, IsoDate } from "./ui/uicontext/components/dates/DateMath.ts"
+import { epochDay, type IsoDate } from "./ui/uicontext/components/dates/DateMath.ts"
 import { GlyphView } from "./ui/uicontext/components/Glyph.ts"
 import { PillRow } from "./ui/uicontext/components/PillRow.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
@@ -256,12 +268,11 @@ const Mark = Schema.Struct({
 
 const TimelineRow = Html.component({
 	name: "TimelineRow",
+	reads: { looking: lookingSource },
 	props: Schema.Struct({
 		project: ProjectListed,
 		milestones: Schema.Array(Mark),
-		zoom: Zoom,
-		today: IsoDate,
-		moved: Schema.Int,
+		span: Track,
 	}),
 	model: Schema.Struct({
 		/** the end on its way to another day: how many days so far */
@@ -271,7 +282,16 @@ const TimelineRow = Html.component({
 }).make({
 	init: () => ({ moving: null }),
 	update: ($, message) => {
-		const { project, zoom } = $.props
+		const { project, span } = $.props
+		const move = (end: End, days: number) => {
+			const iso = dayToIso(project[end])
+			if (iso === null) {
+				return null
+			}
+			const at = epochDay(iso)
+			const { min, max } = limitsOf(span, project, end)
+			return { end, days: Math.max(min - at, Math.min(max - at, days)) }
+		}
 		const keep = (moving: { readonly end: End; readonly days: number } | null) => {
 			if (moving === null) {
 				return $.model
@@ -286,12 +306,12 @@ const TimelineRow = Html.component({
 		}
 		return RowMessage.match(message, {
 			Dragged: ({ end, phase, dx }) => {
-				const moving = { end, days: daysIn(zoom, dx) }
+				const moving = move(end, daysIn(span.zoom, dx))
 				return phase === "end" ? keep(moving) : $.evolve({ moving })
 			},
 			Nudged: ({ end, by }) => {
 				const now = $.model.moving
-				return $.evolve({ moving: { end, days: (now?.end === end ? now.days : 0) + by } })
+				return $.evolve({ moving: move(end, (now?.end === end ? now.days : 0) + by) })
 			},
 			Kept: () => keep($.model.moving),
 			GaveUp: () => $.evolve({ moving: null }),
@@ -300,8 +320,7 @@ const TimelineRow = Html.component({
 		})
 	},
 	view: (h, model) => {
-		const { project, milestones, zoom, today } = h.props
-		const span = spanOf(zoom, today, h.props.moved)
+		const { project, milestones, span } = h.props
 		const { moving } = model
 		const dates = moving === null ? project : moved(project, moving.end, moving.days)
 		const shape = shapeOf(span, dates)
@@ -320,8 +339,7 @@ const TimelineRow = Html.component({
 				return null
 			}
 			const mark = h.span.attrs(sx(dot ? styles.dot : styles.grip))
-			// an archived project's dates are not changed
-			if (project.archived) {
+			if (project.archived || lookingOf(h)) {
 				return dot
 					? h.span
 							.key(end)
@@ -330,6 +348,7 @@ const TimelineRow = Html.component({
 							.children(mark)
 					: null
 			}
+			const { min, max } = limitsOf(span, project, end)
 			return h.div
 				.key(end)
 				.attrs({
@@ -338,8 +357,8 @@ const TimelineRow = Html.component({
 					title: `${END_WORDS[end]}: ${dayLabel(dates[end])}. Drag it, or move it with the arrow keys and press Enter.`,
 					"aria-label": `${END_WORDS[end]} of ${project.title}`,
 					"aria-valuenow": String(epochDay(iso)),
-					"aria-valuemin": String(epochDay(span.from)),
-					"aria-valuemax": String(epochDay(span.end)),
+					"aria-valuemin": String(min),
+					"aria-valuemax": String(max),
 					"aria-valuetext": dayLabel(dates[end]) ?? "",
 					...sx(styles.end),
 				})
@@ -598,6 +617,7 @@ export const ProjectTimeline = Html.component({
 		const { projects, zoom } = h.props
 		const today = todayIso()
 		const span = spanOf(zoom, today, model.moved)
+		const track = { zoom, from: span.from, end: span.end, width: span.width }
 		const marks = byProject(
 			AsyncResult.isSuccess(h.queries.milestones) ? h.queries.milestones.value : [],
 		)
@@ -661,9 +681,7 @@ export const ProjectTimeline = Html.component({
 									props: {
 										project,
 										milestones: marks.get(project.id) ?? NO_MARKS,
-										zoom,
-										today,
-										moved: model.moved,
+										span: track,
 									},
 								}),
 							),

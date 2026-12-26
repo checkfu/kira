@@ -5,12 +5,14 @@ import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
+import { dayFromIso, todayIso } from "../src/Dates.ts"
+import { LookingProvider } from "../src/Looking.ts"
 import { today } from "../src/fields.ts"
 import { NowProvider } from "../src/Now.ts"
 import { ProjectsPage } from "../src/ProjectsPage.ts"
 import { PULLS } from "../src/ProjectTimeline.ts"
 import { AppRoute } from "../src/routes.ts"
-import { moved } from "../src/Timeline.ts"
+import { moved, spanOf } from "../src/Timeline.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { Toaster } from "../src/ui/uicontext/components/Toast.ts"
 import { KIRA_WORDS } from "../src/words.ts"
@@ -35,7 +37,11 @@ const Stage = Html.component({
 					view: () =>
 						Toaster(h, {
 							children: [
-								ProjectsPage(h, { key: "page", props: { layout: "timeline", zoom: "month" } }),
+								LookingProvider(h, {
+									key: "looking",
+									view: () =>
+										ProjectsPage(h, { key: "page", props: { layout: "timeline", zoom: "month" } }),
+								}),
 							],
 						}),
 				}),
@@ -84,6 +90,45 @@ describe("the projects' timeline", () => {
 			yield* page.expect(slider("Start of Someday")).toBeAbsent()
 			yield* page.expect(HtmlLocator.role("button", { name: "Add dates: Someday" })).toExist()
 			yield* page.expect(HtmlLocator.role("button", { name: /Launch/ })).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("lets a viewer follow the project and its milestones without offering date edits", async () => {
+		const { board, layer } = seeded()
+		const cy = "cy@example.com"
+		board.people.join(cy, "Cy", person(cy, 5), true)
+		board.people.setRole(cy, "owner", person(BEA, 6))
+		board.people.setRole(BEA, "viewer", person(cy, 7))
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, {})
+			yield* page.expect(HtmlLocator.role("link", { name: "Launch" })).toExist()
+			yield* page.expect(HtmlLocator.role("link", { name: /^Milestone Beta/ })).toExist()
+			yield* page.expect(HtmlLocator.role("slider")).toBeAbsent()
+			yield* page.expect(HtmlLocator.role("button", { name: "Add dates: Someday" })).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("keeps the handle at the visible edge and moves back on the first reverse arrow", async () => {
+		const start = dayFromIso(spanOf("month", todayIso()).from)
+		const { board, layer } = world((made) => {
+			made.projects.create(
+				{ id: "p1", title: "Launch", start, target: TARGET },
+				person(BEA, 2),
+				"k1",
+			)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, {})
+			const handle = slider("Start of Launch")
+			yield* page.keydown(handle, "ArrowLeft", { shift: true })
+			yield* page.expect(handle).toExist()
+			yield* page.keydown(handle, "ArrowRight")
+			yield* page.keydown(handle, "Enter")
+			yield* TestHost.settle
+			assert.strictEqual(
+				board.projects.get("p1")?.start,
+				moved({ start, target: TARGET }, "start", 1).start,
+			)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
