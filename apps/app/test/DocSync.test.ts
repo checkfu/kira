@@ -33,6 +33,7 @@ import { withOutside } from "./outside.ts"
 import { EditDocBody, SaveDoc } from "../src/Kira.ts"
 import type { Line } from "./cutLine.ts"
 import { overLine } from "./cutLine.ts"
+import { lost } from "../src/doc/Items.ts"
 import { heldOf, retyped, typing } from "./docCase.ts"
 import { BEA, world } from "./world.ts"
 
@@ -982,6 +983,30 @@ const lostOnce = (board: Board) => {
 	return { line, layer }
 }
 
+describe("something the board refused of a save", () => {
+	const item = (id: string, content: string) => ({
+		id,
+		kind: "text",
+		content,
+		gap: "1",
+		place: id,
+		deleted: "",
+		seq: 1,
+	})
+	const now = { seq: 2, items: [item("old", "Old."), item("new", "New.")] }
+	const held = { seq: 1, items: [item("old", "Old.")] }
+	const said = (id: string, words: string) =>
+		lost(held, now, { ops: [id], words: { [id]: words }, order: null }, ["Refused"])
+	it("is no loss when it is a new line that is there with the same words, and is one otherwise", () => {
+		assert.isFalse(said("new", "New."))
+		assert.isTrue(said("new", "New, typed on."))
+		assert.isTrue(said("old", "Old."))
+		assert.isTrue(said("gone", "Gone."))
+		assert.isTrue(lost(held, now, null, ["Refused"]))
+		assert.isFalse(lost(held, now, null, ["applied", "nothing", "Changed"]))
+	})
+})
+
 describe("a save whose answer was lost on the way back", () => {
 	it("is sent again as the same ops, which the board knows it has, not as a change someone else made", async () => {
 		const { board, layer } = seeded()
@@ -1047,6 +1072,42 @@ describe("a save whose answer was lost on the way back", () => {
 		assert.strictEqual(
 			board.docs.get("d")?.text,
 			"One.\n\nTwo.\n\nLine a.\n\nLine b.\n\nLine c.\n\nLine d.\n\nLine e.\n",
+		)
+	})
+
+	it("does not say lines are lost that landed, when more were put between them before it is sent again", async () => {
+		const { board, layer } = seeded()
+		const { line, layer: lostAnswer } = lostOnce(board)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.fromCase(
+				typing(board, heldOf(board), 0, "One.", { added: ["a", "b", "c"].map(lineOf) }),
+			)
+			yield* TestClock.adjust("2 seconds")
+			yield* TestHost.settle
+			assert.strictEqual(line.asked, 1)
+			const blocks = (page.root.model()?.blocks ?? []).slice(0, 2)
+			page.root.send(
+				DocBodyMessage.ChangedBlocks({
+					blocks: [...blocks, ...["a", "d", "b", "e", "c"].map(lineOf)],
+				}),
+			)
+			yield* TestHost.settle
+			yield* TestClock.adjust("1 minute")
+			yield* TestHost.settle
+			assert.include(line.outcomes.at(1) ?? [], "Refused")
+			assert.isNull(page.root.model()?.error)
+			yield* page.expect(Locator.text("Not saved yet")).toBeAbsent()
+			// every line is kept, once; the board's own order of them stands
+			const lines = (board.docs.get("d")?.text ?? "").trim().split("\n\n")
+			assert.sameMembers(lines, [
+				...["One.", "Two."],
+				...["a", "b", "c", "d", "e"].map((id) => `Line ${id}.`),
+			])
+			assert.strictEqual(page.root.model()?.blocks.length, lines.length)
+		}).pipe(
+			Effect.scoped,
+			Effect.provide([withOutside(layer), TestClock.layer(), lostAnswer]),
+			Effect.runPromise,
 		)
 	})
 })
