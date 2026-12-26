@@ -6,7 +6,7 @@ import { EditDoc, failureText } from "../Kira.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { Input } from "../ui/uicontext/components/FormControls.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
-import { density } from "../ui/uicontext/components/tokens.stylex.ts"
+import { density, space } from "../ui/uicontext/components/tokens.stylex.ts"
 
 // A design's or a whiteboard's name, last in its page's header, renamed where it stands: a click
 // on it, or File > Rename, makes it a field holding the name, picked. Enter or leaving the field
@@ -110,6 +110,8 @@ export const stepNaming = <M>(
 	})
 }
 
+const narrow = "@container (max-width: 639px)"
+
 const styles = stylex.create({
 	// the name as the trail draws it, with a button's hover and ring around it
 	name: {
@@ -126,7 +128,18 @@ const styles = stylex.create({
 		letterSpacing: "inherit",
 		cursor: "text",
 	},
-	field: { width: 240, maxWidth: "100%", boxSizing: "border-box" },
+	// SEEN at 390 wide: the crumb leaves its name 47px there, two letters of what was typed. The
+	// field lies over the whole row instead, for as long as it is typed in
+	field: {
+		position: { default: "static", [narrow]: "absolute" },
+		insetInline: { default: null, [narrow]: space.md },
+		insetBlock: { default: null, [narrow]: 0 },
+		marginBlock: { default: null, [narrow]: "auto" },
+		width: { default: 240, [narrow]: "auto" },
+		maxWidth: "100%",
+		boxSizing: "border-box",
+		zIndex: 1,
+	},
 	// SEEN at 390 wide: an archived file's name ran under Restore, cut mid-letter. The crumb
 	// leaves its own drawing to cut itself short, so the plain name ends in an ellipsis too
 	plain: {

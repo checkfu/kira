@@ -59,7 +59,7 @@ import {
 	toggled,
 } from "./PageState.ts"
 import { followed, heard, Mine, NOWHERE, Other, peerOf, sayingOf, Spot } from "./Peers.ts"
-import { threadOf } from "../thread/ChannelRead.ts"
+import { commentsWord, openIn, threadOf } from "../thread/ChannelRead.ts"
 import { refusalOf, refusedOf, SaverKey, SaverMessage, saverSource, savingOf } from "./Saver.ts"
 import { stillOpen } from "../StillOpen.ts"
 import { lookingOf, lookingSource } from "../Looking.ts"
@@ -554,7 +554,7 @@ const WhiteboardPageShown = Html.component({
 						Button(h, { size: "sm", emphasis: "ghost" })
 							.attrs({ "aria-pressed": model.side._tag === "Comments" ? "true" : "false" })
 							.on("click", WhiteboardPageMessage.ClickedComments())
-							.children(commented.length > 0 ? `Comments ${commented.length}` : "Comments"),
+							.children(commentsWord(openIn(thread))),
 					others.length > 0 &&
 						h.div.attrs({ role: "group", "aria-label": "Also here", ...sx(styles.here) }).children(
 							others.map((who) =>

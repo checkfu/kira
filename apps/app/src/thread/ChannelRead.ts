@@ -66,6 +66,17 @@ export const threadOf = (
 			items.toSorted((a, b) => a.createdAt - b.createdAt || (a.id < b.id ? -1 : 1)),
 	})
 
+/** How many comments are open in a record's thread: a reply is part of its comment. */
+export const openIn = (
+	thread: ReadonlyArray<Pick<Message, "parent" | "archived" | "resolved">>,
+): number =>
+	thread.filter(({ parent, archived, resolved }) => parent === null && !archived && !resolved)
+		.length
+
+/** The button that opens the comments, with how many are open. */
+export const commentsWord = (open: number): string =>
+	open > 0 ? `Comments ${open.toLocaleString("en-US")}` : "Comments"
+
 /** What is left of something read a page at a time; nothing, until its first page is here. */
 export const leftOf = (
 	read: AsyncResult.AsyncResult<{ readonly more: { readonly _tag: Left } }, unknown>,

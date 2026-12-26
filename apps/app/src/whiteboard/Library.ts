@@ -235,76 +235,77 @@ export const Library = Html.component({
 					.on("click", LibraryMessage.Closed())
 					.children(Icon(h, "close")),
 			),
-			h.ul.attrs({ "aria-label": "Library items", ...sx(styles.items) }).children(
-				items.map((item) =>
-					h.li
-						.key(item.id)
-						.attrs(sx(styles.item, stylex.defaultMarker()))
-						.children(
-							h.button
-								.attrs({
-									type: "button",
-									"aria-label": `Put ${item.name} on the board`,
-									title: item.name,
-									...sx(styles.put),
-								})
-								.draggable({ [LAYERS_DRAG]: layersJson(item.shapes) })
-								.on("click", LibraryMessage.ClickedItem({ shapes: item.shapes }))
-								.children(
-									h.img.attrs({
-										alt: "",
-										src: item.src,
-										"data-board-ink": "",
-										// the button is what is dragged
-										draggable: "false",
-										...sx(styles.picture),
-									}),
-								),
-							h.button
-								.attrs({
-									type: "button",
-									"aria-label": `Remove ${item.name} from the library`,
-									title: "Remove from the library",
-									...sx(chrome.icon, styles.remove),
-								})
-								.on("click", LibraryMessage.ClickedRemove({ id: item.id, name: item.name }))
-								.children(Icon(h, "close", 14)),
-							model.naming?.id === item.id
-								? Input(h, { size: "sm" })
-										.ref(NameField)
-										.attrs({
-											type: "text",
-											"aria-label": `Name of ${item.name}`,
-											maxlength: "80",
-											autocomplete: "off",
-										})
-										.value(model.naming.name)
-										.on("input", ({ value }) => LibraryMessage.TypedName({ name: value }))
-										.on("blur", LibraryMessage.KeptName())
-										.on(
-											"keydown",
-											({ key, composing }) =>
-												composing
-													? undefined
-													: key === "Enter"
-														? LibraryMessage.KeptName()
-														: key === "Escape"
-															? LibraryMessage.LeftName()
-															: undefined,
-											{ preventDefault: true },
-										)
-								: h.button
-										.attrs({
-											type: "button",
-											"aria-label": `Rename ${item.name}`,
-											title: "Rename",
-											...sx(styles.name),
-										})
-										.on("click", LibraryMessage.ClickedName({ id: item.id, name: item.name }))
-										.children(item.name),
-						),
+			items.length > 0 &&
+				h.ul.attrs({ "aria-label": "Library items", ...sx(styles.items) }).children(
+					items.map((item) =>
+						h.li
+							.key(item.id)
+							.attrs(sx(styles.item, stylex.defaultMarker()))
+							.children(
+								h.button
+									.attrs({
+										type: "button",
+										"aria-label": `Put ${item.name} on the board`,
+										title: item.name,
+										...sx(styles.put),
+									})
+									.draggable({ [LAYERS_DRAG]: layersJson(item.shapes) })
+									.on("click", LibraryMessage.ClickedItem({ shapes: item.shapes }))
+									.children(
+										h.img.attrs({
+											alt: "",
+											src: item.src,
+											"data-board-ink": "",
+											// the button is what is dragged
+											draggable: "false",
+											...sx(styles.picture),
+										}),
+									),
+								h.button
+									.attrs({
+										type: "button",
+										"aria-label": `Remove ${item.name} from the library`,
+										title: "Remove from the library",
+										...sx(chrome.icon, styles.remove),
+									})
+									.on("click", LibraryMessage.ClickedRemove({ id: item.id, name: item.name }))
+									.children(Icon(h, "close", 14)),
+								model.naming?.id === item.id
+									? Input(h, { size: "sm" })
+											.ref(NameField)
+											.attrs({
+												type: "text",
+												"aria-label": `Name of ${item.name}`,
+												maxlength: "80",
+												autocomplete: "off",
+											})
+											.value(model.naming.name)
+											.on("input", ({ value }) => LibraryMessage.TypedName({ name: value }))
+											.on("blur", LibraryMessage.KeptName())
+											.on(
+												"keydown",
+												({ key, composing }) =>
+													composing
+														? undefined
+														: key === "Enter"
+															? LibraryMessage.KeptName()
+															: key === "Escape"
+																? LibraryMessage.LeftName()
+																: undefined,
+												{ preventDefault: true },
+											)
+									: h.button
+											.attrs({
+												type: "button",
+												"aria-label": `Rename ${item.name}`,
+												title: "Rename",
+												...sx(styles.name),
+											})
+											.on("click", LibraryMessage.ClickedName({ id: item.id, name: item.name }))
+											.children(item.name),
+							),
+					),
 				),
-			),
 			Option.isNone(read) &&
 				readFailed(h.queries.items) &&
 				InlineNotice(h, { tone: "danger", text: "The library couldn't be read." }),
