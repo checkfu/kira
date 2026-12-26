@@ -7,8 +7,10 @@ import { HtmlLocator, HtmlScene } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { SendToBot } from "../src/bots/Chat.ts"
-import { BotChatPage, CHAT_FEED_BROKEN, chatGone } from "../src/bots/ChatPage.ts"
+import { BotChatPage, CHAT_FEED_BROKEN, chatGone, notSentToast } from "../src/bots/ChatPage.ts"
 import { Composer } from "../src/ui/uicontext/components/Composer.ts"
+import { ReadDraft } from "../src/ui/uicontext/components/KeptDraft.ts"
+import { ToastProvider } from "../src/ui/uicontext/components/Toast.ts"
 import { RetryBotChat, RetryHostedBot } from "../src/Kira.ts"
 import { memory } from "../../../packages/board/test/sqlite.ts"
 import { BEA } from "./world.ts"
@@ -253,6 +255,64 @@ describe("a chat its person can't read any more", () => {
 						.toExist()
 						.expect(Locator.text("Starting Max…"))
 						.toBeAbsent()
+						.resolve(ReadDraft, "")
+				}),
+			),
+		)
+	})
+
+	// SEEN as a bot stopped being shared while a teammate wrote to it: Enter, and the words were gone
+	// from the page, from what the tab keeps, and from the box once it was shared again
+	it("says the words that did not go, with a way to copy them", () => {
+		Effect.runSync(
+			Effect.scoped(
+				Effect.map(page(false), (s) => {
+					s.childEmit(Composer, CHAT, {
+						_tag: "Sent",
+						text: "half written words",
+						mode: null,
+						queued: false,
+						files: [],
+						request: "r1",
+					})
+						// the page hears it first: the box is gone before its send is answered
+						.loadFailed("chat", refusal("NotFound"))
+						.resolve(ReadDraft, "")
+						.fail(SendToBot, "It's gone.")
+						.sent(ToastProvider, notSentToast(CHAT, "half written words"))
+				}),
+			),
+		)
+	})
+
+	it("says them where the send is answered first, and the page goes before the box has them", () => {
+		Effect.runSync(
+			Effect.scoped(
+				Effect.map(page(false), (s) => {
+					s.childEmit(Composer, CHAT, {
+						_tag: "Sent",
+						text: "half written words",
+						mode: null,
+						queued: false,
+						files: [],
+						request: "r1",
+					})
+						.fail(SendToBot, "It's gone.")
+						.loadFailed("chat", refusal("NotFound"))
+						.resolve(ReadDraft, "")
+						.sent(ToastProvider, notSentToast(CHAT, "half written words"))
+				}),
+			),
+		)
+	})
+
+	it("says the words still in its box too", () => {
+		Effect.runSync(
+			Effect.scoped(
+				Effect.map(page(false), (s) => {
+					s.loadFailed("chat", refusal("NotFound"))
+						.resolve(ReadDraft, "half written words")
+						.sent(ToastProvider, notSentToast(CHAT, "half written words"))
 				}),
 			),
 		)

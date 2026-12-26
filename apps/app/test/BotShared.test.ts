@@ -104,7 +104,8 @@ describe("a bot a person shares", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(BrowseStage, {})
 			yield* page.expect(Locator.text("Shared by teammates")).toExist()
-			yield* page.expect(Locator.text("Reviews pull requests.")).toExist()
+			// whose it is, where most people's first bot has the same name
+			yield* page.expect(Locator.text("Ada's · Reviews pull requests.")).toExist()
 			yield* page.expect(HtmlLocator.role("link", { name: "Max" })).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})

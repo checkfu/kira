@@ -58,8 +58,14 @@ import { Button, ButtonLink } from "../ui/uicontext/components/Button.ts"
 import { FollowLink } from "../ui/uicontext/components/app/FollowLink.ts"
 import { only } from "../ui/uicontext/components/Emit.ts"
 import { Menu } from "../ui/uicontext/components/Menu.ts"
+import {
+	COPY_WORDS,
+	showToast,
+	ToastProvider,
+	UNTIL_CLOSED,
+} from "../ui/uicontext/components/Toast.ts"
 import { Composer } from "../ui/uicontext/components/Composer.ts"
-import { keptDraftLayer, MoveDraft } from "../ui/uicontext/components/KeptDraft.ts"
+import { keptDraftLayer, MoveDraft, ReadDraft } from "../ui/uicontext/components/KeptDraft.ts"
 import { ConfirmDialog } from "../ui/uicontext/components/Dialog.ts"
 import { ConversationViewport } from "../ui/uicontext/components/ConversationViewport.ts"
 import { EmptyState } from "../ui/uicontext/components/EmptyState.ts"
@@ -292,6 +298,17 @@ const atWork = (turns: ReadonlyArray<Turn>, working: boolean, sentAfter: number 
 export const CHAT_FEED_BROKEN =
 	"Can't hear this chat right now. kira keeps trying, less often the longer it takes."
 
+/** Says words written to a chat this person can't open any more did not go, with a way to copy them. */
+export const notSentToast = (chat: string, text: string) =>
+	showToast({
+		id: `chat:not-sent:${chat}`,
+		title: "Your message wasn't sent. This chat isn't open to you any more.",
+		variant: "danger",
+		description: `You wrote: “${text.trim()}”`,
+		timeout: UNTIL_CLOSED,
+		action: { label: "Copy", event: COPY_WORDS, detail: [text] },
+	})
+
 /** What it says instead once the agent service has no such conversation, and how to go on. */
 export const chatGone = (main: boolean) =>
 	`The agent service no longer has this conversation. To go on, ${main ? "choose Reset conversation in the ⋯ menu above" : "start a new conversation"}.`
@@ -340,10 +357,15 @@ const ChatMessage = UiSchema.TaggedEnum({
 	Sent: { error: Schema.NullOr(Schema.String) },
 	/** a message's send ended, by the composer's name for it: it went, or not, with why */
 	SentTo: {
+		text: Schema.String,
 		released: Schema.Array(Schema.String),
 		request: Schema.String,
 		error: Schema.NullOr(Schema.String),
 	},
+	/** the chat is not this person's to read any more: its page, and the box, are gone */
+	Closed: {},
+	/** what the box still held when it went */
+	FoundDraft: { text: Schema.String },
 	ClickedRetry: {},
 	/** its bot could not be made, so the chat can't start: the bot is tried again */
 	ClickedRetryBot: { bot: Schema.String },
@@ -481,6 +503,11 @@ const BotChatShown = Html.component({
 		adding: Schema.Boolean,
 		/** the message being sent from the composer, which keeps it until this says it went */
 		send: Send,
+		/**
+		 * The words of the send last refused, until another goes: the refusal can take the page, and
+		 * its box, away before the box has them back.
+		 */
+		unsent: Schema.String.pipe(Schema.withDecodingDefaultKey(Effect.succeed(""))),
 		latest: Schema.String,
 		finding: Schema.NullOr(Finding).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 		/**
@@ -519,7 +546,11 @@ const BotChatShown = Html.component({
 	message: ChatMessage,
 	queries: {
 		pins: { query: BotReplyPins, args: () => ({}) },
-		chat: { query: BotChatGet, args: ({ props }) => ({ id: props.id }) },
+		chat: {
+			query: BotChatGet,
+			args: ({ props }) => ({ id: props.id }),
+			onChange: (chat) => (refusedAs(chat, "NotFound") ? ChatMessage.Closed() : undefined),
+		},
 		costs: { query: BotChatCosts, args: ({ props }) => ({ id: props.id }) },
 		// how it stands to its monthly limit, for the line that says it stopped at one
 		spend: {
@@ -625,6 +656,7 @@ const BotChatShown = Html.component({
 		error: null,
 		adding: false,
 		send: NOT_SENT,
+		unsent: "",
 		latest: "",
 		finding: null,
 		sentAfter: null,
@@ -704,9 +736,10 @@ const BotChatShown = Html.component({
 								...(said === undefined || interrupts ? {} : { said }),
 							}).pipe(
 								Command.match({
-									onSuccess: () => ChatMessage.SentTo({ request, error: null, released: files }),
+									onSuccess: () =>
+										ChatMessage.SentTo({ text, request, error: null, released: files }),
 									onFailure: (error: string) =>
-										ChatMessage.SentTo({ request, error, released: [] }),
+										ChatMessage.SentTo({ text, request, error, released: [] }),
 								}),
 							),
 						)
@@ -734,12 +767,31 @@ const BotChatShown = Html.component({
 				$.evolve({ send: sendEnded(request, null), aside, beside: "aside" }),
 			FailedAside: ({ request, reason }) => $.evolve({ send: sendEnded(request, reason) }),
 			// it went: its files are let go of. It did not: the composer keeps it, and says why
-			SentTo: ({ request, error, released }) =>
-				$.evolve({
+			SentTo: ({ text, request, error, released }) => {
+				const ended = $.evolve({
 					send: sendEnded(request, error),
+					unsent: error === null ? "" : text,
 					held: withoutSent($.model.held, released),
 					sentAfter: error === null ? $.model.sentAfter : null,
-				}),
+				})
+				return error !== null && refusedAs($.queries.chat, "NotFound")
+					? ended.send(ToastProvider, notSentToast($.props.id, text))
+					: ended
+			},
+			Closed: () => {
+				const key = keptAs($.queries.me, `bot-chat:${$.props.id}`).draftKey
+				return key === undefined
+					? $.model
+					: $.run(
+							ReadDraft.make({ key }).pipe(Command.map((text) => ChatMessage.FoundDraft({ text }))),
+						)
+			},
+			FoundDraft: ({ text }) => {
+				const words = text.trim() === "" ? $.model.unsent : text
+				return words.trim() === ""
+					? $.model
+					: $.send(ToastProvider, notSentToast($.props.id, words))
+			},
 			Attached: ({ ids, added }) =>
 				$.evolve({ held: (held) => [...held, ...added].filter((one) => ids.includes(one.id)) }),
 			// said for its person, beside whatever they are writing: the composer's own send is not touched
