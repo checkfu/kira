@@ -1645,10 +1645,10 @@ const DesignPageMade = DesignPageSpec.make({
 							.attrs({ role: "status", ...sx(styles.hint) })
 							.children(
 								armedOf(model.mode) === "text"
-									? "Click where the text goes, or drag to set how wide it is."
+									? "Click where the text goes, or drag to set how wide it is. Enter adds it too."
 									: armedOf(model.mode) === "frame"
-										? `Drag on the canvas to draw it, or click to add it at ${sizeWords(presetNamed(model.preset))}.`
-										: "Drag on the canvas to draw it, or click to add it at its starting size.",
+										? `Drag on the canvas to draw it, or click to add it at ${sizeWords(presetNamed(model.preset))}. Enter adds one too.`
+										: "Drag on the canvas to draw it, or click to add it at its starting size. Enter adds it too.",
 							),
 					pen === null &&
 						armedOf(model.mode) === null &&

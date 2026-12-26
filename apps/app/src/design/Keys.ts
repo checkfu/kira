@@ -656,7 +656,8 @@ const BINDINGS: ReadonlyArray<Binding> = [
 	},
 	{
 		keys: "enter",
-		label: "Select what is in the selected frame, or edit the selected text or drawing",
+		label:
+			"Add with the tool in hand, select what is in the selected frame, or edit the selected text or drawing. With nothing selected, select the first frame",
 		action: "goIn",
 		matches: (pressed) => plain(pressed) && pressed.key === "Enter",
 	},
