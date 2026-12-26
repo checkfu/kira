@@ -886,12 +886,14 @@ export const runAcpSession = (
 		const said = (make?: () => ReadonlyArray<CodeEvent>) => ordered(publish(make))
 		/**
 		 * kira took no turn on these: put away meanwhile, a conversation begins none, and is told that they
-		 * never began. Where it takes not that either, they wait on as they did.
+		 * never began. Where it takes not that either, they wait on as they did. One with a name is kept by
+		 * kira, which sends it again: said or written down here as well, it would be begun on twice.
 		 */
 		const notTaken = (words: Said) =>
 			ordered(
 				Effect.suspend(() => {
-					const [left, before] = [[words, ...waits], unbegun]
+					const left = words.attempt === undefined ? [words, ...waits] : waits
+					const before = unbegun
 					waits = []
 					unbegun = [...before, ...left]
 					return uploadFeed(options.session, sayUnbegun(), options.said, checkpoint).pipe(

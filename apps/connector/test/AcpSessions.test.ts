@@ -1047,6 +1047,35 @@ describe("a session's runner", () => {
 		assert.deepStrictEqual((await putAway(false)).slice(1), [["the second"], undefined])
 	}, 60_000)
 
+	it("words kira keeps and sends again are not kept here too, nor said not to have begun", async () => {
+		const seen = world("load")
+		await run(
+			Effect.gen(function* () {
+				const options = yield* seen.make
+				const runner = yield* runAcpSession({
+					...options,
+					said: (events) =>
+						events.some(({ type }) => type === "session.status_running")
+							? Effect.fail({ message: "it was signed out" })
+							: options.said(events),
+				})
+				yield* runner.say("kept by kira", [], [], {
+					id: "one",
+					dispatch: Effect.succeed(true),
+					refuse: () => Effect.void,
+					confirm: Effect.void,
+					ended: Effect.void,
+					answer: Effect.succeed("no_terminal"),
+				})
+				yield* runner.exited
+			}),
+		)
+		assert.isFalse(seen.events.some(({ text }) => text === "kept by kira"))
+		const kept = seen.written.at(-1)
+		assert.isUndefined(kept?.waits)
+		assert.isUndefined(kept?.unbegun)
+	}, 60_000)
+
 	it("what the agent had written is said too where the agent can't be started again", async () => {
 		const back = world(
 			"load",
