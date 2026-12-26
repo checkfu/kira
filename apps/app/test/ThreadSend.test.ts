@@ -86,7 +86,7 @@ describe("a message sent from a thread", () => {
 			yield* page.keydown(box, "Enter")
 			yield* page
 				.expect(HtmlLocator.role("alert"))
-				.toHaveText("There is no project like that to post in.")
+				.toHaveText("This project is archived. Restore it to post in it.")
 			yield* page.expect(box).toHaveValue("Friday")
 			assert.deepStrictEqual(said(board), ["Ship it?"])
 			// restored, the same words go: the refusal leaves with the next send
