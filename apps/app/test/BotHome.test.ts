@@ -346,7 +346,13 @@ it("shows no list of chats for a bot with none, only once its chats have been re
 					.toExist()
 					.expect(Locator.text("No earlier conversations with Max."))
 					.toBeAbsent()
+					.expect(HtmlLocator.role("region", { name: "On its own" }))
+					.toBeAbsent()
+					.expect(more)
+					.toBeAbsent()
 					.loaded("chats", [])
+					.expect(more)
+					.toExist()
 					// none: no heading for a list of nothing, which keeps a new bot's page short
 					.expect(Locator.text("Earlier conversations"))
 					.toBeAbsent()
