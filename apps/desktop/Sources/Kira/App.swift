@@ -108,6 +108,10 @@ import WebKit
 
 	private func open(_ page: URL) {
 		openWindow()
+		if window.contentView is NSHostingView<SavedView> {
+			waiting = nil
+			showPages()
+		}
 		guard let pages, window.contentView === pages.view else {
 			waiting = page
 			return
@@ -116,7 +120,7 @@ import WebKit
 	}
 
 	@objc private func newSession() {
-		if let page = kept.address?.page("/code/new") { open(page) } else { openWindow() }
+		if let page = kept.address?.page("/code") { open(page) } else { openWindow() }
 	}
 
 	// MARK: signing in
@@ -347,6 +351,9 @@ import WebKit
 
 	func validateMenuItem(_ item: NSMenuItem) -> Bool {
 		if item.action == #selector(turnShortcut) { item.state = kept.shortcutOff ? .off : .on }
+		if item.action == #selector(savedPages) {
+			return pages != nil && window.contentView === pages?.view
+		}
 		if item.action == #selector(signOut) { return kept.address != nil }
 		return true
 	}
