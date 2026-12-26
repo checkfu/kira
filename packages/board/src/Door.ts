@@ -34,9 +34,7 @@ import type {
 	DoorCall,
 	Done,
 	HostReading,
-	PictureAsked,
 	SessionHit,
-	RowsWanted,
 	TemplateHit,
 	WhereItIs,
 } from "./DoorSchemas.ts"
@@ -56,7 +54,6 @@ import {
 } from "./DoorSchemas.ts"
 
 import { csvPage, issuesSheet, ROWS_IN_A_SHEET } from "./Csv.ts"
-import type { DesignAsked } from "./DesignReads.ts"
 import { makeDoorFinders } from "./DoorFinders.ts"
 import { WHY_IT_ASKS } from "./ApprovalWords.ts"
 import { asksMore, asksMoreWords } from "./AsksMore.ts"
@@ -73,9 +70,9 @@ import { handoffChatId } from "./BotHandoffs.ts"
 import { pictureAskOf } from "./BotPictures.ts"
 import { PICTURE_SERVICE } from "./Pictures.ts"
 import type { StepsRead } from "./DoorRuns.ts"
-import type { QuestionAsked } from "./Questions.ts"
 import type { CatalogRead, IconsRead } from "./DoorSchemasReads.ts"
 import { makeDoorTables } from "./DoorTables.ts"
+import type { DoorLookup } from "./DoorRead.ts"
 import { makeDoorRead, projectSummaryOf } from "./DoorRead.ts"
 import { dayOf as utcDayOf, personFor } from "./Values.ts"
 export * from "./DoorSchemas.ts"
@@ -1810,41 +1807,10 @@ export const makeDoor = (board: Board, hosted = false) => {
 		},
 
 		get: (
-			given: {
-				readonly mentions?: boolean | undefined
-				readonly cycles?: boolean | undefined
-				readonly pulls?: boolean | undefined
-				readonly codes?: boolean | undefined
-				readonly library?: boolean | undefined
-				/** Another of a bot's person's bots, for one that may set them up: its name or id. */
-				readonly bot?: string | undefined
-				readonly icons?: string | undefined
-				/** Words of an app's name, to find it in the agent service's list. */
-				readonly catalog?: string | undefined
+			given: DoorLookup & {
 				/** An issue's key; `issue` is the same word the commands use for it. */
 				readonly issue?: string | undefined
-				readonly key?: string | undefined
-				readonly project?: string | undefined
-				readonly channel?: string | undefined
-				readonly doc?: string | undefined
-				readonly table?: string | undefined
-				readonly code?: string | undefined
-				readonly conversation?: string | undefined
-				/** A conversation the caller started with a bot; `wait` is the server's, which reads the agent service. */
-				readonly chat?: string | undefined
-				readonly wait?: number | undefined
-				readonly automation?: string | undefined
-				readonly run?: string | undefined
-				readonly runs?: boolean | undefined
-				readonly error?: string | undefined
-				readonly template?: string | undefined
-				/** A dashboard's title or id. */
-				readonly dashboard?: string | undefined
-				/** What to count, as a dashboard's chart asks it. */
-				readonly question?: QuestionAsked | undefined
-				readonly picture?: PictureAsked | undefined
-				readonly read?: DesignAsked | undefined
-			} & RowsWanted,
+			},
 			call: DoorCall,
 			/** For a hosted session: how the host said its turn stands, read by whoever holds the board. */
 			host?: HostReading,

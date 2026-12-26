@@ -239,7 +239,8 @@ const threadFields = {
 		description: `What people and agents said about it, oldest first: the newest ${THREAD_SHOWN} at most`,
 	}),
 	moreMessages: Schema.Boolean.annotate({
-		description: "Whether older messages came before these",
+		description:
+			"If true, get the same record with beforeMessage set to the first thread message id to read older messages",
 	}),
 }
 

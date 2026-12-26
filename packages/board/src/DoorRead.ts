@@ -160,8 +160,42 @@ const viaRun = (by: string, line: Change): { readonly by: string; readonly run?:
 /** How many characters of a conversation one get gives. */
 const CONVERSATION_PAGE = 12_000
 
-/** What get reads by, each field with what it names: said whenever a call names none of them. */
+export type DoorLookup = {
+	readonly mentions?: boolean | undefined
+	readonly cycles?: boolean | undefined
+	readonly pulls?: boolean | undefined
+	readonly codes?: boolean | undefined
+	readonly library?: boolean | undefined
+	/** Another of a bot's person's bots, for one that may set them up: its name or id. */
+	readonly bot?: string | undefined
+	readonly icons?: string | undefined
+	/** Words of an app's name, to find it in the agent service's list. */
+	readonly catalog?: string | undefined
+	readonly key?: string | undefined
+	readonly project?: string | undefined
+	readonly beforeMessage?: string | undefined
+	readonly channel?: string | undefined
+	readonly doc?: string | undefined
+	readonly table?: string | undefined
+	readonly code?: string | undefined
+	readonly conversation?: string | undefined
+	/** A conversation the caller started with a bot; `wait` is the server's, which reads the agent service. */
+	readonly chat?: string | undefined
+	readonly wait?: number | undefined
+	readonly automation?: string | undefined
+	readonly run?: string | undefined
+	readonly runs?: boolean | undefined
+	readonly error?: string | undefined
+	readonly template?: string | undefined
+	/** A dashboard's title or id. */
+	readonly dashboard?: string | undefined
+	/** What to count, as a dashboard's chart asks it. */
+	readonly question?: QuestionAsked | undefined
+	readonly picture?: PictureAsked | undefined
+	readonly read?: DesignAsked | undefined
+} & RowsWanted
 
+/** What get reads by, each field with what it names: said whenever a call names none of them. */
 export const GET_TAKES =
 	"key (an issue's key, such as KIR-12), project (a project's name), channel (a channel's name), doc (a doc's id), table (a table's id), code (a coding session's id), codes: true (your person's coding sessions), conversation (an earlier conversation of yours), chat (a conversation you started with BotAsk), automation (an automation's id), run (an automation run's id), template (an issue template's name or id), dashboard (a dashboard's title or id), question (what to count, as a dashboard's chart asks), mentions: true (the messages that name you), cycles: true (the cycles work is planned into), pulls: true (the open pull requests), library: true (the whiteboard library), bot (another of your person's bots, if they let you set those up), icons (words an icon is found by) or catalog (words of an app's name)"
 
@@ -383,11 +417,15 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 		return named.length === 0 ? {} : { bots: named }
 	}
 
-	const threadOf = (type: "issue" | "project" | "channel" | "doc", id: string) => {
+	const threadOf = (
+		type: "issue" | "project" | "channel" | "doc",
+		id: string,
+		beforeMessage: string | undefined,
+	) => {
 		// a doc's comment quotes the doc: when an untrusted agent wrote the body, so are the quoted words
 		const quoteOutside = type === "doc" && shownOutside("doc", id, "body")
 		const nameOf = namer()
-		const recent = board.messages.thread(type, id, THREAD_SHOWN + 1)
+		const recent = board.messages.thread(type, id, THREAD_SHOWN + 1, beforeMessage)
 		const drawn = type === "doc" && board.docs.get(id)?.kind !== "doc"
 		const shown = recent.slice(-THREAD_SHOWN)
 		const runs = board.madeInRuns(
@@ -1013,34 +1051,7 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 		}
 	}
 	const read = (
-		given: {
-			readonly mentions?: boolean | undefined
-			readonly cycles?: boolean | undefined
-			readonly pulls?: boolean | undefined
-			readonly codes?: boolean | undefined
-			readonly library?: boolean | undefined
-			readonly bot?: string | undefined
-			readonly icons?: string | undefined
-			readonly catalog?: string | undefined
-			readonly key?: string | undefined
-			readonly project?: string | undefined
-			readonly channel?: string | undefined
-			readonly doc?: string | undefined
-			readonly table?: string | undefined
-			readonly code?: string | undefined
-			readonly conversation?: string | undefined
-			readonly chat?: string | undefined
-			readonly wait?: number | undefined
-			readonly automation?: string | undefined
-			readonly run?: string | undefined
-			readonly runs?: boolean | undefined
-			readonly error?: string | undefined
-			readonly template?: string | undefined
-			readonly dashboard?: string | undefined
-			readonly question?: QuestionAsked | undefined
-			readonly picture?: PictureAsked | undefined
-			readonly read?: DesignAsked | undefined
-		} & RowsWanted,
+		given: DoorLookup,
 		call: DoorCall,
 		/** For a run on the agent service: its steps, or why they couldn't be read there. */
 		steps?: StepsRead,
@@ -1079,6 +1090,17 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 				"BadInput",
 				`Read one thing at a time: ${GET_TAKES}. This call named ${subjects.length}.`,
 			)
+		}
+		if (
+			given.beforeMessage !== undefined &&
+			(given.read !== undefined ||
+				given.picture !== undefined ||
+				(given.key === undefined &&
+					given.project === undefined &&
+					given.doc === undefined &&
+					given.channel === undefined))
+		) {
+			throw refusal("BadInput", "Use beforeMessage with an issue, project, channel or full doc.")
 		}
 		if (given.template !== undefined) {
 			const found = board.issueTemplates.named(given.template)
@@ -1277,7 +1299,7 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 						.map(({ name, kind, size }) => ({ name, kind, size })),
 					...outsideOf("doc", doc.id, call.actor.by),
 					...suggestionsOf(doc.id),
-					...threadOf("doc", doc.id),
+					...threadOf("doc", doc.id, given.beforeMessage),
 				},
 			}
 		}
@@ -1298,7 +1320,7 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 					...outsideOf("issue", listed.id),
 					links: linksOf("issue", listed.id),
 					...onIt("issue", listed.id),
-					...threadOf("issue", listed.id),
+					...threadOf("issue", listed.id, given.beforeMessage),
 				},
 			}
 		}
@@ -1331,7 +1353,7 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 					links: linksOf("project", listed.id),
 					...onIt("project", listed.id),
 					updates: [],
-					...threadOf("project", listed.id),
+					...threadOf("project", listed.id, given.beforeMessage),
 				},
 			}
 		}
@@ -1344,7 +1366,7 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 					...(channel.archived ? { archived: true } : {}),
 					...aboutOf(channel.project),
 					...listenerOf(channel.listener),
-					...threadOf("channel", channel.id),
+					...threadOf("channel", channel.id, given.beforeMessage),
 				},
 			}
 		}

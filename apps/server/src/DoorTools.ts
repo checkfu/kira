@@ -503,6 +503,12 @@ const Get = Tool.make("get", {
 					"With table: the cursor an earlier answer gave, for its next page, with the same filter and sort. With conversation: its cursor, or the place search gave. With chat: the position an earlier read gave",
 			}),
 		),
+		beforeMessage: Schema.optional(
+			Schema.String.annotate({
+				description:
+					"For an issue, project, channel or full doc, read the messages before this one. When moreMessages is true, pass the first thread message id.",
+			}),
+		),
 		format: Schema.optional(
 			Schema.Literal("csv").annotate({
 				description:

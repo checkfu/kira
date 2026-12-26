@@ -984,6 +984,16 @@ describe("the door", () => {
 			got?.thread.map((m) => m.id),
 			messages.slice(1),
 		)
+		const beforeMessage = got?.thread[0]?.id
+		const previous = get({ key: "KIR-1", beforeMessage }, call).issue
+		assert.deepStrictEqual(
+			previous?.thread.map((m) => m.id),
+			messages.slice(0, 1),
+		)
+		assert.strictEqual(previous?.moreMessages, false)
+		board.issues.file({ id: "other", title: "Other" }, person(ADA, 3), "other")
+		assert.strictEqual(refusedBy(() => get({ key: "KIR-2", beforeMessage }, call))?.tag, "BadInput")
+		assert.strictEqual(refusedBy(() => get({ cycles: true, beforeMessage }, call))?.tag, "BadInput")
 	})
 
 	it("gives an issue's newest activity, and says when more came before", () => {
