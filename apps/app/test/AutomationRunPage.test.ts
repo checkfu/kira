@@ -146,6 +146,37 @@ describe("a run's own page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("says what it spent of its limit only where a step of it can spend", async () => {
+		const messaging: Definition = {
+			...hooked,
+			start: "tell",
+			steps: { tell: { kind: "chat", prompt: "Say what is late.", next: null } },
+			budget: 0,
+		}
+		for (const [definition, sums] of [
+			[hooked, ["$0.00 of $2.00"]],
+			[messaging, []],
+		] as const) {
+			const { layer } = world((made) => {
+				made.bots.connect(BOT, "Claude", person(BEA, 2))
+				made.automations.create({ id: "a1", title: "Morning summary" }, person(BEA, 3), "a1")
+				const saved = made.automations.saveDraft("a1", 0, definition, person(BEA, 4), "d1")
+				made.automations.turnOn("a1", 1, saved.digest, {}, person(BEA, 5), "on")
+				made.automations.admit(
+					"a1",
+					{ key: "hook:1", cause: { kind: "webhook" }, outside: false, input: "{}" },
+					6,
+				)
+			})
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(TheRun, {})
+				yield* page.expect(Locator.text("For Bea")).toExist()
+				const sum = page.expect(Locator.text(sums[0] ?? "$0.00 of $0.00"))
+				yield* sums.length > 0 ? sum.toExist() : sum.toBeAbsent()
+			}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		}
+	})
+
 	it("shows its person the yes it waits for, its question first, and takes the answer there", async () => {
 		// a yes is waited for a day: asked now, or it has expired before the page reads it
 		const now = Date.now()
