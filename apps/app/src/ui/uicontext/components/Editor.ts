@@ -1626,19 +1626,14 @@ export const Editor = /* @__PURE__ */ Html.component({
 				}
 				return linkAt(p.blocks, range.focus)?.range ?? null
 			}
-			// one of the app's actions on the whole of some blocks: they're selected as text, then the app hears it
+			// one of the app's actions on the whole of some blocks. They are not selected as text for it: that
+			// takes the caret, and the app may have put it somewhere to write, as in a comment about them
 			const blocksAction = (targets: ReadonlyArray<string>, action: string) => {
 				const range = agentRange(p.blocks, targets)
 				if (typeof range === "string" || !(p.actions ?? []).some((a) => a.id === action)) {
 					return $.model
 				}
-				return $.evolve({
-					selection: range,
-					select: putBack(range),
-					nonce: (n) => n + 1,
-					trigger: null,
-					chosen: [],
-				}).emit(
+				return $.emit(
 					EditorEvents.RequestedAction({
 						id: p.id,
 						action,
