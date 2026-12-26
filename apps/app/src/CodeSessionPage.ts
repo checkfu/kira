@@ -99,6 +99,7 @@ import {
 	saidBy,
 	turnKeeper,
 	turnsOf,
+	workedFor,
 } from "./CodeRun.ts"
 import { refusalWords } from "./CodeClient.ts"
 import type { Turn } from "./CodeRun.ts"
@@ -3257,9 +3258,6 @@ const turnView = <M, R = never>(
 	const opening = openedBy(
 		bot === undefined ? turn : { ...turn, prompt: wordsOfAgent(turn.prompt) },
 	)
-	// how long it worked: the time it rested on its person's yes is theirs, not its
-	const until = Math.max(Date.parse(turn.endedAt ?? turn.lastAt), now ?? 0)
-	const elapsed = until - Date.parse(turn.startedAt) - turn.waited
 	// while it rests, what it asks is said once, in its footer's place: not as its last words too
 	const items = waits === undefined ? turn.items : turn.items.slice(0, -1)
 	return h.article
@@ -3347,7 +3345,7 @@ const turnView = <M, R = never>(
 				waits === undefined &&
 				TurnFooter(h, {
 					key: `${session}:${turn.id}`,
-					elapsed: Math.max(0, Number.isNaN(elapsed) ? 0 : elapsed),
+					elapsed: workedFor(turn, now),
 					at: turn.endedAt ?? undefined,
 					state: footerState(turn.state),
 					model,

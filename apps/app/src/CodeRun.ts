@@ -8,6 +8,7 @@ import {
 	isCarryOn,
 	isModelError,
 	MODEL_DID_NOT_ANSWER,
+	underWayAfter,
 } from "@kira/board/CarryOn"
 import {
 	Clock,
@@ -1514,6 +1515,21 @@ export interface Turn {
 	readonly failure?: { readonly said: string; readonly raw: string }
 	/** what it last rested on a yes for, by the tool it stopped to ask about, when the host named one */
 	readonly restsOn?: string
+	/** its session is over and nothing told how it ended: it may have gone on where it ran */
+	readonly cutOff?: true
+}
+
+/**
+ * How long a turn worked, in ms: up to now for one at work, as one long command says nothing for
+ * minutes. The time it rested on its person's yes is theirs, not its.
+ */
+export const workedFor = (
+	turn: Pick<Turn, "startedAt" | "endedAt" | "lastAt" | "waited">,
+	now: number | null,
+): number => {
+	const until = Math.max(Date.parse(turn.endedAt ?? turn.lastAt), now ?? 0)
+	const worked = until - Date.parse(turn.startedAt) - turn.waited
+	return Number.isNaN(worked) ? 0 : Math.max(0, worked)
 }
 
 /**
@@ -1630,6 +1646,8 @@ const STOPPED: ReadonlyMap<
 > = new Map([
 	["end_turn", { state: "done", says: null }],
 	["interrupted", { state: "stopped", says: null }],
+	// an agent on a computer, stopped by its person
+	["cancelled", { state: "stopped", says: null }],
 	["retries_exhausted", { state: "failed", says: null }],
 	[
 		"budget_reached",
@@ -1945,6 +1963,7 @@ export const turnsOf = (
 		limit?: true
 		restsOn?: string
 		thought?: true
+		cutOff?: true
 	}> = []
 	/** the error that ended each turn at the service's limit, by the turn's id */
 	const caps = new Map<string, CodeEvent>()
@@ -1969,8 +1988,11 @@ export const turnsOf = (
 	const opened = withOneOpening(events)
 	// left out of the opening there: shown with the first turn. Untouched, it is a turn of its own
 	const about = opened === events ? null : aboutSession(events)
+	/** whether a turn is under way, as told so far */
+	let stands = false
 	for (const event of opened) {
 		if (event.type === "user.message") {
+			stands = true
 			const kira = event.kira ?? null
 			turns.push({
 				id: event.id,
@@ -1997,6 +2019,13 @@ export const turnsOf = (
 		if (turn === undefined) {
 			continue
 		}
+		const underWay = stands
+		stands = underWayAfter(event.type, event.text) ?? stands
+		// told once more that it rests, after a Stop that came too late: how it ended stands
+		if (event.type === "session.status_idle" && !underWay) {
+			turn.tokens += event.tokens
+			continue
+		}
 		turn.lastAt = event.at || turn.lastAt
 		switch (event.type) {
 			case "session.status_running":
@@ -2015,7 +2044,9 @@ export const turnsOf = (
 				break
 			// its person pressed Stop: however the host says the turn ended, it was stopped
 			case "user.interrupt":
-				stopped.add(turn.id)
+				if (underWay) {
+					stopped.add(turn.id)
+				}
 				break
 			case "session.status_idle": {
 				// It rests on a yes: the host waits for its person to allow a tool, under the
@@ -2239,6 +2270,7 @@ export const turnsOf = (
 	const cutOff = over ? turns.at(-1) : undefined
 	if (cutOff?.state === "running") {
 		cutOff.state = "stopped"
+		cutOff.cutOff = true
 		cutOff.endedAt = cutOff.lastAt
 	} else if (cutOff?.state === "asked") {
 		cutOff.state = "unanswered"

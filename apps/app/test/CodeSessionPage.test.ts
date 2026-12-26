@@ -24,6 +24,7 @@ import {
 	MergePull,
 	PickCodeAsk,
 	turnsOf,
+	workedFor,
 } from "../src/CodeRun.ts"
 import { SendCode } from "../src/CodeSend.ts"
 import { MoveLeeway, PickAgentMode } from "../src/SessionLeeway.ts"
@@ -2627,6 +2628,41 @@ describe("a turn's calls", () => {
 		assert.deepStrictEqual(said("end_turn"), [])
 		assert.strictEqual(ends("something_new")?.state, "done")
 		assert.deepStrictEqual(said("something_new"), [])
+	})
+
+	it("says an answer that had ended was not stopped, when the stop came after it", () => {
+		const [turn, next] = turnsOf(
+			[
+				event(1, "user.message", "Count to three", null, null),
+				event(2, "session.status_running", "", null, null),
+				event(3, "agent.message", "One, two, three.", null, null),
+				event(4, "session.status_idle", "end_turn", null, null),
+				event(5, "user.interrupt", "", null, null),
+				event(6, "session.status_idle", "interrupted", null, null),
+				event(7, "user.message", "Thanks", null, null),
+				event(8, "session.status_idle", "end_turn", null, null),
+			],
+			null,
+		)
+		assert.deepStrictEqual([turn?.state, turn?.endSeq, next?.state], ["done", 4, "done"])
+	})
+
+	it("says a turn an agent on a computer calls cancelled was stopped", () => {
+		const [turn] = turnsOf(
+			[
+				event(1, "user.message", "Count to ninety", null, null),
+				event(2, "session.status_idle", "cancelled", null, null),
+			],
+			null,
+		)
+		assert.strictEqual(turn?.state, "stopped")
+	})
+
+	it("times a turn at work up to now, without what it waited on its person", () => {
+		const from = "2027-01-15T08:00:"
+		const turn = { startedAt: `${from}00Z`, lastAt: `${from}03Z`, endedAt: null, waited: 2000 }
+		const now = Date.parse(`${from}11Z`)
+		assert.deepStrictEqual([workedFor(turn, null), workedFor(turn, now)], [1000, 9000])
 	})
 
 	it("says a turn was stopped when its person stopped it, however the host says it ended", () => {

@@ -21,6 +21,7 @@ import {
 	CARRY_ON_NOTE,
 	isCarryOn,
 	WENT_OVER,
+	underWayAfter,
 } from "@kira/board/CarryOn"
 import type { Move } from "@kira/board/BotBackups"
 import { isList, isRecord } from "@kira/board/JsonValues"
@@ -2662,7 +2663,7 @@ export const makeCheckfu = (
 					const interrupted =
 						status !== undefined &&
 						before !== undefined &&
-						(before.type === "session.status_running" || restsOnAYes(before)) &&
+						underWayAfter(before.type, before.stop_reason?.type) === true &&
 						data.some(
 							(event) =>
 								event.type === "user.interrupt" && event.seq < status.seq && event.seq > before.seq,
