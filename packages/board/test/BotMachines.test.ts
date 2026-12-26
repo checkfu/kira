@@ -133,7 +133,7 @@ describe("where a bot runs", () => {
 		const board = setUp()
 		board.hosted.edit(MAX, { engine: ENGINE }, ada())
 		board.hosted.startChat({ id: CHAT, bot: MAX, text: "What is stuck?" }, ada())
-		const first = (chat: string) => board.hosted.chat(chat, ada())?.first
+		const first = (chat: string) => board.hosted.chat(chat)?.first
 		assert.strictEqual(first(CHAT), "What is stuck?")
 		board.hosted.failChat(CHAT, "No room", NINE + 1)
 		assert.strictEqual(first(CHAT), "What is stuck?")
