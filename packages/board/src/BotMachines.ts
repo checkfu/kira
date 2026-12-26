@@ -3,6 +3,7 @@ import { engineOf, machineRun } from "./BotEngine.ts"
 import type { BotEngine } from "./BotEngine.ts"
 import { USED_BY_OTHERS } from "./BotReach.ts"
 import { BotId } from "./Bots.ts"
+import { NEVER_BEGUN } from "./CodeFeed.ts"
 import type { AskOnMachine } from "./CodeFeed.ts"
 import { AskWhole, CodeEvent } from "./CodeFeed.ts"
 import { appliedOf } from "./HostedBotTypes.ts"
@@ -119,6 +120,17 @@ export const NO_FILES_THERE =
 /** How many of the newest events are read for what an agent asks. */
 const ASKS_READ = 200
 
+const NEVER_BEGAN = ["user.message", "session.error", "session.status_idle"]
+/** Whether these say only words that waited and were never read, each with an end of its own. */
+const neverBegun = (events: ReadonlyArray<CodeEvent>): boolean =>
+	events.length > 0 &&
+	events.length % NEVER_BEGAN.length === 0 &&
+	events.every(
+		({ type, kind }, at) =>
+			type === NEVER_BEGAN[at % NEVER_BEGAN.length] &&
+			(type !== "session.error" || kind === NEVER_BEGUN),
+	)
+
 export const makeBotMachines = (sql: Sql, beat: () => void) => {
 	const engine = (bot: string): BotEngine | null =>
 		engineOf(
@@ -192,10 +204,10 @@ export const makeBotMachines = (sql: Sql, beat: () => void) => {
 		)[0]
 
 	/**
-	 * Whether a conversation was put away with a turn at work that its machine has not said the end of:
-	 * it may still say that. Nothing of one put away at rest.
+	 * Whether a machine may still say this of a conversation put away: the end of the turn that was at
+	 * work then, or the words that waited and that its agent never read. No turn begins in one.
 	 */
-	const endsYet = (chat: string, machine: string): boolean => {
+	const lastSaid = (chat: string, machine: string, events: ReadonlyArray<CodeEvent>): boolean => {
 		const [stands] = rows(
 			sql,
 			Schema.Struct({ payload: Schema.fromJsonString(CodeEvent) }),
@@ -206,7 +218,7 @@ export const makeBotMachines = (sql: Sql, beat: () => void) => {
 			chat,
 			machine,
 		)
-		return stands !== undefined && !restsAt(stands.payload)
+		return stands !== undefined && (!restsAt(stands.payload) || neverBegun(events))
 	}
 
 	return {
@@ -424,7 +436,7 @@ export const makeBotMachines = (sql: Sql, beat: () => void) => {
 		said: (chat: string, machine: string, events: ReadonlyArray<CodeEvent>): void => {
 			// whole or not at all: the connector counts what is taken as kept, so what was cut from it would
 			// be lost, and a turn its person had left waiting may have begun there while it was away
-			if (open(chat, machine) === undefined && !endsYet(chat, machine)) {
+			if (open(chat, machine) === undefined && !lastSaid(chat, machine, events)) {
 				throw refusal("NotFound", "This bot does not run on this machine now.")
 			}
 			keepEvents(sql, chat, events)
