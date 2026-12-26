@@ -1,8 +1,10 @@
 import { refusal } from "@kira/board/Refused"
 import { Deferred, Effect, Schema } from "effect"
+import { Router } from "effect/ui"
 import { HtmlLocator } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { afterEach, assert, beforeEach, describe, it, vi } from "vitest"
+import { AppRoute } from "../src/routes.ts"
 import { appLayer, main, opened, seeded, standInBrowser } from "./boardApp.ts"
 import type { Held } from "./boardApp.ts"
 import { BEA } from "./world.ts"
@@ -139,6 +141,38 @@ describe("words sent and not yet confirmed", () => {
 		)
 		await reloads(board)
 		assert.deepStrictEqual(bodies(board), ["quokka"])
+	})
+
+	it("are sent on Back, with those that waited not in the box as well", async () => {
+		const board = seeded()
+		const history = Router.memoryHistory("/chat/c1")
+		await Effect.gen(function* () {
+			const page = yield* opened
+			yield* page.focus(box)
+			yield* page.type(box, "quokka")
+			yield* page.keydown(box, "Enter")
+			yield* page.type(box, "pangolin")
+			yield* page.keydown(box, "Enter")
+			yield* settled
+			yield* (yield* Router.Router).push(AppRoute.Projects())
+			yield* settled
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(appLayer("/chat/c1", { board, held: never, history })),
+			Effect.runPromise,
+		)
+		history.go(-1)
+		await Effect.gen(function* () {
+			const page = yield* opened
+			yield* settled
+			yield* settled
+			yield* page.expect(box).toHaveValue("")
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(appLayer("/chat/c1", { board, history })),
+			Effect.runPromise,
+		)
+		assert.deepStrictEqual(bodies(board), ["quokka", "pangolin"])
 	})
 
 	it("are not sent twice when the board took the first and its answer never came", async () => {
