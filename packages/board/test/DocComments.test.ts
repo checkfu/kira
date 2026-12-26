@@ -268,7 +268,7 @@ describe("comments on a doc", () => {
 					key(),
 				),
 			),
-			"NotFound",
+			"Archived",
 		)
 		// its notice is not shown while it is archived
 		assert.strictEqual(made.notices.inbox(BEN).entries.length, 0)
