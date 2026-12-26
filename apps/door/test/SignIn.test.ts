@@ -101,7 +101,7 @@ const setUp = (resource = "mcp", store = new MemoryStore()) => {
 	const heard: Array<Request> = []
 	/** Every ask to connect an app, and whether kira lets it. */
 	const connects: Array<Request> = []
-	const kira = { connects: true }
+	const kira = { connectStatus: 204 }
 	/** What kira answers each call from now on. */
 	const kiraAnswers = (next: () => Response) => {
 		answer = next
@@ -118,7 +118,7 @@ const setUp = (resource = "mcp", store = new MemoryStore()) => {
 				}
 				connects.push(request)
 				const read = Schema.is(ConnectRequest)(await request.clone().json())
-				return new Response(null, { status: read && kira.connects ? 204 : 403 })
+				return new Response(null, { status: read ? kira.connectStatus : 403 })
 			},
 		},
 		APP_URL: APP,
@@ -401,11 +401,21 @@ describe("a sign-in that ends in no", () => {
 
 	it("gives no code when kira would not connect the app", async () => {
 		const { kira, connects, begin, answered } = setUp()
-		kira.connects = false
+		kira.connectStatus = 403
 		const back = await answered((await begin()).sent, true)
 		assert.strictEqual(back.status, 403)
+		assert.include(await back.text(), "viewer")
 		assert.isFalse(back.headers.has("Location"))
 		assert.strictEqual(connects.length, 1)
+	})
+
+	it("asks a member to retry instead of blaming their role when the workspace is unavailable", async () => {
+		const { kira, begin, answered } = setUp()
+		kira.connectStatus = 500
+		const back = await answered((await begin()).sent, true)
+		assert.strictEqual(back.status, 503)
+		assert.isFalse(back.headers.has("Location"))
+		assert.notInclude(await back.text(), "viewer")
 	})
 
 	it("is refused at the start when it asks for an app's way in and a machine's at once", async () => {

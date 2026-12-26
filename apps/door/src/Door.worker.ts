@@ -400,10 +400,16 @@ const answered = async (request: Request, env: Env, auth: OAuthAuthorizationServ
 			}),
 		}),
 	)
-	if (!connected.ok) {
+	if (connected.status === 403) {
 		return page(
 			403,
-			"kira could not connect this app for you. A member of the workspace can connect one; a viewer can't.",
+			"kira could not connect this app for you. A member of the workspace can connect one. A viewer can't.",
+		)
+	}
+	if (!connected.ok) {
+		return page(
+			503,
+			"kira couldn't connect this app right now. Start sign-in again from your app in a few minutes.",
 		)
 	}
 	const { redirectTo } = await oauth.completeAuthorization({
