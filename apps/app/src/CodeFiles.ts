@@ -184,12 +184,18 @@ const entryWords = (entry: FolderEntry): string =>
 			? entry.name
 			: `${entry.name}, ${bytesWords(entry.size)}`
 
+const Source = Schema.Struct({
+	kind: SavedKind,
+	session: Schema.String,
+	rests: Schema.optional(Schema.Int),
+})
+const readFrom = ({ kind, session, rests }: typeof Source.Type) => ({ kind, id: session, rests })
+
 /** One page of one folder: its entries, which open or read, and Show more where another page follows. */
 const FolderPage = Html.component({
 	name: "FolderPage",
 	props: Schema.Struct({
-		kind: SavedKind,
-		session: Schema.String,
+		...Source.fields,
 		path: Schema.String,
 		page: Schema.NullOr(Schema.String),
 		/** the pages of this folder already shown, by their cursors */
@@ -203,8 +209,7 @@ const FolderPage = Html.component({
 		folder: {
 			query: FolderOf,
 			args: ({ props }) => ({
-				kind: props.kind,
-				id: props.session,
+				...readFrom(props),
 				path: props.path,
 				page: props.page,
 			}),
@@ -298,8 +303,7 @@ const FileViewEvents = UiSchema.TaggedEnum({ Edited: { file: FileText } })
 const FileView = Html.component({
 	name: "FileView",
 	props: Schema.Struct({
-		kind: SavedKind,
-		session: Schema.String,
+		...Source.fields,
 		path: Schema.String,
 		/** its person may change it from here */
 		edits: Schema.Boolean,
@@ -310,7 +314,7 @@ const FileView = Html.component({
 	queries: {
 		file: {
 			query: FileOf,
-			args: ({ props }) => ({ kind: props.kind, id: props.session, path: props.path }),
+			args: ({ props }) => ({ ...readFrom(props), path: props.path }),
 		},
 	},
 }).make({
@@ -362,14 +366,14 @@ const SearchEvents = UiSchema.TaggedEnum({ Opened: { path: Schema.String } })
 /** The lines of the saved files that hold the text asked for: each opens its file. */
 const SearchResults = Html.component({
 	name: "SearchResults",
-	props: Schema.Struct({ kind: SavedKind, session: Schema.String, query: Schema.String }),
+	props: Schema.Struct({ ...Source.fields, query: Schema.String }),
 	model: Schema.Struct({}),
 	message: SearchResultsMessage,
 	events: SearchEvents,
 	queries: {
 		found: {
 			query: FoundIn,
-			args: ({ props }) => ({ kind: props.kind, id: props.session, query: props.query }),
+			args: ({ props }) => ({ ...readFrom(props), query: props.query }),
 		},
 	},
 }).make({
@@ -437,8 +441,7 @@ const PanelMessage = UiSchema.TaggedEnum({
 export const FilesPanel = Html.component({
 	name: "FilesPanel",
 	props: Schema.Struct({
-		kind: SavedKind,
-		session: Schema.String,
+		...Source.fields,
 		/** its person may change a file from here; nobody may when left out */
 		edits: Schema.optional(Schema.Boolean),
 	}),
@@ -462,7 +465,7 @@ export const FilesPanel = Html.component({
 		// its top folder, which the first page reads too: whether this agent service has these reads
 		top: {
 			query: FolderOf,
-			args: ({ props }) => ({ kind: props.kind, id: props.session, path: "/", page: null }),
+			args: ({ props }) => ({ ...readFrom(props), path: "/", page: null }),
 		},
 	},
 }).make({
@@ -492,6 +495,7 @@ export const FilesPanel = Html.component({
 		}),
 	view: (h, model) => {
 		const { kind, session } = h.props
+		const source = { kind, session, rests: h.props.rests }
 		const refused = Option.map(AsyncResult.error(h.queries.top), refusalWords)
 		const unreadable =
 			Option.isSome(refused) && (kind === "machine" || refused.value === OLDER_HOST)
@@ -500,8 +504,7 @@ export const FilesPanel = Html.component({
 			FolderPage(h, {
 				key: `page:${model.path}:${cursor ?? "first"}`,
 				props: {
-					kind,
-					session,
+					...source,
 					path: model.path,
 					page: cursor,
 					shown: model.pages,
@@ -543,7 +546,7 @@ export const FilesPanel = Html.component({
 			model.searched !== null
 				? SearchResults(h, {
 						key: `found:${model.searched}`,
-						props: { kind, session, query: model.searched },
+						props: { ...source, query: model.searched },
 						onEmit: ({ path }) => PanelMessage.OpenedFile({ path }),
 					})
 				: h.div.attrs(sx(styles.panel)).children(
@@ -559,7 +562,7 @@ export const FilesPanel = Html.component({
 							? model.editing === null
 								? FileView(h, {
 										key: `file:${model.file}`,
-										props: { kind, session, path: model.file, edits: h.props.edits === true },
+										props: { ...source, path: model.file, edits: h.props.edits === true },
 										onEmit: { Edited: ({ file }) => PanelMessage.ClickedEdit({ file }) },
 									})
 								: FileEditor(h, {

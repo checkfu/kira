@@ -38,11 +38,13 @@ const folderSchemas = UiHttpApi.schemas({ api: CodeApi, group: "saved", endpoint
 const fileSchemas = UiHttpApi.schemas({ api: CodeApi, group: "saved", endpoint: "file" })
 const searchSchemas = UiHttpApi.schemas({ api: CodeApi, group: "saved", endpoint: "search" })
 
+/** Each completed turn can replace the files even while the same path stays open. */
+const source = { kind: SavedKind, id: Schema.String, rests: Schema.optional(Schema.Int) }
+
 /** One page of a folder of a session's saved files. */
 export class FolderOf extends Query.Service<FolderOf>()("kira/FolderOf", {
 	args: {
-		kind: SavedKind,
-		id: Schema.String,
+		...source,
 		path: Schema.String,
 		page: Schema.NullOr(Schema.String),
 	},
@@ -67,7 +69,7 @@ export class FolderOf extends Query.Service<FolderOf>()("kira/FolderOf", {
 
 /** One file of a session's saved files, to read. */
 export class FileOf extends Query.Service<FileOf>()("kira/FileOf", {
-	args: { kind: SavedKind, id: Schema.String, path: Schema.String },
+	args: { ...source, path: Schema.String },
 	success: fileSchemas.success,
 	error: fileSchemas.error,
 	staleTime: "30 seconds",
@@ -88,7 +90,7 @@ export class FileOf extends Query.Service<FileOf>()("kira/FileOf", {
 
 /** The lines of a session's saved files that hold some text. */
 export class FoundIn extends Query.Service<FoundIn>()("kira/FoundIn", {
-	args: { kind: SavedKind, id: Schema.String, query: Schema.String },
+	args: { ...source, query: Schema.String },
 	success: searchSchemas.success,
 	error: searchSchemas.error,
 	staleTime: "30 seconds",
@@ -107,6 +109,8 @@ export class FoundIn extends Query.Service<FoundIn>()("kira/FoundIn", {
 	)
 }
 
+export const fileReads = [FileOf, FolderOf, FoundIn] as const
+
 /**
  * Saves a file its person changed, over the version they began from: where that is not what is there
  * any more, nothing is written and the answer is what is.
@@ -115,7 +119,7 @@ export class SaveFile extends AppCommand.Service<SaveFile>()("kira/SaveFile", {
 	args: { id: Schema.String, path: Schema.String, was: FileVersion, text: Schema.String },
 	success: FileSaved,
 	error: Schema.String,
-	invalidates: () => [FileOf, FolderOf, FoundIn],
+	invalidates: () => fileReads,
 }) {
 	static readonly layer = this.toLayer(
 		Effect.map(

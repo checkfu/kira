@@ -394,10 +394,17 @@ const STEPS: ReadonlyArray<Step> = [
 		name: "Allow once changes the file, and only in the session's own copy",
 		walk: async (here) => {
 			const { page, computer } = here
+			const files = page.getByRole("button", { name: "Files", exact: true })
+			await files.click()
+			await page.getByRole("button", { name: /^note\.txt,/u }).click()
+			const text = page.getByLabel("The text of /note.txt")
+			await seen(text.filter({ hasText: "red" }))
 			await tell(page, "Change note.txt to blue.")
 			await press(here, "note.txt", "Allow once")
 			holds(here, "note.txt", "blue", "After Allow once")
 			await seen(page.getByText("I changed note.txt."))
+			await seen(text.filter({ hasText: "blue" }))
+			await files.click()
 			const own = readFileSync(join(computer.repository, "note.txt"), "utf8").trim()
 			must(own === "red", `Its person's own note.txt says "${own}"`)
 		},

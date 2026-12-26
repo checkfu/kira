@@ -12,6 +12,7 @@ import { CodeApi } from "@kira/wire/CodeApi"
 import { AppCommand } from "./AppCommand.ts"
 import { CodeClient } from "./CodeClient.ts"
 import { call, HostWork } from "./CodeRun.ts"
+import { fileReads } from "./SavedFiles.ts"
 import { SessionTurns, TurnWork } from "./CodeTurns.ts"
 import { WorkFiles } from "./CodeWork.ts"
 import { CodeGet } from "./kira/Code.ts"
@@ -47,7 +48,7 @@ export class PutFilesBack extends AppCommand.Service<PutFilesBack>()("kira/PutFi
 	},
 	success: FilesBackDone,
 	error: Schema.String,
-	invalidates: () => [CodeGet, HostWork, SessionTurns, TurnWork],
+	invalidates: () => [CodeGet, HostWork, SessionTurns, TurnWork, ...fileReads],
 }) {
 	static readonly layer = this.toLayer(
 		Effect.gen(function* () {
@@ -77,7 +78,7 @@ export class UndoFilesBack extends AppCommand.Service<UndoFilesBack>()("kira/Und
 	args: { id: Schema.String },
 	success: FilesBackDone,
 	error: Schema.String,
-	invalidates: () => [CodeGet, HostWork, SessionTurns, TurnWork],
+	invalidates: () => [CodeGet, HostWork, SessionTurns, TurnWork, ...fileReads],
 }) {
 	static readonly layer = this.toLayer(
 		Effect.gen(function* () {
