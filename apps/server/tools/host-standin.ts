@@ -12,6 +12,7 @@
 //   keep: <name> <text> it keeps a file of that name between its conversations
 //   question: it asks its person a question with choices, and says what they answered
 //   limit: the service ends its turn at the most tool calls, and each turn after it, until it is told "enough"
+//   down: its model gives out, while it is the first model; "down: all" and every model does
 //   long: it writes a long reply, streamed in pieces over a few seconds
 //   door: <tool> <json> it calls that tool of kira's door: for real, with the bot's own key, once it was
 //         told where the door is (POST /standin/door {"url": "http://localhost:1337/bot/mcp"}); else as a held custom tool
@@ -285,6 +286,18 @@ const answer = async (session: Session, text: string): Promise<void> => {
 			error: {
 				type: "tool_limit",
 				message: "The harness reached its tool call limit.",
+				retry_status: { type: "exhausted" },
+			},
+		})
+		resting(session, { type: "retries_exhausted" })
+		return
+	}
+	if (/down: all/iu.test(text) || (/down:/iu.test(text) && session.model === FIRST_MODEL)) {
+		log(session, {
+			type: "session.error",
+			error: {
+				type: "model_overloaded_error",
+				message: "Standin returned 529: Overloaded",
 				retry_status: { type: "exhausted" },
 			},
 		})

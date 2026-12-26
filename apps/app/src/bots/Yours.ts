@@ -519,11 +519,11 @@ const YoursShown = Html.component({
 									: NO_HOST,
 						),
 				yours,
+				// the bots teammates share, ready to chat with, so before those to copy
+				Browse(h, { key: "browse", props: {} }),
 				// what teammates offer to copy: nothing where there is no host to make a copy on
 				canMake && Templates(h, { key: "templates", props: {} }),
 				canMake && Bring(h, { key: "bring", props: {} }),
-				// the bots teammates share, each with what it is for
-				Browse(h, { key: "browse", props: {} }),
 				RetiredBots(h, { key: "retired", props: {} }),
 			),
 		)
