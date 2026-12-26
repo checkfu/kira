@@ -27,6 +27,7 @@ import {
 import { MachineSetupOf, planWords } from "../MachineSetup.ts"
 import { codeMachinesHref } from "../routes.ts"
 import { part as settings } from "../settings/parts.ts"
+import { namedApart } from "../MachineNames.ts"
 import { stillOpen } from "../StillOpen.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { FormField, Select } from "../ui/uicontext/components/FormControls.ts"
@@ -315,7 +316,7 @@ export const BotRunsOn = Html.component({
 								.key("service")
 								.attrs({ value: SERVICE, selected: picked === SERVICE ? "" : undefined })
 								.children("The agent service"),
-							mine.map((each) =>
+							namedApart(mine).map((each) =>
 								h.option
 									.key(each.id)
 									.attrs({

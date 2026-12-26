@@ -1,6 +1,6 @@
 import { repoFrom, repoName } from "@kira/board/Projects"
 import { Effect, Option, Schema } from "effect"
-import { Command, Head, Router, UiSchema } from "effect/ui"
+import { Command, Component, Head, Mount, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { CreateProject, failureText, CodeProjects } from "./Kira.ts"
 import { CheckRepo, RepoSeen } from "./RepoCheck.ts"
@@ -71,6 +71,18 @@ const styles = stylex.create({
 		paddingBlockStart: space.sm,
 	},
 })
+
+/**
+ * The one field of the page has the caret as the page opens. Not on a touch screen, where the
+ * keyboard would come up over the page.
+ */
+export const TakesCaret = Mount.make("NewCodeProject.TakesCaret", {}, (node: HTMLInputElement) =>
+	Effect.sync(() => {
+		if (node.ownerDocument.defaultView?.matchMedia("(pointer: coarse)").matches !== true) {
+			node.focus({ preventScroll: true })
+		}
+	}).pipe(Effect.as(Component.noop)),
+)
 
 export const NewCodeProject = Html.component({
 	name: "NewCodeProject",
@@ -170,6 +182,7 @@ export const NewCodeProject = Html.component({
 					.children(
 						h.div.attrs(sx(styles.row)).children(
 							h.input
+								.onMount(TakesCaret())
 								.attrs({
 									type: "text",
 									name: "repo",

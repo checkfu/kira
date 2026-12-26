@@ -1,5 +1,5 @@
 import { keepWith, noteOf } from "./SentWith.ts"
-import { shortModel } from "./CarryOn.ts"
+import { modelName } from "./CarryOn.ts"
 import { SEND_GIVE_UP, runIdOf, runMessage } from "./ConversationRuns.ts"
 import { shortOf, timeOf } from "./BotTasks.ts"
 import { any, rows } from "./Sql.ts"
@@ -255,7 +255,7 @@ export const makeAutomations = (
 					keepWith(sql, chat, {
 						kira: noteOf(
 							"automation",
-							`Automation: ${title}${step.model === null ? "" : `, on ${shortModel(step.model)}`}`,
+							`Automation: ${title}${step.model === null ? "" : `, on ${modelName(step.model)}`}`,
 						),
 					})
 					if (there) {

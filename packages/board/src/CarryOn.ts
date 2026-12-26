@@ -30,10 +30,18 @@ export const WENT_OVER =
 
 /** What a conversation shows in its place: which model gave out, and which answers now. */
 export const backupNote = ({ was, model }: { readonly was: string; readonly model: string }) =>
-	noteOf("backup", `${shortModel(was)} didn't answer. On ${shortModel(model)} for an hour`)
+	noteOf("backup", `${modelName(was)} didn't answer. On ${modelName(model)} for an hour`)
 
-/** A model's own name, without the provider or route it is reached by. */
-export const shortModel = (id: string): string => id.split("/").at(-1) ?? id
+/** A model's own name in words, without the provider or route it is reached by: "GPT-5.5", "Model 2". */
+export const modelName = (id: string): string => {
+	const words = (id.split("/").at(-1) ?? id)
+		.replaceAll(/(\d)-(\d)/gu, "$1.$2")
+		.split("-")
+		.map((word) => (word === "gpt" ? "GPT" : word.charAt(0).toUpperCase() + word.slice(1)))
+	return words[0] === "GPT" && words[1] !== undefined
+		? [`GPT-${words[1]}`, ...words.slice(2)].join(" ")
+		: words.join(" ")
+}
 
 /**
  * Whether a message was kira's carrying on, on the same model or a backup, not a person's: by its

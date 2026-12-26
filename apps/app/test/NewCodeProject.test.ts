@@ -5,7 +5,7 @@ import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { afterEach, assert, describe, it, vi } from "vitest"
-import { NewCodeProject } from "../src/NewCodeProject.ts"
+import { NewCodeProject, TakesCaret } from "../src/NewCodeProject.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import { BEA, StageMessage, world } from "./world.ts"
@@ -55,7 +55,7 @@ describe("a new project from a repository address", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
-	it("Enter on an empty field says what to paste, not nothing", async () => {
+	it("opens with the caret in its field, and Enter there says what to paste, not nothing", async () => {
 		const { layer } = world()
 		const Stage = Html.component({
 			name: "Stage",
@@ -72,6 +72,11 @@ describe("a new project from a repository address", () => {
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage, {})
+			// the caret is in its one field as the page opens
+			yield* page.expectMount(
+				HtmlLocator.role("textbox", { name: "Repository address" }),
+				TakesCaret(),
+			)
 			yield* page.submit(HtmlLocator.role("form", { name: "New project" }))
 			yield* page.expect(Locator.text("Paste the repository's address first.")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
