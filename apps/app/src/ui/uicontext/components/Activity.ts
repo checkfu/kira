@@ -310,7 +310,12 @@ export const Activity = /* @__PURE__ */ Html.component({
 		const props = h.props
 		if (props.loading === true) {
 			return h.div
-				.attrs({ "aria-busy": "true", "aria-label": props.label, ...sx(styles.root) })
+				.attrs({
+					role: "status",
+					"aria-busy": "true",
+					"aria-label": props.label,
+					...sx(styles.root),
+				})
 				.children(...[0, 1, 2].map((i) => h.div.key(String(i)).attrs(sx(styles.skeleton))))
 		}
 		const compact = props.presentation === "compact"
