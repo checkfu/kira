@@ -334,7 +334,12 @@ const setUp = (
 				)
 			}),
 	}
-	const made = makeCodeRoutes(board, withLeeway(board, checkfu), Effect.void, () =>
+	// what carries a session on is a clock's, not a route's: CodeStandings.test
+	const guarded = withLeeway(board, {
+		...checkfu,
+		carryOn: () => Effect.die("no turn is carried on here"),
+	})
+	const made = makeCodeRoutes(board, guarded, Effect.void, () =>
 		Effect.suspend(() =>
 			host.fails
 				? Effect.fail(new SourceError({ why: "GitHub couldn't be read." }))
