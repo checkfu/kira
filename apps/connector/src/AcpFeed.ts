@@ -6,11 +6,10 @@ import {
 	CodeChange,
 	CodeEvent,
 	cutSaying,
-	NEVER_BEGUN,
 	PLAN_LIMIT,
 	PLAN_TOOL,
 } from "@kira/wire/MachineApi"
-import type { ContextUse, TurnTokens } from "@kira/wire/MachineApi"
+import type { ContextUse, NEVER_BEGUN, TurnTokens } from "@kira/wire/MachineApi"
 import * as Schema from "effect/Schema"
 import { secretsIn, withoutKeys, withoutSecrets, withoutThese } from "./Secrets.ts"
 import type { PermissionAsk, Replayed, Update } from "./Acp.ts"
