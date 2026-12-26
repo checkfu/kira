@@ -10,6 +10,7 @@ import type { Scene } from "./scene.ts"
 /** The designs whose pictures are kept and compared. */
 export const DESIGNS = {
 	"design-basic": designs.basic,
+	"design-states": designs.states,
 	"design-placed": designs.placed,
 	"design-looks": designs.looks,
 	"design-grid": designs.grid,
