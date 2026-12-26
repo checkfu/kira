@@ -1406,6 +1406,7 @@ describe("a bot following a coding session it started", () => {
 				startedAt: MONDAY_8 + HOUR,
 				paused: false,
 				over: false,
+				putAway: false,
 			},
 		])
 		b.tasks.told(
