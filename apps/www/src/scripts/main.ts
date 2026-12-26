@@ -96,13 +96,16 @@ const flashKira = (): void => {
 
 const suiteItems = [...document.querySelectorAll<HTMLButtonElement>("[data-suite-id]")]
 
+const horizontal = window.matchMedia("(max-width: 960px)")
+
 const syncSuiteRail = (route: string, scrollTab = false): void => {
 	const toolId = routeToToolId(route)
 	for (const item of suiteItems) {
 		const active = item.dataset.suiteId === toolId
 		item.classList.toggle("active", active)
 		item.setAttribute("aria-selected", active ? "true" : "false")
-		if (active && scrollTab && window.matchMedia("(max-width: 960px)").matches) {
+		item.tabIndex = active ? 0 : -1
+		if (active && scrollTab && horizontal.matches) {
 			item.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" })
 		}
 	}
@@ -116,6 +119,11 @@ const activateSuiteItem = (button: HTMLButtonElement): void => {
 }
 
 const initSuiteRail = (): void => {
+	const tabs = document.querySelector(".suite-list")
+	const orient = () =>
+		tabs?.setAttribute("aria-orientation", horizontal.matches ? "horizontal" : "vertical")
+	orient()
+	horizontal.addEventListener("change", orient)
 	suiteItems.forEach((button, index) => {
 		button.addEventListener("click", () => activateSuiteItem(button))
 		button.addEventListener("keydown", (event) => {
