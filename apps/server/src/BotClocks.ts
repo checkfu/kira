@@ -619,12 +619,21 @@ const botClocksOf = (
 				return Effect.forEach(
 					chats,
 					(chat) =>
-						(halts(chat)
-							? // its bot is paused or gone or no longer theirs to use, or they put it away or do no work here now.
-								// Not asked first: what they sent a moment ago may not have begun
-								Effect.andThen(checkfu.interrupt(chat.run), checkfu.latest(chat.run))
-							: checkfu.latest(chat.run)
-						).pipe(
+						checkfu.latest(chat.run).pipe(
+							// its bot is paused or gone or no longer theirs to use, or they put it away or do no work
+							// here now. One at rest is not stopped: its answer would read as cut short
+							Effect.flatMap((turn) =>
+								!halts(chat) || turn.turn === "ended"
+									? Effect.succeed(turn)
+									: turn.turn === "working" || turn.asks
+										? Effect.andThen(checkfu.interrupt(chat.run), checkfu.latest(chat.run))
+										: // what they sent a moment ago may not have begun: it is looked at once more
+											Effect.succeed(
+												now - chat.movedAt < ASK_EVERY
+													? { ...turn, turn: "working" as const }
+													: turn,
+											),
+							),
 							Effect.tap(() => Effect.sync(() => board.hostSilence.answered(chat.chat, now))),
 							// a turn the host ended at its cap is carried on, unless it was stopped here
 							Effect.flatMap((turn) =>
