@@ -24,6 +24,7 @@ const tools = [
 							class={`suite-item${idx === 0 ? " active" : ""}`}
 							data-suite-id={tool.id}
 							data-suite-route={tool.route}
+							tabindex={idx === 0 ? 0 : -1}
 							aria-selected={idx === 0 ? "true" : "false"}
 						>
 							{tool.label}
