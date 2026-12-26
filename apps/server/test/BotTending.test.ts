@@ -390,7 +390,7 @@ describe("tending bots that live in kira", () => {
 				})
 			assert.isNull((yield* asks(1, "house/fast"))?.failure)
 			assert.strictEqual(started.at(-1)?.model, "house/fast")
-			assert.strictEqual(started.at(-1)?.sent?.kira?.line, "Automation: Daily, on fast")
+			assert.strictEqual(started.at(-1)?.sent?.kira?.line, "Automation: Daily, on Fast")
 			yield* asks(2, null)
 			assert.isUndefined(started.at(-1)?.model)
 			assert.lengthOf(started, 2)
