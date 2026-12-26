@@ -21,6 +21,7 @@ const Asked = UiSchema.TaggedEnum({
 	Sent: { request: Schema.String },
 	Answered: { refusal: Schema.NullOr(Schema.String) },
 	Landed: {},
+	Handed: { name: Schema.String },
 })
 
 /** A session: it sends what its box sends, answers when pressed, and shows what arrived in it. */
@@ -32,10 +33,11 @@ const Stage = Html.component({
 		outcome: Schema.NullOr(Outcome),
 		landed: Schema.Boolean,
 		sends: Schema.Finite,
+		handed: Schema.NullOr(Schema.String),
 	}),
 	message: Asked,
 }).make({
-	init: () => ({ request: "", outcome: null, landed: false, sends: 0 }),
+	init: () => ({ request: "", outcome: null, landed: false, sends: 0, handed: null }),
 	update: ($, message) =>
 		Asked.match(message, {
 			Sent: ({ request }) =>
@@ -45,6 +47,7 @@ const Stage = Html.component({
 					outcome: refusal === null ? accepted($.model.request) : refused($.model.request, refusal),
 				}),
 			Landed: () => $.evolve({ landed: true }),
+			Handed: ({ name }) => $.evolve({ handed: name }),
 		}),
 	view: (h, model) =>
 		h.div.children(
@@ -55,6 +58,11 @@ const Stage = Html.component({
 					label: "Message the agent",
 					outcome: model.outcome,
 					draftKey: "me:code:1",
+					attachments: true,
+					handed:
+						model.handed === null
+							? null
+							: { id: model.handed, file: new File(["x"], model.handed, { type: "text/plain" }) },
 					arrived: [...h.props.before, ...(model.landed ? ["first words"] : [])],
 				},
 				onEmit: (event) =>
@@ -69,6 +77,13 @@ const Stage = Html.component({
 				.on("click", Asked.Answered({ refusal: "Its machine did not answer." }))
 				.children("Answer: refused"),
 			h.button.attrs({ type: "button" }).on("click", Asked.Landed()).children("It arrives"),
+			...["first.txt", "later.txt"].map((name) =>
+				h.button
+					.key(name)
+					.attrs({ type: "button" })
+					.on("click", Asked.Handed({ name }))
+					.children(`Hand it ${name}`),
+			),
 		),
 })
 
@@ -168,6 +183,22 @@ describe("a message that is slow on its way", () => {
 			}),
 		))
 
+	it("takes its own file with it, and leaves one attached since", () =>
+		life([], (page) =>
+			Effect.gen(function* () {
+				const removes = (name: string) => press(`Remove ${name}`)
+				yield* page.click(press("Hand it first.txt"))
+				yield* sends(page)
+				yield* page.click(press("Answer: refused"))
+				yield* page.expect(removes("first.txt")).toExist()
+				yield* page.click(press("Hand it later.txt"))
+				yield* page.click(press("It arrives"))
+				yield* page.expect(box).toHaveValue("")
+				yield* page.expect(removes("first.txt")).toBeAbsent()
+				yield* page.expect(removes("later.txt")).toExist()
+			}),
+		))
+
 	it("stays in the box when its person has changed it since", () =>
 		life([], (page) =>
 			Effect.gen(function* () {
@@ -215,6 +246,50 @@ describe("a reload while a message is on its way", () => {
 	it("keeps the offer when the same words had been said before", async () => {
 		await life(["first words"], sends)
 		await life(["first words"], (page) => Effect.andThen(wait(50), page.expect(offer).toExist()))
+	})
+
+	it("keeps the offer while something new is sent, and that one too if it is lost as well", async () => {
+		await life([], sends)
+		await life([], (page) =>
+			Effect.gen(function* () {
+				yield* wait(50)
+				yield* page.type(box, "second words")
+				yield* page.keydown(box, "Enter")
+				yield* page.expect(offer).toExist()
+			}),
+		)
+		await life([], (page) =>
+			Effect.gen(function* () {
+				yield* wait(50)
+				yield* page.expect(words).toExist()
+				yield* page.expect(Locator.text("second words")).toExist()
+				// the first arrives after all: the second is still nobody else's
+				yield* page.click(press("It arrives"))
+				yield* page.expect(words).toBeAbsent()
+				yield* page.click(offer)
+				yield* page.expect(box).toHaveValue("second words")
+			}),
+		)
+	})
+
+	it("keeps both when an offer is put back while the next is on its way", async () => {
+		await life([], sends)
+		await life([], (page) =>
+			Effect.gen(function* () {
+				yield* wait(50)
+				yield* page.type(box, "second words")
+				yield* page.keydown(box, "Enter")
+				yield* page.click(offer)
+				yield* page.expect(box).toHaveValue("first words")
+			}),
+		)
+		await life([], (page) =>
+			Effect.gen(function* () {
+				yield* wait(50)
+				yield* page.expect(box).toHaveValue("first words")
+				yield* page.expect(Locator.text("second words")).toExist()
+			}),
+		)
 	})
 
 	it("offers nothing once it was taken", async () => {

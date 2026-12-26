@@ -2969,9 +2969,9 @@ export const CodeSessionPage = Html.component({
 								given: model.given,
 								handed: model.handed,
 								recall: theirWords,
-								// what its person sent last, and what waits: a computer's agent does not know a
+								// what its person sent, and what waits: a computer's agent does not know a
 								// message it is sent twice for one
-								arrived: [...theirWords.slice(0, 1), ...waitingWords],
+								arrived: [...theirWords, ...waitingWords],
 								dictation: true,
 								...keptAs(h.queries.me, `code:${h.props.id}`),
 								placeholder: starting

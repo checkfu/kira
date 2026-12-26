@@ -162,7 +162,7 @@ describe("words sent and not yet confirmed", () => {
 		await reloads(board)
 		assert.deepStrictEqual(bodies(board), ["wombat"])
 	})
-	it("replaces a review offer by sending a new message", async () => {
+	it("keeps an offer while a new message is sent, until it is discarded", async () => {
 		const board = seeded()
 		kept.set(key, encode({ text: '{"_tag":"Offered","words":"declined","why":"Not taken"}' }))
 		await Effect.gen(function* () {
@@ -173,6 +173,9 @@ describe("words sent and not yet confirmed", () => {
 			yield* page.type(box, "replacement")
 			yield* page.keydown(box, "Enter")
 			yield* settled
+			assert.include(kept.get(key), "declined")
+			yield* page.click(HtmlLocator.role("button", { name: "Discard" }))
+			yield* page.expect(HtmlLocator.role("button", { name: "Put it back" })).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(appLayer("/chat/c1", { board })), Effect.runPromise)
 		assert.isFalse(kept.has(key))
 		assert.deepStrictEqual(bodies(board), ["replacement"])
