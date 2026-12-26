@@ -439,6 +439,12 @@ export const lacksWords = ({ browser, pages }: HostLacks): string | null => {
 const ARCHIVE_MEANS =
 	"It leaves your lists. A link to it still opens it, and it can be restored there. What the bot did in kira stays, and can still be put back from history."
 
+/**
+ * SEEN: reset or archived in the middle of long work, a bot carried on by itself ten times more, at
+ * its person's cost and out of their sight.
+ */
+const GOES_ON = "It is working now, and goes on with that: to end it, stop it first."
+
 /** What the header's button for a call says. */
 const callButton = (calling: boolean): string => (calling ? "End call" : "Call")
 
@@ -1668,7 +1674,7 @@ const BotChatShown = Html.component({
 					key: "archive-chat",
 					open: true,
 					title: chat?.main === true ? "Start this conversation afresh?" : "Archive this chat?",
-					description: chat?.main === true ? RESET_MEANS : ARCHIVE_MEANS,
+					description: `${chat?.main === true ? RESET_MEANS : ARCHIVE_MEANS}${chat?.standing === "working" ? ` ${GOES_ON}` : ""}`,
 					confirmLabel: chat?.main === true ? "Reset" : "Archive",
 					confirmDisabled: model.archiving._tag === "Pending",
 					onCancel: ChatMessage.CanceledArchive(),

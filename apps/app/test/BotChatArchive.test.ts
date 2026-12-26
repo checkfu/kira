@@ -131,6 +131,29 @@ describe("a chat archived from its page", () => {
 		})
 	})
 
+	it("says that work in hand goes on, only while there is some", () => {
+		const goesOn = /It is working now, and goes on with that/u
+		for (const main of [false, true]) {
+			const asks = main
+				? HtmlLocator.role("dialog", { name: "Start this conversation afresh?" })
+				: question
+			const { chat } = made(false, main)
+			play(
+				false,
+				(s) => {
+					s.childEmit(Menu, "chat-more", pick("archive"))
+						.expectMount(DialogFrame({}))
+						.expect(asks)
+						.toHaveText(/^(?!.*goes on with that)/su)
+						.loaded("chat", chat && { ...chat, standing: "working" })
+						.expect(asks)
+						.toHaveText(goesOn)
+				},
+				main,
+			)
+		}
+	})
+
 	it("archived, leaves the person on its bot's page", () => {
 		const { chat } = made(false)
 		play(false, (s) => {
