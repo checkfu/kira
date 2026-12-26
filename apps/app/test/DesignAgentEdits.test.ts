@@ -70,3 +70,16 @@ it("compares expanded frames with aliases, additions and removals", () => {
 	)
 	assert.isEmpty(frameChanges(before, before).frames)
 })
+
+it("compares a renamed frame under the name it had on each side", () => {
+	const { board } = seeded()
+	const before = board.designs.canvas("f")
+	const card = before.layers.get("card")
+	if (!card) {
+		throw new Error("Missing card")
+	}
+	const layers = new Map(before.layers).set(card.id, { ...card, name: "Draft 300" })
+	assert.deepStrictEqual(frameChanges(before, { ...before, layers }).frames, [
+		{ id: "card", renamedFrom: "Card", name: "Draft 300", change: "Changed" },
+	])
+})

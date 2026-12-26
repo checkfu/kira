@@ -79,12 +79,12 @@ export const Compare = Html.component({
 	view: (h, { pair, list, index, loading, images, reason }) => {
 		const frame = list?.frames[index]
 		const count = list?.frames.length ?? 0
-		const side = (label: string, src: string | null) =>
+		const side = (label: string, name: string, src: string | null) =>
 			h.div.children(
 				h.h3.children(label),
 				src === null
 					? "No frame"
-					: h.img.attrs({ src, alt: label + " · " + frame?.name, ...sx(styles.image) }),
+					: h.img.attrs({ src, alt: label + " · " + name, ...sx(styles.image) }),
 			)
 		return Dialog(h, {
 			key: "comparison",
@@ -110,7 +110,9 @@ export const Compare = Html.component({
 									h.h3
 										.attrs({ "aria-live": "polite" })
 										.children(
-											index + 1 + " of " + count + " · " + frame.name + " · " + frame.change,
+											index + 1 + " of " + count + " · ",
+											frame.renamedFrom !== null && frame.renamedFrom + " → ",
+											frame.name + " · " + frame.change,
 										),
 									loading
 										? "Drawing frames…"
@@ -118,7 +120,10 @@ export const Compare = Html.component({
 											? "Incomplete comparison. A frame, image or font couldn’t be rendered."
 											: h.div
 													.attrs(sx(styles.sides))
-													.children(side("Before", images.before), side("After", images.after)),
+													.children(
+														side("Before", frame.renamedFrom ?? frame.name, images.before),
+														side("After", frame.name, images.after),
+													),
 								),
 				),
 			),
