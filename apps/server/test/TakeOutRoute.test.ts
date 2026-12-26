@@ -1,6 +1,6 @@
 import { makeBoard } from "@kira/board/Board"
 import { ACTOR_HEADER } from "@kira/board/Handlers"
-import { TrackerDocument, TrackerRow } from "@kira/board/TrackerImport"
+import { TrackerDocument, TrackerRow, TrackerTable } from "@kira/board/TrackerImport"
 import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
@@ -142,6 +142,45 @@ describe("the docs taken out", () => {
 })
 
 describe("the whole workspace taken out", () => {
+	it.effect("keeps docs and tables whose names differ only by _all, with links to each", () =>
+		Effect.gen(function* () {
+			const made = workspace()
+			doc(made, "p", "Plan", "[next](/doc/q) [all](/table/b)")
+			doc(made, "q", "Plan_all", "[first](/doc/p) [some](/table/a)")
+			for (const [id, title] of [
+				["a", "Tasks"],
+				["b", "Tasks_all"],
+			] as const) {
+				made.board.tables.create({ id, title }, at(ADA, 5), `k-${id}`)
+			}
+			const { bytes } = yield* made.files(ADA, "everything")
+			const items = (yield* everyPage(
+				workspaceSource(uploadOf(bytes).held)("up"),
+				"documents",
+			)).flat()
+			const pages = items.filter(Schema.is(TrackerDocument))
+			const tables = items.filter(Schema.is(TrackerTable))
+			assert.sameMembers(
+				pages.map(({ title }) => title),
+				["Plan", "Plan_all"],
+			)
+			assert.sameMembers(
+				tables.map(({ title }) => title),
+				["Issues", "Tasks", "Tasks_all"],
+			)
+			const page = (title: string) => pages.find((each) => each.title === title)
+			const table = (title: string) => tables.find((each) => each.title === title)
+			assert.strictEqual(
+				page("Plan")?.content,
+				`[next](/doc/workspace:${page("Plan_all")?.id}) [all](/table/workspace:${table("Tasks_all")?.id})`,
+			)
+			assert.strictEqual(
+				page("Plan_all")?.content,
+				`[first](/doc/workspace:${page("Plan")?.id}) [some](/table/workspace:${table("Tasks")?.id})`,
+			)
+		}),
+	)
+
 	it.effect("has issues and tables as sheets, and each channel with its replies in order", () =>
 		Effect.gen(function* () {
 			const made = workspace()

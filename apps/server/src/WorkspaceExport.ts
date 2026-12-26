@@ -45,7 +45,11 @@ export const hashOf = (text: string) => {
 }
 
 /** A file's path without its extension: the folder its children are in has the same name. */
-const stemOf = (path: string) => path.replace(/\.(md|csv)$/iu, "").replace(/_all$/u, "")
+const stemOf = (path: string) => {
+	const stem = path.replace(/\.(md|csv)$/iu, "")
+	// Only an identified table's full sheet has a suffix. A doc or a table can be named Plan_all.
+	return /_all\.csv$/iu.test(path) && ID_AT_END.test(stem.slice(0, -4)) ? stem.slice(0, -4) : stem
+}
 
 const nameOf = (stem: string) => stem.split("/").at(-1) ?? stem
 
