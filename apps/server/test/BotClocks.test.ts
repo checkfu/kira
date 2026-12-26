@@ -1032,7 +1032,7 @@ describe("the clocks of bots that live in kira", () => {
 				assert.deepStrictEqual(stopped, [])
 				turn = { turn: later, said: "Done." }
 				yield* rest.tend(NINE + 21 + ASK_EVERY)
-				assert.deepStrictEqual(stopped, stops)
+				assert.deepStrictEqual(stopped, [...stops])
 				assert.strictEqual(
 					board.hosted.chat(CHAT)?.standing,
 					later === "ready" ? "idle" : "working",
