@@ -39,6 +39,7 @@ export const AgentPicker = <M>(h: Html.H<M>, o: AgentPickerOptions<M>) => {
 		const next = agentPicked(o.models, o.value, pick)
 		return next === null ? undefined : o.onChange(next)
 	}
+	const entries = agentPickerEntries({ models: o.models, agents: o.agents, value: o.value }, say)
 	return Menu(h, {
 		...(o.key === undefined ? {} : { key: o.key }),
 		props: {
@@ -47,7 +48,9 @@ export const AgentPicker = <M>(h: Html.H<M>, o: AgentPickerOptions<M>) => {
 			emphasis: "ghost",
 			size: o.size ?? "sm",
 			...(o.disabled === true ? { disabled: true } : {}),
-			entries: agentPickerEntries({ models: o.models, agents: o.agents, value: o.value }, say),
+			// one list is one pick; with more of them it stays open for the next
+			closeOnPick: entries.length === 1,
+			entries,
 		},
 		onEmit: only({
 			RequestedPickRadio: ({ group, value }) => changed({ group, value }),
