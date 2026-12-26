@@ -1,3 +1,4 @@
+import { spends } from "@kira/board/AutomationDefinition"
 import { needsHostAt } from "@kira/board/AutomationLocal"
 import type { AutomationRun, Definition } from "@kira/board/Automations"
 import { lookingOf, lookingSource } from "./Looking.ts"
@@ -315,11 +316,16 @@ export const AutomationRunPage = Html.component({
 			{ label: "What started it", words: causeWords(run.cause), icon: "pulse" },
 			{ label: "Version", words: `Version ${run.version}`, icon: "branch" },
 			{ label: "For", words: `For ${nameOf(actors, run.forPerson)}`, icon: "person" },
-			{
-				label: "Spent",
-				words: `${money(run.spent)} of ${money(run.budget)}`,
-				icon: "cube",
-			},
+			// what a message to a bot costs is the bot's own: a run of no other spending says no sum here
+			...(definition !== undefined && !spends(definition) && run.spent === 0
+				? []
+				: [
+						{
+							label: "Spent",
+							words: `${money(run.spent)} of ${money(run.budget)}`,
+							icon: "cube" as const,
+						},
+					]),
 			{ label: "Asked for", words: ago(run.createdAt, now), icon: "clock" },
 			...(lasted === null
 				? []
