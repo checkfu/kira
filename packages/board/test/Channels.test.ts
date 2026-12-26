@@ -106,7 +106,7 @@ describe("channels", () => {
 			["general"],
 		)
 		made.channels.edit("c1", "archived", false, true, bob(), "k3")
-		refused("NotFound", () =>
+		refused("Archived", () =>
 			made.messages.post({ id: "m3", homeType: "channel", home: "c1", body: "Late" }, ada(), "k4"),
 		)
 		refused("Archived", () => made.messages.edit("m1", "body", "Hello", "Changed", ada(), "k5"))

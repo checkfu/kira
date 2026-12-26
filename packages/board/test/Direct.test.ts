@@ -977,6 +977,19 @@ describe("a channel stored as private, from before every channel was open", () =
 		}),
 	)
 
+	it("one put away says so to its own people, and to anyone else is still not there", () => {
+		const { board } = world("direct")
+		board.channels.edit("dm1", "archived", false, true, person(ADA, 50), "a50")
+		const post = (by: string) => () =>
+			board.messages.post(
+				{ id: "late", homeType: "channel", home: "dm1", body: "Late" },
+				person(by, 51),
+				`late-${by}`,
+			)
+		assert.throws(post(BOB), "This channel is archived")
+		assert.throws(post(CY), "There is no channel like that to post in")
+	})
+
 	it("a direct conversation has fixed people: nobody is added to one, nor leaves", () => {
 		const { board } = world("direct")
 		const fixed = "A direct conversation's people are fixed"

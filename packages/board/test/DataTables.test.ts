@@ -837,7 +837,7 @@ describe("a row's thread", () => {
 			),
 		)
 		tables.editRow("r1", "archived", false, true, person(ADA, 42), "k-arch")
-		refused("NotFound", () =>
+		refused("Archived", () =>
 			messages.post(
 				{ id: "m3", homeType: "row", home: "r1", body: "Late" },
 				person(ADA, 43),

@@ -429,25 +429,33 @@ export const makeMessages = (sql: Sql, records: Records) => {
 					}
 					if (message.homeType === "issue") {
 						openIssue(sql, message.home, "There is no issue like that to post in.")
-					} else if (
-						!any(
+					}
+					// a direct conversation is its members' alone: a bot is never one, and to anyone
+					// else it is not there
+					if (
+						!any(sql, `SELECT 1 FROM ${TABLES[message.homeType]} WHERE id = ?`, message.home) ||
+						!mayReadHome(sql, message.homeType, message.home, actor.by)
+					) {
+						throw refusal("NotFound", `There is no ${message.homeType} like that to post in.`)
+					}
+					if (
+						message.homeType !== "issue" &&
+						any(
 							sql,
-							`SELECT 1 FROM ${TABLES[message.homeType]} WHERE id = ? AND archived = 0`,
+							`SELECT 1 FROM ${TABLES[message.homeType]} WHERE id = ? AND archived = 1`,
 							message.home,
 						)
 					) {
-						throw refusal("NotFound", `There is no ${message.homeType} like that to post in.`)
+						throw refusal(
+							"Archived",
+							`This ${message.homeType} is archived. Restore it to post in it.`,
+						)
 					}
 					if (message.homeType === "row" && archivedRow(sql, message.home)) {
 						throw refusal(
 							"Archived",
 							"This row is in an archived table. Restore the table or its document before posting.",
 						)
-					}
-					// a direct conversation is its members' alone: a bot is never one, and to anyone
-					// else it is not there
-					if (!mayReadHome(sql, message.homeType, message.home, actor.by)) {
-						throw refusal("NotFound", `There is no ${message.homeType} like that to post in.`)
 					}
 					const parent = message.parent ?? null
 					const spot = message.spot ?? null
