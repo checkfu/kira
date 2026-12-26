@@ -368,7 +368,7 @@ export const app = createApp({
 	title: (title) => `${title} · kira`,
 	theme: createAppTheme({
 		accent: "light-dark(#2563eb, #4f8ff7)",
-		accentFg: "#ffffff",
+		accentFg: "light-dark(#ffffff, #111113)",
 		color: { line: "light-dark(#ececef, #1c1c1f)" },
 		// lists are dense: a row is as tall as a control and a half, not a touch target, on a pointer
 		density: { listRow: `${LIST_ROW}px` },
