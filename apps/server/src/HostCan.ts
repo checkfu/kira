@@ -47,6 +47,7 @@ export const CURRENT_HOST: HostCan = {
 export interface HostRelease {
 	readonly routes: ReadonlySet<string>
 	readonly can: HostCan
+	readonly requiresHarness: boolean
 }
 
 /** The published document, as much of it as is read. */
@@ -114,6 +115,7 @@ export const releaseOf = (document: typeof OpenApi.Type): HostRelease => {
 	)
 	return {
 		routes,
+		requiresHarness: wordsIn(document, document.paths["/v1/agents"]?.["post"]).has("harness"),
 		can: {
 			botTools: has("botTools"),
 			botEffort: has("botEffort"),
