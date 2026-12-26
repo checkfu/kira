@@ -884,6 +884,25 @@ export const runAcpSession = (
 				yield* sendEvents(events)
 			})
 		const said = (make?: () => ReadonlyArray<CodeEvent>) => ordered(publish(make))
+		/**
+		 * kira took no turn on these: put away meanwhile, a conversation begins none, and is told that they
+		 * never began. Where it takes not that either, they wait on as they did.
+		 */
+		const notTaken = (words: Said) =>
+			ordered(
+				Effect.suspend(() => {
+					const [left, before] = [[words, ...waits], unbegun]
+					waits = []
+					unbegun = [...before, ...left]
+					return uploadFeed(options.session, sayUnbegun(), options.said, checkpoint).pipe(
+						Effect.catch(() => {
+							waits = left
+							unbegun = before
+							return keep
+						}),
+					)
+				}),
+			)
 		/** the reply being written is said to the live page when it changed since last said */
 		const showWriting = Effect.gen(function* () {
 			const raw = yield* Ref.get(writing)
@@ -956,7 +975,7 @@ export const runAcpSession = (
 					return events
 				})
 				if (refused) {
-					return
+					return yield* notTaken(words)
 				}
 				yield* move(() => ({ _tag: "Turning" }))
 				yield* options.told("working")

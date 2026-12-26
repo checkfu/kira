@@ -1010,6 +1010,43 @@ describe("a session's runner", () => {
 		assert.isUndefined(back.written.at(-1)?.unbegun)
 	}, 60_000)
 
+	// SEEN: put away while its computer was offline, a chat took the end of its turn, and lost what waited
+	it("words kira takes no turn on are said not to have begun, and wait on where it takes not that", async () => {
+		const putAway = async (takes: boolean) => {
+			const seen = world("load")
+			await run(
+				Effect.gen(function* () {
+					const options = yield* seen.make
+					const runner = yield* runAcpSession({
+						...options,
+						said: (events) =>
+							events.some(({ text }) => text === "the second") &&
+							(!takes || events.some(({ type }) => type === "session.status_running"))
+								? Effect.fail({ message: "it was put away" })
+								: options.said(events),
+					})
+					yield* runner.say("the first")
+					yield* runner.say("the second")
+					yield* runner.exited
+				}),
+			)
+			const kept = seen.written.at(-1)
+			return [
+				seen.events
+					.slice(seen.events.findIndex(({ text }) => text === "the second"))
+					.map(({ text }) => text),
+				kept?.waits?.map(({ text }) => text),
+				kept?.unbegun,
+			]
+		}
+		assert.deepStrictEqual(await putAway(true), [
+			["the second", NEVER_READ, "interrupted"],
+			undefined,
+			undefined,
+		])
+		assert.deepStrictEqual((await putAway(false)).slice(1), [["the second"], undefined])
+	}, 60_000)
+
 	it("what the agent had written is said too where the agent can't be started again", async () => {
 		const back = world(
 			"load",
@@ -1600,7 +1637,8 @@ it("stops at a refused upload without checkpointing the refused turn", async () 
 			assert.strictEqual(yield* runner.exited.pipe(Effect.timeout("2 seconds")), "died")
 		}),
 	)
-	assert.strictEqual(calls, 1)
+	// the turn, then that it never began
+	assert.strictEqual(calls, 2)
 	assert.strictEqual(seen.written.at(-1)?.lastSeq, 0)
 	assert.include(seen.logged.join(" "), "403")
 	assert.deepStrictEqual(seen.told, ["idle", "ended"])
