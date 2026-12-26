@@ -1,6 +1,7 @@
 import { ownKeysOf, ownKeysQuery } from "./OwnKeysHere.ts"
 import { lookingOf, lookingSource } from "./Looking.ts"
 import * as stylex from "@stylexjs/stylex"
+import { Asked, askedAtRest, BUSY, ended, failureOf, IDLE, isBusy } from "./Asked.ts"
 import { keptDrawn } from "./Drawn.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import type { Dashboard } from "@kira/board/Dashboards"
@@ -104,8 +105,9 @@ export const DashboardsPage = Html.component({
 	reads: { looking: lookingSource, locale: localeSource },
 	/** show: which pill is lit, the saved views or the dashboards, read from the address */
 	props: Schema.Struct({ show: Schema.Literals(SHOWS) }),
-	model: Schema.Struct({ archived: Schema.Boolean, error: Schema.NullOr(Schema.String) }),
+	model: Schema.Struct({ archived: Schema.Boolean, asked: Asked }),
 	message: DashboardsMessage,
+	restore: (model) => ({ ...model, asked: askedAtRest(model.asked) }),
 	queries: {
 		preferences: ownKeysQuery,
 		dashboards: {
@@ -116,7 +118,7 @@ export const DashboardsPage = Html.component({
 		people: { query: People, args: () => ({}) },
 	},
 }).make({
-	init: () => ({ archived: false, error: null }),
+	init: () => ({ archived: false, asked: IDLE }),
 	update: ($, message) =>
 		DashboardsMessage.match(message, {
 			ChosePill: ({ show }) =>
@@ -128,24 +130,28 @@ export const DashboardsPage = Html.component({
 				),
 			ToggledArchive: () => $.evolve({ archived: !$.model.archived }),
 			ClickedNew: () =>
-				$.evolve({ error: null }).run(
-					CreateDashboard.make({ dashboard: { title: "Untitled dashboard" } }).pipe(
-						Command.match({
-							onSuccess: (made) => DashboardsMessage.Created({ id: made.id, reason: null }),
-							onFailure: (failure) =>
-								DashboardsMessage.Created({ id: null, reason: failureText(failure) }),
-						}),
-					),
-				),
+				isBusy($.model.asked)
+					? $.model
+					: $.evolve({ asked: BUSY }).run(
+							CreateDashboard.make({ dashboard: { title: "Untitled dashboard" } }).pipe(
+								Command.match({
+									onSuccess: (made) => DashboardsMessage.Created({ id: made.id, reason: null }),
+									onFailure: (failure) =>
+										DashboardsMessage.Created({ id: null, reason: failureText(failure) }),
+								}),
+							),
+						),
 			Created: ({ id, reason }) =>
 				id === null
-					? $.evolve({ error: reason })
+					? $.evolve({ asked: ended(reason) })
 					: $.run(
 							Router.push(AppRoute, AppRoute.Dashboard({ params: { id } })).pipe(Command.asNoop),
 						),
 		}),
 	head: () => [Head.title("Views")],
 	view: keptDrawn((h, model) => {
+		const looking = lookingOf(h)
+		const error = failureOf(model.asked)
 		const failed = readFailed(h.queries.dashboards)
 		const views = viewsOf(h.queries.views)
 		const pills = PillRow(h, {
@@ -164,15 +170,16 @@ export const DashboardsPage = Html.component({
 			{
 				trail: [{ label: "Views" }],
 				// only the dashboards are started here: a view is saved from the list it is of
-				...(h.props.show === "dashboards" && !lookingOf(h)
+				...(h.props.show === "dashboards" && !looking
 					? {
 							actions: NewInHeader(h)
+								.attrs({ disabled: isBusy(model.asked) ? "" : undefined })
 								.on("click", DashboardsMessage.ClickedNew())
 								.children(...newInHeaderLabel(h, "New dashboard")),
 						}
 					: {}),
 			},
-			model.error !== null && InlineNotice(h, { tone: "danger", text: model.error }),
+			error !== null && InlineNotice(h, { tone: "danger", text: error }),
 			h.div.attrs(sx(styles.pills)).children(
 				pills,
 				h.props.show === "dashboards" &&
@@ -233,7 +240,7 @@ export const DashboardsPage = Html.component({
 											}
 										: {
 												title: "No dashboards yet",
-												hint: "A dashboard is a page of charts: issues by status, sessions a day, errors by service. Start one with New dashboard.",
+												hint: `Dashboards show charts such as issues by status or failed runs by automation.${looking ? "" : " Start one with New dashboard."}`,
 												art: "statuses",
 											},
 							},
