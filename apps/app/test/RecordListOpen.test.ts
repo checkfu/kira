@@ -7,6 +7,7 @@ import { assert, describe, it } from "vitest"
 import { AppRoute, projectHref } from "../src/routes.ts"
 import { FollowLink } from "../src/ui/uicontext/components/app/FollowLink.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
+import { Activity } from "../src/ui/uicontext/components/Activity.ts"
 import { RecordList } from "../src/ui/uicontext/components/RecordList.ts"
 
 // Opening a row is the list's own doing: a record drawn as a link is followed, as a click on the
@@ -55,6 +56,25 @@ const layer = Layer.mergeAll(TestHost.layer()).pipe(
 	Layer.provideMerge(FollowLink.layer),
 	Layer.provideMerge(Router.memory({ routes: AppRoute, url: "/" })),
 )
+
+it("names the loading status for each list before its rows arrive", async () => {
+	await Effect.gen(function* () {
+		const list = yield* HtmlPlay.make(RecordList, {
+			label: "Views",
+			loading: true,
+			records: [],
+			fields: [],
+			ownKeys: undefined,
+		})
+		yield* list.expect(HtmlLocator.role("status", { name: "Views" })).toExist()
+		const feed = yield* HtmlPlay.make(Activity, {
+			label: "Activity",
+			loading: true,
+			entries: [],
+		})
+		yield* feed.expect(HtmlLocator.role("status", { name: "Activity" })).toExist()
+	}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+})
 
 describe("a record list, opening a row", () => {
 	it("follows a record's own link on Enter, and asks its host for one with no link", async () => {

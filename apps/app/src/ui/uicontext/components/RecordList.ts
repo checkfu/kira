@@ -2727,7 +2727,12 @@ export const RecordList = /* @__PURE__ */ Html.component({
 
 		if (props.loading === true) {
 			return h.div
-				.attrs({ "aria-busy": "true", "aria-label": props.label, ...sx(styles.root) })
+				.attrs({
+					role: "status",
+					"aria-busy": "true",
+					"aria-label": props.label,
+					...sx(styles.root),
+				})
 				.children(...[0, 1, 2, 3, 4].map((i) => h.div.key(String(i)).attrs(sx(styles.skeleton))))
 		}
 
