@@ -29,11 +29,6 @@ const BY_ARIA_LABEL = new Map<string, string>([
 	["Bots", "/bots/yours"],
 ])
 
-const SIZES = {
-	wide: [1180, 740] as const,
-	narrow: [390, 480] as const,
-}
-
 const isElement = (value: unknown): value is Element =>
 	typeof value === "object" && value !== null && "closest" in value
 
@@ -112,6 +107,14 @@ const sanitizeRenderedScreen = (container: HTMLElement): void => {
 		}
 	})
 
+	// The saved screens predate the conversation list and repository label fixes.
+	for (const link of container.querySelectorAll('ul[aria-label="Conversations"] > li + a')) {
+		link.previousElementSibling?.append(link)
+	}
+	for (const link of container.querySelectorAll('a[aria-label^="Works in "]')) {
+		link.removeAttribute("aria-label")
+	}
+
 	container.querySelectorAll("input,textarea").forEach((field) => {
 		field.setAttribute("tabindex", "-1")
 		field.setAttribute("readonly", "")
@@ -146,21 +149,9 @@ export const mountKiraWindow = (
 
 	const draw = (): void => {
 		currentSize =
-			narrowOk && win.clientWidth < 560 && !/design|whiteboard/u.test(currentRoute)
+			narrowOk && (win.clientWidth < 760 || /^@?\/(?:design|whiteboard)\//u.test(currentRoute))
 				? "narrow"
 				: "wide"
-		const [width, height] = SIZES[currentSize]
-		const scale =
-			view.clientWidth > 0
-				? currentSize === "narrow"
-					? view.clientWidth / width
-					: Math.min(1, view.clientWidth / width)
-				: 1
-		screen.style.width = `${width}px`
-		screen.style.height = `${height}px`
-		screen.style.transform = `scale(${scale})`
-		const crop = Number(win.dataset.crop ?? "1") || 1
-		view.style.height = `${Math.round(height * scale * crop)}px`
 	}
 
 	const say = (message: string, event?: MouseEvent): void => {

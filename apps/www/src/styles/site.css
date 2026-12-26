@@ -40,7 +40,6 @@
 	--surface: #fafaf9;
 	--ink: #1c1b18;
 	--ink2: #75716a;
-	--ink3: #a8a39b;
 	--line: #e7e5e0;
 	--dash: #1c1b1838;
 	--blue: #2563eb;
@@ -224,7 +223,7 @@ body {
 	text-align: left;
 	border: 0;
 	background: transparent;
-	color: var(--ink3);
+	color: var(--ink2);
 	font: 500 18px/1.5 var(--font-body);
 	padding: 3px 0;
 	cursor: pointer;
@@ -339,6 +338,7 @@ body {
 }
 
 .kwin-view {
+	height: clamp(480px, 52vw, 660px);
 	position: relative;
 	overflow: hidden;
 	background: #fafafa;
@@ -350,7 +350,8 @@ body {
 	position: absolute;
 	left: 0;
 	top: 0;
-	transform-origin: 0 0;
+	width: 100%;
+	height: 100%;
 	overflow: hidden;
 	background: #fafafa;
 	color: #18181b;
@@ -362,6 +363,21 @@ body {
 	overflow-wrap: break-word;
 	text-align: left;
 	letter-spacing: normal;
+}
+
+.kscreen button:is([aria-label^="Collapse "], [aria-label^="Expand "])[aria-expanded] {
+	min-width: 24px;
+}
+
+.kscreen [data-canvas] {
+	container-type: inline-size;
+}
+
+@container (min-width: 500px) {
+	.kscreen [data-canvas] > div:has(> [data-shape]) {
+		scale: 2;
+		translate: -60px -90px;
+	}
 }
 
 .kscreen > div {
@@ -632,7 +648,7 @@ body {
 }
 
 .log .note {
-	color: #717682;
+	color: #9298a5;
 	margin: 2px 0 8px;
 }
 
