@@ -46,7 +46,13 @@ import { Given, WaitingMessages } from "../WaitingMessages.ts"
 import { NotLoaded } from "../NotLoaded.ts"
 import { record } from "../RecordPage.ts"
 import { ConversationOpened } from "./ConversationOpened.ts"
-import { AppRoute, botSettingsHref, botsYoursHref, hostedBotHref } from "../routes.ts"
+import {
+	AppRoute,
+	botEarlierHref,
+	botSettingsHref,
+	botsYoursHref,
+	hostedBotHref,
+} from "../routes.ts"
 import { limitWords } from "../SpendWords.ts"
 import { Button, ButtonLink } from "../ui/uicontext/components/Button.ts"
 import { FollowLink } from "../ui/uicontext/components/app/FollowLink.ts"
@@ -1114,6 +1120,8 @@ const BotChatShown = Html.component({
 					})
 				case "archive":
 					return ChatMessage.ClickedArchive()
+				case "earlier":
+					return ChatMessage.Followed({ href: botEarlierHref(chat.bot) })
 				default:
 					return ChatMessage.Followed({ href: botSettingsHref(chat.bot) })
 			}

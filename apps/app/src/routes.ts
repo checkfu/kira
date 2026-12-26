@@ -659,6 +659,9 @@ export const botsYoursHref = () => AppRoute.BotsYours.href()
 /** One of the caller's bots: its chats, and what it was told. */
 export const hostedBotHref = (id: string) => AppRoute.HostedBot.href({ params: { id } })
 
+/** Its earlier conversations, by the id of their list on its page. */
+export const botEarlierHref = (id: string) => `${hostedBotHref(id)}#earlier`
+
 /** One group of bots. */
 export const botGroupHref = (id: string) => AppRoute.BotGroup.href({ params: { id } })
 

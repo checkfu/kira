@@ -9,6 +9,7 @@ import { describe, it } from "vitest"
 import { BotChatPage, CONVERSATION_NOTE } from "../src/bots/ChatPage.ts"
 import { Menu } from "../src/ui/uicontext/components/Menu.ts"
 import { DialogFrame } from "../src/ui/uicontext/components/Dialog.ts"
+import { FollowLink } from "../src/ui/uicontext/components/app/FollowLink.ts"
 import { MoveDraft } from "../src/ui/uicontext/components/KeptDraft.ts"
 import { EditBotChat } from "../src/Kira.ts"
 import { AppRoute } from "../src/routes.ts"
@@ -110,6 +111,20 @@ describe("a chat renamed from its page", () => {
 				.expect(Locator.text("It was renamed meanwhile."))
 				.toExist()
 		})
+	})
+})
+
+describe("the menu of a person's conversation with their bot", () => {
+	it("leads to the earlier conversations on the bot's page", () => {
+		play(
+			false,
+			(s) => {
+				s.childEmit(Menu, "chat-more", pick("earlier"))
+					.expectExact(FollowLink.make({ href: `/bots/yours/${MAX}#earlier` }).pipe(Command.asNoop))
+					.resolve(FollowLink, undefined)
+			},
+			true,
+		)
 	})
 })
 

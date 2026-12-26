@@ -1041,7 +1041,11 @@ const BotHomeShown = Html.component({
 				(earlier.length > 0 || notRead(h, h.queries.chats) !== null) &&
 					h.section
 						.key("earlier")
-						.attrs({ "aria-label": "Earlier conversations", ...sx(styles.section) })
+						.attrs({
+							id: "earlier",
+							"aria-label": "Earlier conversations",
+							...sx(styles.section),
+						})
 						.children(
 							h.h2.attrs(sx(styles.sectionTitle)).children("Earlier conversations"),
 							// what it has used in all of them, as its host counts it when a turn ends
