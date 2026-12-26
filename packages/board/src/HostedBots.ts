@@ -751,6 +751,8 @@ export const makeHostedBots = (
 					}
 				}
 				sql.run("UPDATE hosted_bots SET updated_at = ? WHERE bot = ?", actor.at, id)
+				// who may use it, what it is for and its offer have no line of history to tell open pages
+				beat()
 				if (edit.mayManage !== undefined && edit.mayManage !== (before.mayManage === 1)) {
 					changed(
 						id,

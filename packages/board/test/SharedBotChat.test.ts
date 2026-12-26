@@ -129,6 +129,22 @@ describe("a conversation with a shared bot", () => {
 })
 
 describe("what each person reads of a shared bot", () => {
+	it("is read again by open pages when who may use it changes, or anything else its person sets", () => {
+		const { board } = world()
+		board.moved()
+		const edits = [
+			{ sharing: { _tag: "Mine" } },
+			{ sharing: { _tag: "People", people: [BEN] } },
+			{ sharing: { _tag: "Everyone" } },
+			{ purpose: "Looks after the plan" },
+			{ offered: true },
+		] as const
+		for (const [at, edit] of edits.entries()) {
+			board.hosted.edit(MAX, edit, person(ADA, 10 + at))
+			assert.isNotNull(board.moved(), JSON.stringify(edit))
+		}
+	})
+
 	it("keeps what it was refused in a teammate's conversation out of its person's timeline", () => {
 		const made = world()
 		const refuse = (who: string, command: string) =>
