@@ -109,6 +109,12 @@ describe("a bot's watches on its page", () => {
 						.expect(set)
 						.toBeDisabled()
 						.type(HtmlLocator.label("When a message says"), "outage")
+						.click(HtmlLocator.role("button", { name: "Discard" }))
+						.expect(HtmlLocator.label("When a message says"))
+						.toHaveValue("")
+						.click(HtmlLocator.role("button", { name: "Undo" }))
+						.expect(HtmlLocator.label("When a message says"))
+						.toHaveValue("outage")
 						.type(HtmlLocator.label("What to do"), "Look into it.")
 						.click(set)
 						.expectExact(
