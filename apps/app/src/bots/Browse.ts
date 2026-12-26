@@ -1,7 +1,7 @@
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { Html } from "effect/ui/html"
-import { HostedBotsShared } from "../Kira.ts"
+import { HostedBotsShared, People } from "../Kira.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, font } from "../ui/uicontext/components/tokens.stylex.ts"
 import { hostedBotHref } from "../routes.ts"
@@ -23,12 +23,19 @@ export const Browse = Html.component({
 	props: Schema.Struct({}),
 	model: Schema.Struct({}),
 	message: Schema.Never,
-	queries: { shared: { query: HostedBotsShared, args: () => ({}) } },
+	queries: {
+		shared: { query: HostedBotsShared, args: () => ({}) },
+		people: { query: People, args: () => ({}) },
+	},
 }).make({
 	init: () => ({}),
 	update: ($) => $.model,
 	view: (h) => {
 		const shared = Option.getOrElse(stillOpen(h.queries.shared), () => [])
+		const people = Option.getOrElse(stillOpen(h.queries.people), () => [])
+		// most people's first bot has the same name: whose it is tells them apart
+		const whose = (owner: string) =>
+			`${people.find((one) => one.email === owner)?.name ?? "A teammate"}'s`
 		return shared.length === 0
 			? h.div.attrs({ hidden: "" })
 			: h.section.attrs({ "aria-label": "Shared by teammates", ...sx(styles.section) }).children(
@@ -45,7 +52,9 @@ export const Browse = Html.component({
 										.children(bot.name),
 									h.span
 										.attrs(sx(part.listNote))
-										.children(bot.purpose === "" ? "No line yet on what it is for." : bot.purpose),
+										.children(
+											`${whose(bot.owner)} · ${bot.purpose === "" ? "No line yet on what it is for." : bot.purpose}`,
+										),
 								),
 						),
 					),
