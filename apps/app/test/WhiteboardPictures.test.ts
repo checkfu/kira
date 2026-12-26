@@ -208,7 +208,7 @@ describe("a picture on a whiteboard", () => {
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, keeps)), Effect.runPromise)
 	})
 
-	it("keeps its shape when sized by a corner", async () => {
+	it("keeps its shape when sized by a corner, and is drawn as it was once undone", async () => {
 		const { board, layer } = seeded()
 		await Effect.gen(function* () {
 			const page = yield* opened
@@ -247,6 +247,12 @@ describe("a picture on a whiteboard", () => {
 			const [sized] = picturesOn(board)
 			assert.isAbove(sized?.w ?? 0, one?.w ?? 0)
 			assert.strictEqual((sized?.w ?? 0) / (sized?.h ?? 1), 2)
+			// undone at once, the page draws it as it was, as the board has it
+			const drawn = page.expect(Locator.attr("data-shape", one?.id ?? ""))
+			yield* drawn.toHaveAttribute("style", new RegExp(`width: ?${sized?.w}px`, "u"))
+			yield* page.click(undo)
+			assert.strictEqual(picturesOn(board)[0]?.w, one?.w)
+			yield* drawn.toHaveAttribute("style", new RegExp(`width: ?${one?.w}px`, "u"))
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, keeps)), Effect.runPromise)
 	})
 
