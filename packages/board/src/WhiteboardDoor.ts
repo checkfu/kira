@@ -605,9 +605,9 @@ const turnsForDoor = (shape: Shape): Shape => {
  * and the turns an elbow takes between them.
  */
 const endsFollowed = (all: ReadonlyArray<Shape>) => {
-	const byId = sketchedById(all)
+	const index = { byId: sketchedById(all) }
 	return (shape: Shape): Shape => {
-		const line = byId.get(String(shape["id"]))
+		const line = index.byId.get(String(shape["id"]))
 		if (
 			line === undefined ||
 			!isConnector(line) ||
@@ -615,7 +615,7 @@ const endsFollowed = (all: ReadonlyArray<Shape>) => {
 		) {
 			return shape
 		}
-		const { a, b, via } = connectorRoute({ byId }, line)
+		const { a, b, via } = connectorRoute(index, line)
 		const along = [a, ...(via ?? []), b]
 		const x = Math.min(...along.map((at) => at.x))
 		const y = Math.min(...along.map((at) => at.y))
@@ -641,7 +641,7 @@ const endsFollowed = (all: ReadonlyArray<Shape>) => {
  * holds on to nothing (KIR-1275).
  */
 export const endsLetGo = (all: ReadonlyArray<Shape>, ids: ReadonlyArray<string>) => {
-	const byId = sketchedById(all)
+	const index = { byId: sketchedById(all) }
 	const gone = new Set(ids)
 	for (let grew = true; grew;) {
 		grew = false
@@ -653,13 +653,13 @@ export const endsLetGo = (all: ReadonlyArray<Shape>, ids: ReadonlyArray<string>)
 			}
 		}
 	}
-	return [...byId.values()].flatMap((line) => {
+	return [...index.byId.values()].flatMap((line) => {
 		const fromGone = line.from?.shape !== undefined && gone.has(line.from.shape)
 		const toGone = line.to?.shape !== undefined && gone.has(line.to.shape)
 		if (gone.has(line.id) || !isConnector(line) || (!fromGone && !toGone)) {
 			return []
 		}
-		const { a, b } = connectorRoute({ byId }, line)
+		const { a, b } = connectorRoute(index, line)
 		return [
 			{
 				id: line.id,

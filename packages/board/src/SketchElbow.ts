@@ -1,4 +1,4 @@
-import { center, containsBox } from "./SketchGeometry.ts"
+import { box, center, containsBox } from "./SketchGeometry.ts"
 import type { Box, Point } from "./SketchGeometry.ts"
 
 // The way an elbow goes from one shape to another: square at every corner, leaving each shape
@@ -23,6 +23,9 @@ export interface ElbowEnd {
 	/** where it meets that side, no further off than `most` */
 	readonly meet: (side: Side, most: number) => Point
 }
+
+/** The other shapes of a board that may reach into a box: all that do, and any others. */
+export type Around = (within: Box) => ReadonlyArray<Box>
 
 /** How far an elbow keeps from the shapes it goes round, when there is the room. */
 const CLEAR = 40
@@ -211,7 +214,7 @@ const most = (a: Box, b: Box, side: Side) => {
 const inTheWay = (
 	from: Box,
 	to: Box,
-	around: ReadonlyArray<Box>,
+	around: Around,
 	ends: readonly [Point, Point],
 ): ReadonlyArray<Box> => {
 	const left = Math.min(from.x, to.x) - CLEAR,
@@ -219,7 +222,7 @@ const inTheWay = (
 	const right = Math.max(from.x + from.w, to.x + to.w) + CLEAR,
 		bottom = Math.max(from.y + from.h, to.y + to.h) + CLEAR
 	const middle = { x: (left + right) / 2, y: (top + bottom) / 2 }
-	return around
+	return around(box(left, top, right - left, bottom - top))
 		.filter(
 			(each) =>
 				each.w > 0 &&
@@ -250,14 +253,14 @@ const inTheWay = (
 }
 
 /**
- * The whole way of an elbow, its two ends first and last. `around` is every other shape on the
- * board: the way keeps clear of the ones in its way, and is the way between the two alone where none
+ * The whole way of an elbow, its two ends first and last. `around` gives the other shapes that may
+ * reach into a box, and may give more: the way keeps clear of the ones in its way, and is the way between the two alone where none
  * can be gone round.
  */
 export const elbowWay = (
 	from: ElbowEnd,
 	to: ElbowEnd,
-	around: ReadonlyArray<Box> = [],
+	around: Around = () => [],
 ): ReadonlyArray<Point> => {
 	const leaves = from.side ?? facingSide(from.body, to.body),
 		enters = to.side ?? facingSide(to.body, from.body)

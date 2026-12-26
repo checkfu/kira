@@ -684,8 +684,9 @@ const fitGroups = (shapes: ReadonlyArray<Shape>): ReadonlyArray<Shape> => {
 	// deepest first, so a group inside a group is fitted before its parent reads it
 	const ordered = [...groups].sort((a, b) => (depth.get(b.id) ?? 0) - (depth.get(a.id) ?? 0))
 	const now = new Map(index.byId)
-	const live: SceneIndex = { byId: now, children: index.children }
 	for (const group of ordered) {
+		// an index of its own for each: what is worked out from one is kept with it (`reachesOf`)
+		const live: SceneIndex = { byId: now, children: index.children }
 		const kids = (index.children.get(group.id) ?? []).flatMap((k) => {
 			const shape = now.get(k.id)
 			return shape === undefined ? [] : [shape]
