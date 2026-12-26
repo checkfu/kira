@@ -3,6 +3,7 @@ import type { Day } from "@kira/board/Values"
 import { dayFromIso, dayToIso } from "./Dates.ts"
 import {
 	addDays,
+	IsoDate,
 	addMonths,
 	epochDay,
 	formatDate,
@@ -10,7 +11,6 @@ import {
 	startOfQuarter,
 	startOfWeek,
 } from "./ui/uicontext/components/dates/DateMath.ts"
-import type { IsoDate } from "./ui/uicontext/components/dates/DateMath.ts"
 
 // Where things stand on a timeline, worked out from days alone: the stretch of days a zoom shows,
 // and each project's bar and marks in it, in pixels from the stretch's first day. A day is always the
@@ -49,11 +49,15 @@ export interface Tick {
 }
 
 /** The days on show: from the first up to `end`, which is the day after the last. */
-export interface Span {
-	readonly zoom: Zoom
-	readonly from: IsoDate
-	readonly end: IsoDate
-	readonly width: number
+export const Track = Schema.Struct({
+	zoom: Zoom,
+	from: IsoDate,
+	end: IsoDate,
+	width: Schema.Finite,
+})
+export type Track = typeof Track.Type
+
+export interface Span extends Track {
 	readonly ticks: ReadonlyArray<Tick>
 }
 
@@ -111,6 +115,17 @@ export interface Dated {
 	readonly target: Day | null
 }
 
+/** A handle stops at the other date or the last visible day, whichever comes first. */
+export const limitsOf = (span: Track, dates: Dated, end: End) => {
+	const other = dayToIso(end === "start" ? dates.target : dates.start)
+	const first = epochDay(span.from)
+	const last = epochDay(span.end) - 1
+	return {
+		min: end === "target" && other !== null ? Math.max(first, epochDay(other)) : first,
+		max: end === "start" && other !== null ? Math.min(last, epochDay(other)) : last,
+	}
+}
+
 /** Where a project is on the stretch. */
 export type Shape =
 	/** from start to the end of its target day; an end that is off the stretch is cut there */
@@ -127,7 +142,7 @@ export type Shape =
 	| { readonly _tag: "Off"; readonly side: "before" | "after" }
 	| { readonly _tag: "Undated" }
 
-export const shapeOf = (span: Span, { start, target }: Dated): Shape => {
+export const shapeOf = (span: Track, { start, target }: Dated): Shape => {
 	const from = dayToIso(start)
 	const to = dayToIso(target)
 	const first = from ?? to
@@ -157,7 +172,7 @@ export const shapeOf = (span: Span, { start, target }: Dated): Shape => {
 }
 
 /** Where a day's mark goes on the stretch; null when the day is off it, or there is none. */
-export const markOf = (span: Span, day: Day | null): number | null => {
+export const markOf = (span: Track, day: Day | null): number | null => {
 	const iso = dayToIso(day)
 	return iso === null || iso < span.from || iso >= span.end ? null : placeOf(span, iso)
 }
