@@ -1613,14 +1613,12 @@ const textBarKeys: ReadonlySet<string> = new Set(["b", "i", "u", "<", ">"])
 const ShapeView = (
 	h: H,
 	index: SceneIndex,
-	shape: Shape,
+	s: Shape,
 	ox: number,
 	oy: number,
-	preview: ReadonlyMap<string, Shape>,
 	editing: string | null,
 	sketch?: boolean,
 ): View.Content<CanvasViewportMessage> | null => {
-	const s = preview.get(shape.id) ?? shape
 	if (s.hidden === true) {
 		return null
 	}
@@ -1629,11 +1627,7 @@ const ShapeView = (
 	const board = sketch !== undefined
 	const css: Css = board ? boardCss : toCss
 	if (isConnector(s)) {
-		const {
-			a: a0,
-			b: b0,
-			via: via0,
-		} = connectorRoute({ ...index, byId: new Map([...index.byId, ...preview]) }, s)
+		const { a: a0, b: b0, via: via0 } = connectorRoute(index, s)
 		const a = { x: a0.x - ox, y: a0.y - oy },
 			b = { x: b0.x - ox, y: b0.y - oy }
 		const stroke = visiblePaints(s.strokes)[0]
@@ -1847,7 +1841,7 @@ const ShapeView = (
 								...(dash !== undefined && { "stroke-dasharray": dash }),
 							}),
 					),
-				kids.map((k) => ShapeView(h, index, k, s.x, s.y, preview, editing, sketch)),
+				kids.map((k) => ShapeView(h, index, k, s.x, s.y, editing, sketch)),
 			)
 	}
 	const fx = effectsOf(s)
@@ -1905,10 +1899,10 @@ const ShapeView = (
 			? decoOf(font)
 			: null
 	// a shape's words break where they were measured to, the same here as in an export
-	const held = s.kind === "text" ? heldBy(index, shape) : undefined
+	const held = s.kind === "text" ? heldBy(index, s) : undefined
 	const words =
 		held !== undefined
-			? labelLines(preview.get(held.id) ?? held, s)
+			? labelLines(held, s)
 			: s.kind === "text" && s.textBox !== undefined
 				? textLines(s)
 				: undefined
@@ -1966,7 +1960,7 @@ const ShapeView = (
 							dyn.image(pictureUrl(s.src ?? "")),
 						),
 					),
-			kids.map((k) => ShapeView(h, index, k, s.x, s.y, preview, editing, sketch)),
+			kids.map((k) => ShapeView(h, index, k, s.x, s.y, editing, sketch)),
 		)
 }
 
@@ -2906,7 +2900,9 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 											h: view.h + 400 / camera.zoom,
 										}) || preview.has(s.id),
 								)
-								.map((s) => ShapeView(h, index, s, 0, 0, preview, model.editing, props.sketch)),
+								.map((s) =>
+									ShapeView(h, live, live.byId.get(s.id) ?? s, 0, 0, model.editing, props.sketch),
+								),
 							cropping !== undefined &&
 								cropping.src !== undefined &&
 								(() => {

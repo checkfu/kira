@@ -4,7 +4,7 @@ import { elbowWay, sideOf, sideToward, turnsBetween } from "./SketchElbow.ts"
 import type { ElbowEnd } from "./SketchElbow.ts"
 import { box, center, rotatedBounds } from "./SketchGeometry.ts"
 import type { Box, Point } from "./SketchGeometry.ts"
-import { beside } from "./SketchTurn.ts"
+import { beside, seen, seenUnder, turnOver } from "./SketchTurn.ts"
 import type { Placed } from "./SketchTurn.ts"
 
 // Where a whiteboard's lines and arrows run: each end follows the shape it is on, facing the other
@@ -80,19 +80,69 @@ const elbowEnd = (
 	}
 }
 
+/** A board's shapes that are not lines, and how far each reaches: left, right, top, bottom. */
+interface Reaches {
+	readonly shapes: ReadonlyArray<Shape>
+	readonly sides: Float64Array
+}
+
 /**
- * The boxes of the other shapes an elbow between two may have to go round: each that is not a line
- * and not one of the two it joins, as the line has it.
+ * Each index's reaches, made once: every elbow asks what is near it at each step of a drag, and
+ * walking the whole board for each made a board with many of them slow. An index is never changed
+ * in place, so they hold for as long as it does.
+ */
+const reaches = new WeakMap<SceneIndex, Reaches>()
+
+const reachesOf = (index: SceneIndex): Reaches => {
+	const made = reaches.get(index)
+	if (made !== undefined) {
+		return made
+	}
+	const shapes = [...index.byId.values()].filter((each) => !isConnector(each))
+	const sides = new Float64Array(shapes.length * 4)
+	shapes.forEach((each, i) => {
+		const { x, y, w, h } = seen(index, each)
+		// however it is turned, it reaches no further from its middle than this
+		const reach = (Math.abs(w) + Math.abs(h)) / 2 + 1
+		sides.set([x + w / 2 - reach, x + w / 2 + reach, y + h / 2 - reach, y + h / 2 + reach], i * 4)
+	})
+	const all = { shapes, sides }
+	reaches.set(index, all)
+	return all
+}
+
+/**
+ * The boxes of the other shapes an elbow between two may have to go round: each that may reach into
+ * where it runs, is not a line and is not one of the two it joins, as the line has it.
  */
 const shapesInTheWay = (
 	index: SceneIndex,
 	line: Shape,
 	joined: ReadonlyArray<string | undefined>,
 	near: (each: Shape) => Shape,
-): ReadonlyArray<Box> =>
-	[...index.byId.values()].flatMap((each) =>
-		each.id === line.id || joined.includes(each.id) || isConnector(each) ? [] : [boxOf(near(each))],
-	)
+	within: Box,
+): ReadonlyArray<Box> => {
+	const { shapes, sides } = reachesOf(index)
+	const over = turnOver(index, line)
+	// the reaches are the board's: where the line runs, as it is seen
+	const at = over === null ? within : seenUnder(over, { id: line.id, kind: "rect", ...within })
+	const { x, y, w, h } = rotatedBounds(box(at.x, at.y, at.w, at.h), over?.degrees ?? 0)
+	const found: Array<Box> = []
+	for (let i = 0, k = 0; i < shapes.length; i += 1, k += 4) {
+		if (
+			(sides[k] ?? 0) < x + w &&
+			(sides[k + 1] ?? 0) > x &&
+			(sides[k + 2] ?? 0) < y + h &&
+			(sides[k + 3] ?? 0) > y
+		) {
+			const each = shapes[i]
+			if (each !== undefined && !joined.includes(each.id)) {
+				found.push(boxOf(near(each)))
+			}
+		}
+	}
+	return found
+}
 
 /** The upright box round a shape. */
 const boxOf = ({ x, y, w, h, rotation }: Shape): Box =>
@@ -127,7 +177,7 @@ export const connectorRoute = (index: SceneIndex, shape: Shape): ConnectorRoute 
 		const way = elbowWay(
 			elbowEnd(from, fromShape, fromPlace, gap),
 			elbowEnd(to, toShape, toPlace, gap),
-			shapesInTheWay(index, shape, [from.shape, to.shape], near),
+			(within) => shapesInTheWay(index, shape, [from.shape, to.shape], near, within),
 		)
 		return {
 			a: way[0] ?? from,
