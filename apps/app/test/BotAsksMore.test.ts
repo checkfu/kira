@@ -26,7 +26,9 @@ describe("why a bot asks before more than it was set to", () => {
 		assert.include(note, "It keeps no notes")
 		// the workspace's: it keeps its notes and makes pictures as ever, and an admin's switch ends it
 		const shared = holdsNote("free", apps, { own: false, admins: true })
-		assert.include(shared, "it also asks before it starts code")
+		assert.include(shared, "it also asks before it hands work on")
+		// it asks for that on any day
+		assert.notInclude(shared, "coding session")
 		assert.notInclude(shared, "notes")
 		assert.notInclude(shared, "picture")
 		assert.include(shared, "This ends when an admin turns off")
