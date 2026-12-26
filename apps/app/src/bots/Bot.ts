@@ -676,6 +676,12 @@ const BotHomeShown = Html.component({
 			watches?.length === 0 &&
 			made?.length === 0 &&
 			notRead(h, h.queries.chats) === null
+		// Until these reads settle, the next answer could fold the controls under a person's pointer.
+		const expanded =
+			!beginning &&
+			!AsyncResult.isInitial(h.queries.chats) &&
+			!AsyncResult.isInitial(h.queries.watches) &&
+			!AsyncResult.isInitial(h.queries.automations)
 		// what it is at, or waits for its person in: the same conversations its face speaks for
 		const atNow = speakingOf(chats).flatMap((chat) => {
 			const life = chatLifeOf(chat)
@@ -1027,8 +1033,8 @@ const BotHomeShown = Html.component({
 						props: { bot: bot.id, name: bot.name, purpose: bot.purpose, draft: bot.draft },
 					}),
 				// what it does by itself and has made and said
-				!beginning && onItsOwn,
-				!beginning &&
+				expanded && onItsOwn,
+				expanded &&
 					KeptFiles(h, {
 						key: `kept:${bot.id}`,
 						props: {
