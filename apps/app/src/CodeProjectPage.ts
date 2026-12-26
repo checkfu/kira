@@ -396,7 +396,7 @@ export const CodeProjectPage = Html.component({
 		const me = Option.getOrUndefined(stillOpen(h.queries.me))
 		const project = Option.getOrUndefined(stillOpen(h.queries.project))?.project
 		if (project === undefined && refusedAs(h.queries.project, "NotFound")) {
-			return NoSuchPage(h, { key: "no-such-project", props: { what: "project" } })
+			return NoSuchPage(h, { key: "no-such-project", props: { what: "project in Code" } })
 		}
 		const sessions =
 			Option.getOrElse(stillOpen(h.queries.sessions), () => ({

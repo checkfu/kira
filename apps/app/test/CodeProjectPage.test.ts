@@ -89,7 +89,10 @@ describe("a Code project's page", () => {
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage, {})
-			yield* page.expect(Locator.text("There's no such project")).toExist()
+			yield* page.expect(Locator.text("There's no such project in Code")).toExist()
+			yield* page
+				.expect(HtmlLocator.role("link", { name: "Go to Code" }))
+				.toHaveAttribute("href", codeHref())
 			yield* page.expect(HtmlLocator.role("button", { name: "New session" })).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})

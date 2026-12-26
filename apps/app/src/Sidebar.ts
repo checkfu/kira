@@ -57,6 +57,8 @@ export const sidebar = stylex.create({
 		cursor: "pointer",
 		backgroundColor: { default: "transparent", ":hover": color.hover },
 		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },
+		// within the row: a sidebar scrolls, and cuts what stands out past its edges
+		outlineOffset: -2,
 	},
 	/** the row of the page that is open */
 	current: { backgroundColor: shellTones.navCurrent, color: color.fg },
