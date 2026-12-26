@@ -540,7 +540,7 @@ const STEPS: ReadonlyArray<Step> = [
 				await page
 					.getByText(/Opened\..*One word/u)
 					.first()
-					.waitFor({ state: "visible", timeout: 60_000 })
+					.waitFor({ state: "visible", timeout: 90_000 })
 				must(readdirSync(profiles).length === 1, "It has no profile of its own")
 
 				await page

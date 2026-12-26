@@ -38,6 +38,8 @@ export interface BrowserLine {
 
 /** How long the browser may take over one answer. */
 const ANSWER_TAKES = "20 seconds"
+/** How long it may take over its first, which it can't give before it has started. */
+const START_TAKES = "1 minute"
 const GONE = "The browser has closed."
 
 const Said = Schema.fromJsonString(
@@ -53,7 +55,7 @@ const Said = Schema.fromJsonString(
 const readSaid = Schema.decodeOption(Said)
 
 /** Speaks with a browser over what it says and what it is sent, until either ends. */
-const makeBrowserLine = <E>(
+export const makeBrowserLine = <E>(
 	incoming: Stream.Stream<Uint8Array, E>,
 	send: (message: Uint8Array) => Effect.Effect<void>,
 ): Effect.Effect<BrowserLine, never, Scope.Scope> =>
@@ -63,6 +65,7 @@ const makeBrowserLine = <E>(
 		const events = yield* Queue.unbounded<BrowserEvent, Cause.Done>()
 		let last = 0
 		let gone = false
+		let started = false
 
 		const hear = (text: string) =>
 			Effect.suspend(() => {
@@ -70,6 +73,7 @@ const makeBrowserLine = <E>(
 				if (read._tag === "None") {
 					return Effect.void
 				}
+				started = true
 				const { id, method, params, result, error, sessionId } = read.value
 				if (id !== undefined) {
 					const asked = waiting.get(id)
@@ -126,9 +130,15 @@ const makeBrowserLine = <E>(
 					).pipe(
 						Effect.andThen(Deferred.await(asked)),
 						Effect.timeoutOrElse({
-							duration: ANSWER_TAKES,
+							duration: started ? ANSWER_TAKES : START_TAKES,
 							orElse: () =>
-								Effect.fail(new BrowserError({ message: "The browser did not answer in time." })),
+								Effect.fail(
+									new BrowserError({
+										message: started
+											? `The browser did not answer ${method} in time.`
+											: "The browser did not start in time.",
+									}),
+								),
 						}),
 						Effect.ensuring(Effect.sync(() => void waiting.delete(id))),
 					)
