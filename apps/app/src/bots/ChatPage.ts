@@ -1059,6 +1059,7 @@ const BotChatShown = Html.component({
 			events,
 			Option.getOrElse(stillOpen(h.queries.approvals), () => []),
 		)
+		const completed = turns.filter((turn) => turn.endedAt !== null).length
 		const found =
 			model.finding === null
 				? undefined
@@ -1723,7 +1724,7 @@ const BotChatShown = Html.component({
 						: model.beside === "files"
 							? FilesPanel(h, {
 									key: `files:${chat.id}`,
-									props: { kind: "bot", session: chat.id },
+									props: { kind: "bot", session: chat.id, rests: completed },
 								})
 							: model.beside === "library"
 								? LibraryPanel(h, {
@@ -1732,7 +1733,7 @@ const BotChatShown = Html.component({
 											of: LibraryOf.Chat({
 												chat: chat.id,
 												bot: chat.bot,
-												turns: turns.filter((turn) => turn.endedAt !== null).length,
+												turns: completed,
 											}),
 										},
 									})

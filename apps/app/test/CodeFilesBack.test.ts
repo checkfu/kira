@@ -13,6 +13,7 @@ import { assert, describe, it } from "vitest"
 import { FilesBackLook, PutFilesBack, UndoFilesBack } from "../src/CodeFilesBack.ts"
 import { ForkOffered } from "../src/CodeRun.ts"
 import { CodeSessionPage } from "../src/CodeSessionPage.ts"
+import { FileOf, FolderOf, HostOffers } from "../src/SavedFiles.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
@@ -187,6 +188,56 @@ describe("putting a session's files back to before a turn", { timeout: 60_000 },
 		assert.strictEqual(made.asked.length, 1)
 		assert.strictEqual(made.asked[0]?.path, `/api/code/sessions/${SESSION}/files-back`)
 		assert.containSubset(made.asked[0]?.body, { turn: 6, asked: "Add a test" })
+	})
+
+	it("refreshes a file left open when files are put back or the change is undone", async () => {
+		for (const [start, before, after] of [
+			[hosted(BEA), "new", "old"],
+			[putBack, "old", "new"],
+		] as const) {
+			const made = server()
+			const reads = Layer.mergeAll(
+				HostOffers.toLayer(Effect.succeed(() => Effect.succeed({ savedFiles: true }))),
+				FolderOf.toLayer(
+					Effect.succeed(() =>
+						Effect.succeed({
+							entries: [{ kind: "file" as const, name: "login.ts", path: "/login.ts", size: 3 }],
+							next: null,
+							hidden: 0,
+							saved: true,
+						}),
+					),
+				),
+				FileOf.toLayer(
+					Effect.succeed(({ path }) =>
+						Effect.sync(() => ({
+							_tag: "Text" as const,
+							path,
+							text: made.asked.length === 0 ? before : after,
+							size: 3,
+						})),
+					),
+				),
+			)
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(stage(SESSION), {})
+				yield* page.click(HtmlLocator.role("button", { name: "Files" }))
+				yield* page.click(HtmlLocator.role("button", { name: "login.ts, 3 B" }))
+				const text = HtmlLocator.label("The text of /login.ts")
+				yield* page.expect(text).toHaveText(before)
+				if (start === putBack) {
+					yield* page.click(UNDO)
+				} else {
+					yield* page.click(UNDER_THE_SECOND)
+					yield* page.click(DO_IT)
+				}
+				yield* page.expect(text).toHaveText(after)
+			}).pipe(
+				Effect.scoped,
+				Effect.provide(Layer.merge(layers(made, start), reads)),
+				Effect.runPromise,
+			)
+		}
 	})
 
 	it("says why it can't be done, and when the agent could not be told", async () => {

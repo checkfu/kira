@@ -2667,6 +2667,7 @@ export const CodeSessionPage = Html.component({
 									props: {
 										kind: onMachine ? "machine" : "code",
 										session: h.props.id,
+										rests: restsIn(events),
 										edits: onMachine && !ended,
 									},
 								}),
