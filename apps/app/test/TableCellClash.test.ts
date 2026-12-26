@@ -188,6 +188,27 @@ describe("a row someone else archives while a cell of it is being typed in", () 
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
 	})
 
+	// SEEN with two people: the table went under an open cell, and Enter dropped the words, unsaid
+	it("stays too when the whole table is archived, and Enter says the words did not go", async () => {
+		const { board, layer, pulse } = launch()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheTable, {})
+			yield* page.click(HtmlLocator.role("gridcell", { name: /^3$/u }))
+			yield* page.press("Enter")
+			const editor = HtmlLocator.role("textbox", { name: /Size/u })
+			yield* page.type(editor, "57")
+			board.tables.edit("t1", "archived", false, true, person(BEA, 30), "k-arch")
+			yield* pulse
+			yield* TestHost.settle
+			yield* TestClock.adjust("2 seconds")
+			yield* TestHost.settle
+			yield* page.submit(editor)
+			yield* page.expect(editor).toHaveValue("57")
+			yield* page.expect(Locator.text("Yours was: 57", { exact: false })).toExist()
+			assert.strictEqual(board.tables.row("r1")?.cells["f_size"], 3)
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
+	})
+
 	it("says at once why its row moved, before anything is sent", async () => {
 		const { board, layer, pulse } = launch()
 		await Effect.gen(function* () {

@@ -744,7 +744,9 @@ const leftBehind = (
 		? { why: ARCHIVED_UNDER_EDIT, where: "in an archived row" }
 		: fieldLeft(model.editing, props) !== undefined
 			? { why: RETIRED_UNDER_EDIT, where: "in a retired column" }
-			: undefined
+			: model.editing !== null && props.readOnly !== undefined
+				? { why: props.readOnly, where: "in a table that can't be changed now" }
+				: undefined
 
 /**
  * The props with the cell an editor is open on put back until the editor shuts: its row, at the
