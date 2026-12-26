@@ -229,8 +229,11 @@ const KEYS = [
 	"mod+Enter",
 ].map((key) => `key ${key}`)
 
-/** The reader's own light or dark, which is put on the browser's document: there is none here. */
-const NEEDS_A_BROWSER = ["button Light", "button Dark"]
+/**
+ * What works on the browser's document, and there is none here: the reader's own light or dark, and a
+ * link to a place in a page, which is watched for as the page loads (HashTarget.ts).
+ */
+const NEEDS_A_BROWSER = ["button Light", "button Dark", "div Earlier conversations"]
 
 /** The presses and the pages one address may take: past these it is a loop. */
 const MOST = 260

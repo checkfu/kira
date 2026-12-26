@@ -121,7 +121,7 @@ describe("the menu of a person's conversation with their bot", () => {
 			(s) => {
 				s.childEmit(Menu, "chat-more", pick("earlier"))
 					.expectExact(FollowLink.make({ href: `/bots/yours/${MAX}#earlier` }).pipe(Command.asNoop))
-					.resolve(FollowLink, undefined)
+					.resolve(FollowLink, "navigated")
 			},
 			true,
 		)
