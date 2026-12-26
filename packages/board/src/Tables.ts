@@ -4566,4 +4566,7 @@ WHERE type = 'code_comment' AND (was IS NOT NULL OR now IS NOT NULL)
 -- What a session was called is not kept once it is deleted for good: a machine forgets it by its id.
 ALTER TABLE code_forgets DROP COLUMN title;
 `,
+	`
+CREATE INDEX doc_versions_newest ON doc_versions (doc, at DESC, digest);
+`,
 ]
