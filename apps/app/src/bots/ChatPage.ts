@@ -1,5 +1,5 @@
 import { lookingOf, lookingSource, lookingWords } from "../Looking.ts"
-import { HeldFiles, filesFor, missingPicture, withoutSent } from "../MessageFiles.ts"
+import { HeldFiles, filesFor, missingPicture, namesOf, withoutSent } from "../MessageFiles.ts"
 import { Finding, findIn } from "./Find.ts"
 import { Input } from "../ui/uicontext/components/FormControls.ts"
 import { browserUsed, handoffOf, hostLacks } from "@kira/board/CodeFeed"
@@ -298,16 +298,24 @@ const atWork = (turns: ReadonlyArray<Turn>, working: boolean, sentAfter: number 
 export const CHAT_FEED_BROKEN =
 	"Can't hear this chat right now. kira keeps trying, less often the longer it takes."
 
-/** Says words written to a chat this person can't open any more did not go, with a way to copy them. */
-export const notSentToast = (chat: string, text: string) =>
-	showToast({
+/**
+ * Says what was written to a chat this person can't open any more did not go: its words, with a way
+ * to copy them, and the names of the files picked for it, which are still where they were picked.
+ */
+export const notSentToast = (chat: string, text: string, files: ReadonlyArray<string>) => {
+	const words = text.trim()
+	return showToast({
 		id: `chat:not-sent:${chat}`,
 		title: "Your message wasn't sent. This chat isn't open to you any more.",
 		variant: "danger",
-		description: `You wrote: “${text.trim()}”`,
+		description: [
+			...(words === "" ? [] : [`You wrote: “${words}”.`]),
+			...(files.length === 0 ? [] : [`You attached: ${new Intl.ListFormat("en").format(files)}.`]),
+		].join(" "),
 		timeout: UNTIL_CLOSED,
-		action: { label: "Copy", event: COPY_WORDS, detail: [text] },
+		...(words === "" ? {} : { action: { label: "Copy", event: COPY_WORDS, detail: [text] } }),
 	})
+}
 
 /** What it says instead once the agent service has no such conversation, and how to go on. */
 export const chatGone = (main: boolean) =>
@@ -778,7 +786,7 @@ const BotChatShown = Html.component({
 					sentAfter: error === null ? $.model.sentAfter : null,
 				})
 				return error !== null && refusedAs($.queries.chat, "NotFound")
-					? ended.send(ToastProvider, notSentToast($.props.id, text))
+					? ended.send(ToastProvider, notSentToast($.props.id, text, namesOf($.model.held)))
 					: ended
 			},
 			Closed: () => {
@@ -791,9 +799,10 @@ const BotChatShown = Html.component({
 			},
 			FoundDraft: ({ text }) => {
 				const words = text.trim() === "" ? $.model.unsent : text
-				return words.trim() === ""
+				const files = namesOf($.model.held)
+				return words.trim() === "" && files.length === 0
 					? $.model
-					: $.send(ToastProvider, notSentToast($.props.id, words))
+					: $.send(ToastProvider, notSentToast($.props.id, words, files))
 			},
 			Attached: ({ ids, added }) =>
 				$.evolve({ held: (held) => [...held, ...added].filter((one) => ids.includes(one.id)) }),

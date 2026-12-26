@@ -279,7 +279,7 @@ describe("a chat its person can't read any more", () => {
 						.loadFailed("chat", refusal("NotFound"))
 						.resolve(ReadDraft, "")
 						.fail(SendToBot, "It's gone.")
-						.sent(ToastProvider, notSentToast(CHAT, "half written words"))
+						.sent(ToastProvider, notSentToast(CHAT, "half written words", []))
 				}),
 			),
 		)
@@ -300,7 +300,7 @@ describe("a chat its person can't read any more", () => {
 						.fail(SendToBot, "It's gone.")
 						.loadFailed("chat", refusal("NotFound"))
 						.resolve(ReadDraft, "")
-						.sent(ToastProvider, notSentToast(CHAT, "half written words"))
+						.sent(ToastProvider, notSentToast(CHAT, "half written words", []))
 				}),
 			),
 		)
@@ -312,10 +312,31 @@ describe("a chat its person can't read any more", () => {
 				Effect.map(page(false), (s) => {
 					s.loadFailed("chat", refusal("NotFound"))
 						.resolve(ReadDraft, "half written words")
-						.sent(ToastProvider, notSentToast(CHAT, "half written words"))
+						.sent(ToastProvider, notSentToast(CHAT, "half written words", []))
 				}),
 			),
 		)
+	})
+
+	it("names a file picked for it, with words beside it or none", () => {
+		const file = new File(["a small note"], "note.txt")
+		for (const words of ["half written words", ""]) {
+			Effect.runSync(
+				Effect.scoped(
+					Effect.map(page(false), (s) => {
+						s.childEmit(Composer, CHAT, {
+							_tag: "Attached",
+							names: ["note.txt"],
+							files: [{ id: "f1", name: "note.txt", type: "text/plain", size: 12, preview: null }],
+							added: [{ id: "f1", file }],
+						})
+							.loadFailed("chat", refusal("NotFound"))
+							.resolve(ReadDraft, words)
+							.sent(ToastProvider, notSentToast(CHAT, words, ["note.txt"]))
+					}),
+				),
+			)
+		}
 	})
 
 	it("stays while kira only can't be reached", () => {
