@@ -565,6 +565,8 @@ export interface ChatAtWork {
 	readonly paused: boolean
 	/** its person does no work here now, or can no longer use the bot, or it is not here: its turn is stopped */
 	readonly over: boolean
+	/** its person archived it, or began their conversation anew: its turn is stopped */
+	readonly putAway: boolean
 }
 
 /** A note told with a message: the whole of a short one, a part of a long one. */

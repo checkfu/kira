@@ -1,6 +1,6 @@
 import { Schema } from "effect"
 import { AttachedItems } from "./Attached.ts"
-import { reachedBy } from "./BotReach.ts"
+import { isPutAway, reachedBy } from "./BotReach.ts"
 import { MAY_ACT_NOW } from "./Bots.ts"
 import type { CodeSession } from "./CodeSessions.ts"
 import { refusal } from "./Refused.ts"
@@ -226,6 +226,8 @@ export const makeCodeWaiting = (
 				if (session.archived) {
 					throw refusal("Archived")
 				}
+				// one its person had left for a new conversation is gone on in
+				sql.run("UPDATE code_sessions SET main = NULL WHERE id = ? AND main = 0", message.session)
 				checkedText(message.text)
 				if (one(message.id) !== undefined) {
 					throw refusal("IdTaken")
@@ -344,8 +346,9 @@ export const makeCodeWaiting = (
 			) {
 				return undefined
 			}
-			// one that is archived is told once it is restored
-			if (any(sql, "SELECT 1 FROM code_sessions WHERE id = ? AND archived = 1", session)) {
+			// one that is archived is told once it is restored; one its person left for a new conversation,
+			// once they go on in it
+			if (any(sql, `SELECT 1 FROM code_sessions c WHERE c.id = ? AND ${isPutAway("c")}`, session)) {
 				return undefined
 			}
 			const [oldest] = queued(session)
@@ -441,7 +444,7 @@ export const makeCodeWaiting = (
 				CROSS JOIN code_sessions s ON s.id = waits.session JOIN bots b ON b.id = s.bot
 				JOIN hosted_bots h ON h.bot = s.bot
 				LEFT JOIN hosted_bot_keys k ON k.bot = s.bot AND k.person = s.owner
-				WHERE s.standing = 'idle' AND s.checkfu IS NOT NULL AND s.archived = 0 AND s.state IS NOT 'ended' AND ${MAY_ACT_NOW("b")}
+				WHERE s.standing = 'idle' AND s.checkfu IS NOT NULL AND NOT ${isPutAway("s")} AND s.state IS NOT 'ended' AND ${MAY_ACT_NOW("b")}
 				-- a teammate's chat goes on only while its person shares the bot, as one is begun; one that
 				-- somebody else woke, on its own key
 				AND (s.personal = 1 OR (${reachedBy("s.owner")} AND k.key_digest IS NOT NULL))
