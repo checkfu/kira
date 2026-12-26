@@ -942,9 +942,8 @@ describe("the clocks of bots that live in kira", () => {
 		"stops a chat's turn as its bot is paused, at once, and again until it is stopped",
 		() =>
 			Effect.gen(function* () {
-				const { board, rest, stopped, failures } = setUp(() =>
-					Effect.succeed({ turn: "ready", said: "So far", interrupted: true }),
-				)
+				let turn: Turn = { turn: "working", said: null }
+				const { board, rest, stopped, failures } = setUp(() => Effect.succeed(turn))
 				board.hosted.startChat({ id: "chat_00000009", bot: MAX, text: "Hi" }, person(ADA, NINE))
 				board.hosted.attach("chat_00000009", "sess_9", NINE)
 				yield* rest.tend(NINE + 1)
@@ -961,10 +960,15 @@ describe("the clocks of bots that live in kira", () => {
 				failures.delete("interrupt")
 				yield* rest.tend(NINE + 4 + 2 * GIVE_UP_AFTER)
 				assert.deepStrictEqual(stopped, ["sess_9", "sess_9", "sess_9"])
+				// told to stop, it is at work until the service says that it has
+				assert.strictEqual(board.hosted.chat("chat_00000009")?.standing, "working")
+				turn = { turn: "ready", said: "So far", interrupted: true }
+				yield* rest.tend(NINE + 4 + 2 * GIVE_UP_AFTER + ASK_EVERY)
+				assert.deepStrictEqual(stopped, ["sess_9", "sess_9", "sess_9"])
 				assert.strictEqual(board.hosted.chat("chat_00000009")?.standing, "idle")
 				// resumed, it is not set going
-				board.bots.set(MAX, "paused", false, person(ADA, NINE + 5 + 2 * GIVE_UP_AFTER))
-				assert.isNull(yield* rest.nextDue(NINE + 6 + 2 * GIVE_UP_AFTER))
+				board.bots.set(MAX, "paused", false, person(ADA, NINE + 5 + 3 * GIVE_UP_AFTER))
+				assert.isNull(yield* rest.nextDue(NINE + 6 + 3 * GIVE_UP_AFTER))
 			}),
 	)
 
@@ -979,8 +983,9 @@ describe("the clocks of bots that live in kira", () => {
 			() =>
 				Effect.gen(function* () {
 					const CHAT = "chat_00000009"
+					let turn: Turn = { turn: "working", said: null }
 					const { board, rest, cap, carriedOn, stopped, failures } = setUp(() =>
-						Effect.succeed(CAPPED),
+						Effect.succeed(turn),
 					)
 					board.hosted.startChat({ id: CHAT, bot: MAX, text: "Hi", main }, person(ADA, NINE))
 					board.hosted.attach(CHAT, "sess_9", NINE)
@@ -993,14 +998,46 @@ describe("the clocks of bots that live in kira", () => {
 					assert.strictEqual(board.hosted.chat(CHAT)?.standing, "working")
 					failures.delete("interrupt")
 					yield* rest.tend(NINE + 3 + ASK_EVERY)
+					turn = CAPPED
+					yield* rest.tend(NINE + 3 + 2 * ASK_EVERY)
 					assert.deepStrictEqual(stopped, ["sess_9", "sess_9"])
 					assert.deepStrictEqual(carriedOn, [])
 					assert.strictEqual(board.hosted.chat(CHAT)?.standing, "idle")
-					assert.isNull(yield* rest.nextDue(NINE + 4 + ASK_EVERY))
+					assert.isNull(yield* rest.nextDue(NINE + 4 + 2 * ASK_EVERY))
 					// nor does what its person had left to wait set it going
 					assert.deepStrictEqual(board.codeWaiting.chatsToSend(5), [])
 					assert.isUndefined(board.codeWaiting.next(CHAT))
 				}),
+		)
+	}
+
+	// SEEN: an answer that was finished as its person pressed Reset read "Stopped after 20s"
+	for (const [what, later, stops] of [
+		["leaves an answer as it was given where the turn was over before the reset", "ready", []],
+		[
+			"stops words sent just before a reset, which had not begun as it was made",
+			"working",
+			["sess_9"],
+		],
+	] as const) {
+		it.effect(what, () =>
+			Effect.gen(function* () {
+				const CHAT = "chat_00000009"
+				let turn: Turn = { turn: "ready", said: "Done." }
+				const { board, rest, stopped } = setUp(() => Effect.succeed(turn))
+				board.hosted.startChat({ id: CHAT, bot: MAX, text: "Hi", main: true }, person(ADA, NINE))
+				board.hosted.attach(CHAT, "sess_9", NINE)
+				board.editChat(CHAT, "main", true, false, person(ADA, NINE + 20), "put")
+				yield* rest.tend(NINE + 21)
+				assert.deepStrictEqual(stopped, [])
+				turn = { turn: later, said: "Done." }
+				yield* rest.tend(NINE + 21 + ASK_EVERY)
+				assert.deepStrictEqual(stopped, stops)
+				assert.strictEqual(
+					board.hosted.chat(CHAT)?.standing,
+					later === "ready" ? "idle" : "working",
+				)
+			}),
 		)
 	}
 
@@ -1024,7 +1061,10 @@ describe("the clocks of bots that live in kira", () => {
 
 	it.effect("stops a chat that waits for a yes as its bot is paused", () =>
 		Effect.gen(function* () {
-			const { board, rest, stopped } = setUp(() => Effect.succeed({ turn: "ready", said: null }))
+			let asks = true
+			const { board, rest, stopped } = setUp(() =>
+				Effect.succeed({ turn: "ready", said: null, asks }),
+			)
 			board.hosted.startChat({ id: "chat_00000009", bot: MAX, text: "Hi" }, person(ADA, NINE))
 			board.hosted.attach("chat_00000009", "sess_9", NINE)
 			board.hosted.stood("chat_00000009", "waiting", NINE + 1)
@@ -1044,6 +1084,8 @@ describe("the clocks of bots that live in kira", () => {
 			assert.isNull(yield* rest.nextDue(NINE + 2))
 			board.bots.set(MAX, "paused", true, person(ADA, NINE + 2))
 			yield* rest.tend(NINE + 3)
+			asks = false
+			yield* rest.tend(NINE + 3 + ASK_EVERY)
 			assert.deepStrictEqual(stopped, ["sess_9"])
 			assert.strictEqual(board.hosted.chat("chat_00000009")?.standing, "idle")
 			assert.deepStrictEqual(
@@ -1307,7 +1349,7 @@ describe("a bot's turn that ended at the service's cap", () => {
 			}),
 	)
 
-	it.effect("is not carried on for someone the bot is shared with no longer: it is stopped", () =>
+	it.effect("is not carried on for someone the bot is shared with no longer: it rests", () =>
 		Effect.gen(function* () {
 			const { board, rest, cap, carriedOn, stopped } = setUp(() => Effect.succeed(CAPPED))
 			const ben = "ben@example.com"
@@ -1320,7 +1362,7 @@ describe("a bot's turn that ended at the service's cap", () => {
 			cap.read = { capped: true, carried: 0 }
 			board.hosted.edit(MAX, { sharing: { _tag: "Mine" } }, person(ADA, NINE + 1))
 			yield* rest.tend(NINE + 2 * ASK_EVERY)
-			assert.deepStrictEqual(stopped, ["sess_b"])
+			assert.deepStrictEqual(stopped, [])
 			assert.deepStrictEqual(carriedOn, [])
 			assert.deepStrictEqual(board.hosted.atWork(NINE + 3 * ASK_EVERY), [])
 		}),
