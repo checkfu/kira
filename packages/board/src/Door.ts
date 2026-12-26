@@ -87,14 +87,13 @@ const CHANNELS_FOUND = 50
 const TEMPLATES_FOUND = 30
 
 /** The answer to a key that ran before: nothing new runs. */
-const again = (where: WhereItIs): Done =>
-	where.issue === undefined &&
-	where.project === undefined &&
-	where.doc === undefined &&
-	where.table === undefined &&
-	where.message === undefined
-		? { done: "This key ran before, so nothing new ran. What it changed has since been erased." }
-		: { done: "This key ran before, so nothing new ran. This is how it is now.", ...where }
+const RAN_BEFORE = "This key ran before, so nothing new ran."
+const again = (where: WhereItIs | null | undefined): Done =>
+	where === undefined
+		? { done: RAN_BEFORE }
+		: where === null
+			? { done: `${RAN_BEFORE} What it changed has since been erased.` }
+			: { done: `${RAN_BEFORE} This is how it is now.`, ...where }
 
 /** How many of its changes today an agent may undo at once before the undo waits for a yes. */
 const ALLOWANCE = 20
@@ -291,9 +290,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 			if (design !== undefined) {
 				board.designs.revision(design.design, call.actor)
 			}
-			return target.where === undefined
-				? { done: "This key ran before, so nothing new ran." }
-				: again(target.where)
+			return again(target.where)
 		}
 		if (command === "DesignChange" && board.ran(key) !== undefined) {
 			throw refusal("IdTaken")
@@ -2077,12 +2074,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 								? execute(given.command, given.input, call, key)
 								: run(given.command, given.input, call, key)
 						})
-					: ran.type === "code_session"
-						? {
-								done: `This key ran before, so nothing new ran. The session: ${call.link(`/code/${ran.record}`)}`,
-								code: ran.record,
-							}
-						: again(whereItIs(ran.type, ran.record, key))
+					: replay(ran.type, ran.record, key, call)
 			const answer = ((): ActAnswer => {
 				if (result.table !== undefined) {
 					const change = board.records.lineUnder(key)?.seq
@@ -2133,50 +2125,58 @@ export const makeDoor = (board: Board, hosted = false) => {
 			}
 		},
 	}
-	/**
-	 * The issue or project a record shows under, for an answer: a message's
-	 * home, an update's project, a link's first issue end. What a retried key answers with;
-	 * nothing once the record is erased.
-	 */
-	const whereItIs = (type: string, id: string, key = ""): WhereItIs => {
+	const replay = (type: string, id: string, key: string, call: DoorCall): Done => {
+		switch (type) {
+			case "code_session":
+				return { done: `${RAN_BEFORE} The session: ${call.link(`/code/${id}`)}`, code: id }
+			case "automation_run":
+				return { done: `${RAN_BEFORE} The run: ${id}` }
+			case "automation":
+				return { done: `${RAN_BEFORE} The automation: ${id}` }
+			default:
+				return again(whereItIs(type, id, key))
+		}
+	}
+	/** null means the record is gone. undefined means this kind has no summary to show. */
+	const whereItIs = (type: string, id: string, key = ""): WhereItIs | null | undefined => {
 		switch (type) {
 			case "issue": {
 				const issue = board.issues.get(id)
-				return issue === undefined ? {} : { issue: issue.number }
+				return issue === undefined ? null : { issue: issue.number }
 			}
 			case "project":
-				return board.projects.get(id) === undefined ? {} : { project: id }
+				return board.projects.get(id) === undefined ? null : { project: id }
 			case "doc":
-				return board.docs.get(id) === undefined ? {} : { doc: id }
+				return board.docs.get(id) === undefined ? null : { doc: id }
 			case "table":
-				return board.tables.get(id) === undefined ? {} : { table: id }
+				return board.tables.get(id) === undefined ? null : { table: id }
 			case "row": {
 				// every row the command wrote: one, or all it added
 				const row = board.tables.row(id)
-				return row === undefined ? {} : { table: row.table, rows: board.records.rowsUnder(key) }
+				return row === undefined ? null : { table: row.table, rows: board.records.rowsUnder(key) }
 			}
 			case "message": {
 				const message = board.messages.get(id)
 				return message === undefined
-					? {}
+					? null
 					: { ...whereItIs(message.homeType, message.home), message: message.id }
 			}
 			case "update": {
 				const project = board.projectOfUpdate(id)
-				return project === undefined ? {} : { project }
+				return project === undefined ? null : { project }
 			}
 			case "link": {
 				// its first issue end, else its project
 				const link = board.links.get(id)
 				if (link === undefined) {
-					return {}
+					return null
 				}
 				return link.sourceType === "issue" || link.targetType !== "issue"
 					? whereItIs(link.sourceType, link.source)
 					: whereItIs(link.targetType, link.target)
 			}
 			default:
-				return {}
+				return undefined
 		}
 	}
 	/**

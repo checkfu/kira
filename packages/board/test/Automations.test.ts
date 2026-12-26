@@ -1483,6 +1483,13 @@ describe("automations", () => {
 				call,
 			)
 			assert.strictEqual(ran.done, "Queued the run a1.1")
+			const retry = door.act(
+				{ command: "AutomationRun", input: { automation: "a1" }, key: "r1" },
+				call,
+			)
+			assert.include(retry.done, "a1.1")
+			assert.notInclude(retry.done, "erased")
+			assert.isUndefined(made.automations.run("a1.2"))
 		})
 	})
 })
