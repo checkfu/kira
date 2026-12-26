@@ -99,7 +99,7 @@ import type { AcpError, KiraKey } from "./Acp.ts"
 import type { Programs } from "./Programs.ts"
 import { serversFor, withOneMore } from "./ToolServers.ts"
 import type { Variables } from "./ToolServers.ts"
-import { forgetKept, letWaitsGo, readKept, runAcpSession, writeKept } from "./AcpSessions.ts"
+import { forgetKept, setWaitsAside, readKept, runAcpSession, writeKept } from "./AcpSessions.ts"
 import type { AcpRunner } from "./AcpSessions.ts"
 import type { Agreements } from "./Allowing.ts"
 import { Broken, serveChannels } from "./DataLine.ts"
@@ -1240,7 +1240,7 @@ export const makeBridge = (
 		/** Whether an agent of a bot's works here now, in the folder that is the bot's. */
 		const botIsHere = (bot: string) => [...bots.values()].some(({ id }) => id === bot)
 
-		/** The sessions kira names no more whose waiting words were let go. */
+		/** The sessions kira names no more whose waiting words were set aside. */
 		const wordless = new Set<string>()
 		/**
 		 * Ends each bot's agent that kira no longer names: its person took the bot off this machine, or
@@ -1284,7 +1284,7 @@ export const makeBridge = (
 				yield* pictures?.clearBut(live) ?? Effect.void
 				// the sessions whose agent runs here now, read before any is ended or started
 				const running = yield* runningNow()
-				yield* letWaitsGo(options.door, new Set([...live, ...running]), wordless).pipe(
+				yield* setWaitsAside(options.door, new Set([...live, ...running]), wordless).pipe(
 					Effect.provideService(FileSystem.FileSystem, files),
 					Effect.ignore({ log: true }),
 				)

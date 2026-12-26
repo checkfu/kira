@@ -1086,7 +1086,7 @@ describe("the bridge over agent sessions", () => {
 		)
 	}, 60_000)
 
-	it("lets go the words that waited in a session kira no longer names, and no other's", async () => {
+	it("sets aside the words that waited in a session kira no longer names, and no other's", async () => {
 		await run(
 			Effect.gen(function* () {
 				const door = "https://kira.example"
@@ -1098,8 +1098,8 @@ describe("the bridge over agent sessions", () => {
 				// one a connector from before they were kept wrote
 				yield* writeKept("older", kept)
 				yield* seen.bridge.reconcile
-				// it can still be gone on with, once it is restored
-				assert.deepStrictEqual(yield* readKept("archived"), { ...kept, door })
+				// it can still be gone on with, once it is restored, and says them then
+				assert.deepStrictEqual(yield* readKept("archived"), { ...kept, unbegun: waits, door })
 				assert.deepStrictEqual((yield* readKept("elsewhere"))?.waits, waits)
 				assert.deepStrictEqual(yield* readKept("older"), kept)
 				// only its person's to read

@@ -62,7 +62,7 @@ const MODES: Readonly<Record<BotMode, { readonly name: string; readonly means: s
 	free: {
 		name: "Trust it",
 		means:
-			"What it writes counts as yours. Changing something in a connected app still waits for your yes, unless you set that tool to Always allow.",
+			"What it writes counts as yours. Changing something in a connected app still waits for your yes, unless you set that tool to Always allow. Starting a coding session, or speaking in one, always waits for your yes.",
 	},
 }
 
@@ -74,7 +74,7 @@ const MODES: Readonly<Record<BotMode, { readonly name: string; readonly means: s
 const asksThen = (mode: BotMode, marked: boolean): string =>
 	mode === "reviewed"
 		? "every call that would wait for you does, with no second model"
-		: `it also asks before it starts code or speaks in a coding session, hands work on, ${marked ? "makes a picture, " : ""}changes its own instructions or settings, or sets itself a schedule or a watch. It ${marked ? "keeps no notes, and " : ""}can't use your computer or set up your other bots`
+		: `it also asks before it hands work on, ${marked ? "makes a picture, " : ""}changes its own instructions or settings, or sets itself a schedule or a watch. It ${marked ? "keeps no notes, and " : ""}can't use your computer or set up your other bots`
 
 /**
  * Why a bot that mostly goes ahead asks while it has apps that may bring it words from outside, and
