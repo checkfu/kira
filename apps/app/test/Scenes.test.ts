@@ -24,7 +24,7 @@ describe("the scenes a page is looked at with", () => {
 		const board = seeded(makeBoard(memory()), [...SCENES.values()])
 		assert.sameMembers(
 			board.docs.list({ kind: "design" }).map((doc) => designHref(doc.id)),
-			[...SCENES.values()].map((scene) => scene.path).filter((path) => path.startsWith("/design/")),
+			[...SCENES.values()].flatMap(({ path }) => (path.startsWith("/design/") ? [path] : [])),
 		)
 	})
 })
