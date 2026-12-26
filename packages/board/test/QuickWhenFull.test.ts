@@ -190,6 +190,12 @@ describe("a workspace that holds a lot", () => {
 		)
 	})
 
+	it("reads the newest doc versions without sorting the full history", () => {
+		const plan = stepsOf(() => board.docs.versions("d", 50)).join("; ")
+		assert.include(plan, "SEARCH doc_versions")
+		assert.notInclude(plan, "TEMP B-TREE")
+	})
+
 	it("finds the next run of an automation among those that wait, not all it ever ran", () => {
 		assert.deepStrictEqual(
 			stepsOf(() => board.automations.work()).filter((step) =>
