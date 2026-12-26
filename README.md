@@ -251,6 +251,8 @@ A workspace is restored only into an empty deployment, of the release that took 
 
 It checks the newest backup, copies the files, restores and names every file it could not find. People can use the workspace as soon as it is back, though a file may take longer to appear. If it fails, run it again. To use an older backup than the newest, add `--backup dump/backup-<time>.ndjson`. A backup over 300 MB is too large for `cf`: copy it to `seed/backup.ndjson` in the new files bucket another way and call `POST <door URL>/seed`.
 
+A successful restore saves a receipt in `restore/receipt.sha256` in the files bucket. If the workspace already has data, the command can confirm an earlier success only when the backup and the files report both match that receipt. Older restores or a command interrupted before writing its receipt may need manual verification.
+
 A restore doesn't bring back secrets, the agent service's keys, webhooks' signing secrets, the GitHub app or which devices get notices: set those up again. Public links stay off until an admin allows them again.
 
 ### Roll back an upgrade

@@ -12,10 +12,10 @@ const ADA = "ada@example.com"
 const digestOf = (text: string) => createHash("sha256").update(text).digest("hex")
 
 /** A workspace's backup, naming two files. */
-const backupLines = () => {
+const backupLines = (title = "One") => {
 	const board = makeBoard(memory())
 	board.people.join(ADA, "Ada", person(ADA, 1))
-	board.issues.file({ id: "i1", title: "One" }, person(ADA, 2), "k1")
+	board.issues.file({ id: "i1", title }, person(ADA, 2), "k1")
 	for (const id of ["plan", "notes"]) {
 		board.files.begin(
 			{ id, name: `${id}.txt`, kind: "text/plain", size: 3, digest: digestOf(id) },
@@ -67,6 +67,7 @@ const deployment = (given: {
 			return Promise.resolve(answer)
 		},
 		read: (key) => Promise.resolve(files.get(key)),
+		write: (key, text) => Promise.resolve(void files.set(key, text)),
 		pause: () => {
 			waited += 1
 			if (waited === 3 && given.report !== undefined) {
@@ -124,9 +125,34 @@ describe("the deployer's restore step", () => {
 		})
 		assert.isFalse(await restore(memory(), one.world))
 		assert.isTrue(await restore(memory(), one.world))
+		one.copies.set("files/unrelated", "not in the backup")
 		assert.isTrue(await restore(memory(), one.world))
 		assert.include(one.said.join("\n"), "Copied 0 files, and 2 were there already.")
 		assert.strictEqual(one.said.at(-1), "2 files are there, and 0 are missing.")
+	})
+
+	it("does not count a previous restore of different rows and the same files as success", async () => {
+		const lines = backupLines()
+		const one = deployment({
+			lines,
+			answers: [RESTORED, HOLDS],
+			report: JSON.stringify({ at: 5, kept: 2, missing: [] }),
+		})
+		assert.isTrue(await restore(memory(), one.world))
+		lines.splice(0, lines.length, ...backupLines("Changed after that backup"))
+		assert.isFalse(await restore(memory(), one.world))
+	})
+
+	it("requires the original report as well as the original backup on retry", async () => {
+		const one = deployment({
+			lines: backupLines(),
+			answers: [RESTORED, HOLDS],
+			report: JSON.stringify({ at: 5, kept: 2, missing: [] }),
+		})
+		assert.isTrue(await restore(memory(), one.world))
+		one.files.set(RESTORED_KEY, JSON.stringify({ at: 9, kept: 2, missing: [] }))
+		assert.isFalse(await restore(memory(), one.world))
+		assert.include(one.said.at(-1), "does not confirm")
 	})
 
 	it("says that nothing was restored into a workspace that holds something of its own", async () => {

@@ -112,6 +112,7 @@ const putBack = async (): Promise<boolean> => {
 			},
 		},
 		ask: () => askDoor(door.replace(/\/+$/u, ""), "/seed"),
+		write: cfBucket(cf, files).put,
 		read: (key) => {
 			const file = join(folder, "report.json")
 			return Promise.resolve(save(files, key, file) ? readFileSync(file, "utf8") : undefined)
