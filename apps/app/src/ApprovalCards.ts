@@ -32,6 +32,7 @@ import { only } from "./ui/uicontext/components/Emit.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, font } from "./ui/uicontext/components/tokens.stylex.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
+import { asksStack } from "./AsksRoom.ts"
 import { stillOpen } from "./StillOpen.ts"
 
 const styles = stylex.create({
@@ -43,10 +44,22 @@ const styles = stylex.create({
 		color: color.muted,
 	},
 	list: { display: "flex", flexDirection: "column", gap: 8, paddingBlockEnd: 8 },
-	// a chat's stand over the box its person writes in, and grow upward from it: the first asked is
-	// nearest the thumb and stays where it is as others come in (what they stand in scrolls: AsksRoom.ts)
-	docked: { flexDirection: "column-reverse" },
-	count: { margin: 0, paddingBlockEnd: 8, fontSize: font.sm, color: color.muted },
+	// a chat's stand over the box its person writes in, in what scrolls there (AsksRoom.ts)
+	docked: { paddingBlockEnd: 8 },
+	// how many wait, said also while some are scrolled out of sight
+	count: {
+		position: "sticky",
+		// over the edge the room keeps for a card's focus ring too
+		insetBlockStart: -4,
+		zIndex: 1,
+		marginBlock: "-4px 0",
+		marginInline: -4,
+		paddingBlock: "4px 8px",
+		paddingInline: 4,
+		backgroundColor: color.panel,
+		fontSize: font.sm,
+		color: color.muted,
+	},
 	// the inbox's: rows of the list the notices under them are, a hairline between
 	rows: { gap: 0, minWidth: 0 },
 })
@@ -668,7 +681,10 @@ export const ApprovalCards = Html.component({
 			: h.section
 					.attrs({
 						"aria-label": chat === undefined ? "Waiting for approval" : "Waiting for your approval",
-						...sx(!inChat && styles.list, chat === undefined && alone === undefined && styles.rows),
+						...sx(
+							inChat ? styles.docked : styles.list,
+							chat === undefined && alone === undefined && styles.rows,
+						),
 					})
 					.children(
 						// the last of several may be out of sight
@@ -678,14 +694,7 @@ export const ApprovalCards = Html.component({
 								.key("count")
 								.attrs(sx(styles.count))
 								.children(`${shown.length} requests wait for your yes`),
-						...(inChat
-							? [
-									h.div
-										.key("cards")
-										.attrs(sx(styles.list, styles.docked))
-										.children(...cards),
-								]
-							: cards),
+						...(inChat ? [asksStack(h, ...cards)] : cards),
 					)
 	},
 })

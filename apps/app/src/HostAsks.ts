@@ -1,3 +1,4 @@
+import { asksStack } from "./AsksRoom.ts"
 import * as stylex from "@stylexjs/stylex"
 import {
 	ASK_TOOL,
@@ -274,95 +275,98 @@ export const HostAsks = Html.component({
 			})
 			.children(
 				late !== null && h.p.attrs({ role: "status", ...sx(styles.late) }).children(late),
-				...asks.map((ask) => {
-					if (ask.form !== undefined) {
-						return FormCard(h, {
-							key: `form:${ask.id}`,
-							props: {
-								of: "session",
-								id: h.props.session,
-								ask: ask.id,
-								form: ask.form,
-								...(read.answerable
-									? {}
-									: { theirs: `Only ${person} can answer: it's their session` }),
-							},
-							onEmit: only({
-								Answering: () => HostAsksMessage.FormWent({ how: "sent" }),
-								Answered: () => HostAsksMessage.FormWent({ how: "taken" }),
-								Failed: () => HostAsksMessage.FormWent({ how: "refused" }),
-							}),
-						})
-					}
-					const proposed = ask.tool === PROPOSE_PLAN_TOOL ? proposedPlanOf(ask.input) : undefined
-					if (proposed !== undefined) {
-						return planCard(ask, proposed)
-					}
-					const question = ask.tool === ASK_TOOL ? questionOf(ask.input) : undefined
-					if (question !== undefined) {
-						return QuestionCard(h, {
-							key: `question:${ask.id}`,
-							props: {
-								question,
-								agent,
-								named,
-								...answering(model.outcome, ask.id),
-								...(read.answerable
-									? {}
-									: { theirs: `Only ${person} can answer: it's their session` }),
-							},
-							onEmit: only({
-								Answered: ({ answer }) => HostAsksMessage.Submitted({ ask: ask.id, answer }),
-							}),
-						})
-					}
-					return h.div
-						.key(`ask:${ask.id}`)
-						.attrs(sx(styles.ask))
-						.children(
-							Approval(h, {
-								key: `approval:${ask.id}`,
+				asksStack(
+					h,
+					...asks.map((ask) => {
+						if (ask.form !== undefined) {
+							return FormCard(h, {
+								key: `form:${ask.id}`,
 								props: {
-									id: ask.id,
-									title: `${agent} wants to ${doingOf(ask.tool).wants}`,
-									fields: [
-										{ label: doingOf(ask.tool).label, value: readingOf(ask.input), kind: "code" },
-									],
-									digest: ask.id,
-									among: asks.map(({ id }) => id).join(" "),
-									actor: { id: h.props.session, name: agent, kind: "agent" },
-									choices: CHOICES,
-									can: read.answerable ? ["answer"] : [],
-									whoMayAnswer: `Only ${person}: it's their session`,
-									state: { _tag: "Pending" },
-									listed: true,
-									// the title names who asks
-									askedAbove: true,
-									outcome: model.outcome,
-								},
-								slots: {
-									beforeAnswer:
-										read.answerable &&
-										Input(h, { size: "sm" })
-											.attrs({
-												type: "text",
-												"aria-label": `Why not, told to ${named} with a Deny`,
-												placeholder: "Why not (optional, sent with Deny)",
-												maxlength: "2000",
-												autocomplete: "off",
-											})
-											.value(model.why[ask.id] ?? "")
-											.on("input", ({ value }) =>
-												HostAsksMessage.Typed({ ask: ask.id, why: value }),
-											),
+									of: "session",
+									id: h.props.session,
+									ask: ask.id,
+									form: ask.form,
+									...(read.answerable
+										? {}
+										: { theirs: `Only ${person} can answer: it's their session` }),
 								},
 								onEmit: only({
-									RequestedPick: ({ choice }) =>
-										HostAsksMessage.Picked({ ask: ask.id, allow: choice === "allow" }),
+									Answering: () => HostAsksMessage.FormWent({ how: "sent" }),
+									Answered: () => HostAsksMessage.FormWent({ how: "taken" }),
+									Failed: () => HostAsksMessage.FormWent({ how: "refused" }),
 								}),
-							}),
-						)
-				}),
+							})
+						}
+						const proposed = ask.tool === PROPOSE_PLAN_TOOL ? proposedPlanOf(ask.input) : undefined
+						if (proposed !== undefined) {
+							return planCard(ask, proposed)
+						}
+						const question = ask.tool === ASK_TOOL ? questionOf(ask.input) : undefined
+						if (question !== undefined) {
+							return QuestionCard(h, {
+								key: `question:${ask.id}`,
+								props: {
+									question,
+									agent,
+									named,
+									...answering(model.outcome, ask.id),
+									...(read.answerable
+										? {}
+										: { theirs: `Only ${person} can answer: it's their session` }),
+								},
+								onEmit: only({
+									Answered: ({ answer }) => HostAsksMessage.Submitted({ ask: ask.id, answer }),
+								}),
+							})
+						}
+						return h.div
+							.key(`ask:${ask.id}`)
+							.attrs(sx(styles.ask))
+							.children(
+								Approval(h, {
+									key: `approval:${ask.id}`,
+									props: {
+										id: ask.id,
+										title: `${agent} wants to ${doingOf(ask.tool).wants}`,
+										fields: [
+											{ label: doingOf(ask.tool).label, value: readingOf(ask.input), kind: "code" },
+										],
+										digest: ask.id,
+										among: asks.map(({ id }) => id).join(" "),
+										actor: { id: h.props.session, name: agent, kind: "agent" },
+										choices: CHOICES,
+										can: read.answerable ? ["answer"] : [],
+										whoMayAnswer: `Only ${person}: it's their session`,
+										state: { _tag: "Pending" },
+										listed: true,
+										// the title names who asks
+										askedAbove: true,
+										outcome: model.outcome,
+									},
+									slots: {
+										beforeAnswer:
+											read.answerable &&
+											Input(h, { size: "sm" })
+												.attrs({
+													type: "text",
+													"aria-label": `Why not, told to ${named} with a Deny`,
+													placeholder: "Why not (optional, sent with Deny)",
+													maxlength: "2000",
+													autocomplete: "off",
+												})
+												.value(model.why[ask.id] ?? "")
+												.on("input", ({ value }) =>
+													HostAsksMessage.Typed({ ask: ask.id, why: value }),
+												),
+									},
+									onEmit: only({
+										RequestedPick: ({ choice }) =>
+											HostAsksMessage.Picked({ ask: ask.id, allow: choice === "allow" }),
+									}),
+								}),
+							)
+					}),
+				),
 			)
 	},
 })

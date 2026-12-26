@@ -1,3 +1,4 @@
+import { asksList } from "../AsksRoom.ts"
 import type { Connection } from "@kira/board/Connections"
 import type { ConnectionOfferShown } from "@kira/board/ConnectionOffers"
 import * as stylex from "@stylexjs/stylex"
@@ -35,7 +36,7 @@ import { stillOpen } from "../StillOpen.ts"
 const styles = stylex.create({
 	list: {
 		display: "flex",
-		flexDirection: "column",
+		flexDirection: "column-reverse",
 		gap: space.sm,
 		margin: 0,
 		marginBlockEnd: space.sm,
@@ -266,7 +267,7 @@ export const ConnectionOfferCards = Html.component({
 		}
 
 		return h.div.children(
-			h.ul.attrs({ "aria-label": "Apps offered", ...sx(styles.list) }).children(
+			h.ul.attrs({ "aria-label": "Apps offered", ...asksList, ...sx(styles.list) }).children(
 				offers.map((offer) =>
 					h.li
 						.key(offer.id)

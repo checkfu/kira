@@ -1,3 +1,4 @@
+import { asksStack } from "../AsksRoom.ts"
 import type { AskOnMachine, CodeEvent } from "@kira/board/CodeFeed"
 import { ASK_TOOL, callStates, HANDOFF_TOOL, questionOf } from "@kira/board/CodeFeed"
 import * as stylex from "@stylexjs/stylex"
@@ -396,91 +397,96 @@ export const BotAsks = Html.component({
 			})
 			.children(
 				late !== null && h.p.attrs({ role: "status", ...sx(styles.late) }).children(late),
-				...asks.map((ask) => {
-					if (ask.form !== undefined) {
-						return FormCard(h, {
-							key: `form:${ask.id}`,
-							props: { of: "chat", id: h.props.id, ask: ask.id, form: ask.form },
-							onEmit: only({ Answered: () => BotAsksMessage.FormAnswered({ ask: ask.id }) }),
-						})
-					}
-					const question = ask.tool === ASK_TOOL ? questionOf(ask.input) : undefined
-					if (question !== undefined) {
-						return QuestionCard(h, {
-							key: `question:${ask.id}`,
-							props: {
-								question,
-								agent: h.props.name,
-								named: h.props.name,
-								...answering(model.outcome, ask.id),
-							},
-							onEmit: only({
-								Answered: ({ answer }) => BotAsksMessage.Submitted({ ask: ask.id, answer }),
-							}),
-						})
-					}
-					return h.div
-						.key(`ask:${ask.id}`)
-						.attrs(sx(styles.ask))
-						.children(
-							Approval(h, {
-								key: `approval:${ask.id}`,
+				asksStack(
+					h,
+					...asks.map((ask) => {
+						if (ask.form !== undefined) {
+							return FormCard(h, {
+								key: `form:${ask.id}`,
+								props: { of: "chat", id: h.props.id, ask: ask.id, form: ask.form },
+								onEmit: only({ Answered: () => BotAsksMessage.FormAnswered({ ask: ask.id }) }),
+							})
+						}
+						const question = ask.tool === ASK_TOOL ? questionOf(ask.input) : undefined
+						if (question !== undefined) {
+							return QuestionCard(h, {
+								key: `question:${ask.id}`,
 								props: {
-									id: ask.id,
-									title: askWords(ask, connections).title,
-									fields:
-										ask.on !== undefined
-											? onMachineFields(ask, ask.on)
-											: [
-													// what kira knows: where it goes; then what the bot would send, which is the bot's
-													...(askWords(ask, connections).goesTo === null
-														? []
-														: [
-																{
-																	label: "Goes to",
-																	value: askWords(ask, connections).goesTo ?? "",
-																	kind: "text" as const,
-																},
-															]),
-													{
-														label:
-															ask.server === undefined
-																? doingOf(ask.tool).label
-																: "The bot would send",
-														value: readingOf(ask.input),
-														kind: "code",
-													},
-												],
-									warnings: leftOutOf(ask.input),
-									digest: ask.id,
-									among: asks.map(({ id }) => id).join(" "),
-									actor: { id: h.props.bot, name: h.props.name, kind: "agent" },
-									choices: CHOICES,
-									can: ["answer"],
-									whoMayAnswer: "Only you: it is your conversation",
-									state: { _tag: "Pending" },
-									listed: true,
-									outcome: model.outcome,
-								},
-								slots: {
-									beforeAnswer: Input(h, { size: "sm" })
-										.attrs({
-											type: "text",
-											"aria-label": "Why not, told to the bot with a Deny",
-											placeholder: "Why not (optional, sent with Deny)",
-											maxlength: "2000",
-											autocomplete: "off",
-										})
-										.value(model.why[ask.id] ?? "")
-										.on("input", ({ value }) => BotAsksMessage.Typed({ ask: ask.id, why: value })),
+									question,
+									agent: h.props.name,
+									named: h.props.name,
+									...answering(model.outcome, ask.id),
 								},
 								onEmit: only({
-									RequestedPick: ({ choice }) =>
-										BotAsksMessage.Picked({ ask: ask.id, allow: choice === "allow" }),
+									Answered: ({ answer }) => BotAsksMessage.Submitted({ ask: ask.id, answer }),
 								}),
-							}),
-						)
-				}),
+							})
+						}
+						return h.div
+							.key(`ask:${ask.id}`)
+							.attrs(sx(styles.ask))
+							.children(
+								Approval(h, {
+									key: `approval:${ask.id}`,
+									props: {
+										id: ask.id,
+										title: askWords(ask, connections).title,
+										fields:
+											ask.on !== undefined
+												? onMachineFields(ask, ask.on)
+												: [
+														// what kira knows: where it goes; then what the bot would send, which is the bot's
+														...(askWords(ask, connections).goesTo === null
+															? []
+															: [
+																	{
+																		label: "Goes to",
+																		value: askWords(ask, connections).goesTo ?? "",
+																		kind: "text" as const,
+																	},
+																]),
+														{
+															label:
+																ask.server === undefined
+																	? doingOf(ask.tool).label
+																	: "The bot would send",
+															value: readingOf(ask.input),
+															kind: "code",
+														},
+													],
+										warnings: leftOutOf(ask.input),
+										digest: ask.id,
+										among: asks.map(({ id }) => id).join(" "),
+										actor: { id: h.props.bot, name: h.props.name, kind: "agent" },
+										choices: CHOICES,
+										can: ["answer"],
+										whoMayAnswer: "Only you: it is your conversation",
+										state: { _tag: "Pending" },
+										listed: true,
+										outcome: model.outcome,
+									},
+									slots: {
+										beforeAnswer: Input(h, { size: "sm" })
+											.attrs({
+												type: "text",
+												"aria-label": "Why not, told to the bot with a Deny",
+												placeholder: "Why not (optional, sent with Deny)",
+												maxlength: "2000",
+												autocomplete: "off",
+											})
+											.value(model.why[ask.id] ?? "")
+											.on("input", ({ value }) =>
+												BotAsksMessage.Typed({ ask: ask.id, why: value }),
+											),
+									},
+									onEmit: only({
+										RequestedPick: ({ choice }) =>
+											BotAsksMessage.Picked({ ask: ask.id, allow: choice === "allow" }),
+									}),
+								}),
+							)
+					}),
+				),
 			)
 	},
 })

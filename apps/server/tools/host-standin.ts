@@ -8,6 +8,7 @@
 //
 // What a message to a bot does, by its words:
 //   ask:  it calls a tool that wants a yes (the session rests, "requires_action"), then goes on when answered
+//   ask twice:  the same with two calls at once, each answered by itself; "ask long:" asks for a long command
 //   In newest mode, fork with title "Retry fork" to receive a 409 once.
 //   keep: <name> <text> it keeps a file of that name between its conversations
 //   question: it asks its person a question with choices, and says what they answered
@@ -71,7 +72,8 @@ interface Session {
 	metadata: { [key: string]: string }
 	events: Array<Event>
 	watchers: Set<(event: Event) => void>
-	waiting: string | null
+	/** the calls it holds for a person's answer */
+	waiting: ReadonlyArray<string>
 }
 interface Agent {
 	readonly id: string
@@ -254,28 +256,38 @@ const message = (text: string): Array<Json> => [{ type: "text", text }]
 const resting = (session: Session, stop: Json) =>
 	log(session, { type: "session.status_idle", stop_reason: stop })
 
+const LONG_COMMAND = Array.from({ length: 40 }, (_, at) => `echo "line ${at + 1} of 40"`).join("\n")
+
 /** What the stand-in's agent does with a person's message, by its words. */
 const answer = async (session: Session, text: string): Promise<void> => {
 	await wait(250)
 	log(session, { type: "session.status_running" })
 	await wait(250)
-	if (/ask:/iu.test(text)) {
+	const asked = /ask( twice)?( long)?:/iu.exec(text)
+	if (asked !== null) {
 		log(session, { type: "agent.message", content: message("I need to run something. May I?") })
-		const callId = idOf("evt")
-		const call = log(
-			session,
-			{
-				type: "agent.tool_use",
-				tool_use_id: callId,
-				name: "bash",
-				tool_kind: "execute",
-				input: { command: "ls -la /workspace" },
-				evaluated_permission: "ask",
-			},
-			callId,
-		)
-		session.waiting = call.id
-		resting(session, { type: "requires_action", event_ids: [call.id] })
+		const commands = [asked[2] === undefined ? "ls -la /workspace" : LONG_COMMAND]
+		if (asked[1] !== undefined) {
+			commands.push("cat /workspace/README.md")
+		}
+		const calls = commands.map((command) => {
+			const id = idOf("evt")
+			log(
+				session,
+				{
+					type: "agent.tool_use",
+					tool_use_id: id,
+					name: "bash",
+					tool_kind: "execute",
+					input: { command },
+					evaluated_permission: "ask",
+				},
+				id,
+			)
+			return id
+		})
+		session.waiting = calls
+		resting(session, { type: "requires_action", event_ids: calls })
 		return
 	}
 	session.atLimit = /limit:/iu.test(text) || (session.atLimit === true && !/enough/iu.test(text))
@@ -334,7 +346,7 @@ const answer = async (session: Session, text: string): Promise<void> => {
 				choices: ["Monday", "Tuesday", "Later in the week"],
 			},
 		})
-		session.waiting = call.id
+		session.waiting = [call.id]
 		resting(session, { type: "requires_action", event_ids: [call.id] })
 		return
 	}
@@ -393,7 +405,7 @@ const answer = async (session: Session, text: string): Promise<void> => {
 			},
 			callId,
 		)
-		session.waiting = call.id
+		session.waiting = [call.id]
 		resting(session, { type: "requires_action", event_ids: [call.id] })
 		return
 	}
@@ -519,7 +531,7 @@ const confirmed = async (session: Session, call: string, allow: boolean, why: st
 		result: allow ? "allow" : "deny",
 		...(why === null ? {} : { deny_message: why }),
 	})
-	session.waiting = null
+	session.waiting = session.waiting.filter((each) => each !== call)
 	await wait(300)
 	log(session, { type: "session.status_running" })
 	await wait(300)
@@ -532,6 +544,10 @@ const confirmed = async (session: Session, call: string, allow: boolean, why: st
 		...(allow ? {} : { rejected: "blocked" }),
 		is_error: !allow,
 	})
+	if (session.waiting.length > 0) {
+		resting(session, { type: "requires_action", event_ids: session.waiting })
+		return
+	}
 	log(session, {
 		type: "agent.message",
 		content: message(
@@ -550,7 +566,7 @@ const answered = async (session: Session, event: { readonly [key: string]: Json 
 		custom_tool_use_id: event["custom_tool_use_id"] ?? "",
 		content: event["content"] ?? [],
 	})
-	session.waiting = null
+	session.waiting = []
 	await wait(300)
 	log(session, { type: "session.status_running" })
 	await wait(300)
@@ -1016,7 +1032,7 @@ const route = async (
 				metadata: {},
 				events: [],
 				watchers: new Set(),
-				waiting: null,
+				waiting: [],
 			}
 			sessions.set(opened.id, opened)
 			return ok({
@@ -1116,7 +1132,7 @@ const route = async (
 			metadata: (body["metadata"] ?? {}) as { [key: string]: string },
 			events: [],
 			watchers: new Set(),
-			waiting: null,
+			waiting: [],
 		}
 		sessions.set(made.id, made)
 		take(made, (body["initial_events"] ?? []) as ReadonlyArray<{ readonly [key: string]: Json }>)
@@ -1186,7 +1202,7 @@ const route = async (
 					metadata: { ...held.metadata },
 					events: kept,
 					watchers: new Set(),
-					waiting: null,
+					waiting: [],
 					from: at,
 				}
 				sessions.set(fork.id, fork)
@@ -1535,7 +1551,7 @@ const vaultJson = (held: { id: string; display_name: string; metadata: Json }): 
 const sessionJson = (held: Session): Json => ({
 	type: "session",
 	id: held.id,
-	status: held.waiting === null ? "idle" : "idle",
+	status: "idle",
 	environment_id: [...environments.keys()][0] ?? "env_standin",
 	title: held.title ?? "",
 	turn: held.events.filter((each) => each.type === "session.status_running").length,

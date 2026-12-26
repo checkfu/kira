@@ -1,3 +1,4 @@
+import { asksList } from "../AsksRoom.ts"
 import { SecretValue } from "@kira/board/SecretRefs"
 import type { SecretAskShown } from "@kira/board/SecretAsks"
 import * as stylex from "@stylexjs/stylex"
@@ -23,7 +24,7 @@ import { stillOpen } from "../StillOpen.ts"
 const styles = stylex.create({
 	list: {
 		display: "flex",
-		flexDirection: "column",
+		flexDirection: "column-reverse",
 		gap: space.sm,
 		margin: 0,
 		marginBlockEnd: space.sm,
@@ -178,65 +179,67 @@ export const SecretAskCards = Html.component({
 		]
 			.map(({ id }) => id)
 			.join(" ")
-		return h.ul.attrs({ "aria-label": "Secrets asked for", ...sx(styles.list) }).children(
-			asks.map((ask) =>
-				h.li
-					.key(ask.id)
-					.attrs(sx(styles.card))
-					.children(
-						h.p.attrs(sx(styles.title)).children(`${h.props.name} asks for ${ask.name}`),
-						h.p.attrs(sx(styles.note)).children(`${h.props.name} says: ${ask.why}`),
-						h.p
-							.attrs(sx(styles.note))
-							.children(ask.own ? ownWords(h.props.name, ask) : wherewords(ask)),
-						// kira's own words, from the connection it holds: not the bot's
-						ask.connection !== null &&
+		return h.ul
+			.attrs({ "aria-label": "Secrets asked for", ...asksList, ...sx(styles.list) })
+			.children(
+				asks.map((ask) =>
+					h.li
+						.key(ask.id)
+						.attrs(sx(styles.card))
+						.children(
+							h.p.attrs(sx(styles.title)).children(`${h.props.name} asks for ${ask.name}`),
+							h.p.attrs(sx(styles.note)).children(`${h.props.name} says: ${ask.why}`),
 							h.p
 								.attrs(sx(styles.note))
+								.children(ask.own ? ownWords(h.props.name, ask) : wherewords(ask)),
+							// kira's own words, from the connection it holds: not the bot's
+							ask.connection !== null &&
+								h.p
+									.attrs(sx(styles.note))
+									.children(
+										`This is the key to your connection to ${URL.canParse(ask.site) ? new URL(ask.site).hostname : ask.site}: it goes into ${h.props.name}'s own vault for that address, and the address is the connection's, not ${h.props.name}'s to say.`,
+									),
+							ask.outside &&
+								InlineNotice(h, {
+									tone: "warning",
+									text: `${h.props.name} had read words from outside this chat when it asked. Give it only if you know the service.`,
+								}),
+							h.form
+								.attrs({ "aria-label": `Give ${ask.name}`, ...sx(styles.card) })
+								.on("submit", ({ fields }) =>
+									SecretAsksMessage.Submitted({ ask: ask.id, fields: Redacted.make(fields) }),
+								)
 								.children(
-									`This is the key to your connection to ${URL.canParse(ask.site) ? new URL(ask.site).hostname : ask.site}: it goes into ${h.props.name}'s own vault for that address, and the address is the connection's, not ${h.props.name}'s to say.`,
+									FormField(
+										h,
+										{ id: `secret-value-${ask.id}`, label: `Value of ${ask.name}` },
+										(attrs) =>
+											Input(h, { size: "sm" })
+												.attrs({
+													...attrs,
+													type: "password",
+													name: "secret-value",
+													autocomplete: "off",
+													spellcheck: "false",
+												})
+												.on("input", SecretAsksMessage.Typed()),
+									),
+									model.on === ask.id &&
+										failureOf(model.asked) !== null &&
+										InlineNotice(h, { tone: "danger", text: failureOf(model.asked) ?? "" }),
+									h.div.attrs(sx(styles.row, guarded)).children(
+										Button(h, { size: "sm", tone: "primary", type: "submit" })
+											.attrs({ disabled: busy ? "" : undefined })
+											.children(busy && model.on === ask.id ? "Saving…" : "Save"),
+										Button(h, { size: "sm", emphasis: "ghost" })
+											.attrs({ disabled: busy ? "" : undefined })
+											.on("click", SecretAsksMessage.Declined({ ask: ask.id }))
+											.children("Decline"),
+										PressGuard(h, among),
+									),
 								),
-						ask.outside &&
-							InlineNotice(h, {
-								tone: "warning",
-								text: `${h.props.name} had read words from outside this chat when it asked. Give it only if you know the service.`,
-							}),
-						h.form
-							.attrs({ "aria-label": `Give ${ask.name}`, ...sx(styles.card) })
-							.on("submit", ({ fields }) =>
-								SecretAsksMessage.Submitted({ ask: ask.id, fields: Redacted.make(fields) }),
-							)
-							.children(
-								FormField(
-									h,
-									{ id: `secret-value-${ask.id}`, label: `Value of ${ask.name}` },
-									(attrs) =>
-										Input(h, { size: "sm" })
-											.attrs({
-												...attrs,
-												type: "password",
-												name: "secret-value",
-												autocomplete: "off",
-												spellcheck: "false",
-											})
-											.on("input", SecretAsksMessage.Typed()),
-								),
-								model.on === ask.id &&
-									failureOf(model.asked) !== null &&
-									InlineNotice(h, { tone: "danger", text: failureOf(model.asked) ?? "" }),
-								h.div.attrs(sx(styles.row, guarded)).children(
-									Button(h, { size: "sm", tone: "primary", type: "submit" })
-										.attrs({ disabled: busy ? "" : undefined })
-										.children(busy && model.on === ask.id ? "Saving…" : "Save"),
-									Button(h, { size: "sm", emphasis: "ghost" })
-										.attrs({ disabled: busy ? "" : undefined })
-										.on("click", SecretAsksMessage.Declined({ ask: ask.id }))
-										.children("Decline"),
-									PressGuard(h, among),
-								),
-							),
-					),
-			),
-		)
+						),
+				),
+			)
 	},
 })
