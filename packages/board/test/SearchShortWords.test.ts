@@ -10,6 +10,18 @@ const ADA = "ada@example.com"
 // words, and they are bound as one value.
 
 describe("a search of many short words", () => {
+	it("counts characters as the trigram index does, including emoji", () => {
+		const board = makeBoard(memory())
+		board.people.join(ADA, "Ada", person(ADA, 1))
+		board.issues.file({ id: "i1", title: "Release 🚀B 🪴🌱" }, person(ADA, 2), "k-i1")
+		for (const text of ["🚀B", "🪴🌱", "release 🚀B"]) {
+			assert.deepStrictEqual(
+				board.search(text, 5, ADA).issues.map((issue) => issue.id),
+				["i1"],
+			)
+		}
+	})
+
 	it("finds what holds them all, in one statement each", () => {
 		const board = makeBoard(memory())
 		board.people.join(ADA, "Ada", person(ADA, 1))
