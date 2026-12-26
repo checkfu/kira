@@ -1,10 +1,13 @@
 import { person } from "@kira/board/Values"
-import { Effect, Schema } from "effect"
+import { Effect, Layer, Schema } from "effect"
+import { TestClock } from "effect/testing"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { DesignPage } from "../src/design/DesignPage.ts"
+import { Track } from "../src/design/StageTrack.ts"
+import { LiveIssues } from "../src/LiveIssues.ts"
 import { LookingProvider } from "../src/Looking.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
@@ -32,6 +35,7 @@ const Shell = Html.component({
 					view: () =>
 						Toaster(h, {
 							children: [
+								LiveIssues(h, { key: "live" }),
 								LookingProvider(h, {
 									key: "looking",
 									view: () => DesignPage(h, { key: "page", props: { id: "f" } }),
@@ -90,5 +94,56 @@ describe("a design's page, by who reads it", () => {
 				yield* role === "member" ? wayBack.toExist() : wayBack.toBeAbsent()
 			}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		})
+	}
+})
+
+/** What puts the tool in hand to use on the canvas: Enter, or a click. */
+const USES = [
+	[
+		"Enter",
+		{
+			_tag: "PressedStageKey",
+			key: "Enter",
+			code: "Enter",
+			mod: false,
+			shift: false,
+			alt: false,
+		},
+	],
+	["a click", { _tag: "Drew", box: { x: 500, y: 300, width: 0, height: 0 }, over: null }],
+] as const
+
+describe("a tool in hand when its holder is made a viewer", () => {
+	for (const [how, use] of USES) {
+		for (const letter of ["r", "t", "f"]) {
+			it(`${letter}, then ${how}: adds nothing, keeps what is picked, and is put down`, async () => {
+				const { board, layer, pulse } = readBy("member")
+				const before = read(board)
+				const canvas = HtmlLocator.role("application", { name: "Canvas" })
+				await Effect.gen(function* () {
+					const page = yield* HtmlPlay.make(Shell, {})
+					yield* TestHost.settle
+					yield* page.click(layerRow("Card"))
+					yield* page.press(letter)
+					yield* page.expect(canvas).toHaveAttribute("data-armed", /./u)
+					board.people.setRole(BEA, "viewer", person(ADA, 13))
+					yield* pulse
+					yield* TestHost.settle
+					// the page reads a moment after the pulse moves
+					yield* TestClock.adjust("2 seconds")
+					yield* TestHost.settle
+					yield* page.expect(canvas).toHaveAttribute("data-archived", "")
+					yield* page.mounted(Track, use)
+					yield* TestHost.settle
+					yield* page.expect(canvas).toHaveAttribute("data-selected", "card")
+					yield* page.expect(canvas).toHaveAttribute("data-armed", false)
+				}).pipe(
+					Effect.scoped,
+					Effect.provide(Layer.merge(layer, TestClock.layer())),
+					Effect.runPromise,
+				)
+				assert.deepStrictEqual(read(board), before)
+			})
+		}
 	}
 })

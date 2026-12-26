@@ -436,7 +436,7 @@ export const cameraUpdates = {
 			case "goIn": {
 				// with a tool in hand it adds its layer, as the tool pressed a second time does
 				if ($.model.mode._tag === "Armed") {
-					return isLocked($) ? $.model : take($.model.mode.shape)
+					return take($.model.mode.shape)
 				}
 				// with nothing picked it is the way in from the keyboard: the page's first frame
 				if ($.model.selected === null) {
@@ -463,7 +463,7 @@ export const cameraUpdates = {
 					selected === undefined
 						? undefined
 						: beside(layers, selected, action === "nextBeside" ? 1 : -1)
-				return next === undefined ? $.model : pick(next, false)
+				return next === undefined ? $.model : pick(next, false).evolve({ seeking: next })
 			}
 			case "nextFrame":
 			case "previousFrame": {

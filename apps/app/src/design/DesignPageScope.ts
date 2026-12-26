@@ -38,7 +38,16 @@ import { Command } from "effect/ui"
 import { DesignPageMessage } from "./DesignPageMessages.ts"
 import type { TabPoint, Kind } from "./DesignPageMessages.ts"
 import { saidOf, released } from "./Drag.ts"
-import { leaving, Mode, armedOf, wordsTyped, pointsClosed, penOf, penAway } from "./Mode.ts"
+import {
+	leaving,
+	Mode,
+	armedOf,
+	disarmed,
+	wordsTyped,
+	pointsClosed,
+	penOf,
+	penAway,
+} from "./Mode.ts"
 import type { FrameSize } from "./FramePresets.ts"
 import { workingIn } from "./AtWork.ts"
 import { arranged, FIRST_VIEW, loneFrame } from "./Stage.ts"
@@ -325,6 +334,10 @@ export const scopeOf = ($: PageUpdate) => {
 		// what else the page holds once it is added: the tool put down
 		also: { readonly mode?: Mode; readonly marquee?: null } = {},
 	) => {
+		// it came to be only looked at with the tool in hand: the tool is put down, and the pick stays
+		if (isLocked($)) {
+			return $.evolve({ mode: disarmed, marquee: null })
+		}
 		const pages = [...(canvas?.pages ?? [])].sort(byPlace)
 		const page = pages.find((each) => each.id === $.model.page) ?? pages[0]
 		if (page === undefined) {
