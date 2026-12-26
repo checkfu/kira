@@ -15,6 +15,7 @@ import { codeSessionHref } from "./routes.ts"
 import { isBefore } from "@kira/board/Versions"
 import { CONNECTOR_VERSION, UPDATE_CONNECTOR } from "@kira/wire/ConnectorInstall"
 import { ConnectMachine } from "./CodeConnect.ts"
+import { namedApart } from "./MachineNames.ts"
 import { MachineSetup } from "./MachineSetup.ts"
 import { Page, PageColumn } from "./ui/uicontext/components/AppFrame.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
@@ -282,13 +283,13 @@ export const CodeMachinesPage = Html.component({
 						machines.length === 0 &&
 						h.p.attrs(sx(styles.note)).children("No machine is connected yet."),
 					connectFirst && connect,
-					machines.map((machine) => {
+					namedApart(machines).map((machine) => {
 						const up = machine.online
 						const owner = people.find((each) => each.email === machine.owner)
 						const here = sessions.filter((each) => each.machine === machine.id && !each.archived)
 						return h.section
 							.key(machine.id)
-							.attrs({ id: machine.id, "aria-label": machine.name, ...sx(styles.card) })
+							.attrs({ id: machine.id, "aria-label": machine.label, ...sx(styles.card) })
 							.children(
 								h.div.attrs(sx(styles.row)).children(
 									h.span.attrs({
@@ -319,7 +320,7 @@ export const CodeMachinesPage = Html.component({
 												)
 										: h.a
 												.attrs({ href: `#${machine.id}`, ...sx(styles.name) })
-												.children(machine.name),
+												.children(machine.label),
 									h.span
 										.attrs(sx(styles.meta))
 										.children(
