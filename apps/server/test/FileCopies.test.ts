@@ -236,6 +236,30 @@ describe("the second bucket", () => {
 			}),
 	)
 
+	it.effect("keeps a file while the first bucket still holds a backup the second drops", () =>
+		Effect.gen(function* () {
+			const kira = yield* withTwoFiles
+			const [oldest = ""] = yield* kira.first.listed("dump/backup-")
+			kira.board.issues.edit("i2", "archived", false, true, ada(DAY), "archived")
+			kira.board.issues.purge("i2", ada(DAY), "purged")
+			yield* TestClock.adjust("1 day")
+			yield* kira.keep
+			// The first bucket lost the intervening backups. Its oldest is still among its newest ten.
+			for (let day = 0; day < 10; day += 1) {
+				yield* TestClock.adjust("1 day")
+				yield* kira.keep
+				yield* kira.first.drop(
+					(yield* kira.first.listed("dump/backup-")).filter((key) => key !== oldest),
+				)
+			}
+			yield* TestClock.adjust("31 days")
+			yield* kira.keep
+			assert.isTrue(kira.first.held.has(oldest))
+			assert.isFalse(kira.second.held.has(oldest))
+			assert.strictEqual(kira.second.held.get("blob-plan"), "the plan")
+		}),
+	)
+
 	it.effect("keeps a deleted file for as long as a kept backup may name it", () =>
 		Effect.gen(function* () {
 			const kira = yield* withTwoFiles

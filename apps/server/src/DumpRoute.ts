@@ -158,9 +158,11 @@ const keepSecond = <E, R>(
 		if (first === undefined) {
 			return
 		}
-		const oldest = [...first, ...all]
-			.filter((key) => !drop.includes(key))
-			.reduce((least, key) => Math.min(least, leftAt(key) ?? least), at)
+		// A backup dropped here can still be among the first bucket's newest, or its tidy failed.
+		const oldest = [...first, ...all.filter((key) => !drop.includes(key))].reduce(
+			(least, key) => Math.min(least, leftAt(key) ?? least),
+			at,
+		)
 		const unnamed = board.copies.unnamed(oldest, at)
 		if (unnamed.length > 0) {
 			yield* second.delete(unnamed)
