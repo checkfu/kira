@@ -36,7 +36,7 @@ const said = (seq: number, type: string, text: string) => {
 }
 
 /** A bot at work in its conversation on Bea's machine, paused in the middle or not. */
-const chatOf = (paused: boolean) => {
+const chatOf = (paused: boolean, archived = false) => {
 	const board = makeBoard(memory())
 	board.people.join(BEA, "Bea", person(BEA, 1))
 	board.machines.connect({ id: MINI, name: "Studio" }, person(BEA, 2))
@@ -48,12 +48,15 @@ const chatOf = (paused: boolean) => {
 		{ engine: { machine: MINI, tool: "claude", name: "Claude" } },
 		person(BEA, 5),
 	)
-	board.hosted.startChat({ id: CHAT, bot: MAX, text: "Hi", main: true }, person(BEA, 6))
+	board.hosted.startChat({ id: CHAT, bot: MAX, text: "Hi", main: !archived }, person(BEA, 6))
 	board.botMachines.keyed(CHAT, MINI, "k1")
 	board.botMachines.placed(CHAT, MINI, 7)
 	board.hosted.stood(CHAT, "working", 8)
 	if (paused) {
 		void board.bots.set(MAX, "paused", true, person(BEA, 9))
+	}
+	if (archived) {
+		board.editChat(CHAT, "archived", false, true, person(BEA, 9), "a1")
 	}
 	return {
 		chat: board.hosted.ownChat(CHAT, person(BEA, 10)),
@@ -62,8 +65,8 @@ const chatOf = (paused: boolean) => {
 	}
 }
 
-const page = (paused: boolean, online = true) => {
-	const { chat, bots, machines } = chatOf(paused)
+const page = (paused: boolean, online = true, archived = false) => {
+	const { chat, bots, machines } = chatOf(paused, archived)
 	const hears = hearing()
 	return Effect.map(HtmlScene.make(BotChatPage, { id: CHAT }), (s) =>
 		s
@@ -84,6 +87,8 @@ const page = (paused: boolean, online = true) => {
 	)
 }
 
+const stopped = Locator.text("Stopped after 1s")
+const notKnown = Locator.text("Its computer is away, so how this ended isn't known yet.")
 const working = Locator.text("working")
 
 describe("a conversation on a person's machine", () => {
@@ -100,5 +105,24 @@ describe("a conversation on a person's machine", () => {
 			Effect.scoped(Effect.map(page(false, false), (s) => void s.expect(away).toExist())),
 		)
 		Effect.runSync(Effect.scoped(Effect.map(page(false), (s) => void s.expect(away).toBeAbsent())))
+	})
+
+	it("does not say a turn was stopped in an archived one, while the machine that knows is offline", () => {
+		Effect.runSync(
+			Effect.scoped(
+				Effect.map(
+					page(false, false, true),
+					(s) => void s.expect(notKnown).toExist().expect(stopped).toBeAbsent(),
+				),
+			),
+		)
+		Effect.runSync(
+			Effect.scoped(
+				Effect.map(
+					page(false, true, true),
+					(s) => void s.expect(stopped).toExist().expect(notKnown).toBeAbsent(),
+				),
+			),
+		)
 	})
 })

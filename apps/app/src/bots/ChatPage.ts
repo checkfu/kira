@@ -1106,12 +1106,13 @@ const BotChatShown = Html.component({
 		const working = life._tag === "Working" || starting
 		// SEEN: its computer stopped in the middle of an answer, and the page said "Working" for as long
 		// as it was away. One that has yet to start says for itself that it waits
-		const away =
-			closed || chat.run === null || !chat.place
+		const computerAway =
+			chat.run === null || !chat.place
 				? undefined
 				: Option.getOrElse(stillOpen(h.queries.machines), () => []).find(
 						(each) => each.id === bot?.engine?.machine && !each.online,
 					)?.name
+		const away = closed ? undefined : computerAway
 		const latest = turns.at(-1)
 		const step = stepOf(latest, tools)
 		const now = nowOf(h)
@@ -1510,6 +1511,9 @@ const BotChatShown = Html.component({
 									found?.current?.turn === shown.id ? found.current : undefined,
 									pins?.has(shown.id),
 									calling,
+									// one whose computer is away does no work that is known of
+									shown.turn.state === "running" && away === undefined ? now : null,
+									computerAway !== undefined,
 								),
 							),
 							lost && h.p.attrs(sx(styles.error)).children(CHAT_FEED_BROKEN),

@@ -367,6 +367,15 @@ describe("the turns a session lost", () => {
 		)
 	})
 
+	it("are none when the stop came after it had ended, and stopped nothing", () => {
+		const [hello, late] = [ask(1, "Hello"), at(3, "user.interrupt")]
+		assert.isNull(spanOf(hello, idle(2, "end_turn"), late, idle(4, "end_turn")))
+		// nor is the next turn lost by it
+		assert.isNull(spanOf(hello, idle(2, "end_turn"), late, ask(4, "More"), idle(5, "end_turn")))
+		// stopped while it waited on a yes, it is
+		assert.isNotNull(spanOf(hello, idle(2, "requires_action"), late, idle(4, "end_turn")))
+	})
+
 	it("are none when it ended by itself, waits on a yes, or was told already", () => {
 		assert.isNull(spanOf(ask(1, "Hello"), idle(2, "end_turn")))
 		assert.isNull(spanOf(ask(1, "Hello"), idle(2, "requires_action")))

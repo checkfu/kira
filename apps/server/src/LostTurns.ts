@@ -1,4 +1,4 @@
-import { isCarryOn, isModelError } from "@kira/board/CarryOn"
+import { isCarryOn, isModelError, wasUnderWay } from "@kira/board/CarryOn"
 import { aboutWords, isAbout } from "@kira/board/CodeFeed"
 import type { KiraNote } from "@kira/board/SentWith"
 import { MESSAGE_MOST } from "./HostMessages.ts"
@@ -79,7 +79,7 @@ export const lostSpan = (events: ReadonlyArray<LostEvent>): LostSpan | null => {
 		const turn = before.findIndex((event) => event.type === "session.status_idle")
 		return !before
 			.slice(0, turn === -1 ? before.length : turn)
-			.some((event) => event.type === "user.interrupt")
+			.some((event, stop) => event.type === "user.interrupt" && wasUnderWay(before.slice(stop + 1)))
 	}
 	const keptAt = events.findIndex(
 		(event, at) => at >= last && event.type === "session.status_idle" && kept(at),

@@ -5,7 +5,7 @@ import type { Cost } from "@kira/board/Costs"
 import * as stylex from "@stylexjs/stylex"
 import { Option } from "effect"
 import { Html } from "effect/ui/html"
-import { footerState, turnKeeper } from "../CodeRun.ts"
+import { footerState, turnKeeper, workedFor } from "../CodeRun.ts"
 import type { Turn } from "../CodeRun.ts"
 import { costOfTurn, costWords } from "../CostWords.ts"
 import { FailedReply } from "../FailedReply.ts"
@@ -280,6 +280,9 @@ const limitFixView = <M>(h: Html.H<M>, { words, href }: LimitFix) =>
 		.attrs(sx(turnLook.suggested))
 		.children(words, href !== null && [" ", h.a.attrs({ href }).children("Raise the limit")])
 
+/** In the footer's place, under a turn cut off on a computer that is not connected. */
+const CUT_OFF_AWAY = "Its computer is away, so how this ended isn't known yet."
+
 /** One turn: all it shows is in what it is given, so it is drawn again only when that changes. */
 export const turnView = <M>(
 	h: Html.H<M>,
@@ -303,9 +306,13 @@ export const turnView = <M>(
 	pinned?: boolean,
 	/** the bot is on a call, which does the speaking: no answer is read aloud beside it */
 	calling = false,
+	/** the time now, for a turn at work */
+	now: number | null = null,
+	/** the computer it ran on is not connected: how a turn cut off there ended is not known yet */
+	away = false,
 ) => {
 	const answer = [...turn.items].reverse().find((item) => item._tag === "Text")
-	const elapsed = Date.parse(turn.endedAt ?? turn.lastAt) - Date.parse(turn.startedAt)
+	const lost = away && turn.cutOff === true
 	const opened = openedBy(turn)
 	// the last turn, begun by a person: its words go again as they were
 	const again =
@@ -397,11 +404,13 @@ export const turnView = <M>(
 				limitFixView(h, { words: limitWords, href: limitHref ?? null }),
 			turn.failure !== undefined && FailedReply(h, turn.failure, turn.items, retry),
 			turnNote(h, turn, last),
-			(turn.state !== "running" || last) &&
+			lost && h.p.key("away").attrs(sx(turnLook.suggested)).children(CUT_OFF_AWAY),
+			!lost &&
+				(turn.state !== "running" || last) &&
 				h.div.attrs(sx(turnLook.foot)).children(
 					TurnFooter(h, {
 						key: `${chat}:${turn.id}`,
-						elapsed: Math.max(0, Number.isNaN(elapsed) ? 0 : elapsed),
+						elapsed: workedFor(turn, now),
 						at: turn.endedAt ?? undefined,
 						// a bot's chat has nobody to give a yes: its turns are never `asked`, and read as stopped
 						state: footerState(turn.state),

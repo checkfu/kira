@@ -5,6 +5,7 @@ import { Option, Schema } from "effect"
 import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { heardIn, turnsOf, withAnswers } from "../CodeRun.ts"
+import { nowOf, nowSource } from "../Now.ts"
 import { BotChatCosts, BotChatGet, GetMe, keyPrefixes, RetryBotChat, settledAs } from "../Kira.ts"
 import { BotChatMadeOf } from "../kira/ChatMade.ts"
 import { ApprovalsPastOf } from "../kira/Notices.ts"
@@ -45,7 +46,7 @@ export const GroupRound = Html.component({
 	props: Schema.Struct({ group: Schema.String, seq: Schema.Int }),
 	model: Schema.Struct({ error: Schema.NullOr(Schema.String) }),
 	message: RoundMessage,
-	reads: { looking: lookingSource },
+	reads: { looking: lookingSource, now: nowSource },
 	queries: {
 		group: { query: GroupOf, args: ({ props }) => ({ id: props.group }) },
 		me: { query: GetMe, args: () => ({}) },
@@ -210,6 +211,14 @@ export const GroupRound = Html.component({
 						each.id === turns.at(-1)?.id,
 						keyPrefixes(h.queries.me),
 						!group.archived && !lookingOf(h),
+						undefined,
+						undefined,
+						undefined,
+						undefined,
+						undefined,
+						undefined,
+						undefined,
+						each.turn.state === "running" ? nowOf(h) : null,
 					),
 				),
 			unheard !== null && h.p.attrs({ role: "status", ...sx(styles.note) }).children(unheard),

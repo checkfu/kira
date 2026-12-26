@@ -93,3 +93,36 @@ export const modelGaveOut = (kind: string, said: string): boolean => {
 
 /** What a person is told of a reply the model did not give. */
 export const MODEL_DID_NOT_ANSWER = "The model service didn't answer. Try again."
+
+/**
+ * Whether a turn is under way once this event of a session has been told; null for one that says
+ * nothing of it. A Stop counts only while one is: pressed as an answer ends, it stopped nothing.
+ */
+export const underWayAfter = (type: string, stopped: string | null | undefined): boolean | null => {
+	switch (type) {
+		case "user.message":
+		case "session.status_running":
+			return true
+		// at rest on a yes, it goes on once that comes
+		case "session.status_idle":
+			return stopped === "requires_action"
+		case "session.status_terminated":
+			return false
+		default:
+			return null
+	}
+}
+
+/** Whether a turn was under way before the first of these, a session's events with the newest first. */
+export const wasUnderWay = (
+	before: ReadonlyArray<{ readonly type: string; readonly stopped: string | null | undefined }>,
+): boolean => {
+	for (const { type, stopped } of before) {
+		const stood = underWayAfter(type, stopped)
+		if (stood !== null) {
+			return stood
+		}
+	}
+	// a long turn's start is further back than was read
+	return true
+}
