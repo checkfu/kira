@@ -60,6 +60,8 @@ export const quietList = stylex.create({
 		backgroundColor: { default: "transparent", ":hover": color.hover },
 		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },
 	},
+	/** a row that is one small control among others: it reaches over none beside it */
+	alone: { marginInline: 0 },
 	title: { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
 	state: { marginInlineStart: "auto", flexShrink: 0, color: color.muted },
 })
