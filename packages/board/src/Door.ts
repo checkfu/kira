@@ -1920,13 +1920,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 				input: Schema.toJsonSchemaDocument(Acts[name].input).schema,
 			})),
 			// what `refused` can say, and what to do about it: the same words a refusal answers with
-			refusals: RefusalTag.literals.map((tag) => {
-				const next = NEXT_STEP.get(tag)
-				return {
-					refused: tag,
-					reason: next === undefined ? REFUSALS[tag] : `${REFUSALS[tag]} ${next}`,
-				}
-			}),
+			refusals: RefusalTag.literals.map((tag) => refusedAtDoor(tag, REFUSALS[tag])),
 		}),
 
 		/** Runs one command. Sent again with the same key, it runs once and answers with how things are now. */
@@ -2295,6 +2289,18 @@ export const makeDoor = (board: Board, hosted = false) => {
 }
 export type Door = ReturnType<typeof makeDoor>
 
+// A more specific conflict can require another read, such as whoami for an agent's memory.
+const refusedAtDoor = (tag: RefusalTag, message: string): DoorRefused => {
+	if (tag === "Changed" && message === REFUSALS.Changed) {
+		return {
+			refused: tag,
+			reason: "Someone changed this since you last saw it. Read it again with get before retrying.",
+		}
+	}
+	const next = NEXT_STEP.get(tag)
+	return { refused: tag, reason: next === undefined ? message : `${message} ${next}` }
+}
+
 /** A door's answer, or why it refused, in words an agent can act on. */
 export const answering = <A>(work: () => A): Result.Result<A, DoorRefused> => {
 	try {
@@ -2303,10 +2309,6 @@ export const answering = <A>(work: () => A): Result.Result<A, DoorRefused> => {
 		if (!isRefused(error)) {
 			throw error
 		}
-		const next = NEXT_STEP.get(error.tag)
-		return Result.fail({
-			refused: error.tag,
-			reason: next === undefined ? error.message : `${error.message} ${next}`,
-		})
+		return Result.fail(refusedAtDoor(error.tag, error.message))
 	}
 }

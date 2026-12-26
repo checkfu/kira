@@ -532,8 +532,7 @@ describe("the door", () => {
 		)
 		assert.deepStrictEqual(Result.isFailure(stale) ? stale.failure : undefined, {
 			refused: "Changed",
-			reason:
-				"Someone changed this since you last saw it. Look at it again, then try again. Read it again with get.",
+			reason: "Someone changed this since you last saw it. Read it again with get before retrying.",
 		})
 	})
 
