@@ -192,14 +192,10 @@ export const makeBotMachines = (sql: Sql, beat: () => void) => {
 		)[0]
 
 	/**
-	 * Of what a machine says of a conversation put away, what is still taken: the rest of the turn that
-	 * was at work as it was, up to its end. Nothing of one at rest, and no turn begun after it.
+	 * Whether a conversation was put away with a turn at work that its machine has not said the end of:
+	 * it may still say that. Nothing of one put away at rest.
 	 */
-	const lastOf = (
-		chat: string,
-		machine: string,
-		events: ReadonlyArray<CodeEvent>,
-	): ReadonlyArray<CodeEvent> => {
+	const endsYet = (chat: string, machine: string): boolean => {
 		const [stands] = rows(
 			sql,
 			Schema.Struct({ payload: Schema.fromJsonString(CodeEvent) }),
@@ -210,13 +206,7 @@ export const makeBotMachines = (sql: Sql, beat: () => void) => {
 			chat,
 			machine,
 		)
-		if (stands === undefined || restsAt(stands.payload)) {
-			return []
-		}
-		const next = events.findIndex((event) => event.type === "user.message")
-		const turn = next === -1 ? events : events.slice(0, next)
-		const end = turn.findIndex(restsAt)
-		return end === -1 ? turn : turn.slice(0, end + 1)
+		return stands !== undefined && !restsAt(stands.payload)
 	}
 
 	return {
@@ -432,11 +422,12 @@ export const makeBotMachines = (sql: Sql, beat: () => void) => {
 
 		/** What its agent said, as its machine says it. */
 		said: (chat: string, machine: string, events: ReadonlyArray<CodeEvent>): void => {
-			const taken = open(chat, machine) === undefined ? lastOf(chat, machine, events) : events
-			if (taken.length === 0 && events.length > 0) {
+			// whole or not at all: the connector counts what is taken as kept, so what was cut from it would
+			// be lost, and a turn its person had left waiting may have begun there while it was away
+			if (open(chat, machine) === undefined && !endsYet(chat, machine)) {
 				throw refusal("NotFound", "This bot does not run on this machine now.")
 			}
-			keepEvents(sql, chat, taken)
+			keepEvents(sql, chat, events)
 		},
 
 		/** How the agent of a conversation that began stands, as its machine says. Ended, its key opens nothing. */

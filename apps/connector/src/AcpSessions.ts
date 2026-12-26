@@ -1230,9 +1230,14 @@ export const runAcpSession = (
 			)
 		// outside of the order of what is said, as the end of its turn is said in it
 		const end = cancelled(true).pipe(
-			// written down first, for where kira takes none of it
-			Effect.andThen(keepReply),
-			Effect.andThen(Effect.ignore(Effect.timeout(Fiber.await(turns), LAST_WORDS))),
+			Effect.andThen(
+				// written down first, for where kira takes none of it. Neither holds up the end of the process
+				keepReply.pipe(
+					Effect.andThen(Fiber.await(turns)),
+					Effect.timeout(LAST_WORDS),
+					Effect.ignore,
+				),
+			),
 			Effect.andThen(connection.kill),
 		)
 		if (waits.length > 0) {

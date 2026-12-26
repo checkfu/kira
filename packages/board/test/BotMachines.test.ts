@@ -386,7 +386,7 @@ describe("a conversation on a machine", () => {
 		assert.isDefined(board.botMachines.byKey("k1"))
 	})
 
-	it("put away at work, is still told the rest of that turn, and no turn after it", () => {
+	it("put away at work, is still told the rest of that turn, and nothing once it is told the end", () => {
 		const board = beside()
 		const said = (...events: ReadonlyArray<CodeEvent>) =>
 			refusedAs(() => board.botMachines.said(NEXT, MINI, events))
@@ -405,10 +405,25 @@ describe("a conversation on a machine", () => {
 			event(6, "agent.message", { text: "Now this" }),
 			event(7, "session.status_idle", { text: "end_turn" }),
 		]
-		assert.strictEqual(said(...rest, ...next), "none")
+		assert.strictEqual(said(...rest), "none")
 		assert.deepStrictEqual(last(), ["Half of it", 4])
 		assert.strictEqual(said(...next), "NotFound")
 		assert.deepStrictEqual(last(), ["Half of it", 4])
+	})
+
+	it("put away at work, keeps a turn left waiting that began there while its machine was away", () => {
+		const board = beside()
+		const said = (...events: ReadonlyArray<CodeEvent>) => board.botMachines.said(NEXT, MINI, events)
+		said(event(1, "user.message", { text: "Hi" }), event(2, "session.status_running"))
+		board.editChat(NEXT, "archived", false, true, ada(T0 + 1), "put-away")
+		said(
+			event(3, "session.status_idle", { text: "end_turn" }),
+			event(4, "user.message", { text: "And now?" }),
+			event(5, "agent.message", { text: "Now this" }),
+		)
+		said(event(6, "session.status_idle", { text: "interrupted" }))
+		const { said: words, ended } = board.botMachines.turn(NEXT)
+		assert.deepStrictEqual([words, ended], ["Now this", 6])
 	})
 
 	it("put away at rest, or gone from its machine too, is told nothing more", () => {
