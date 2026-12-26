@@ -340,6 +340,32 @@ export const tookOf = (
 }
 
 /**
+ * Whether the board refused something a save carried that it does not have. A new item is refused
+ * when it is there already, from a save whose answer was lost: one there with the words this save
+ * carried for it is kept, and nothing is lost.
+ */
+export const lost = (
+	held: Held | null,
+	now: Held,
+	sent: Sent | null,
+	outcomes: ReadonlyArray<"applied" | "nothing" | "Changed" | "Refused">,
+): boolean => {
+	const before = new Set(held?.items.map((item) => item.id))
+	const words = new Map(now.items.map((item) => [item.id, item.content]))
+	return outcomes.some((outcome, index) => {
+		const item = sent?.ops[index]
+		return (
+			outcome === "Refused" &&
+			(sent === null ||
+				item === undefined ||
+				before.has(item) ||
+				!words.has(item) ||
+				words.get(item) !== sent.words[item])
+		)
+	})
+}
+
+/**
  * The order the reader and the board agreed on before the board's answer: the one a save asked
  * for, when the board took all of it, and otherwise the one the page held. What the reader's
  * blocks have in another order, they have moved since (see `redrawn`).

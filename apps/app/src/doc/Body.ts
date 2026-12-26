@@ -160,6 +160,7 @@ import {
 	drawn,
 	Held,
 	merged,
+	lost,
 	orderAgreed,
 	opsFor,
 	withStableIds,
@@ -1569,7 +1570,7 @@ export const DocBody = Html.component({
 				// an op of a sitting that ended: the board said the whole body, and what the reader
 				// typed is still in their blocks, to go again against it
 				const met = answer.outcomes.includes("Changed")
-				const refused = answer.outcomes.includes("Refused")
+				const refused = lost($.model.held, now, sent, answer.outcomes)
 				// words the board would not take are not kept: they stay unsent, and wait for Retry
 				const answered = moved($.model.sync, { _tag: "Answered", met, clash: clashing })
 				const sync = refused ? moved(answered, { _tag: "Typed" }) : answered
