@@ -58,7 +58,9 @@ export const WHITEBOARD_TOOLS: ReadonlyArray<KeymapEntry> = [...boardTools, ...e
 
 /** What works on the picked shapes. */
 export const WHITEBOARD_SHAPES: ReadonlyArray<KeymapEntry> = [
-	{ keys: ["enter"], does: "Type its words, or crop a picture" },
+	{ keys: ["enter"], does: "With a tool: place its shape in the middle" },
+	{ keys: ["enter"], does: "Type its words, or crop a picture; with none picked, pick the first" },
+	{ keys: ["tab", "shift+tab"], does: "Pick the next shape, the one before" },
 	{ keys: ["mod+c", "mod+x", "mod+v"], does: "Copy, cut, paste" },
 	{ keys: ["mod+k"], does: "Add or change the link on the picked shape" },
 	{ keys: ["mod+shift+,", "mod+shift+."], does: "Make the words smaller, larger" },
