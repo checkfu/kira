@@ -1100,7 +1100,8 @@ describe("a save whose answer was lost on the way back", () => {
 			// every line is kept, once; the board's own order of them stands
 			const lines = (board.docs.get("d")?.text ?? "").trim().split("\n\n")
 			assert.sameMembers(lines, [
-				...["One.", "Two."],
+				"One.",
+				"Two.",
 				...["a", "b", "c", "d", "e"].map((id) => `Line ${id}.`),
 			])
 			assert.strictEqual(page.root.model()?.blocks.length, lines.length)
