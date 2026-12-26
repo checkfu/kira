@@ -189,6 +189,9 @@ const revealOf = (args: unknown): string | undefined =>
 		? args.reveal
 		: undefined
 
+/** What the editor was told to select, and take the caret for. */
+const selectOf = Schema.decodeUnknownSync(Schema.Struct({ select: Schema.NullOr(Schema.Unknown) }))
+
 describe("a doc's page", () => {
 	it("shows no comments part until asked, then a place to write one", async () => {
 		const { layer } = world((board) => {
@@ -236,6 +239,41 @@ describe("a doc's page", () => {
 			assert.strictEqual(yield* revealed, "asked:1|0")
 			yield* page.click(HtmlLocator.role("button", { name: "Comments" }))
 			assert.strictEqual(yield* revealed, "asked:2|0")
+			yield* page.expect(HtmlLocator.label("Leave a comment")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+
+	// SEEN: "Comment" on a chosen block put the block's words back under the caret, so the comment typed
+	// next was written over them
+	it("asks for a comment on a chosen block without the caret going back to the text", async () => {
+		const { layer } = world((board) => {
+			board.docs.create({ id: "doc_a", title: "Plan", text: "Two lines.\n" }, person(BEA, 2), "k1")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheDoc, {})
+			const caret = { block: "one", offset: 0 }
+			yield* page.mounted(AttachEditor, { _tag: "Live" })
+			yield* page.mounted(AttachEditor, {
+				_tag: "Edited",
+				blocks: [{ id: "one", type: "paragraph", content: [{ text: "Two lines, or three." }] }],
+				selection: { anchor: caret, focus: caret },
+				change: undefined,
+			})
+			yield* page.mounted(AttachEditor, { _tag: "SelectedBlocks", blocks: ["one"] })
+			yield* page.mounted(AttachEditor, { _tag: "PressedShortcut", shortcut: "comment" })
+			yield* TestHost.settle
+			const cancel = HtmlLocator.role("button", { name: "Cancel" })
+			yield* page.expect(cancel).toExist()
+			const { host } = yield* TestHost.TestHost
+			assert.deepStrictEqual(
+				host
+					.mounts()
+					.filter((each) => each.mount.name === "Editor.Attach")
+					.map((each) => selectOf(each.mount.args).select),
+				[null],
+			)
+			// let go of, as when it is sent: the box stays, though the doc has no comment to show yet
+			yield* page.click(cancel)
 			yield* page.expect(HtmlLocator.label("Leave a comment")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})

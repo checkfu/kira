@@ -1421,7 +1421,9 @@ export const DocBody = Html.component({
 							: { ...spot, ...(item !== undefined && known ? { item } : {}) },
 				})
 			},
-			ClearedWords: () => $.evolve({ spot: null }),
+			// sent, or let go of: the comments part stays as if it had been opened by its button. A doc's first
+			// comment is not read yet, and the box would go for a moment and take the caret with it
+			ClearedWords: () => $.evolve({ spot: null, commentAsks: (times) => Math.max(times, 1) }),
 			ClickedRetry: () =>
 				$.evolve({
 					error: null,
