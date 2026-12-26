@@ -1,5 +1,5 @@
 import { person } from "@kira/board/Values"
-import { Effect, Schema } from "effect"
+import { Deferred, Effect, Layer, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { ToastProvider } from "effect/ui/kit"
@@ -8,6 +8,7 @@ import { assert, describe, it } from "vitest"
 import { InboxNotices } from "../src/InboxNotices.ts"
 import { IssuesPage } from "../src/IssuesPage.ts"
 import { keysFor, theirKeys, whyNotKey } from "../src/KeysList.ts"
+import { PreferencesOf } from "../src/Kira.ts"
 import { KeysSheet } from "../src/KeysSheet.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
@@ -75,6 +76,26 @@ const changes = (does: string, spoken: string) =>
 	HtmlLocator.role("button", { name: `Change the key for: ${does} (${spoken})` })
 
 describe("a key a person changed", () => {
+	it("takes the saved shortcut from the moment issues appear, even when preferences arrive last", async () => {
+		const { layer } = seeded()
+		const held = Deferred.makeUnsafe<void>()
+		const late = PreferencesOf.toLayer(
+			Effect.succeed(() => Effect.as(Deferred.await(held), { keys: { "app.new-issue": "y" } })),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, { layout: "list" })
+			yield* page.expect(Locator.text("Fix the login")).toBeAbsent()
+			yield* page.press("c")
+			yield* page.expectIgnored()
+			yield* Deferred.succeed(held, undefined)
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("Fix the login")).toExist()
+			yield* page.expect(newIssue).toBeAbsent()
+			yield* page.press("y")
+			yield* page.expect(newIssue).toExist()
+		}).pipe(Effect.scoped, Effect.provide(late.pipe(Layer.provideMerge(layer))), Effect.runPromise)
+	})
+
 	it("runs its action, and the old key does nothing", async () => {
 		const { layer } = seeded({ "app.new-issue": "y" })
 		await Effect.gen(function* () {
@@ -113,6 +134,8 @@ describe("a key a person changed", () => {
 			const page = yield* HtmlPlay.make(Stage, { layout: "list" })
 			yield* page.press("?")
 			yield* page.click(changes("New issue; inside a project, in that project", "C"))
+			yield* page.press("g", { ctrl: true })
+			yield* page.expect(Locator.text("Press it without Ctrl or Command.")).toExist()
 			yield* page.press("f")
 			yield* page.expect(Locator.text("F is taken: “Filter the rows”, in a table.")).toExist()
 			assert.deepStrictEqual(board.preferences.of(BEA), { keys: {} })

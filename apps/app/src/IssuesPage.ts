@@ -1,3 +1,4 @@
+import { LoadingShape, PageLoading } from "./PageLoading.ts"
 import { ownKeysOf, ownKeysQuery } from "./OwnKeysHere.ts"
 import { lookingOf, lookingSource } from "./Looking.ts"
 import { keptDrawn } from "./Drawn.ts"
@@ -733,6 +734,7 @@ const IssuesPageShown = Html.component({
 		// C starts a new issue in the list's own dialog, which marks the row it files; not where the
 		// list only stands behind another page (an issue, Settings), whose C is the shell's
 		...($.props.over === undefined &&
+		!AsyncResult.isInitial($.queries.preferences) &&
 		($.props.project === null || AsyncResult.isSuccess($.queries.detail))
 			? [
 					pageKeys(
@@ -1276,6 +1278,10 @@ const IssuesPageShown = Html.component({
 		),
 	],
 	view: keptDrawn((h, model) => {
+		// Rows and shortcuts load together. A key can mean a different action until both arrive.
+		if (AsyncResult.isInitial(h.queries.preferences)) {
+			return PageLoading(h, "issues", LoadingShape.List())
+		}
 		const inProject = h.props.project
 		const project = AsyncResult.isSuccess(h.queries.detail)
 			? h.queries.detail.value.project

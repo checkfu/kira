@@ -396,7 +396,7 @@ export const whyNotKey = (
 	const shown = formatKeys(written, { mac: isMac() })
 	const held = formatKeys("mod", { mac: isMac() })
 	if (mod !== original.mod) {
-		return original.mod ? `Hold ${held} with it.` : `Press it without ${held}.`
+		return original.mod ? `Hold ${held} with it.` : "Press it without Ctrl or Command."
 	}
 	if (!mod && shift !== original.shift) {
 		return original.shift ? "Hold Shift with it." : "Press it without Shift."
