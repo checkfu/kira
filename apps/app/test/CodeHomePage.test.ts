@@ -461,6 +461,30 @@ describe("Code's home", () => {
 		assert.deepStrictEqual(board.code.askedIn(["m1"]), [{ message: "m1", session: session.id }])
 	})
 
+	it("names the people and bots of the message there, never their addresses or ids", async () => {
+		const max = `agent_${"a".repeat(32)}`
+		const { layer } = world(
+			(board) => {
+				const bea = person(BEA, 2)
+				board.hosted.make({ id: max, name: "Max", emoji: "🦊", instructions: "" }, bea, null)
+				board.hosted.made(max, { agent: "agent_1", vault: "vlt_1", keyDigest: "d1" }, 3)
+				board.channels.create({ id: "c1", title: "general" }, bea, "c1")
+				board.messages.post(
+					{ id: "m1", homeType: "channel", home: "c1", body: `@${max} and @${BEA} fix the login` },
+					bea,
+					"m1",
+				)
+			},
+			["sonnet"],
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(FromMessage, {})
+			yield* page
+				.expect(HtmlLocator.role("combobox", { name: "Start a session" }))
+				.toHaveValue("@Max and @Bea fix the login")
+		}).pipe(Effect.scoped, Effect.provide([layer, door]), Effect.runPromise)
+	})
+
 	it("says so when the message is gone, and starts from nothing", async () => {
 		const { layer } = world(undefined, ["sonnet"])
 		await Effect.gen(function* () {
