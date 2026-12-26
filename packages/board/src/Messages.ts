@@ -848,13 +848,16 @@ export const makeMessages = (sql: Sql, records: Records) => {
 		},
 
 		/** A record's thread, oldest first: retracted messages too, so the thread keeps their place. */
-		thread: (homeType: HomeType, home: string): ReadonlyArray<Message> =>
+		thread: (homeType: HomeType, home: string, take = -1): ReadonlyArray<Message> =>
 			rows(
 				sql,
 				MessageRow,
-				`SELECT ${COLUMNS} FROM messages WHERE home_type = ? AND home = ? ORDER BY created_at, id`,
+				`SELECT ${COLUMNS} FROM messages WHERE home_type = ? AND home = ? ORDER BY created_at DESC, id DESC LIMIT ?`,
 				homeType,
 				home,
-			).map(shaped),
+				take,
+			)
+				.map(shaped)
+				.reverse(),
 	}
 }

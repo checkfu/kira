@@ -387,9 +387,9 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 		// a doc's comment quotes the doc: when an untrusted agent wrote the body, so are the quoted words
 		const quoteOutside = type === "doc" && shownOutside("doc", id, "body")
 		const nameOf = namer()
-		const all = board.messages.thread(type, id)
+		const recent = board.messages.thread(type, id, THREAD_SHOWN + 1)
 		const drawn = type === "doc" && board.docs.get(id)?.kind !== "doc"
-		const shown = all.slice(-THREAD_SHOWN)
+		const shown = recent.slice(-THREAD_SHOWN)
 		const runs = board.madeInRuns(
 			"message",
 			shown.map((message) => message.id),
@@ -429,7 +429,7 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 					...(pinned.has(message.id) ? { pinned: true as const } : {}),
 				}
 			}),
-			moreMessages: all.length > THREAD_SHOWN,
+			moreMessages: recent.length > THREAD_SHOWN,
 		}
 	}
 	/** The table a change is in, by its name. */

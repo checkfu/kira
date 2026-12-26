@@ -579,6 +579,17 @@ describe("docs", () => {
 		assert.notInclude(JSON.stringify(sql.all("SELECT * FROM doc_versions")), "Hidden")
 	})
 
+	it("reads only the newest requested versions and keeps older text available", () => {
+		const { docs } = board()
+		const start = docs.create({ id: "d", title: "Notes", text: "One." }, ada(), key())
+		const next = docs.save("d", start.body, "Two.", ada(20 * MINUTE), key())
+		assert.deepStrictEqual(
+			docs.versions("d", 1).map((v) => v.digest),
+			[next.body],
+		)
+		assert.strictEqual(docs.version("d", start.body)?.text, "One.")
+	})
+
 	it("goes with a backup, versions and all, and an older backup without docs still restores", () => {
 		const made = board()
 		const start = made.docs.create({ id: "d", title: "Notes", text: "One." }, ada(), key())

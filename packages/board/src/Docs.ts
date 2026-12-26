@@ -1390,12 +1390,13 @@ export const makeDocs = (
 		writable: (id: string, actor: Actor): boolean => writesDirectly(sql, id, actor),
 
 		/** The versions of a doc's text that are kept, newest first. */
-		versions: (id: string) =>
+		versions: (id: string, take = -1) =>
 			rows(
 				sql,
 				DocVersion,
-				"SELECT digest, by, at FROM doc_versions WHERE doc = ? ORDER BY at DESC, digest",
+				"SELECT digest, by, at FROM doc_versions WHERE doc = ? ORDER BY at DESC, digest LIMIT ?",
 				id,
+				take,
 			),
 
 		/** The latest edits of a doc's text, newest first: what its versions list shows. */

@@ -1002,7 +1002,7 @@ export const handlers = (
 						? ["body"]
 						: []),
 				],
-				versions: board.docs.versions(id).slice(0, LINES_A_PAGE),
+				versions: board.docs.versions(id, LINES_A_PAGE),
 			})),
 		DocVersionGet: ({ id, digest }) => acting(() => found(board.docs.version(id, digest))),
 		DocMentionedIn: ({ id }) =>

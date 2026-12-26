@@ -966,6 +966,27 @@ describe("the door", () => {
 		assert.strictEqual(shown?.moreMessages, false)
 	})
 
+	it("shows the latest messages in reading order when a thread fills a page at one timestamp", () => {
+		const { board, call, get } = door()
+		board.issues.file({ id: "busy", title: "Busy" }, person(ADA, 1), "file")
+		const issue = () => get({ key: "KIR-1" }, call).issue
+		const messages = Array.from({ length: 51 }, (_, i) => "message_" + String(i).padStart(2, "0"))
+		for (const id of messages) {
+			board.messages.post({ id, homeType: "issue", home: "busy", body: id }, person(ADA, 2), id)
+		}
+		const latest = board.messages.thread("issue", "busy", 2)
+		assert.deepStrictEqual(
+			latest.map((m) => m.id),
+			messages.slice(-2),
+		)
+		const got = issue()
+		assert.strictEqual(got?.moreMessages, true)
+		assert.deepStrictEqual(
+			got?.thread.map((m) => m.id),
+			messages.slice(1),
+		)
+	})
+
 	it("gives an issue's newest activity, and says when more came before", () => {
 		const { board, call, get } = door()
 		board.issues.file({ id: "busy", title: "T0" }, person(ADA, 10), "busy")
