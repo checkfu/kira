@@ -156,7 +156,7 @@ interface PointLine {
 }
 
 const send = ({ socket }: PointLine, said: string) => {
-	if (socket?.readyState === WebSocket.OPEN) {
+	if (socket !== null && socket.readyState === WebSocket.OPEN) {
 		socket.send(said)
 	}
 }
