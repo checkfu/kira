@@ -8,6 +8,7 @@ import { HtmlLocator, HtmlScene } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { describe, it } from "vitest"
 import { DialogFrame } from "../src/ui/uicontext/components/Dialog.ts"
+import { botSettingsHref } from "../src/routes.ts"
 import {
 	AddBotWatch,
 	CheckWatchedPage,
@@ -375,6 +376,8 @@ describe("a bot's watches on its page", () => {
 						.loaded("connections", [{ ...sheets, attached: [] }])
 						.expect(Locator.text("Max has no app with such a tool yet", { exact: false }))
 						.toExist()
+						.expect(HtmlLocator.role("link", { name: "its settings" }))
+						.toHaveAttribute("href", botSettingsHref(MAX, "may-use"))
 						.loaded("connections", [sheets])
 						.type(HtmlLocator.label("What to do"), "Tell me who signed up.")
 						.change(HtmlLocator.label("App"), "sheets")
