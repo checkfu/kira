@@ -154,7 +154,7 @@ const WHOLE: ReadonlySet<string> = new Set([
 ])
 
 /** The document a release publishes of itself. */
-type Release = typeof pinned | typeof newest | typeof live
+type Release = Schema.JsonObject
 
 const readJson = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Json))
 
@@ -886,6 +886,25 @@ const sentTo = (lists: Lists, release: Release = newest) =>
 	})
 
 describe("what kira sends the agent service", () => {
+	it.effect("omits the retired harness on hosts that no longer offer it", () =>
+		Effect.gen(function* () {
+			const current = readJson(
+				JSON.stringify(newest, (key, value: unknown) => (key === "harness" ? undefined : value)),
+			)
+			const sent = yield* sentTo(NEW, recordOf(current))
+			const runtime = sent.find(
+				({ path, method }) => method === "POST" && path.endsWith("/runtime"),
+			)
+			assert.deepStrictEqual(readJson(runtime?.json ?? "null"), { model: "claude-sonnet-5" })
+			for (const request of sent) {
+				assert.notProperty(request.query ?? {}, "harness")
+				if (request.path === "/v1/agents" && request.json !== null) {
+					assert.notProperty(recordOf(readJson(request.json)), "harness")
+				}
+			}
+		}),
+	)
+
 	it("rejects an absent operation and invalid query or body at the pin", () => {
 		const read = { method: "GET", path: "/v1/sessions", keyed: false, json: null }
 		assert.match(pinnedRefusal({ ...read, path: "/absent" }) ?? "", /missing operation/u)

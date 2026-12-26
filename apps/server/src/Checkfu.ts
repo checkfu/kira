@@ -1883,7 +1883,6 @@ export const makeCheckfu = (
 					HttpClientRequest.post("/v1/agents").pipe(
 						HttpClientRequest.bodyJsonUnsafe({
 							name: `Kira Code (${[provider, ...(AGENT_NAMES[asks] === null ? [] : [AGENT_NAMES[asks]]), ...(browser ? ["browser"] : [])].join(", ")})`,
-							harness: HOSTED_HARNESS,
 							model: key === null ? { id: model } : { id: model, provider_credential_id: key },
 							system: browser ? [SYSTEM, ...BROWSER_SYSTEM].join("\n") : SYSTEM,
 							...(tools === undefined ? {} : { tools }),
@@ -1942,19 +1941,16 @@ export const makeCheckfu = (
 		/** And how many tokens it reads in one request, null where the host does not know. */
 		const windows = new Map<string, number | null>()
 		/** The models a harness can run here, as Checkfu lists them for the keys it has. */
-		const models = Effect.map(
-			all("/v1/models", ModelEntry, { harness: HOSTED_HARNESS }),
-			(entries) => {
-				for (const { id, provider, context_window } of entries) {
-					providers.set(id, provider ?? providerFromName(id))
-					windows.set(id, context_window ?? null)
-				}
-				return entries.map((entry) => entry.id)
-			},
-		)
+		const models = Effect.map(all("/v1/models", ModelEntry), (entries) => {
+			for (const { id, provider, context_window } of entries) {
+				providers.set(id, provider ?? providerFromName(id))
+				windows.set(id, context_window ?? null)
+			}
+			return entries.map((entry) => entry.id)
+		})
 		/** What a million tokens in and out of each model cost together, null where the host does not know. */
 		const prices = Effect.map(
-			all("/v1/models", ModelEntry, { harness: HOSTED_HARNESS }),
+			all("/v1/models", ModelEntry),
 			(entries): ReadonlyMap<string, number | null> =>
 				new Map(
 					entries.map(({ id, pricing }) => {
@@ -2554,11 +2550,15 @@ export const makeCheckfu = (
 		 * does `allow`. The new model reads what was said so far, and no call the agent made or what came of it.
 		 */
 		const runOn = (session: string, model: string) =>
-			send(
-				HttpClientRequest.post(`/v1/sessions/${session}/runtime`).pipe(
-					HttpClientRequest.bodyJsonUnsafe({ harness: HOSTED_HARNESS, model }),
-				),
-			).pipe(Effect.asVoid)
+			Effect.flatMap(releaseOfHost, (release) =>
+				send(
+					HttpClientRequest.post(`/v1/sessions/${session}/runtime`).pipe(
+						HttpClientRequest.bodyJsonUnsafe(
+							release?.requiresHarness ? { harness: HOSTED_HARNESS, model } : { model },
+						),
+					),
+				).pipe(Effect.asVoid),
+			)
 
 		/** The model a session runs on now. */
 		const runsOn = (session: string) =>
@@ -3635,7 +3635,6 @@ export const makeCheckfu = (
 						),
 						HttpClientRequest.bodyJsonUnsafe({
 							name: bot.name.slice(0, 200),
-							harness: HOSTED_HARNESS,
 							model: {
 								id: model.id,
 								...(modelKey === null ? {} : { provider_credential_id: modelKey }),
@@ -4624,7 +4623,6 @@ export const makeCheckfu = (
 							HttpClientRequest.bodyJsonUnsafe({
 								...made,
 								name: `${made.name} (${model.id})`.slice(0, 200),
-								harness: HOSTED_HARNESS,
 								model:
 									key === null ? { id: model.id } : { id: model.id, provider_credential_id: key },
 								metadata: { kira: job, kira_model: model.id },
@@ -4658,15 +4656,12 @@ export const makeCheckfu = (
 		const cheapestBeside = (model: string | null) =>
 			Effect.gen(function* () {
 				const { id, provider } = yield* modelOf(model)
-				const priced = (yield* all("/v1/models", ModelEntry, { harness: HOSTED_HARNESS })).flatMap(
-					(entry) => {
-						const rates = entry.pricing?.per_million_tokens
-						return rates === undefined ||
-							(entry.provider ?? providerFromName(entry.id)) !== provider
-							? []
-							: [{ id: entry.id, rate: rates.input + rates.output }]
-					},
-				)
+				const priced = (yield* all("/v1/models", ModelEntry)).flatMap((entry) => {
+					const rates = entry.pricing?.per_million_tokens
+					return rates === undefined || (entry.provider ?? providerFromName(entry.id)) !== provider
+						? []
+						: [{ id: entry.id, rate: rates.input + rates.output }]
+				})
 				const [cheapest] = priced.toSorted((one, other) => one.rate - other.rate)
 				return { id: cheapest?.id ?? id, provider }
 			})
