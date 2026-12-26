@@ -300,19 +300,19 @@
 		"middlewares": ["kira/board/Gated"]
 	},
 	"BotFileBring": {
-		"payload": "1108b4b8b8eed1f8",
+		"payload": "cf8a160eeb11027d",
 		"success": "5e0383c59e21e772",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
 	"BotFileGet": {
 		"payload": "46d89b240ecc98ba",
-		"success": "92a7a9c21cb7885c",
+		"success": "2f2f5990404f2eb0",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
 	"BotFileLook": {
-		"payload": "a44ed35cb1865776",
+		"payload": "9e2618b2d30c0aec",
 		"success": "f56d349bbb55a4d1",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]

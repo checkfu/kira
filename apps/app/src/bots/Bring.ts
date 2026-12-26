@@ -175,7 +175,11 @@ export const Bring = Html.component({
 										),
 								),
 								each.watches.map((watch, at) =>
-									h.li.key(`watch:${at}`).children(`${startsOn(watch)}: ${watch.prompt}`),
+									h.li
+										.key(`watch:${at}`)
+										.children(
+											`${startsOn(watch)}: ${watch.prompt} · ${watch.runsIn === "chat" ? "in chats of its own" : "in your conversation"}`,
+										),
 								),
 							),
 					each.apps.length > 0 &&
