@@ -41,6 +41,8 @@ describe("settings: keys for scripts", () => {
 			yield* page.type(HtmlLocator.label("New key's name"), "Nightly build")
 			yield* page.click(HtmlLocator.role("button", { name: "Make key", hidden: true }))
 			yield* page.expect(HtmlLocator.label("The key for Nightly build")).toExist()
+			// it is under the list it was just added to: where it is shown is where the page goes
+			yield* page.expect(Locator.attr("tabindex", "-1")).toBeFocused()
 			assert.deepStrictEqual(
 				board.bots.of(BEA).map((bot) => [bot.client, bot.script, bot.trusted]),
 				[["Nightly build", true, false]],

@@ -1,7 +1,7 @@
 import { ClientName } from "@kira/board/Bots"
 import { Option, Redacted, Schema } from "effect"
 import { Command, UiSchema } from "effect/ui"
-import { Html } from "effect/ui/html"
+import { Html, HtmlCommand } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { HookAddress } from "../HookAddress.ts"
 import { failureText, MakeScriptKey } from "../Kira.ts"
@@ -24,6 +24,8 @@ const { t: say } = wordsOf(scriptKeysLabels)
 // with the other connected apps (ConnectedBots.ts), as it is one of them.
 
 const isName = Schema.is(ClientName)
+
+const MadeKey = Html.ref("ScriptKeys.made", "div")
 
 const Message = UiSchema.TaggedEnum({
 	TypedName: { name: Schema.String },
@@ -73,10 +75,15 @@ export const ScriptKeys = Html.component({
 							onFailure: (failure: typeof Failure.Type) =>
 								Message.Failed({ reason: failureText(failure) }),
 						}),
+						// it is listed above, which would push the key out of sight had it been shown before
+						Command.afterRefetch("5 seconds"),
 					),
 				)
 			},
-			Made: ({ name, key }) => $.evolve({ name: "", making: false, made: { name, key } }),
+			Made: ({ name, key }) =>
+				$.evolve({ name: "", making: false, made: { name, key } }).run(
+					HtmlCommand.Focus.make({ ref: MadeKey }).pipe(Command.asNoop),
+				),
 			Failed: ({ reason }) => $.evolve({ making: false, error: reason }),
 		}),
 	view: (h, { name, making, made, error }) => {
@@ -104,23 +111,26 @@ export const ScriptKeys = Html.component({
 						.children(say(h, "settings.scriptKeys.make")),
 				),
 			made !== null &&
-				h.div.attrs({ role: "status", ...sx(styles.made) }).children(
-					HookAddress(
-						h,
-						say(h, "settings.scriptKeys.made", { name: made.name }),
-						Redacted.value(made.key),
-					),
-					h.p
-						.attrs(sx(part.noteText, styles.words))
-						.children(say(h, "settings.scriptKeys.once", { name: made.name })),
-					door !== null &&
-						h.p.attrs(sx(part.noteText, styles.words)).children(
-							say(h, "settings.scriptKeys.where", {
-								address: `${door}/bot/mcp`,
-								bots: `${door}/api/bots`,
-							}),
+				h.div
+					.ref(MadeKey)
+					.attrs({ role: "status", tabindex: "-1", ...sx(styles.made) })
+					.children(
+						HookAddress(
+							h,
+							say(h, "settings.scriptKeys.made", { name: made.name }),
+							Redacted.value(made.key),
 						),
-				),
+						h.p
+							.attrs(sx(part.noteText, styles.words))
+							.children(say(h, "settings.scriptKeys.once", { name: made.name })),
+						door !== null &&
+							h.p.attrs(sx(part.noteText, styles.words)).children(
+								say(h, "settings.scriptKeys.where", {
+									address: `${door}/bot/mcp`,
+									bots: `${door}/api/bots`,
+								}),
+							),
+					),
 			failed(h, error),
 		)
 	},
