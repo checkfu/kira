@@ -14,6 +14,7 @@ import { hasAgentService, ModelKeysOf } from "./ModelKeys.ts"
 import { StartAfter, startDrawn, StartFrom, StartIssue, StartSession } from "./CodeStart.ts"
 import {
 	askAnAdmin,
+	BotNames,
 	CodeGet,
 	CodeProjects,
 	SessionPulls,
@@ -39,6 +40,8 @@ import { sx } from "./ui/uicontext/components/Sx.ts"
 import { WorkspaceList } from "./ui/uicontext/components/WorkspaceList.ts"
 import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 import { stillOpen } from "./StillOpen.ts"
+import { typedMentions } from "./Mentions.ts"
+import { namedIn } from "./thread/MessageView.ts"
 
 // Code home: asks what to build, in a project or on its own, and starts it (see CodeStart.ts);
 // under it, your latest sessions.
@@ -410,6 +413,9 @@ export const CodeFromMessage = Html.component({
 	message: Schema.Never,
 	queries: {
 		from: { query: GetMessage, args: ({ props }) => ({ id: props.message }) },
+		me: { query: GetMe, args: () => ({}) },
+		people: { query: People, args: () => ({}) },
+		named: { query: BotNames, args: () => ({}) },
 	},
 }).make({
 	init: () => ({}),
@@ -420,8 +426,12 @@ export const CodeFromMessage = Html.component({
 			return CodeHome(h, { key: "home", props: { project: null, from: null, gone: true } })
 		}
 		const found = Option.getOrUndefined(stillOpen(read))
-		// nothing until the message is read: the field takes its first words once, as it appears
-		return found === undefined
+		const { me, people, named } = h.queries
+		// nothing until the message is read, and whom it names: the field takes its first words once, as it appears
+		return found === undefined ||
+			AsyncResult.isInitial(me) ||
+			AsyncResult.isInitial(people) ||
+			AsyncResult.isInitial(named)
 			? h.div
 			: CodeHome(h, {
 					key: "home",
@@ -429,7 +439,11 @@ export const CodeFromMessage = Html.component({
 						project: found.message.homeType === "project" ? found.message.home : null,
 						from: {
 							id: found.message.id,
-							body: found.message.body,
+							body: typedMentions(
+								found.message.body,
+								namedIn({ me, people, named }),
+								found.message.homeType === "channel",
+							),
 							words: found.asked?.words ?? "a message",
 							path: found.asked?.path ?? null,
 						},

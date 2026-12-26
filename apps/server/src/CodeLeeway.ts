@@ -179,20 +179,25 @@ const AFTER_THIS_TURN =
 const NOT_MOVED = "The agent service did not make the change you asked for. Try again."
 
 /** Nothing of the message was sent: a status every sender reads as turned away. */
-const notSent = (message: string) => new CheckfuError({ status: 424, message, unanswered: true })
+const NOT_SENT = 424
+const notSent = (message: string) =>
+	new CheckfuError({ status: NOT_SENT, message, unanswered: true })
+
+/** kira itself began no turn, for what the session's person moved it to does not hold yet. */
+export const isHeldBack = (error: CheckfuError) =>
+	error.status === NOT_SENT && error.unanswered === true
 
 /**
- * The host, where no message begins a turn of a session before what its person moved it to holds.
- * Every message kira sends goes through here, whoever sends it.
+ * The host, where nothing begins a turn of a session before what its person moved it to holds: every
+ * message kira sends goes through here, whoever sends it, and so does the word that carries a session
+ * on after a turn that ended at the service's cap.
  */
-export const withLeeway = <H extends Told & Pick<Checkfu, "message">>(
+export const withLeeway = <H extends Told & Pick<Checkfu, "message" | "carryOn">>(
 	board: Board,
 	host: H,
-): H => ({
-	...host,
-	message: (...said: Parameters<Checkfu["message"]>) =>
+): H => {
+	const held = (run: string, whileRunning?: Parameters<Checkfu["message"]>[4]) =>
 		Effect.gen(function* () {
-			const [run, , , , whileRunning] = said
 			const session = board.code.onRun(run)
 			// one that waits on a yes takes no message, or goes on with the turn it is in; one that is
 			// gone is found to be so by the message itself
@@ -205,6 +210,12 @@ export const withLeeway = <H extends Told & Pick<Checkfu, "message">>(
 					return yield* notSent(NOT_MOVED)
 				}
 			}
-			return yield* host.message(...said)
-		}),
-})
+		})
+	return {
+		...host,
+		message: (...said: Parameters<Checkfu["message"]>) =>
+			Effect.andThen(held(said[0], said[4]), host.message(...said)),
+		carryOn: (...said: Parameters<Checkfu["carryOn"]>) =>
+			Effect.andThen(held(said[0]), host.carryOn(...said)),
+	}
+}

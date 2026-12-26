@@ -30,9 +30,13 @@ export const NOT_LEVEL =
 
 /**
  * The host with its changes carried to the sessions they concern. Everything that tells a bot's
- * agent of a change (`updateBot`) and everything that sends a message (`message`) goes through it.
+ * agent of a change (`updateBot`) and everything that begins a turn (`message`, `carryOn` after one
+ * that ended at the service's cap, `goOnWith` on a backup model) goes through it.
  */
-type Host = Pick<Checkfu, "updateBot" | "message" | "syncSession" | "hasRoute">
+type Host = Pick<
+	Checkfu,
+	"updateBot" | "message" | "carryOn" | "goOnWith" | "syncSession" | "hasRoute"
+>
 
 interface Followed {
 	readonly agent: string
@@ -121,8 +125,8 @@ export const withSessionTools = <H extends Host>(board: Board, host: H) => {
 			)
 		})
 
-	const message: H["message"] = (session, ...rest) => {
-		const sent = host.message(session, ...rest)
+	/** Sends what begins a session's next turn, once the session holds the agent's tools. */
+	const levelled = <A>(session: string, sent: Effect.Effect<A, CheckfuError>) => {
 		const own = followedBy(session)
 		if (own === undefined || level.get(session) === countOf(own.agent)) {
 			return sent
@@ -145,6 +149,12 @@ export const withSessionTools = <H extends Host>(board: Board, host: H) => {
 		)
 	}
 
+	const message: H["message"] = (session, ...rest) =>
+		levelled(session, host.message(session, ...rest))
+	const carryOn: H["carryOn"] = (session, turn) => levelled(session, host.carryOn(session, turn))
+	const goOnWith: H["goOnWith"] = (session, turn, move) =>
+		levelled(session, host.goOnWith(session, turn, move))
+
 	/**
 	 * A session's turn ended (the host said it idled): one that was mid-turn when its agent changed is
 	 * given the tools now, so a person who turned a tool off and writes no more is not left on the old
@@ -160,5 +170,5 @@ export const withSessionTools = <H extends Host>(board: Board, host: H) => {
 				)
 	}
 
-	return { host: { ...host, updateBot, message }, ended }
+	return { host: { ...host, updateBot, message, carryOn, goOnWith }, ended }
 }

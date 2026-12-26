@@ -15,6 +15,7 @@ import type { Actor } from "@kira/board/Values"
 import * as Schema from "effect/Schema"
 import * as Effect from "effect/Effect"
 import { carryOn } from "./CarryOnLook.ts"
+import { isHeldBack } from "./CodeLeeway.ts"
 import type { ChangesHost } from "./HostChanges.ts"
 import { AFTER_A_YES, CheckfuError, tookItAlready } from "./Checkfu.ts"
 import type { HostTurn, makeCheckfu } from "./Checkfu.ts"
@@ -146,6 +147,8 @@ export const look = (
 						board.code.heard(session.id, now)
 						return { _tag: "Stands", standing: "working", since: now, unanswered: false }
 					}),
+					// what its person moved it to does not hold yet: it rests, and is carried on once it does
+					Effect.catchIf(isHeldBack, () => Effect.succeed(stands(standingOf(turn)))),
 				)
 			}
 			if (turn.turn !== "ready" || !turn.asks) {

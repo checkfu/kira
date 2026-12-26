@@ -47,7 +47,10 @@ const setUp = (
 	board.hosted.startChat({ id: "chat_00000002", bot: MAX, text: "Hi" }, person(BEN, now))
 	board.hosted.attach("chat_00000002", THEIRS, now)
 	const log: Array<string> = []
-	const host: Pick<Checkfu, "updateBot" | "message" | "syncSession" | "hasRoute"> = {
+	const host: Pick<
+		Checkfu,
+		"updateBot" | "message" | "carryOn" | "goOnWith" | "syncSession" | "hasRoute"
+	> = {
 		hasRoute: () => Effect.succeed(options.route ?? true),
 		updateBot: () =>
 			Effect.andThen(
@@ -59,6 +62,8 @@ const setUp = (
 				log.push(`message ${session}`)
 				return "asked" as const
 			}),
+		carryOn: (session: string) => Effect.sync(() => void log.push(`carry on ${session}`)),
+		goOnWith: (session: string) => Effect.sync(() => void log.push(`go on ${session}`)),
 		syncSession: (session: string, _agent: string, given?: unknown) =>
 			(options.sync?.(session) ?? Effect.succeed("synced" as const)).pipe(
 				Effect.tap(() =>
@@ -221,6 +226,31 @@ describe("a bot's conversations and a change to its agent", () => {
 			// level now: a second end does nothing
 			yield* ended(OWN)
 			assert.strictEqual(own(), 2)
+		}),
+	)
+
+	// a turn that ends at the service's cap, or whose model gives out, is followed by one nobody wrote for
+	it.effect("gives one that goes on by itself the tools first, and does not go on without", () =>
+		Effect.gen(function* () {
+			let answer: "busy" | "refuses" | "synced" = "busy"
+			const { log, guarded, bot } = setUp({
+				sync: () =>
+					Effect.suspend(() =>
+						answer === "refuses"
+							? Effect.fail(new CheckfuError({ status: 400, message: "no" }))
+							: Effect.succeed(answer),
+					),
+			})
+			yield* guarded.updateBot(AGENT, bot)
+			answer = "refuses"
+			log.length = 0
+			yield* Effect.flip(guarded.carryOn(OWN, 1))
+			yield* Effect.flip(guarded.goOnWith(OWN, 1, { was: "m", model: "m2" }))
+			assert.deepStrictEqual(log, [])
+			answer = "synced"
+			yield* guarded.carryOn(OWN, 1)
+			yield* guarded.goOnWith(OWN, 2, { was: "m", model: "m2" })
+			assert.deepStrictEqual(log, [`sync ${OWN}`, `carry on ${OWN}`, `go on ${OWN}`])
 		}),
 	)
 

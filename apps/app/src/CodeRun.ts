@@ -1706,6 +1706,17 @@ const isHeld = (went: CallState) =>
 		onSome: (said) => (Array.isArray(said) ? said.some(isHeldAnswer) : isHeldAnswer(said)),
 	})
 
+const readRefusal = Schema.decodeUnknownOption(
+	Schema.fromJsonString(Schema.Struct({ refused: Schema.String, reason: Schema.String })),
+)
+
+/** What a failed call's result says to a person: where it is kira's own refusal, the reason it gives. */
+const refusalSaid = (text: string) =>
+	// parsed only where it can be one, for a long conversation has thousands of results
+	text.startsWith('{"refused":')
+		? Option.match(readRefusal(text), { onNone: () => text, onSome: ({ reason }) => reason })
+		: text
+
 /** The approval a held call waits on, as the door names it in its answer: "(approval <id>…". */
 const APPROVAL_NAMED = /\(approval ([\w-]+)/u
 
@@ -1800,7 +1811,7 @@ const callWent = (
 			if (isHeld(went)) {
 				return { status: "held" }
 			}
-			const text = went.result.text
+			const text = went._tag === "Failed" ? refusalSaid(went.result.text) : went.result.text
 			return {
 				status: went._tag === "Failed" ? "failed" : "succeeded",
 				duration: Math.max(0, Date.parse(went.result.at) - Date.parse(call.at)),
