@@ -2067,16 +2067,14 @@ export const makeCheckfu = (
 			)
 		/** Puts a new value under a key already saved: its id stays, so agents pinned to it go on. */
 		const replaceModelKey = (id: string, value: Redacted.Redacted, setBy: string) =>
-			Effect.flatMap(random.ulid, (once) =>
-				json(
-					Created,
-					HttpClientRequest.post(`/v1/provider_credentials/${encodeURIComponent(id)}`).pipe(
-						HttpClientRequest.setHeader("idempotency-key", `kira-model-key-${once}`),
-						HttpClientRequest.bodyJsonUnsafe({
-							key: Redacted.value(value),
-							metadata: { kira_set_by: setBy },
-						}),
-					),
+			// Only creation honors an idempotency key. Retrying could overwrite a later change.
+			json(
+				Created,
+				HttpClientRequest.post(`/v1/provider_credentials/${encodeURIComponent(id)}`).pipe(
+					HttpClientRequest.bodyJsonUnsafe({
+						key: Redacted.value(value),
+						metadata: { kira_set_by: setBy },
+					}),
 				),
 			)
 		/** Takes a saved key away. One the host no longer has was already gone. */

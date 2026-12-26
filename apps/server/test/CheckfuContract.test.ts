@@ -1,3 +1,4 @@
+import { mkdirSync, writeFileSync } from "node:fs"
 import { NO_TOOLS } from "../src/HostedTools.ts"
 import type { HostedTools } from "../src/HostedTools.ts"
 import { CheckfuApi } from "@checkfu/sdk/Api"
@@ -885,13 +886,68 @@ const sentTo = (lists: Lists, release: Release = newest) =>
 		return sent.filter(({ path }) => path !== "/openapi.json")
 	})
 
+const current = recordOf(
+	readJson(
+		JSON.stringify(newest, (key, value: unknown) => (key === "harness" ? undefined : value)),
+	),
+)
+
+const publicRequest = ({ method, path, query, keyed, json }: Sent) => {
+	const request = {
+		method,
+		path,
+		query: query && Object.keys(query).length > 0 ? query : undefined,
+		keyed: keyed || undefined,
+		body: json === null ? undefined : readJson(json),
+	}
+	// Keep field names and nesting, without publishing credentials or embedded instructions.
+	return JSON.stringify(request, (key, value: unknown) => {
+		if (typeof value !== "string") {
+			return value
+		}
+		switch (key) {
+			case "access_token":
+			case "refresh_token":
+			case "token":
+			case "signing_secret":
+			case "key":
+				return "example-credential-for-tests-only"
+			case "script":
+				return value === "echo ready" ? value : "return 1"
+			case "instructions":
+			case "system":
+			case "prompt":
+			case "description":
+			case "text":
+				return "Example message."
+			default:
+				return value
+		}
+	}).replaceAll(/kira/giu, "demo")
+}
+
+const exportRequested = process.env["EXPORT_CLIENT_REQUESTS"] === "1"
+
+it.effect("exports synthetic client requests for release checks", () =>
+	Effect.gen(function* () {
+		const sent = [...(yield* sentTo(NEW, current)), ...(yield* sentTo(USED, current))]
+		const channel = sent.find((one) => one.method === "POST" && one.path === "/v1/inbound_channels")
+		assert.isDefined(channel)
+		const unique = new Set([channel, ...sent].map(publicRequest))
+		const requests = [...unique].map((line) => readJson(line))
+		const output = JSON.stringify(requests, null, "\t") + "\n"
+		assert.notMatch(output, /kira|s3cret|t0ken|a-signing-secret|a-workspace-key|Bearer k/iu)
+		if (exportRequested) {
+			mkdirSync(".vitest", { recursive: true })
+			writeFileSync(".vitest/client-requests.json", output)
+		}
+	}),
+)
+
 describe("what kira sends the agent service", () => {
 	it.effect("omits the retired harness on hosts that no longer offer it", () =>
 		Effect.gen(function* () {
-			const current = readJson(
-				JSON.stringify(newest, (key, value: unknown) => (key === "harness" ? undefined : value)),
-			)
-			const sent = yield* sentTo(NEW, recordOf(current))
+			const sent = yield* sentTo(NEW, current)
 			const runtime = sent.find(
 				({ path, method }) => method === "POST" && path.endsWith("/runtime"),
 			)

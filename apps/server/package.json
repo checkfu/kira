@@ -8,6 +8,7 @@
 	},
 	"scripts": {
 		"test": "vitest run",
+		"export:requests": "EXPORT_CLIENT_REQUESTS=1 vitest run test/CheckfuContract.test.ts && oxfmt .vitest/client-requests.json",
 		"conformance": "vitest run --config test/conformance/vitest.config.ts"
 	},
 	"dependencies": {
