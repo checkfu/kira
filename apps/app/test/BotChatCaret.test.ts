@@ -105,6 +105,8 @@ describe("a bot's chat page, as it opens", () => {
 				const page = yield* HtmlPlay.make(ThePage, {})
 				yield* page.expect(held).toBeDisabled()
 				yield* page.expect(Locator.text(why[run])).toExist()
+				// what its person began it with is there to read meanwhile
+				yield* page.expect(Locator.text("What is stuck?")).toExist()
 			}).pipe(
 				Effect.scoped,
 				Effect.provide([layerOf(run), door, FetchHttpClient.layer]),

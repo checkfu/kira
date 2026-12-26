@@ -439,6 +439,11 @@ export const BotChat = Schema.Struct({
 	unreadAt: Schema.optional(Schema.NullOr(Schema.Int)),
 	/** The connected app that started it for its person; null where nobody but they or kira did. */
 	askedBy: Schema.optional(Schema.NullOr(Schema.String)),
+	/**
+	 * What its person began it with, while it has not begun: no feed tells of it yet. Null once it has,
+	 * and where kira wrote the words. Absent from a server from before this was told.
+	 */
+	first: Schema.optional(Schema.NullOr(Schema.String)),
 	/** Where it runs, on a machine of its person's; null, or absent, for the agent service. */
 	place: Schema.optional(Schema.NullOr(BotPlace)),
 	createdAt: Schema.Int,

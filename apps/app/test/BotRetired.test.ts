@@ -205,10 +205,12 @@ describe("a conversation on a machine its bot was moved from", () => {
 				.loaded("feed", hearing()({ _tag: "Event", event: asked }))
 		const shows = (check: (s: ReturnType<typeof loaded>) => void) =>
 			Effect.runSync(Effect.scoped(Effect.map(scene(), (s) => check(loaded(s)))))
+		const online = board.machines.of(BEA).map((each) => ({ ...each, online: true }))
 		const over = Locator.text(
 			"This conversation on Studio is over. You can still read it and export it.",
 		)
 		shows((s) => {
+			s.loaded("machines", online)
 			s.expect(over).toBeAbsent()
 			assert.strictEqual(boxes(s), 1)
 		})

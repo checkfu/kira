@@ -223,6 +223,7 @@ export const CHAT_SELECT = `SELECT id, bot, owner AS person, title, checkfu AS r
 		THEN answered_at END AS unreadAt,
 	CASE WHEN machine IS NOT NULL THEN COALESCE((SELECT m.name FROM machines m WHERE m.id = code_sessions.machine), 'your machine') END AS machine,
 	agent_name AS tool, (state IS 'ended' AND checkfu IS NOT NULL) AS over, made_with AS madeWith, (SELECT applied FROM hosted_bots WHERE bot = code_sessions.bot) AS applied,
+	CASE WHEN checkfu IS NULL AND json_extract(sent_with, '$.kira') IS NULL THEN prompt END AS first,
 	created_at AS createdAt, updated_at AS updatedAt FROM code_sessions`
 
 export const shownChat = ({
