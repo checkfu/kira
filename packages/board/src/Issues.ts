@@ -527,7 +527,13 @@ export const containing = (text: string, words: string, title: string, rowid: st
 	const where: Array<string> = []
 	const binds: Array<Bind> = []
 	const parts = termsWithin(searchTerms(text))
-	const long = parts.filter((word) => word.length >= 3)
+	const long: Array<string> = []
+	const short: Array<string> = []
+	for (const word of parts) {
+		// SQLite trigrams count Unicode code points, including an emoji as one.
+		const group = Array.from(word).length >= 3 ? long : short
+		group.push(word)
+	}
 	if (long.length > 0) {
 		where.push(`${rowid} IN (SELECT rowid FROM ${words} WHERE ${words} MATCH ?)`)
 		binds.push(long.map(phraseOf).join(" AND "))
@@ -535,7 +541,6 @@ export const containing = (text: string, words: string, title: string, rowid: st
 	// The index holds runs of three letters: a shorter word is looked for in the title itself. The
 	// words are bound as one value, none left out: a deployed board binds at most 100 values in one
 	// statement, and 200 letters hold 100 short words.
-	const short = parts.filter((word) => word.length < 3)
 	if (short.length > 0) {
 		where.push(
 			`NOT EXISTS (SELECT 1 FROM json_each(?) AS short WHERE ${title} NOT LIKE short.value ESCAPE '\\')`,
