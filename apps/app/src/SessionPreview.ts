@@ -171,7 +171,14 @@ export const PreviewPanel = Html.component({
 			}),
 		),
 		/** what was picked last, as the message box was given it */
-		picked: Schema.NullOr(Schema.Struct({ name: Schema.String, text: Schema.String })),
+		picked: Schema.NullOr(
+			Schema.Struct({
+				run: Schema.String,
+				port: Schema.Int,
+				name: Schema.String,
+				text: Schema.String,
+			}),
+		),
 		refused: Schema.NullOr(Schema.String),
 	}),
 	message: PreviewMessage,
@@ -273,7 +280,12 @@ export const PreviewPanel = Html.component({
 				if ($.model.picking === null || heard.picked === null) {
 					return $.evolve({ picking: null })
 				}
-				const picked = { name: pickedName(heard.picked), text: pickedWords(heard.picked, port) }
+				const picked = {
+					run: $.model.picking.run,
+					port,
+					name: pickedName(heard.picked),
+					text: pickedWords(heard.picked, port),
+				}
 				return $.evolve({ picking: null, picked }).emit(
 					PreviewEvents.Picked({ tag: heard.picked.tag, text: picked.text }),
 				)
@@ -468,13 +480,12 @@ export const PreviewPanel = Html.component({
 							? "Opening the app to pick from."
 							: "Click an element to put it in the message box. Escape in the app stops this. To pick on another page, open its path above first.",
 				}),
-			picked !== null &&
+			picked?.run === run.id &&
+				picked.port === port &&
 				h.details
 					.key("picked")
 					.children(
-						h.summary
-							.attrs(sx(styles.words))
-							.children(`In the message box: ${picked.name}. See what the agent will read.`),
+						h.summary.attrs(sx(styles.words)).children(`Last pick · ${picked.name} · View details`),
 						h.pre.attrs({ tabindex: "0", ...sx(styles.picked) }).children(picked.text),
 					),
 			asks &&
