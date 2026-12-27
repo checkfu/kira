@@ -144,7 +144,16 @@ const Row = Schema.Struct({
 	endedAt: Schema.NullOr(Schema.Int),
 })
 type ConversationRun = typeof Row.Type
-const Due = Schema.Struct({ ...Row.fields, passed: Flag, place: Schema.Int })
+const Due = Schema.Struct({ ...Row.fields, passed: Flag })
+const Delivery = Schema.Union([
+	Schema.Struct({
+		...Due.fields,
+		status: Schema.Literal("Rests"),
+		destination: Schema.String,
+		host: Schema.String,
+	}),
+	Schema.Struct({ ...Due.fields, status: Schema.Literals(["Busy", "Paused", "Nowhere"]) }),
+])
 const COLUMNS = `id, source, source_id AS sourceId, bot, person, slot, patience, title, text, kind, state, why,
 	chat, outside, sent_at AS sentAt, ended_at AS endedAt, answer`
 
@@ -299,75 +308,63 @@ export const makeConversationRuns = (sql: Sql, beat: () => void = () => undefine
 			).length > 0,
 
 		/**
-		 * A conversation awaits one answer. Consider one run per bot and person first, retrying an
-		 * unconfirmed send before a new one. The rest still need their deadlines checked. A later slot
-		 * of the same task supersedes an earlier one even if it falls outside the batch.
+		 * A conversation awaits one answer. Rank the whole queue before filtering, so an unconfirmed
+		 * send stays first and a newer task slot supersedes an earlier one even outside the batch.
+		 * Only runs ready to send or past their wait count towards the limit.
 		 */
 		due: (
+			now: number,
 			take = 20,
 		): ReadonlyArray<{
 			readonly run: typeof Due.Type
 			readonly where:
 				| { readonly _tag: "Rests"; readonly chat: string; readonly host: string }
-				| { readonly _tag: "Busy" }
-				| { readonly _tag: "Paused" }
-				| { readonly _tag: "Nowhere" }
+				| { readonly _tag: "Busy" | "Paused" | "Nowhere" }
 		}> =>
 			rows(
 				sql,
-				Due,
+				Delivery,
 				`WITH waiting AS (
-					SELECT id, ROW_NUMBER() OVER (PARTITION BY bot, person ORDER BY sent_at IS NULL, slot, id) AS place,
+					SELECT id, bot, person, slot, patience, sent_at, chat, source, outside,
+						json_extract(automation_visit, '$.own') AS own,
+						ROW_NUMBER() OVER (PARTITION BY bot, person ORDER BY sent_at IS NULL, slot, id) AS place,
 						source = 'task' AND slot < MAX(slot) OVER (PARTITION BY source, source_id) AS passed
-					FROM bot_conversation_runs WHERE state = 'due' ORDER BY place, slot, id LIMIT ?
+					FROM bot_conversation_runs WHERE state = 'due'
+				), destinations AS (
+					SELECT w.*, c.id AS destination, c.checkfu AS host,
+						CASE
+							WHEN c.id IS NULL OR c.archived = 1 OR c.failure IS NOT NULL THEN 'Nowhere'
+							-- Only the person's own words may go to a machine that is still running.
+							WHEN c.machine IS NOT NULL AND (c.state IS 'ended' OR w.outside IS NOT 0
+								OR (w.source <> 'task' AND w.own IS NOT 1)) THEN 'Nowhere'
+							WHEN b.paused = 1 THEN 'Paused'
+							WHEN c.checkfu IS NULL OR w.place > 1 OR c.standing IN ('working', 'waiting')
+								OR c.woken_at IS NOT NULL OR (w.sent_at IS NOT NULL AND w.chat IS NOT c.id) THEN 'Busy'
+							ELSE 'Rests'
+						END AS status
+					FROM waiting w
+					LEFT JOIN bots b ON b.id = w.bot AND b.connected = 1
+					LEFT JOIN code_sessions c ON c.bot = b.id AND c.owner = w.person AND c.main = 1
+				), batch AS (
+					SELECT id, passed, place, status, destination, host FROM destinations
+					WHERE status = 'Rests' OR (slot + patience < ?
+						-- A busy conversation may be working on the unconfirmed send itself.
+						AND (sent_at IS NULL OR status = 'Nowhere' OR sent_at + ? <= ?))
+					ORDER BY place, slot, id LIMIT ?
 				)
-				SELECT ${COLUMNS}, passed, place FROM bot_conversation_runs JOIN waiting USING (id)
+				SELECT ${COLUMNS}, passed, status, destination, host FROM bot_conversation_runs JOIN batch USING (id)
 				ORDER BY place, slot, id`,
+				now,
+				NAME_KNOWN,
+				now,
 				take,
-			).map((run) => {
-				const [chat] = rows(
-					sql,
-					Schema.Struct({
-						id: Schema.String,
-						host: Schema.NullOr(Schema.String),
-						standing: Schema.NullOr(Schema.String),
-						wokenAt: Schema.NullOr(Schema.Int),
-						failure: Schema.NullOr(Schema.String),
-						archived: Schema.Int,
-						barred: Schema.Int,
-						paused: Schema.Int,
-					}),
-					// on its person's machine only their own words go: a task's, or an automation's marked so.
-					// one that ended there takes nothing more
-					`SELECT id, checkfu AS host, standing, woken_at AS wokenAt, failure, archived,
-						(machine IS NOT NULL AND (state IS 'ended' OR NOT EXISTS (SELECT 1 FROM bot_conversation_runs r WHERE r.id = ?
-							AND r.outside = 0 AND (r.source = 'task' OR json_extract(r.automation_visit, '$.own') = 1)))) AS barred,
-						(SELECT b.paused FROM bots b WHERE b.id = code_sessions.bot) AS paused
-					FROM code_sessions
-					WHERE bot = ? AND owner = ? AND main = 1
-						-- a bot that is retired or gone has nowhere to run
-						AND EXISTS (SELECT 1 FROM bots b WHERE b.id = code_sessions.bot AND b.connected = 1)`,
-					run.id,
-					run.bot,
-					run.person,
-				)
-				if (
-					chat === undefined ||
-					chat.archived === 1 ||
-					chat.failure !== null ||
-					chat.barred === 1
-				) {
-					return { run, where: { _tag: "Nowhere" } as const }
+			).map((delivery) => {
+				if (delivery.status === "Rests") {
+					const { status, destination, host, ...run } = delivery
+					return { run, where: { _tag: status, chat: destination, host } }
 				}
-				if (chat.paused === 1) {
-					return { run, where: { _tag: "Paused" } as const }
-				}
-				if (chat.host === null || run.place > 1) {
-					return { run, where: { _tag: "Busy" } as const }
-				}
-				return chat.standing === "working" || chat.standing === "waiting" || chat.wokenAt !== null
-					? { run, where: { _tag: "Busy" } as const }
-					: { run, where: { _tag: "Rests", chat: chat.id, host: chat.host } as const }
+				const { status, ...run } = delivery
+				return { run, where: { _tag: status } }
 			}),
 
 		/**

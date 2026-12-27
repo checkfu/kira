@@ -613,7 +613,12 @@ const stepOf = (
 		"UTC",
 		NINE,
 	)
-	const due = board.conversationRuns.due().find((each) => each.run.id === id)
+	const due = board.conversationRuns.due(NINE).find((each) => each.run.id === id)
+	if (due === undefined) {
+		const own = board.conversationRuns.get(id)
+		assert.strictEqual(own?.state, "sent")
+		assert.notStrictEqual(own?.chat, CHAT)
+	}
 	return { id, due }
 }
 
@@ -643,7 +648,11 @@ describe("what goes to a machine by itself", () => {
 		assert.strictEqual(due?.where._tag, "Rests")
 		// its agent stopped, as its machine says it
 		board.botMachines.stood(CHAT, "ended", NINE)
-		assert.strictEqual(board.conversationRuns.due()[0]?.where._tag, "Nowhere")
+		assert.isEmpty(board.conversationRuns.due(NINE + MACHINE_AWAY_MOST))
+		assert.strictEqual(
+			board.conversationRuns.due(NINE + MACHINE_AWAY_MOST + 1)[0]?.where._tag,
+			"Nowhere",
+		)
 
 		const after = running()
 		after.hosted.stood(CHAT, "idle", T0)

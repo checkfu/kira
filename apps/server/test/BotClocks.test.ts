@@ -1631,30 +1631,73 @@ describe("a task or a watch that runs in its person's conversation", () => {
 		}),
 	)
 
+	const otherBot = (
+		board: ReturnType<typeof makeBoard>,
+		i: number,
+		standing: "working" | "idle",
+	) => {
+		const bot = `agent_${String(i).padStart(32, "0")}`
+		const chat = `chat_${String(i).padStart(8, "0")}`
+		board.hosted.make(
+			{ id: bot, name: `Worker ${i}`, emoji: "🐻", instructions: "" },
+			person(ADA, 2),
+			"https://door",
+		)
+		board.hosted.made(bot, { agent: `agent_${i}`, vault: `vault_${i}`, keyDigest: `other${i}` }, 3)
+		board.hosted.startChat({ id: chat, bot, text: "Hello", main: true }, person(ADA, 4))
+		board.hosted.attach(chat, `sesn_${i}`, 5)
+		board.hosted.stood(chat, standing, 6)
+		return bot
+	}
+
+	const fullBatch = (board: ReturnType<typeof makeBoard>, standing: "working" | "idle") => {
+		for (let i = 1; i <= 20; i += 1) {
+			another(board, `task_${String(i).padStart(32, "0")}`, otherBot(board, i, standing))
+		}
+	}
+
+	it.effect("reaches a resting conversation behind a full batch of busy conversations", () =>
+		Effect.gen(function* () {
+			const { board, tasks, delivering, told } = conversation()
+			fullBatch(board, "working")
+			board.tasks.edit(TASK, { cron: "1 9 * * 1-5" }, person(ADA, MONDAY_8))
+			const { wake, until } = onAlarm([tasks, delivering])
+			yield* TestClock.setTime(MONDAY_8)
+			yield* wake
+			yield* until(NINE + 60_000)
+			assert.deepStrictEqual(
+				told.map((each) => each.run),
+				["sesn_main"],
+			)
+		}),
+	)
+
+	it.effect("sends at most one batch of ready runs per delivery", () =>
+		Effect.gen(function* () {
+			const { board, delivering, told } = conversation()
+			fullBatch(board, "idle")
+			board.tasks.due(NINE, 21)
+			yield* delivering.tend(NINE)
+			assert.lengthOf(told, 20)
+			yield* delivering.tend(NINE + ASK_EVERY)
+			assert.lengthOf(told, 21)
+			assert.strictEqual(new Set(told.map((each) => each.run)).size, 21)
+		}),
+	)
+
 	it.effect("keeps a full batch waiting in one chat from blocking another chat", () =>
 		Effect.gen(function* () {
 			const { board, tasks, told } = conversation()
 			for (let i = 1; i < 20; i += 1) {
 				another(board, `task_${String(i).padStart(32, "0")}`)
 			}
-			const bot = `agent_${"b".repeat(32)}`
-			const chat = "chat_000000c2"
-			board.hosted.make(
-				{ id: bot, name: "Bea", emoji: "🐻", instructions: "" },
-				person(ADA, 2),
-				"https://door",
-			)
-			board.hosted.made(bot, { agent: "agent_host_2", vault: "vlt_2", keyDigest: "other" }, 3)
-			board.hosted.startChat({ id: chat, bot, text: "Hello", main: true }, person(ADA, 4))
-			board.hosted.attach(chat, "sesn_other", 5)
-			board.hosted.stood(chat, "idle", 6)
-			another(board, SECOND, bot, "1 9 * * 1-5")
+			another(board, SECOND, otherBot(board, 1, "idle"), "1 9 * * 1-5")
 			board.hosted.stood(MAIN, "working", NINE - 1)
 			yield* tasks.tend(NINE)
 			yield* tasks.tend(NINE + 60_000)
 			assert.deepStrictEqual(
 				told.map((each) => each.run),
-				["sesn_other"],
+				["sesn_1"],
 			)
 		}),
 	)
@@ -1683,9 +1726,10 @@ describe("a task or a watch that runs in its person's conversation", () => {
 
 	it.effect("expires a watch that waited behind a task with a longer deadline", () =>
 		Effect.gen(function* () {
-			const { board, tasks, said, delivering, told } = conversation()
+			const { board, said, delivering, told } = conversation()
+			fullBatch(board, "working")
 			board.hosted.stood(MAIN, "working", NINE - 1)
-			yield* tasks.tend(NINE)
+			board.tasks.due(NINE, 21)
 			const watch = `watch_${"3".repeat(12)}`
 			board.watches.add(
 				{ id: watch, bot: MAX, prompt: "Review it", kind: "hook" },
@@ -1696,7 +1740,10 @@ describe("a task or a watch that runs in its person's conversation", () => {
 			yield* said.tend(NINE + 60_000)
 			const state = () => board.conversationRuns.of("watch", watch, 1)[0]?.state
 			assert.strictEqual(state(), "due")
-			yield* delivering.tend(NINE + 3_600_000)
+			const deadline = NINE + 1000 + 30 * 60_000
+			yield* delivering.tend(deadline)
+			assert.strictEqual(state(), "due")
+			yield* delivering.tend(deadline + 1)
 			assert.strictEqual(state(), "skipped")
 			assert.strictEqual(board.conversationRuns.of("task", TASK, 1)[0]?.state, "due")
 			assert.isEmpty(told)
