@@ -213,6 +213,10 @@ export const makeDoor = (board: Board, hosted = false) => {
 		input: unknown,
 	): { readonly id: string; readonly where?: WhereItIs | null } | undefined => {
 		switch (command) {
+			case "Remember":
+			case "Forget":
+				// A note's path is private too. Its history never enters the workspace's changes.
+				return { id: digestOf(JSON.stringify(decode(Acts[command].input, input))) }
 			case "TaskChange":
 				return { id: decode(Acts.TaskChange.input, input).task }
 			// these leave no line under the key itself, and what a yes ran is not word for word what was
@@ -320,7 +324,10 @@ export const makeDoor = (board: Board, hosted = false) => {
 		}
 	}
 	const run = (command: Command, input: unknown, call: DoorCall, key: string): Done => {
-		const person = personFor(call.actor)
+		const person =
+			command === "Remember" || command === "Forget"
+				? board.botNotes.ownerFor(call.actor)
+				: personFor(call.actor)
 		// A held edit reaches this point directly. Its writer may have lost permission since review.
 		if (command === "DesignChange") {
 			admitCommand(command, call.actor, input, board)

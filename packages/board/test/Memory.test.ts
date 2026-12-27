@@ -102,6 +102,89 @@ describe("a bot's notes, through the door", () => {
 		assert.strictEqual(whoami(call()).notes?.all, 1)
 	})
 
+	it("keeps later text when Remember and a no-op Remember are retried after reopening", () => {
+		const { act, board, call, sql } = setUp()
+		const path = "travel.md"
+		const input = { path, text: "First stop" }
+		const first = { command: "Remember", input, key: "first" } as const
+		const same = { ...first, key: "same" }
+		const before = board.lastLine()
+		act(first, call())
+		act(same, call())
+		act({ ...first, key: "later", input: { path, text: "Second stop" } }, call())
+		const history = () => board.botNotes.history(CLAUDE, path, person(ADA, AT))
+		const changes = history()
+		assert.lengthOf(changes, 2)
+		const reopened = makeDoor(makeBoard(sql))
+		const retried = reopened.actMany(
+			{ commands: [first, { ...same, input: { text: input.text, path } }] },
+			call(),
+		)
+		assert.isTrue(retried.every((line) => "done" in line))
+		assert.strictEqual(board.botNotes.get(CLAUDE, ADA, path)?.text, "Second stop")
+		assert.deepStrictEqual(history(), changes)
+		assert.strictEqual(board.lastLine(), before)
+		const receipts = JSON.stringify(sql.all("SELECT * FROM door_unchanged"))
+		assert.notInclude(receipts, path)
+		assert.notInclude(receipts, input.text)
+	})
+
+	it("leaves a replacement note alone on a retry of Forget", () => {
+		const { act, board, call, sql } = setUp()
+		const path = "meeting.md"
+		const forget = { command: "Forget", input: { path }, key: "gone" } as const
+		assert.strictEqual(
+			doorTag(() => act(forget, call())),
+			"NotFound",
+		)
+		act({ command: "Remember", input: { path, text: "Monday" }, key: "keep" }, call())
+		act(forget, call())
+		board.botNotes.save(CLAUDE, path, "Tuesday", "", person(ADA, AT + 1))
+		const before = board.botNotes.history(CLAUDE, path, person(ADA, AT + 1))
+		const reopened = makeDoor(makeBoard(sql))
+		reopened.act(forget, call(false, AT + 2))
+		assert.strictEqual(board.botNotes.get(CLAUDE, ADA, path)?.text, "Tuesday")
+		assert.deepStrictEqual(board.botNotes.history(CLAUDE, path, person(ADA, AT + 3)), before)
+		assert.strictEqual(
+			doorTag(() => act({ ...forget, input: { path: "different.md" } }, call())),
+			"IdTaken",
+		)
+	})
+
+	it("keeps note keys to the same bot, person and request", () => {
+		const { act, board, call, callOf, sql } = setUp()
+		const input = { path: "a.md", text: "First" }
+		const keep = { command: "Remember", input, key: "keep" } as const
+		act(keep, call())
+		for (const changed of [
+			{ path: "b.md" },
+			{ text: "Other" },
+			{ until: "2030-01-01" },
+			{ base: "" },
+		]) {
+			assert.strictEqual(
+				doorTag(() => act({ ...keep, input: { ...input, ...changed } }, call())),
+				"IdTaken",
+			)
+		}
+		assert.strictEqual(
+			doorTag(() => act({ ...keep, command: "Forget", input: { path: input.path } }, call())),
+			"IdTaken",
+		)
+		act(keep, callOf(CODEX, ADA)())
+		assert.strictEqual(board.botNotes.get(CODEX, ADA, input.path)?.text, input.text)
+		sql.run("UPDATE bots SET owner = ? WHERE id = ?", BEN, CLAUDE)
+		assert.strictEqual(
+			doorTag(() => act(keep, call())),
+			"NotYours",
+		)
+		assert.strictEqual(
+			doorTag(() => act(keep, callOf(CLAUDE, BEN)())),
+			"IdTaken",
+		)
+		assert.isUndefined(board.botNotes.get(CLAUDE, BEN, input.path))
+	})
+
 	it("are dropped with Forget, and a path that is not there says so", () => {
 		const { act, whoami, call } = setUp()
 		act({ command: "Remember", input: { path: "a.md", text: "One" }, key: "r1" }, call())
