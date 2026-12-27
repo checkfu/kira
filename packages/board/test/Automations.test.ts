@@ -2206,6 +2206,80 @@ describe("another automation run as a step", () => {
 	})
 })
 
+const plannedIssue = () => {
+	const made = board()
+	made.projects.create({ id: "p1", title: "Launch" }, ada(4), "p1")
+	made.milestones.create({ id: "m1", project: "p1", name: "Alpha" }, ada(5), "m1")
+	made.cycles.create({ id: "c1", name: "One", start: 20_270_104, end: 20_270_117 }, ada(6), "c1")
+	made.issues.file(
+		{ id: "i1", title: "Ship", project: "p1", milestone: "m1", cycle: "c1" },
+		ada(7),
+		"i1",
+	)
+	return made
+}
+
+describe("an issue's current cycle and milestone in automations", () => {
+	it.each(["cycle", "milestone"])("matches its %s again only after undo", (field) => {
+		const made = plannedIssue()
+		made.projects.create({ id: "web", title: "Web" }, ada(8), "web")
+		if (field === "cycle") {
+			made.cycles.edit("c1", "archived", false, true, ada(9), "remove")
+		} else {
+			made.issues.edit("i1", "project", "p1", "web", ada(9), "move")
+		}
+		const changed = made.lastLine()
+		const saved = made.automations.saveDraft(
+			"a1",
+			0,
+			{
+				...morning,
+				trigger: {
+					kind: "event",
+					on: "issue",
+					when: { kind: "changed", field: "title" },
+					conditions: [{ field, is: field === "cycle" ? "c1" : "m1" }],
+				},
+			},
+			ada(10),
+			"draft",
+		)
+		made.automations.turnOn("a1", 1, saved.digest, {}, ada(11), "on")
+		made.issues.edit("i1", "title", "Ship", "Ship later", ada(12), "title")
+		assert.isEmpty(made.automations.runs("a1"))
+		made.undo(changed, ada(13), "undo")
+		made.issues.edit("i1", "title", "Ship later", "Ship now", ada(14), "title-again")
+		assert.lengthOf(made.automations.runs("a1"), 1)
+	})
+
+	it("uses the same current fields for a draft's sample and the input to its runner", () => {
+		const made = plannedIssue()
+		made.cycles.edit("c1", "archived", false, true, ada(8), "cycle")
+		made.milestones.edit("m1", "archived", false, true, ada(9), "milestone")
+		made.automations.saveDraft(
+			"a1",
+			0,
+			{
+				...morning,
+				trigger: {
+					kind: "event",
+					on: "issue",
+					conditions: [
+						{ field: "cycle", isEmpty: true },
+						{ field: "milestone", isEmpty: true },
+					],
+				},
+			},
+			ada(10),
+			"draft",
+		)
+		made.automations.runNow("a1", ada(11), "try", { dry: true, version: 1 })
+		made.automations.drySent("a1", "aut_dry", made.automations.work().drySend[0]?.digest ?? "")
+		const input: unknown = JSON.parse(made.automations.work().start[0]?.input ?? "null")
+		assert.deepInclude(input, { id: "i1", cycle: null })
+	})
+})
+
 /** a1, on, works each urgent issue once: a queue asked again after an issue changes. */
 const urgentQueue = (made: ReturnType<typeof board>, backlog?: "work" | "only_new") => {
 	const saved = made.automations.saveDraft(
@@ -2269,19 +2343,7 @@ describe("a queue", () => {
 
 	for (const column of ["cycle", "milestone"] as const) {
 		it.each(["removed", "restored"])(`rechecks issues when their ${column} is %s`, (change) => {
-			const made = board()
-			made.projects.create({ id: "p1", title: "Launch" }, ada(4), "p1")
-			made.milestones.create({ id: "m1", project: "p1", name: "Alpha" }, ada(5), "m1")
-			made.cycles.create(
-				{ id: "c1", name: "One", start: 20_270_104, end: 20_270_117 },
-				ada(6),
-				"c1",
-			)
-			made.issues.file(
-				{ id: "i1", title: "Ship", project: "p1", milestone: "m1", cycle: "c1" },
-				ada(7),
-				"i1",
-			)
+			const made = plannedIssue()
 			const id = column === "cycle" ? "c1" : "m1"
 			const remove = (at: number) => {
 				const target = column === "cycle" ? made.cycles : made.milestones
@@ -2325,6 +2387,13 @@ describe("a queue", () => {
 				made.automations.runs("a1").map((run) => run.triggerKey),
 				["queue:i1"],
 			)
+			const [sent] = made.automations.work().send
+			made.automations.sent("a1", "aut_1", sent?.digest ?? "")
+			const input: unknown = JSON.parse(made.automations.work().start[0]?.input ?? "null")
+			assert.deepInclude(input, {
+				id: "i1",
+				cycle: column === "cycle" && change === "restored" ? "c1" : null,
+			})
 			assert.isNull(made.automations.nextQueue())
 		})
 	}
