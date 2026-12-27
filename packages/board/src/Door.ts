@@ -1661,10 +1661,19 @@ export const makeDoor = (board: Board, hosted = false) => {
 			}
 			const channels = matches.slice(start, start + CHANNELS_FOUND)
 			const saved = given.view === undefined ? undefined : viewNamed(given.view, call)
+			const chosen = saved === undefined ? undefined : { ...saved.chosen }
+			if (chosen !== undefined) {
+				// Replace the pick before it can become an exclusion or an archived-only result.
+				for (const field of ["status", "assignee", "delegate", "project", "archived"] as const) {
+					if (given[field] !== undefined) {
+						chosen[field] = []
+					}
+				}
+			}
 			const filter = {
-				...(saved === undefined
+				...(saved === undefined || chosen === undefined
 					? {}
-					: viewFilter(saved, personFor(call.actor), new Date(call.actor.at))),
+					: viewFilter({ ...saved, chosen }, personFor(call.actor), new Date(call.actor.at))),
 				...(given.status === undefined
 					? {}
 					: { statuses: given.status === "open" ? OPEN : [given.status] }),
@@ -1706,7 +1715,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 				given.said === true && onlyWords && words !== ""
 					? board.said.find(words, FOUND_ELSEWHERE, board.readerOf(call.actor), { of: "code" })
 					: []
-			const kept = saved === undefined ? entries : keptBy(saved.chosen.archived, entries)
+			const kept = chosen === undefined ? entries : keptBy(chosen.archived, entries)
 			const outsideIssue = entries.find((issue) => shownOutside("issue", issue.id, "title"))
 			const answer = {
 				issues: given.format === "csv" ? [] : kept.map((issue) => summaryOf(issue, call)),

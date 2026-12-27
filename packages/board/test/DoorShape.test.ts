@@ -231,6 +231,99 @@ describe("an agent's smaller gaps", () => {
 		)
 	})
 
+	const none = {
+		status: [],
+		priority: [],
+		assignee: [],
+		delegate: [],
+		project: [],
+		archived: [],
+		parent: [],
+		outside: [],
+		labels: [],
+		creator: [],
+		member: [],
+		milestone: [],
+		cycle: [],
+		due: [],
+		created: [],
+		updated: [],
+		title: [],
+		not: [],
+	}
+
+	it("overrides saved exclusions only for the filters the caller gives, including CSV", () => {
+		const { board, search, call } = door()
+		board.issues.file(
+			{ id: "a", title: "Done by Ada", status: "done", assignee: ADA },
+			person(ADA, 2),
+			"a",
+		)
+		board.issues.file(
+			{ id: "b", title: "Done by Bea", status: "done", assignee: BEA },
+			person(ADA, 2),
+			"b",
+		)
+		board.views.save(
+			{
+				id: "pending",
+				name: "Pending",
+				home: "all",
+				tab: "all",
+				layout: "list",
+				chosen: {
+					...none,
+					status: ["done"],
+					assignee: [BEA],
+					delegate: [":none"],
+					project: [":none"],
+					not: ["status", "assignee", "delegate", "project"],
+				},
+			},
+			person(ADA, 3),
+		)
+		const given = { view: "Pending", status: "done", delegate: "none", project: "none" } as const
+		assert.deepStrictEqual(
+			search(given, call()).issues.map((x) => x.title),
+			["Done by Ada"],
+		)
+		const csv = search({ ...given, assignee: BEA, format: "csv" }, call()).csv?.text ?? ""
+		assert.include(csv, "Done by Bea")
+		assert.notInclude(csv, "Done by Ada")
+		assert.isEmpty(search({ view: "Pending" }, call()).issues)
+	})
+
+	it("lets an explicit archive choice replace Only archived without changing the view", () => {
+		const { board, search, call } = door()
+		board.issues.file({ id: "a", title: "Active" }, person(ADA, 2), "a")
+		board.issues.file({ id: "b", title: "Retired" }, person(ADA, 2), "b")
+		board.issues.edit("b", "archived", false, true, person(ADA, 3), "archive")
+		const view = "Only archived"
+		board.views.save(
+			{
+				id: "old",
+				name: view,
+				home: "all",
+				tab: "all",
+				layout: "list",
+				chosen: { ...none, archived: ["only"] },
+			},
+			person(ADA, 4),
+		)
+		assert.deepStrictEqual(
+			search({ view, archived: false }, call()).issues.map((x) => x.title),
+			["Active"],
+		)
+		assert.sameMembers(
+			search({ view, archived: true }, call()).issues.map((x) => x.title),
+			["Active", "Retired"],
+		)
+		assert.deepStrictEqual(
+			search({ view }, call()).issues.map((x) => x.title),
+			["Retired"],
+		)
+	})
+
 	it("lists the issues of a shared saved view by its name, and not another's own", () => {
 		const made = door()
 		const { board } = made
@@ -239,26 +332,6 @@ describe("an agent's smaller gaps", () => {
 		file("mine", "todo", ADA)
 		file("beas", "todo", BEA)
 		file("beas done", "done", BEA)
-		const none = {
-			status: [],
-			priority: [],
-			assignee: [],
-			delegate: [],
-			project: [],
-			archived: [],
-			parent: [],
-			outside: [],
-			labels: [],
-			creator: [],
-			member: [],
-			milestone: [],
-			cycle: [],
-			due: [],
-			created: [],
-			updated: [],
-			title: [],
-			not: [],
-		}
 		const save = (id: string, name: string) =>
 			board.views.save(
 				{
