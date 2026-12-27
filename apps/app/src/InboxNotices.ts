@@ -74,6 +74,7 @@ const DoneNotice = Schema.TaggedStruct("Done", {
 	/** where it was open beside the list, for Undo to open it again; null when it was not */
 	href: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 })
+const Dismissal = { last: DoneNotice, next: Schema.NullOr(Next) }
 
 const InboxNoticesMessage = UiSchema.TaggedEnum({
 	Opened: { item: Schema.String },
@@ -84,19 +85,13 @@ const InboxNoticesMessage = UiSchema.TaggedEnum({
 	Walked: { item: Schema.String, href: Schema.String },
 	/** walked to by j or k, a held command: it opens, and stays until it is answered */
 	WalkedToApproval: { href: Schema.String },
-	/** done, with what it was before and what it is called: what Undo needs and what its bar says */
-	Done: {
-		item: Schema.String,
-		was: Schema.Literals(["read", "unread"]),
-		title: Schema.String,
-		/** the open notice was done with: where it was open, and what opens in its place */
-		from: Schema.NullOr(Schema.Struct({ href: Schema.String, next: Schema.NullOr(Next) })),
-	},
+	Done: Dismissal,
+	Dismissed: { ...Dismissal, request: Schema.Int },
 	/** e, or Done, on a row that only its answer takes away: the list says so, in a toast */
 	Explain: { item: Schema.String },
 	/** the bar's Undo (or Z), for the notice the bar names */
 	Undone: { item: Schema.String },
-	UndoFailed: { last: DoneNotice, doneCount: Schema.Int, reason: Schema.String },
+	UndoFailed: { last: DoneNotice, confirmed: Schema.Int, reason: Schema.String },
 	/** conversations of bots that wait on their person, each as it stood when it was last read */
 	Asking: { chats: Schema.Array(Schema.String) },
 	/** what a conversation that waits asks first: nothing where the host holds no call now */
@@ -166,8 +161,9 @@ export const InboxNotices = Html.component({
 	}),
 	model: Schema.Struct({
 		last: Schema.Union([Schema.TaggedStruct("None", {}), DoneNotice]),
-		/** A later Done supersedes an outstanding Undo, even if it too has since been undone. */
-		doneCount: Schema.Int.pipe(Schema.withDecodingDefaultKey(Effect.succeed(0))),
+		/** Dismissals can finish out of order. Only the newest successful one owns Undo. */
+		requested: Schema.Int.pipe(Schema.withDecodingDefaultKey(Effect.succeed(0))),
+		confirmed: Schema.Int.pipe(Schema.withDecodingDefaultKey(Effect.succeed(0))),
 		/** what each waiting conversation asks first, as it was last read; a row says it while it waits */
 		wants: Schema.Record(Schema.String, Schema.NullOr(HeldCall)).pipe(
 			Schema.withDecodingDefaultKey(Effect.succeed({})),
@@ -208,7 +204,7 @@ export const InboxNotices = Html.component({
 		},
 	},
 }).make({
-	init: () => ({ last: { _tag: "None" as const }, doneCount: 0, wants: {} }),
+	init: () => ({ last: { _tag: "None" as const }, requested: 0, confirmed: 0, wants: {} }),
 	subscriptions: ($) => {
 		const chats = Option.getOrUndefined(stillOpen($.queries.chats))
 		const groups = Option.getOrUndefined(stillOpen($.queries.groups))?.groups ?? []
@@ -237,33 +233,41 @@ export const InboxNotices = Html.component({
 	},
 	update: ($, message) => {
 		const marked = settledAs((reason) => InboxNoticesMessage.Marked({ reason }))
-		const mark = (item: string, state: "read" | "done") =>
-			MarkNotice.make({ id: Number(item), state }).pipe(marked)
+		const read = (item: string) => MarkNotice.make({ id: Number(item), state: "read" }).pipe(marked)
 		return InboxNoticesMessage.match(message, {
 			// the row is a link: the page it names opens on its own
-			Opened: ({ item }) => $.run(mark(item, "read")),
-			Walked: ({ item, href }) => $.run(follow(href), mark(item, "read")),
+			Opened: ({ item }) => $.run(read(item)),
+			Walked: ({ item, href }) => $.run(follow(href), read(item)),
 			WalkedToApproval: ({ href }) => $.run(follow(href)),
-			// a second done replaces the first: the bar offers back the last one only
-			Done: ({ item, was, title, from }) => {
-				const done = $.evolve({
-					last: { _tag: "Done", item, was, title, href: from?.href ?? null },
-					doneCount: $.model.doneCount + 1,
-				})
-					.send(ToastProvider, showToast(doneToast(item, title)))
-					.run(mark(item, "done"))
-				if (from === null) {
+			Done: ({ last, next }) => {
+				const request = $.model.requested + 1
+				return $.evolve({ requested: request }).run(
+					MarkNotice.make({ id: Number(last.item), state: "done" }).pipe(
+						settledAs((reason) =>
+							reason === null
+								? InboxNoticesMessage.Dismissed({ last, next, request })
+								: InboxNoticesMessage.Marked({ reason }),
+						),
+					),
+				)
+			},
+			Dismissed: ({ last, next, request }) => {
+				if (request < $.model.confirmed) {
+					return $.model
+				}
+				const done = $.evolve({ last, confirmed: request }).send(
+					ToastProvider,
+					showToast(doneToast(last.item, last.title)),
+				)
+				if (last.href === null || $.props.open !== last.item || request !== $.model.requested) {
 					return done
 				}
-				// done with the one that is open: the next one that needs something opens in its place,
-				// or, with none left, the list's own page
-				const { next } = from
 				const opened = done.run(follow(next?.href ?? inboxHref()))
-				return next?._tag === "Notice" ? opened.run(mark(next.item, "read")) : opened
+				return next?._tag === "Notice" ? opened.run(read(next.item)) : opened
 			},
 			// only the notice the bar names; asked for another (a bar that has since changed), nothing
 			Undone: ({ item }) => {
-				const { last, doneCount } = $.model
+				const { last, confirmed } = $.model
 				if (last._tag !== "Done" || last.item !== item) {
 					return $.model
 				}
@@ -275,15 +279,15 @@ export const InboxNotices = Html.component({
 							settledAs((reason) =>
 								reason === null
 									? Component.noop
-									: InboxNoticesMessage.UndoFailed({ last, doneCount, reason }),
+									: InboxNoticesMessage.UndoFailed({ last, confirmed, reason }),
 							),
 						),
 					)
 				return last.href === null ? back : back.run(follow(last.href))
 			},
-			UndoFailed: ({ last, doneCount, reason }) => {
+			UndoFailed: ({ last, confirmed, reason }) => {
 				const title = `Couldn't restore ${last.title}`
-				if (doneCount !== $.model.doneCount) {
+				if (confirmed !== $.model.confirmed) {
 					return $.send(ToastProvider, failedToast("inbox", title, reason))
 				}
 				return $.evolve({ last }).send(
@@ -429,10 +433,14 @@ export const InboxNotices = Html.component({
 					const href = h.props.open === item ? hrefOf(item) : undefined
 					const notice = (inbox?.entries ?? []).find((entry) => String(entry.id) === item)
 					return InboxNoticesMessage.Done({
-						item,
-						was: notice?.state === "unread" ? "unread" : "read",
-						title: notice === undefined ? "a notice" : nameOf(notice),
-						from: href === undefined ? null : { href, next: nextOf(onward) },
+						last: {
+							_tag: "Done",
+							item,
+							was: notice?.state === "unread" ? "unread" : "read",
+							title: notice === undefined ? "a notice" : nameOf(notice),
+							href: href ?? null,
+						},
+						next: href === undefined ? null : nextOf(onward),
 					})
 				},
 				RequestedExplain: ({ item }) => InboxNoticesMessage.Explain({ item }),
