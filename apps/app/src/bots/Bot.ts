@@ -36,6 +36,7 @@ import {
 import { noModels } from "../NoModels.ts"
 import type { Failure } from "../kira/Client.ts"
 import { keptAs } from "../Drafts.ts"
+import * as Save from "../Save.ts"
 import {
 	CLEAN,
 	Kept,
@@ -52,7 +53,7 @@ import {
 } from "../UnsavedText.ts"
 import { AppRoute, automationHref, botChatHref, botsYoursHref } from "../routes.ts"
 import { Page, PageColumn } from "../ui/uicontext/components/AppFrame.ts"
-import { Button, ButtonLink } from "../ui/uicontext/components/Button.ts"
+import { Button, ButtonLabel, ButtonLink } from "../ui/uicontext/components/Button.ts"
 import { Composer } from "../ui/uicontext/components/Composer.ts"
 import { KeepDraft, keptDraftLayer } from "../ui/uicontext/components/KeptDraft.ts"
 import { ConfirmDialog } from "../ui/uicontext/components/Dialog.ts"
@@ -134,6 +135,7 @@ const BotMessage = UiSchema.TaggedEnum({
 	/** instructions typed before a reload and not saved: being changed to them again */
 	RestoredInstructions: { text: Schema.String },
 	ClickedSave: {},
+	InstructionsSaved: { draft: Schema.String, reason: Schema.NullOr(Schema.String) },
 	CanceledEdit: {},
 	/** Undo, after Discard: its instructions are being changed to what was let go again */
 	UndidDiscard: {},
@@ -346,6 +348,7 @@ const BotHomeShown = Html.component({
 	props: Schema.Struct({ id: Schema.String }),
 	model: Schema.Struct({
 		mode: Mode,
+		instructions: Save.SaveField,
 		/** why the last thing asked did not happen: shown in one place, cleared by the next ask */
 		error: Schema.NullOr(Schema.String),
 		/** the first message being sent from the composer, which keeps it until the chat has started */
@@ -372,6 +375,7 @@ const BotHomeShown = Html.component({
 		more: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 	}),
 	message: BotMessage,
+	restore: (model) => ({ ...model, instructions: Save.restored(model.instructions) }),
 	reads: { looking: lookingSource, locale: localeSource, now: nowSource },
 	queries: {
 		bots: { query: HostedBots, args: () => ({}) },
@@ -417,6 +421,7 @@ const BotHomeShown = Html.component({
 }).make({
 	init: () => ({
 		mode: IDLE,
+		instructions: Save.IDLE,
 		error: null,
 		first: NOT_SENT,
 		find: "",
@@ -429,7 +434,6 @@ const BotHomeShown = Html.component({
 		all: false,
 		more: false,
 	}),
-	// a Save closes the edit as it is sent: from then on its words are not being changed
 	subscriptions: ($) => {
 		const own = Option.getOrElse(stillOpen($.queries.bots), () => []).find(
 			(each) => each.id === $.props.id,
@@ -534,6 +538,7 @@ const BotHomeShown = Html.component({
 				const saved = own === undefined ? undefined : latest(own)
 				return $.evolve({
 					mode: withDraft(mode, null),
+					instructions: Save.IDLE,
 					letGo:
 						draft !== null && saved !== undefined && draft !== saved
 							? { _tag: "Discarded", text: draft }
@@ -549,15 +554,20 @@ const BotHomeShown = Html.component({
 					: $.model,
 			ClickedSave: () => {
 				const draft = draftOf(mode)
-				return draft === null
+				return draft === null || Save.isSaving($.model.instructions)
 					? $.model
-					: asking(withDraft(mode, null)).run(
+					: $.evolve({ instructions: Save.SAVING, error: null }).run(
 							EditHostedBot.make({
 								id: $.props.id,
 								edit: { instructions: draft.trim() },
-							}).pipe(settledAs((reason) => BotMessage.Settled({ reason }))),
+							}).pipe(settledAs((reason) => BotMessage.InstructionsSaved({ draft, reason }))),
 						)
 			},
+			InstructionsSaved: ({ draft, reason }) =>
+				$.evolve({
+					instructions: Save.settled(reason),
+					mode: reason === null && draftOf(mode) === draft ? withDraft(mode, null) : mode,
+				}),
 			TypedFind: ({ value }) => $.evolve({ find: value }),
 			ClickedAll: () => $.evolve({ all: true }),
 			ClickedRetry: () =>
@@ -651,6 +661,8 @@ const BotHomeShown = Html.component({
 		const teammates = members.map(memberOf)
 		const person = personOf(members, bot.owner)
 		const draft = draftOf(model.mode)
+		const saving = Save.isSaving(model.instructions)
+		const why = Save.whyOf(model.instructions)
 		const unsaved = unsavedOf(latest(bot), typedWords(draft))
 		const models = Option.getOrElse(stillOpen(h.queries.models), () => [])
 		// the model it runs on, said in words under its name: the one set, else the host's first (the usual)
@@ -1002,18 +1014,21 @@ const BotHomeShown = Html.component({
 									),
 									submitRow(h, {
 										submit: Button(h, { size: "sm" })
+											.disabled(saving)
 											.on("click", BotMessage.ClickedSave())
-											.children("Save"),
-										unsaved,
+											.children(ButtonLabel(h, saving, "Save", "Saving…")),
+										unsaved: saving ? CLEAN : unsaved,
 										letGo: model.letGo,
 										// its Cancel lets the words go, said Discard once they changed
 										discard: null,
 										undo: BotMessage.UndidDiscard(),
 										after: Button(h, { size: "sm", emphasis: "ghost" })
+											.disabled(saving)
 											.on("click", BotMessage.CanceledEdit())
 											.children(unsaved._tag === "Dirty" ? "Discard" : "Cancel"),
 										style: styles.below,
 									}),
+									why !== null && InlineNotice(h, { tone: "danger", text: why }),
 								],
 						Versions(h, {
 							key: `versions:${bot.id}`,
