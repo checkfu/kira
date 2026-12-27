@@ -378,16 +378,14 @@ const endingMark = <M>(h: Html.H<M>, ending: Ending, ahead: boolean) =>
 				size: "sm",
 				tone: ending.outcome === "conflict" ? "warning" : "neutral",
 				emphasis: "outline",
-			})
-				.attrs({ title: ending.why ?? undefined })
-				// the board's reason on hover: the line already shows what is there now
-				.children(ending.outcome === "conflict" ? "Changed since" : "Can't be put back")
+			}).children(ending.outcome === "conflict" ? "Changed since" : "Can't be put back")
 const WORKING_OUT = "Working out what can be put back…"
 
 /** The preview in one sentence: what goes back, and what is left and why. */
 const planSentence = (plan: UndoRun) => {
 	const conflicts = plan.lines.filter((line) => line.outcome === "conflict").length
 	const cannot = plan.lines.filter((line) => line.outcome === "cannot").length
+	const why = plan.left === 1 ? plan.lines.find((line) => line.outcome !== "reverted")?.why : null
 	const left = [
 		...(conflicts > 0 ? [`${changes(conflicts)} someone has changed since`] : []),
 		...(cannot > 0 ? [`${changes(cannot)} nothing can put back`] : []),
@@ -401,7 +399,8 @@ const planSentence = (plan: UndoRun) => {
 					`Left as ${conflicts + cannot === 1 ? "it is" : "they are"}: ${left.join(", and ")}. Each is marked in the list.`,
 				]
 			: []),
-		"The undo is recorded, and can be undone in turn.",
+		...(why ? [why] : []),
+		...(plan.undone > 0 ? ["The undo is recorded, and can be undone in turn."] : []),
 	].join(" ")
 }
 
@@ -603,6 +602,7 @@ export const Changes = Html.component({
 							? words
 							: h.a.attrs({ href: row, ...sx(part.lineLink) }).children(words),
 						` · ${ago(line.at, now)}`,
+						ending?.why && ` · ${ending.why}`,
 					),
 					ending !== undefined && endingMark(h, ending, model.undo._tag === "Planned"),
 					line.standing &&
