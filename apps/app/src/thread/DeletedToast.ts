@@ -53,5 +53,5 @@ export const UndoMessageDelete = Html.component({
 							failedToast(`message-restore:${id}`, "Couldn't restore the message", reason),
 						),
 		}),
-	view: (h) => h.span.attrs({ hidden: true }),
+	view: (h) => h.span.attrs({ hidden: "" }),
 })
