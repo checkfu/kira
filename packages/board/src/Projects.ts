@@ -13,8 +13,8 @@ import type { SessionRepo } from "./ProjectRepos.ts"
 import type { ScriptReview } from "./MachineArranging.ts"
 import { CheckoutPaths, CopyFiles, SetupScript } from "./SetupWords.ts"
 import { CodeEffort, SpendLimit } from "./SpendLimits.ts"
-import { any, Flag, rows, whereAll } from "./Sql.ts"
-import type { Bind, Sql, Value } from "./Sql.ts"
+import { any, Flag, rows, Value, whereAll } from "./Sql.ts"
+import type { Bind, Sql } from "./Sql.ts"
 import { containing } from "./Issues.ts"
 import { Day, Description, Email, Id, Priority, Title } from "./Values.ts"
 import type { Actor, Page } from "./Values.ts"
@@ -192,6 +192,12 @@ const ProjectFields = {
 	/** the tool servers its sessions are given, as JSON text (ToolServers.ts) */
 	tool_servers: Schema.NullOr(ToolServersText),
 }
+
+/** Moving a date past the other end changes both dates, so the page sends both as displayed. */
+export const ProjectWas = Schema.Union([
+	Value,
+	Schema.Struct({ start: ProjectFields.start, target: ProjectFields.target }),
+])
 
 export const ProjectField = Schema.Literals([
 	"title",
@@ -616,6 +622,8 @@ export const makeProjects = (sql: Sql, records: Records) => {
 			to: Value,
 			actor: Actor,
 			key: string,
+			/** A page's other date. A command working directly on the board reads it here. */
+			other?: Day | null,
 		): Project =>
 			existing(
 				records.once(key, () => {
@@ -639,7 +647,7 @@ export const makeProjects = (sql: Sql, records: Records) => {
 							"project",
 							id,
 							"target",
-							before.target,
+							other === undefined ? before.target : other,
 							to,
 							actor,
 							`${key}${TAKEN_ALONG}start`,
@@ -654,7 +662,7 @@ export const makeProjects = (sql: Sql, records: Records) => {
 							"project",
 							id,
 							"start",
-							before.start,
+							other === undefined ? before.start : other,
 							to,
 							actor,
 							`${key}${TAKEN_ALONG}target`,

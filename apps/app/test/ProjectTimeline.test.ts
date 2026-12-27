@@ -184,6 +184,43 @@ describe("the projects' timeline", () => {
 		assert.deepStrictEqual(dates("p1"), [START, TARGET])
 	})
 
+	for (const end of ["start", "target"] as const) {
+		it(`protects a teammate's other date when confirming the ${end} by keyboard`, async () => {
+			const { board, layer, dates } = seeded()
+			const ada = "ada@example.com"
+			board.people.invite(ada, person(BEA, 4))
+			board.people.join(ada, "Ada", person(ada, 5))
+			const start = end === "start"
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(Stage, {})
+				const handle = slider(start ? "Start of Launch" : "Target of Launch")
+				yield* page.keydown(handle, start ? "ArrowRight" : "ArrowLeft", { shift: true })
+				if (start) {
+					board.projects.edit("p1", "target", TARGET, inDays(6), person(ada, 6), "shorter")
+				} else {
+					board.projects.edit("p1", "start", START, inDays(25), person(ada, 6), "shorter")
+				}
+				yield* page.keydown(handle, "Enter")
+				yield* TestHost.settle
+				assert.deepStrictEqual(dates("p1"), start ? [START, inDays(6)] : [inDays(25), TARGET])
+				yield* page.expect(Locator.text(`Couldn't change the ${end} date of Launch`)).toExist()
+			}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		})
+	}
+
+	it("keeps independent start and target changes when neither crosses the other", async () => {
+		const { board, layer, dates } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, {})
+			const start = slider("Start of Launch")
+			yield* page.keydown(start, "ArrowRight", { shift: true })
+			board.projects.edit("p1", "target", TARGET, inDays(16), person(BEA, 4), "shorter")
+			yield* page.keydown(start, "Enter")
+			yield* TestHost.settle
+			assert.deepStrictEqual(dates("p1"), [inDays(10), inDays(16)])
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("says why when the board refuses a date", async () => {
 		const { board, layer, dates } = seeded()
 		await Effect.gen(function* () {

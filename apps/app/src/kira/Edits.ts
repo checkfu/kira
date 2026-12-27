@@ -259,6 +259,12 @@ export const archiveProject = (request: string, id: string) =>
 export const restoreProject = (request: string, id: string) =>
 	EditProject.make({ id, field: "archived", was: true, to: false }).pipe(settled(request))
 
+export const editProjectDay = (
+	{ id, start, target }: Pick<ShownProject, "id" | "start" | "target">,
+	field: "start" | "target",
+	to: ShownProject["start"],
+) => EditProject.make({ id, field, was: { start, target }, to })
+
 /** One field of a project, from what the screen showed to what the person chose. */
 export const editProject = (
 	request: string,
@@ -266,6 +272,9 @@ export const editProject = (
 	change: Omit<ProjectChange, "description">,
 ) => {
 	const field = PROJECT_FIELDS.find((name) => change[name] !== undefined) ?? "lead"
+	if (field === "start" || field === "target") {
+		return editProjectDay(shown, field, change[field] ?? null).pipe(settled(request))
+	}
 	const to = change[field] ?? null
 	// one an older server does not send is not set
 	return EditProject.make({ id: shown.id, field, was: shown[field] ?? null, to }).pipe(
