@@ -297,6 +297,7 @@ export const IssuePickers = <M>(
 	},
 ) => {
 	const related = options.related
+	const inherited = related !== undefined && related.parent !== null
 	// the issue named now stays a choice while the search looks elsewhere
 	const choices = (named: IssueChoice | null | undefined) => [
 		...(named === null ||
@@ -399,8 +400,9 @@ export const IssuePickers = <M>(
 			key: "project",
 			field: projectField(options.projects),
 			value: options.project ?? "",
+			readOnly: inherited,
 			// under its own heading the word alone would say it twice
-			empty: options.look === "rows" ? "Add to project" : "Project",
+			empty: inherited ? "No project" : options.look === "rows" ? "Add to project" : "Project",
 			unset: { _tag: "Icon", name: "cube" },
 			...(options.look === "rows" ? { icon: "cube" } : {}),
 			under: "Project",
