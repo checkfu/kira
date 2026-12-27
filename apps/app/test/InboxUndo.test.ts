@@ -1,11 +1,14 @@
 import { person } from "@kira/board/Values"
-import { Effect, Layer, Schema } from "effect"
+import { Deferred, Effect, Layer, Schema } from "effect"
 import { TestClock } from "effect/testing"
+import { Router, UiRpc } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { InboxNotices } from "../src/InboxNotices.ts"
+import { InboxOf, MarkNotice } from "../src/Kira.ts"
+import { UNREACHED } from "../src/kira/Client.ts"
 import { NowProvider } from "../src/Now.ts"
 import { UndoKey } from "../src/UndoKey.ts"
 import { Toaster } from "../src/ui/uicontext/components/Toast.ts"
@@ -22,6 +25,7 @@ import { BEA, StageMessage, world } from "./world.ts"
 
 const TheInbox = Html.component({
 	name: "TheInbox",
+	props: Schema.Struct({ open: Schema.optional(Schema.String) }),
 	model: Schema.Struct({}),
 	message: StageMessage,
 }).make({
@@ -35,7 +39,7 @@ const TheInbox = Html.component({
 					key: "now",
 					view: () =>
 						Toaster(h, {
-							children: [InboxNotices(h, { key: "inbox", props: { open: null } })],
+							children: [InboxNotices(h, { key: "inbox", props: { open: h.props.open ?? null } })],
 						}),
 				}),
 		}),
@@ -68,6 +72,27 @@ type Board = ReturnType<typeof twoNotices>["board"]
 const listed = (board: Board) =>
 	Object.fromEntries(board.notices.inbox(BEA).entries.map((entry) => [entry.title, entry.state]))
 
+const offline = new UiRpc.UiRpcError({ kind: "TransportError" })
+const interruptMark = (
+	board: Board,
+	at: number,
+	wait: Effect.Effect<void, UiRpc.UiRpcError> = Effect.fail(offline),
+) => {
+	let calls = 0
+	return MarkNotice.toLayer(
+		Effect.succeed(({ id, state }) =>
+			Effect.gen(function* () {
+				calls += 1
+				if (calls === at) {
+					yield* wait
+				}
+				board.notices.mark(id, state, person(BEA, 5))
+				yield* InboxOf.invalidate()
+			}),
+		),
+	)
+}
+
 /** The Done button of a row, named for its row. */
 const doneOn = (title: string) => HtmlLocator.role("button", { name: `Done: ${title}` })
 const undo = HtmlLocator.role("button", { name: "Undo" })
@@ -93,6 +118,122 @@ describe("a notice marked done", () => {
 			// taken back, its notice goes with it
 			yield* page.expect(leaving).toExist()
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+
+	it.each([1, 2])("offers Undo only for successful dismissals when Done %i fails", async (at) => {
+		const { board, layer } = twoNotices()
+		const open = String(board.notices.inbox(BEA).entries.find((row) => row.subject === "t2")?.id)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheInbox, { open })
+			const router = yield* Effect.service(Router.Router)
+			const before = router.location().url
+			if (at === 2) {
+				yield* page.click(doneOn("Sign-in page"))
+			}
+			yield* page.click(doneOn("Launch checklist"))
+			yield* page.expect(Locator.text(UNREACHED)).toExist()
+			assert.strictEqual(router.location().url, before)
+			yield* page.expect(doneOn("Launch checklist")).toExist()
+			yield* page.expect(Locator.text("Done: Launch checklist")).toBeAbsent()
+			if (at === 1) {
+				yield* page.expect(undo).toBeAbsent()
+			} else {
+				yield* page.click(undo)
+			}
+			assert.deepStrictEqual(listed(board), {
+				"Sign-in page": "unread",
+				"Launch checklist": "unread",
+			})
+		}).pipe(
+			Effect.scoped,
+			Effect.provide([withOutside(layer), interruptMark(board, at)]),
+			Effect.runPromise,
+		)
+	})
+
+	it.each(["succeeds", "fails"])(
+		"keeps the newer Done if the first one %s late",
+		async (outcome) => {
+			const { board, layer } = twoNotices()
+			const held = Deferred.makeUnsafe<void, UiRpc.UiRpcError>()
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(TheInbox, {})
+				yield* page.click(doneOn("Sign-in page"))
+				yield* page.expect(undo).toBeAbsent()
+				yield* page.click(doneOn("Launch checklist"))
+				if (outcome === "succeeds") {
+					yield* Deferred.succeed(held, undefined)
+				} else {
+					yield* Deferred.fail(held, offline)
+				}
+				yield* TestHost.settle
+				assert.notProperty(listed(board), "Launch checklist")
+				yield* page.click(undo)
+				assert.strictEqual(listed(board)["Launch checklist"], "unread")
+				assert.strictEqual(
+					listed(board)["Sign-in page"],
+					outcome === "succeeds" ? undefined : "unread",
+				)
+			}).pipe(
+				Effect.scoped,
+				Effect.provide([layer, interruptMark(board, 1, Deferred.await(held))]),
+				Effect.runPromise,
+			)
+		},
+	)
+
+	it.each(["button", "key"])(
+		"can be restored with the %s after Undo lost its connection",
+		async (by) => {
+			const { board, layer } = twoNotices()
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(TheInbox, {})
+				yield* page.click(doneOn("Sign-in page"))
+				yield* page.click(undo)
+				yield* page.expect(Locator.text(UNREACHED)).toExist()
+				assert.deepStrictEqual(listed(board), { "Launch checklist": "unread" })
+				if (by === "button") {
+					yield* page.click(undo)
+				} else {
+					yield* page.keydown(HtmlLocator.role("list", { name: "Inbox" }), "z")
+				}
+				assert.deepStrictEqual(listed(board), {
+					"Sign-in page": "unread",
+					"Launch checklist": "unread",
+				})
+			}).pipe(
+				Effect.scoped,
+				Effect.provide([withOutside(layer), interruptMark(board, 2)]),
+				Effect.runPromise,
+			)
+		},
+	)
+
+	it.each(["before", "after"])("ignores an earlier failure %s a newer Undo", async (when) => {
+		const { board, layer } = twoNotices()
+		const held = Deferred.makeUnsafe<void, UiRpc.UiRpcError>()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheInbox, {})
+			yield* page.click(doneOn("Sign-in page"))
+			yield* page.click(undo)
+			yield* page.click(doneOn("Launch checklist"))
+			if (when === "after") {
+				yield* page.click(undo)
+			}
+			yield* Deferred.fail(held, offline)
+			yield* TestHost.settle
+			yield* page.expect(Locator.text(UNREACHED)).toExist()
+			if (when === "before") {
+				yield* page.click(undo)
+			} else {
+				yield* page.keydown(HtmlLocator.role("list", { name: "Inbox" }), "z")
+			}
+			assert.deepStrictEqual(listed(board), { "Launch checklist": "unread" })
+		}).pipe(
+			Effect.scoped,
+			Effect.provide([layer, interruptMark(board, 2, Deferred.await(held))]),
+			Effect.runPromise,
+		)
 	})
 
 	it("comes back read when it had been read", async () => {
