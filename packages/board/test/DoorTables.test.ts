@@ -808,6 +808,95 @@ describe("issues found as a sheet", () => {
 	})
 })
 
+describe("archive filters before search limits", () => {
+	it("finds a live comment behind fifty newer comments in an archived folder", () => {
+		const { board, search, call } = door()
+		board.issues.file({ id: "open", title: "Ready" }, person(ADA, 2), "issue")
+		board.messages.post(
+			{ id: "m", homeType: "issue", home: "open", body: "Acme" },
+			person(BEA, 3),
+			"post",
+		)
+		board.docs.create({ id: "folder", title: "Folder" }, person(ADA, 4), "folder")
+		board.docs.create({ id: "doc", title: "Plan", home: "doc:folder" }, person(ADA, 5), "doc")
+		for (let n = 0; n < 50; n += 1) {
+			const id = `comment${n}`
+			board.messages.post(
+				{ id, homeType: "doc", home: "doc", body: "Acme" },
+				person(BEA, 6 + n),
+				id,
+			)
+		}
+		board.docs.edit("folder", "archived", false, true, person(ADA, 60), "away")
+		for (const reader of [call(), { ...call(), actor: person(BEA, 61, "mcp") }]) {
+			assert.deepStrictEqual(
+				search({ text: "Acme" }, reader).messages.map((hit) => hit.id),
+				["m"],
+			)
+		}
+		assert.isTrue(board.search("Acme", 1, ADA).messages[0]?.homeArchived)
+		board.docs.edit("folder", "archived", true, false, person(ADA, 62), "back")
+		assert.lengthOf(search({ text: "Acme" }, call()).messages, 50)
+	})
+
+	it("finds an active row behind an archived table that fills the candidate list", () => {
+		const { board, search, call } = door()
+		const fields = [{ id: "name", name: "Name", kind: "text" }] as const
+		for (const id of ["active", "old"]) {
+			board.tables.create({ id, title: id }, person(ADA, 2), id, fields)
+		}
+		board.tables.addRow(
+			{ id: "current", table: "active", cells: { name: "Acme London" } },
+			person(ADA, 3),
+			"current",
+		)
+		board.tables.addRows(
+			"old",
+			Array.from({ length: 200 }, (_, n) => ({ id: `r${n}`, cells: { name: `Acme ${n}` } })),
+			person(BEA, 4),
+			"older",
+		)
+		board.tables.edit("old", "archived", false, true, person(BEA, 5), "archive")
+		assert.deepStrictEqual(
+			search({ text: "Acme" }, call()).rows.map((hit) => hit.id),
+			["current"],
+		)
+		assert.lengthOf(search({ text: "Acme", archived: true }, call()).rows, 20)
+	})
+
+	it("keeps active rows and automations when twenty archived names match exactly", () => {
+		const { board, search, call } = door()
+		board.tables.create({ id: "t", title: "Contacts" }, person(ADA, 2), "table", [
+			{ id: "name", name: "Name", kind: "text" },
+		])
+		for (let n = 0; n <= 20; n += 1) {
+			const actor = person(BEA, n + 3)
+			const title = n === 0 ? "Acme London" : "Acme"
+			board.tables.addRow({ id: `r${n}`, table: "t", cells: { name: title } }, actor, `row${n}`)
+			board.automations.create({ id: `a${n}`, title }, actor, `make${n}`)
+			if (n > 0) {
+				board.tables.editRow(`r${n}`, "archived", false, true, actor, `hide${n}`)
+				board.automations.edit(`a${n}`, "archived", false, true, actor, `stop${n}`)
+			}
+		}
+		const live = search({ text: "Acme" }, call())
+		assert.deepStrictEqual(
+			live.rows.map((hit) => hit.id),
+			["r0"],
+		)
+		assert.deepStrictEqual(
+			live.automations.map((hit) => hit.id),
+			["a0"],
+		)
+		const all = search({ text: "Acme", archived: true }, call())
+		assert.lengthOf(all.rows, 20)
+		assert.lengthOf(all.automations, 20)
+		const app = board.search("Acme", 1, BEA)
+		assert.isTrue(app.rows[0]?.archived)
+		assert.isTrue(app.automations[0]?.archived)
+	})
+})
+
 describe("the door's search and a table's rows", () => {
 	it("finds a row by its words with its table, and an automation by its name", () => {
 		const made = door()

@@ -1535,7 +1535,7 @@ export const makeDataTables = (sql: Sql, records: Records) => {
 		 * first, then the newest. Each other one says the cell that matched. A cell whose column is
 		 * retired is not looked in, nor one that keeps an id and not words (UNREAD_KINDS).
 		 */
-		found: (asked: string, take: number): ReadonlyArray<RowFound> => {
+		found: (asked: string, take: number, archived = true): ReadonlyArray<RowFound> => {
 			const words = wordsOf(asked)
 			if (words.length === 0) {
 				return []
@@ -1586,7 +1586,7 @@ export const makeDataTables = (sql: Sql, records: Records) => {
 					r.created_by AS createdBy, r.created_at AS createdAt, r.updated_at AS updatedAt,
 					t.title AS tableTitle, t.fields
 				FROM data_rows AS r JOIN data_tables AS t ON t.id = r.table_id JOIN looked ON looked.id = t.id
-				WHERE NOT EXISTS (
+				WHERE ${archived ? "" : `NOT ${ROW_ARCHIVED} AND`} NOT EXISTS (
 					SELECT 1 FROM asked WHERE NOT EXISTS (
 						SELECT 1 FROM json_each(r.cells) AS cell
 						WHERE instr(${folded("cell.value")}, asked.word) > 0

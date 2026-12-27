@@ -1785,13 +1785,16 @@ export const makeDoor = (board: Board, hosted = false) => {
 			// rows and automations as the page's search finds them, for the same words
 			const elsewhere =
 				onlyWords && words !== ""
-					? board.search(words, FOUND_ELSEWHERE, board.readerOf(call.actor))
+					? board.searchRowsAndAutomations(words, FOUND_ELSEWHERE, given.archived === true)
 					: { rows: [], automations: [] }
 			// a chat with a bot is its person's: an agent is told only of coding sessions. Asked for by
 			// name, as an agent's words count as outside ones and mark whoever reads them
 			const sessions =
 				given.said === true && onlyWords && words !== ""
-					? board.said.find(words, FOUND_ELSEWHERE, board.readerOf(call.actor), { of: "code" })
+					? board.said.find(words, FOUND_ELSEWHERE, board.readerOf(call.actor), {
+							of: "code",
+							archived: given.archived === true,
+						})
 					: []
 			const outsideIssue = entries.find((issue) => shownOutside("issue", issue.id, "title"))
 			const answer = {
@@ -1835,36 +1838,30 @@ export const makeDoor = (board: Board, hosted = false) => {
 				// the workspace's issue templates whose names hold the words, or all with none
 				templates: onlyWords ? templatesFound(words) : [],
 				dashboards: onlyWords ? dashboardsFound(words, given.archived === true, call) : [],
-				rows: elsewhere.rows
-					.filter((row) => given.archived === true || !row.archived)
-					.map((row) => ({
-						id: row.id,
-						title: row.title,
-						table: row.table,
-						tableTitle: row.tableTitle,
-						...(row.cell === null ? {} : { cell: row.cell }),
-						url: call.link(`/row/${row.id}`),
-					})),
-				automations: elsewhere.automations
-					.filter((automation) => given.archived === true || !automation.archived)
-					.map((automation) => ({
-						id: automation.id,
-						title: automation.title,
-						url: call.link(`/automation/${automation.id}`),
-					})),
-				sessions: sessions
-					.filter((session) => given.archived === true || !session.archived)
-					.map(({ session, title, by, line, turn }): SessionHit => ({
-						id: session,
-						title,
-						by,
-						line,
-						url: call.link(
-							`/code/${session}${turn === null ? "" : `?turn=${encodeURIComponent(turn)}`}`,
-						),
-						// an agent's words are of what it read, which nobody here wrote
-						...(by === "agent" ? { outside: true as const } : {}),
-					})),
+				rows: elsewhere.rows.map((row) => ({
+					id: row.id,
+					title: row.title,
+					table: row.table,
+					tableTitle: row.tableTitle,
+					...(row.cell === null ? {} : { cell: row.cell }),
+					url: call.link(`/row/${row.id}`),
+				})),
+				automations: elsewhere.automations.map((automation) => ({
+					id: automation.id,
+					title: automation.title,
+					url: call.link(`/automation/${automation.id}`),
+				})),
+				sessions: sessions.map(({ session, title, by, line, turn }): SessionHit => ({
+					id: session,
+					title,
+					by,
+					line,
+					url: call.link(
+						`/code/${session}${turn === null ? "" : `?turn=${encodeURIComponent(turn)}`}`,
+					),
+					// an agent's words are of what it read, which nobody here wrote
+					...(by === "agent" ? { outside: true as const } : {}),
+				})),
 				conversations:
 					given.conversations === true && onlyWords && words !== ""
 						? conversationsFound(words, FOUND_ELSEWHERE, call)

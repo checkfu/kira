@@ -86,6 +86,7 @@ export type SaidFound = typeof SaidFound.Type
 interface SaidIn {
 	/** only coding sessions, or only chats with this bot */
 	readonly of?: "code" | { readonly bot: string } | undefined
+	readonly archived?: boolean
 	readonly person?: string | undefined
 	readonly session?: string | undefined
 }
@@ -349,6 +350,7 @@ export const makeSaid = (sql: Sql) => {
 					...found.where,
 					mayReadConversation("s"),
 					...(within.of === "code" ? ["s.bot IS NULL"] : []),
+					...(within.archived === false ? ["s.archived = 0"] : []),
 					...only.map(([where]) => where),
 				].join(" AND ")}
 				GROUP BY s.id ORDER BY MAX(w.at) DESC, s.id LIMIT ?`,
