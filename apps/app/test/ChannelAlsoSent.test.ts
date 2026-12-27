@@ -1,17 +1,20 @@
+import { refusal } from "@kira/board/Refused"
+import type { Refused } from "@kira/board/Refused"
 import { person } from "@kira/board/Values"
-import { Effect, Schema } from "effect"
+import { Deferred, Effect, Layer, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { Locator } from "effect/ui/testing"
+import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
+import { PostMessage } from "../src/Kira.ts"
 import { LookingProvider } from "../src/Looking.ts"
 import { NowProvider } from "../src/Now.ts"
 import { startOf } from "../src/thread/ChannelRead.ts"
 import { ThreadPanel } from "../src/ThreadPanel.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
-import { BEA, StageMessage, world } from "./world.ts"
+import { BEA, world } from "./world.ts"
 
 // KIR-666. A reply in a channel's thread may be sent to the channel too: it is among the channel's
 // own messages, marked as a reply to a thread, and in the thread it says it went to the channel.
@@ -53,10 +56,10 @@ const stage = (thread: string | null) =>
 	Html.component({
 		name: "Stage",
 		model: Schema.Struct({ thread: Schema.NullOr(Schema.String) }),
-		message: StageMessage,
+		message: Schema.Struct({ thread: Schema.String }),
 	}).make({
 		init: () => ({ thread }),
-		update: ($) => $.model,
+		update: ($, { thread }) => $.evolve({ thread }),
 		view: (h, model) =>
 			LocaleProvider(h, {
 				props: { locale: "en", labels: KIRA_WORDS },
@@ -70,17 +73,20 @@ const stage = (thread: string | null) =>
 									LookingProvider(h, {
 										key: "looking",
 										view: () =>
-											ThreadPanel(h, {
-												key: "thread",
-												props: {
-													homeType: "channel",
-													home: "c1",
-													archived: false,
-													since: null,
-													start: startOf({ thread, seenAt: null, unread: 0 }),
-													thread: model.thread,
-												},
-											}),
+											h.div.children(
+												h.button.on("click", { thread: "m2" }).children("Open next thread"),
+												ThreadPanel(h, {
+													key: "thread",
+													props: {
+														homeType: "channel",
+														home: "c1",
+														archived: false,
+														since: null,
+														start: startOf({ thread, seenAt: null, unread: 0 }),
+														thread: model.thread,
+													},
+												}),
+											),
 									}),
 							}),
 					}),
@@ -132,6 +138,13 @@ describe("a reply sent also to the channel", () => {
 			yield* page.keydown(box, "Enter")
 			yield* page.type(box, "loud one")
 			yield* page.click(also)
+			const channelBox = Locator.inside(
+				HtmlLocator.label("Message the channel"),
+				Locator.tag("textarea"),
+			)
+			yield* page.type(channelBox, "One more announcement")
+			yield* page.keydown(channelBox, "Enter")
+			yield* page.expect(also).toHaveAttribute("aria-checked", "true")
 			yield* page.keydown(box, "Enter")
 			const posted = board.messages.withReplies("m1").filter((message) => message.parent === "m1")
 			assert.deepStrictEqual(
@@ -147,4 +160,140 @@ describe("a reply sent also to the channel", () => {
 			yield* page.expect(also).toHaveAttribute("aria-checked", "false")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
+})
+
+const channel = (first?: Deferred.Deferred<void, Refused>) => {
+	const { board, layer } = seeded()
+	const posts: Array<readonly [string | null, string, ReadonlyArray<string>]> = []
+	const post = PostMessage.toLayer(
+		Effect.succeed(({ message, uploads }) =>
+			Effect.gen(function* () {
+				const n = posts.push([
+					message.parent ?? null,
+					message.body,
+					(uploads ?? []).map((file) => file.name),
+				])
+				if (n === 1 && first !== undefined) {
+					yield* Deferred.await(first)
+				}
+				return board.messages.post(
+					{ ...message, id: `sent${n}` },
+					person(BEA, n + 1004),
+					`post${n}`,
+				)
+			}),
+		),
+	)
+	return { posts, layer: Layer.merge(layer, post) }
+}
+
+const composer = (label: string) => ({
+	box: Locator.inside(HtmlLocator.label(label), Locator.tag("textarea")),
+	pick: Locator.inside(HtmlLocator.label(label), HtmlLocator.label("Attach files")),
+})
+const main = composer("Message the channel")
+const reply = composer("Write a reply")
+const file = (name: string) => ({ files: [new File([name], name, { type: "text/plain" })] })
+
+describe("files picked in a channel and its open thread", () => {
+	it("leaves the next thread's file and broadcast choice alone when the first reply arrives", async () => {
+		const first = Deferred.makeUnsafe<void, Refused>()
+		const { posts, layer } = channel(first)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(stage("m1"), {})
+			const also = HtmlLocator.role("checkbox", { name: "Also send to the channel" })
+			yield* page.change(reply.pick, file("first.txt"))
+			yield* page.type(reply.box, "Reply one")
+			yield* page.keydown(reply.box, "Enter")
+			yield* page.click(HtmlLocator.role("button", { name: "Open next thread" }))
+			yield* page.change(reply.pick, file("next.txt"))
+			yield* page.type(reply.box, "Reply two")
+			yield* page.click(also)
+			yield* Deferred.succeed(first, undefined)
+			yield* TestHost.settle
+			yield* page.expect(also).toHaveAttribute("aria-checked", "true")
+			yield* page.keydown(reply.box, "Enter")
+			assert.deepStrictEqual(posts, [
+				["m1", "Reply one", ["first.txt"]],
+				["m2", "Reply two", ["next.txt"]],
+			])
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it.each(["channel", "reply"])("sends the files from each box, %s first", async (which) => {
+		const { posts, layer } = channel()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(stage("m1"), {})
+			yield* page.change(main.pick, file("channel.txt"))
+			yield* page.change(reply.pick, file("reply.txt"))
+			yield* page.type(main.box, "Announcement")
+			yield* page.type(reply.box, "Response")
+			const order = which === "channel" ? [main, reply] : [reply, main]
+			for (const { box } of order) {
+				yield* page.keydown(box, "Enter")
+			}
+			assert.deepStrictEqual(
+				posts.find(([parent]) => parent === "m1"),
+				["m1", "Response", ["reply.txt"]],
+			)
+			assert.deepStrictEqual(
+				posts.find(([parent]) => parent === null),
+				[null, "Announcement", ["channel.txt"]],
+			)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("retries a refused reply with its file after a channel post succeeds", async () => {
+		const first = Deferred.makeUnsafe<void, Refused>()
+		const { posts, layer } = channel(first)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(stage("m1"), {})
+			yield* page.change(reply.pick, file("reply.txt"))
+			yield* page.type(reply.box, "Response")
+			yield* page.keydown(reply.box, "Enter")
+			yield* page.type(main.box, "Announcement")
+			yield* page.keydown(main.box, "Enter")
+			yield* Deferred.fail(first, refusal("Unavailable"))
+			yield* TestHost.settle
+			yield* page.expect(reply.box).toHaveValue("Response")
+			yield* page.keydown(reply.box, "Enter")
+			assert.deepStrictEqual(posts, [
+				["m1", "Response", ["reply.txt"]],
+				[null, "Announcement", []],
+				["m1", "Response", ["reply.txt"]],
+			])
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it.each(["accepted", "refused"])(
+		"keeps both picks when another file is added before a send is %s",
+		async (result) => {
+			const first = Deferred.makeUnsafe<void, Refused>()
+			const { posts, layer } = channel(first)
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(stage("m1"), {})
+				yield* page.change(main.pick, file("first.txt"))
+				yield* page.type(main.box, "First")
+				yield* page.keydown(main.box, "Enter")
+				yield* page.change(main.pick, file("next.txt"))
+				yield* page.type(main.box, "Next")
+				if (result === "accepted") {
+					yield* Deferred.succeed(first, undefined)
+				} else {
+					yield* Deferred.fail(first, refusal("Unavailable"))
+				}
+				yield* TestHost.settle
+				if (result === "refused") {
+					yield* page.click(HtmlLocator.role("button", { name: "Put it back" }))
+				}
+				yield* page.keydown(main.box, "Enter")
+				assert.deepStrictEqual(posts, [
+					[null, "First", ["first.txt"]],
+					result === "accepted"
+						? [null, "Next", ["next.txt"]]
+						: [null, "First\nNext", ["first.txt", "next.txt"]],
+				])
+			}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		},
+	)
 })

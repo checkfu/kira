@@ -5,6 +5,7 @@ import type { Message as Stored, Replies } from "@kira/board/Messages"
 import { PageWay } from "@kira/board/Messages"
 import { Schema } from "effect"
 import { UiSchema } from "effect/ui"
+import { HeldFiles } from "../MessageFiles.ts"
 import { Showing } from "./Finding.ts"
 
 /** A message as the Thread read gives it: whether its words are from outside, and its files, come with it. */
@@ -32,6 +33,7 @@ export type Message = Stored & {
 // What a thread's screen parts say: the panel answers them, a message's drawing sends them.
 export const ThreadMessage = UiSchema.TaggedEnum({
 	Sent: {
+		box: Schema.String,
 		text: Schema.String,
 		request: Schema.String,
 		/** the message's own name, the same for every send of the same words after one that got no answer */
@@ -48,12 +50,11 @@ export const ThreadMessage = UiSchema.TaggedEnum({
 	Told: { error: Schema.NullOr(Schema.String) },
 	/** the composer's files now, and the browser's `File`s for any just added */
 	Attached: {
+		box: Schema.String,
 		ids: Schema.Array(Schema.String),
-		added: Schema.Array(
-			Schema.Struct({ id: Schema.String, file: Schema.instanceOf(globalThis.File) }),
-		),
+		added: HeldFiles,
 	},
-	Posted: { request: Schema.String, reason: Schema.NullOr(Schema.String) },
+	Posted: { box: Schema.String, request: Schema.String, reason: Schema.NullOr(Schema.String) },
 	/** a posted picture's thumbnail: the viewer opens on it, by its place among the message's pictures */
 	OpenedPicture: { message: Schema.String, index: Schema.Int },
 	/** Left or Right in the viewer, or its buttons: another of the message's pictures */
@@ -61,6 +62,7 @@ export const ThreadMessage = UiSchema.TaggedEnum({
 	/** Escape or a press outside the viewer */
 	ClosedPicture: {},
 	ClickedReply: { id: Schema.String },
+	ChangedThread: {},
 	CanceledReply: {},
 	/** Escape on the page while a thread is open beside its channel, and nothing in it took the key */
 	PressedLeaveThread: {},
@@ -111,7 +113,7 @@ export const ThreadMessage = UiSchema.TaggedEnum({
 	ClickedResolve: { id: Schema.String, resolved: Schema.Boolean },
 	ToggledResolved: {},
 	/** the thread's reply box is ticked to send to the channel too, or not */
-	ToggledAlso: { on: Schema.Boolean },
+	ToggledAlso: { box: Schema.String, on: Schema.Boolean },
 	/** which threads to show: those open, those settled, or all */
 	PickedShowing: { showing: Showing },
 	/** typed in the search over them */
