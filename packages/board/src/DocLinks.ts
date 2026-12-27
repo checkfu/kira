@@ -84,6 +84,27 @@ export const linksWhole = (markdown: string, link: (path: string) => string): st
 		),
 	)
 
+/** The opening bracket paired with the target's closing bracket on the same line. */
+const labelStart = (words: string, from: number, close: number): number | undefined => {
+	const openings: Array<number> = []
+	for (let at = from; at <= close; at += 1) {
+		const mark = words[at]
+		if (mark === "\\" && words[at + 1] !== "\n") {
+			at += 1
+		} else if (mark === "\n") {
+			openings.length = 0
+		} else if (mark === "[") {
+			openings.push(at)
+		} else if (mark === "]") {
+			const open = openings.pop()
+			if (at === close) {
+				return open
+			}
+		}
+	}
+	return undefined
+}
+
 /**
  * The markdown with each link to a table of this app named as the table is called now: its words
  * are written when the table is made, and a rename changes the table, not the docs that link it.
@@ -103,19 +124,16 @@ export const tablesNamed = (
 			if (index < passed || words[stop] !== ")") {
 				continue
 			}
-			// its words: from the first "[" on its line since the last "]"
-			const since = words.slice(Math.max(passed, words.lastIndexOf("]", index - 1) + 1), index)
-			const line = since.slice(since.lastIndexOf("\n") + 1)
-			const open = line.indexOf("[")
-			if (open < 0) {
+			const open = labelStart(words, passed, index)
+			passed = stop + 1
+			if (open === undefined) {
 				continue
 			}
-			passed = stop + 1
 			const address = words.slice(named, stop)
 			const title = titleOf(/^[^?#/]+/u.exec(address)?.[0] ?? address)
 			if (title !== undefined) {
 				const shown = title.replaceAll(/[[\]\\]/gu, String.raw`\$&`)
-				changed += `${words.slice(at, index - line.length + open)}[${shown}](/table/${address})`
+				changed += `${words.slice(at, open)}[${shown}](/table/${address})`
 				at = passed
 			}
 		}
