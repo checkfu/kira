@@ -81,7 +81,10 @@ export const viewsOf = (views: AsyncResult.AsyncResult<ReadonlyArray<SavedView>,
 
 const Naming = Schema.NullOr(
 	// delete: asked to confirm, as a view's filters are not kept once it is deleted
-	Schema.Struct({ mode: Schema.Literals(["save", "rename", "delete"]), name: Schema.String }),
+	Schema.Union([
+		Schema.Struct({ mode: Schema.Literals(["save", "delete"]), name: Schema.String }),
+		Schema.Struct({ mode: Schema.Literal("rename"), name: Schema.String, was: Schema.String }),
+	]),
 )
 
 const SavedViewsMessage = UiSchema.TaggedEnum({
@@ -211,11 +214,15 @@ export const SavedViews = Html.component({
 				switch (value) {
 					case SAVE:
 						return $.evolve({ naming: { mode: "save", name: "" }, asked: withoutFailure })
-					case RENAME:
-						return $.evolve({
-							naming: { mode: "rename", name: current()?.name ?? "" },
-							asked: withoutFailure,
-						})
+					case RENAME: {
+						const view = current()
+						return view === undefined
+							? $.model
+							: $.evolve({
+									naming: { mode: "rename", name: view.name, was: view.name },
+									asked: withoutFailure,
+								})
+					}
 					case DELETE:
 						return $.props.current === null
 							? $.model
@@ -288,7 +295,7 @@ export const SavedViews = Html.component({
 				}
 			},
 			ChangedNaming: ({ open }) =>
-				open ? $.model : $.evolve({ naming: null, asked: withoutFailure }),
+				open || isBusy($.model.asked) ? $.model : $.evolve({ naming: null, asked: withoutFailure }),
 			TypedName: ({ name }) =>
 				$.evolve({ naming: (naming) => (naming === null ? null : { ...naming, name }) }),
 			Submitted: () => {
@@ -302,7 +309,7 @@ export const SavedViews = Html.component({
 					return id === null
 						? $.model
 						: $.evolve({ asked: BUSY }).run(
-								RenameView.make({ id, was: current()?.name ?? "", name }).pipe(
+								RenameView.make({ id, was: naming.was, name }).pipe(
 									Command.match({
 										onSuccess: () => SavedViewsMessage.Renamed({ reason: null }),
 										onFailure: (failure) =>
@@ -481,6 +488,7 @@ export const SavedViews = Html.component({
 								autofocus: "",
 								...sx(styles.name),
 							})
+							.disabled(isBusy(model.asked))
 							.value(naming?.name ?? "")
 							.on("input", ({ value }) => SavedViewsMessage.TypedName({ name: value })),
 						failureOf(model.asked) !== null &&
@@ -489,6 +497,7 @@ export const SavedViews = Html.component({
 				),
 				footer: [
 					Button(h, { size: "sm", emphasis: "ghost" })
+						.disabled(isBusy(model.asked))
 						.on("click", SavedViewsMessage.ChangedNaming({ open: false }))
 						.children("Cancel"),
 					Button(h, { size: "sm", tone: "primary", type: "submit" })
@@ -509,6 +518,7 @@ export const SavedViews = Html.component({
 				children: [],
 				footer: [
 					Button(h, { size: "sm", emphasis: "ghost" })
+						.disabled(isBusy(model.asked))
 						.on("click", SavedViewsMessage.ChangedNaming({ open: false }))
 						.children("Cancel"),
 					Button(h, { size: "sm", tone: "danger" })
