@@ -50,6 +50,11 @@ export const pinType = (sql: Sql): RecordType => ({
 			roomIn(sql, String(pin["channel"]))
 		}
 	},
+	follow: (pin, field, to, actor) => {
+		if (field === "archived" && to === false) {
+			sql.run("UPDATE channel_pins SET by = ? WHERE id = ?", actor.by, String(pin["id"]))
+		}
+	},
 })
 
 const roomIn = (sql: Sql, channel: string) => {
