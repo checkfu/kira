@@ -6,7 +6,7 @@ import type { PushListed } from "@kira/wire/PushApi"
 import { Effect, Layer, Schema } from "effect"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
-import { describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 import { PushOf, ReadDevice, TurnOffDevice, TurnOnDevice } from "../src/DeviceNotices.ts"
 import type { DeviceStands } from "../src/DeviceNotices.ts"
 import { nameOfDevice } from "../src/DeviceSubscription.ts"
@@ -23,7 +23,8 @@ const PHONE =
 	"Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 Version/18.5 Mobile/15E148 Safari/604.1"
 
 /** Settings over a browser and a server of the test's own, and what was asked of them. */
-const settings = (stands: DeviceStands, listed: PushListed) => {
+const settings = (stands: DeviceStands, listed: PushListed, permitted?: () => void) => {
+	const { board, layer: workspace } = world()
 	const asked: Array<string> = []
 	let device = stands
 	let there = listed
@@ -33,6 +34,7 @@ const settings = (stands: DeviceStands, listed: PushListed) => {
 		TurnOnDevice.toLayer(
 			Effect.succeed(({ details }) =>
 				Effect.sync(() => {
+					permitted?.()
 					asked.push(details ? "on, with words" : "on")
 					device = { ...device, id: "here" }
 					there = {
@@ -56,14 +58,81 @@ const settings = (stands: DeviceStands, listed: PushListed) => {
 				}),
 			),
 		),
-	).pipe(Layer.provideMerge(world(() => undefined).layer))
-	return { asked, layer }
+	).pipe(Layer.provideMerge(workspace))
+	return { asked, board, layer }
 }
 const OPEN: DeviceStands = { id: null, inTheWay: null }
+const browser = HtmlLocator.role("switch", { name: "Browser notices" })
 const closed = HtmlLocator.role("switch", { name: "When kira is closed" })
 const words = HtmlLocator.role("switch", { name: "Say what it is about" })
 
 describe("notices while kira is closed, in Settings", () => {
+	afterEach(() => vi.unstubAllGlobals())
+
+	it.each([true, false])(
+		"shows the saved browser choice (%s) once this device grants permission",
+		async (enabled) => {
+			const notices = { permission: "default" }
+			vi.stubGlobal("Notification", notices)
+			const { board, layer } = settings(OPEN, { publicKey: "key", devices: [] }, () => {
+				notices.permission = "granted"
+			})
+			board.notices.setSettings({ browser: enabled }, person(BEA, 2))
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(Notifications, {})
+				yield* page.expect(browser).toHaveAttribute("aria-checked", "false")
+				yield* page.click(closed)
+				yield* page.expect(closed).toHaveAttribute("aria-checked", "true")
+				yield* page.expect(browser).toHaveAttribute("aria-checked", String(enabled))
+				expect(board.notices.settings(BEA).browser).toBe(enabled)
+			}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		},
+	)
+
+	const prompting = (answer: NotificationPermission) => {
+		const notices = {
+			permission: "default",
+			requestPermission: async () => {
+				notices.permission = answer
+				return answer
+			},
+		}
+		vi.stubGlobal("Notification", notices)
+		vi.stubGlobal("window", { Notification: notices, PushManager: {} })
+		vi.stubGlobal("navigator", {
+			serviceWorker: {
+				getRegistration: async () => undefined,
+				register: async () => {
+					throw new Error("Offline")
+				},
+			},
+		})
+		return PushOf.toLayer(
+			Effect.succeed(() => Effect.succeed({ publicKey: "key", devices: [] })),
+		).pipe(Layer.provideMerge(world().layer))
+	}
+
+	it("reflects a grant even if registering this device then fails", async () => {
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Notifications, {})
+			yield* page.click(closed)
+			yield* page
+				.expect(Locator.text("This browser wouldn't turn notices on.", { exact: false }))
+				.toExist()
+			yield* page.expect(closed).toHaveAttribute("aria-checked", "false")
+			yield* page.expect(browser).toHaveAttribute("aria-checked", "true")
+		}).pipe(Effect.scoped, Effect.provide(prompting("granted")), Effect.runPromise)
+	})
+
+	it("disables device notices when the browser prompt blocks them", async () => {
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Notifications, {})
+			yield* page.click(browser)
+			yield* page.expect(browser).toHaveAttribute("aria-checked", "false")
+			yield* page.expect(closed).toHaveAttribute("disabled", "")
+		}).pipe(Effect.scoped, Effect.provide(prompting("denied")), Effect.runPromise)
+	})
+
 	it("are off until turned on, then say no words until that is turned on too", async () => {
 		const { asked, layer } = settings(OPEN, { publicKey: "key", devices: [] })
 		await Effect.gen(function* () {
