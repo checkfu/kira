@@ -1827,6 +1827,94 @@ describe("the door", () => {
 		assert.include(board.docs.get(id)?.text, "Now [KIR-3](/issue/KIR-3).")
 	})
 
+	describe("docs: after another person renames a linked table", () => {
+		const renamed = () => {
+			const { board, act, get, call } = door()
+			board.bots.set(CLAUDE, "trusted", true, person(ADA, 2))
+			const table =
+				act({ command: "TableCreate", input: { title: "Untitled table" } }, call).table?.id ??
+				assert.fail("no table")
+			const source = `See [Untitled table](/table/${table}?view=open).\n\nNotes.\n`
+			const doc =
+				act({ command: "DocCreate", input: { title: "Plan", markdown: source } }, call).doc?.id ??
+				assert.fail("no doc")
+			board.tables.edit(table, "title", "Untitled table", "Leads", person(ADA, 9), "rename")
+			const read = get({ doc }, call).doc ?? assert.fail("no read")
+			const block = read.blocks[0] ?? assert.fail("no block")
+			assert.strictEqual(
+				block.markdown,
+				`See [Leads](https://app.example/table/${table}?view=open).`,
+			)
+			const edit = (edits: ReadonlyArray<unknown>) =>
+				act({ command: "DocEditBlocks", input: { doc, edits } }, call)
+			return { board, act, call, doc, source, read, block, edit }
+		}
+
+		it("accepts a replacement using the current title and keeps the link destination", () => {
+			const { board, doc, source, block, edit } = renamed()
+			const markdown = block.markdown.replace("See", "Review")
+			edit([{ replace: block.id, was: block.markdown, markdown }])
+			assert.strictEqual(
+				board.docs.get(doc)?.text,
+				source.replace("See [Untitled table]", "Review [Leads]"),
+			)
+		})
+
+		it("accepts a deletion using the current title", () => {
+			const { board, doc, block, edit } = renamed()
+			edit([{ delete: block.id, was: block.markdown }])
+			assert.strictEqual(board.docs.get(doc)?.text, "Notes.\n")
+		})
+
+		it("accepts a suggestion against the read block and still checks its source on acceptance", () => {
+			const { board, act, call, doc, block, source } = renamed()
+			act(
+				{
+					command: "DocSuggest",
+					input: {
+						doc,
+						summary: "Remove the link",
+						edits: [{ delete: block.id, was: block.markdown }],
+					},
+				},
+				call,
+			)
+			const suggestion = board.suggestions.forDoc(doc)[0] ?? assert.fail("no suggestion")
+			assert.strictEqual(suggestion.hunks[0]?.was, source.split("\n")[0])
+			board.suggestions.accept(suggestion.id, 0, false, person(ADA, 11), "accept")
+			assert.strictEqual(board.docs.get(doc)?.text, "Notes.\n")
+		})
+
+		it("keeps the stored link and history on an unchanged document or block write", () => {
+			const { board, act, call, doc, read, block, source, edit } = renamed()
+			const line = board.lastLine()
+			const input = { doc, base: read.base, markdown: read.markdown }
+			assert.strictEqual(act({ command: "DocWrite", input }, call).done, "Plan already reads so")
+			assert.strictEqual(
+				edit([{ replace: block.id, was: block.markdown, markdown: block.markdown }]).done,
+				"Plan already reads so",
+			)
+			assert.strictEqual(board.lastLine(), line)
+			assert.strictEqual(board.docs.get(doc)?.text, source)
+			assert.strictEqual(board.docs.get(doc)?.body, read.base)
+		})
+
+		it("refuses stale prose, the old label and a different destination", () => {
+			const { board, doc, block, edit, source } = renamed()
+			for (const was of [
+				block.markdown.replace("See", "Review"),
+				block.markdown.replace("Leads", "Untitled table"),
+				block.markdown.replace("open", "closed"),
+			]) {
+				assert.strictEqual(
+					tagOf(() => edit([{ delete: block.id, was }])),
+					"Changed",
+				)
+			}
+			assert.strictEqual(board.docs.get(doc)?.text, source)
+		})
+	})
+
 	it("docs: a toggle and a column are kept by an agent that reads a doc and writes it back", () => {
 		const { act, get, board, call: bots } = door()
 		const call: DoorCall = { ...bots, actor: person(ADA, bots.actor.at, "mcp") }
