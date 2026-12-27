@@ -1,5 +1,5 @@
 import { changedViews, TableView, TableViews, VIEWS_A_TABLE } from "@kira/board/TableViews"
-import type { NewView, ViewChange, ViewLayout } from "@kira/board/TableViews"
+import type { NewView, ViewChange, ViewEdit, ViewLayout } from "@kira/board/TableViews"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { Command, Component, Router, UiSchema } from "effect/ui"
@@ -66,7 +66,7 @@ const PLAIN: NewView = {
 
 const Naming = UiSchema.TaggedEnum({
 	Shut: {},
-	Open: { view: Schema.String, name: Schema.String },
+	Open: { view: Schema.String, was: Schema.String, name: Schema.String },
 })
 
 const Message = UiSchema.TaggedEnum({
@@ -116,7 +116,7 @@ export const ViewTabs = Html.component({
 	update: ($, message) => {
 		const { table, views } = $.props
 		const current = views.find((view) => view.id === $.props.current)
-		const change = (what: ViewChange, done: typeof Message.Type | Component.Noop) =>
+		const change = (what: ViewEdit, done: typeof Message.Type | Component.Noop) =>
 			ChangeTableView.make({ table, change: what }).pipe(
 				Command.match({
 					onSuccess: () => done,
@@ -168,7 +168,11 @@ export const ViewTabs = Html.component({
 				switch (value) {
 					case "rename": {
 						return $.evolve({
-							naming: Naming.Open({ view: current.id, name: viewName(current, views) }),
+							naming: Naming.Open({
+								view: current.id,
+								was: current.name,
+								name: viewName(current, views),
+							}),
 							error: null,
 						})
 					}
@@ -207,7 +211,7 @@ export const ViewTabs = Html.component({
 				}
 				return $.evolve({ error: null }).run(
 					change(
-						{ _tag: "Named", view: naming.view, name: naming.name.trim() },
+						{ _tag: "Rename", was: naming.was, view: naming.view, name: naming.name.trim() },
 						Message.ClosedNaming(),
 					),
 				)
