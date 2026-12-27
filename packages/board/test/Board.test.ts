@@ -2448,6 +2448,30 @@ describe("an import", () => {
 		refused("NotYours", () => messages.edit("m1", "archived", false, true, ada(303), "hide"))
 	})
 
+	it("leaves an imported channel open for posts added after import", () => {
+		const { channels, imports, messages, undoGroups } = started()
+		imports.confirm("i1", {}, [], ada(12))
+		channels.create({ id: "c1", title: "handoff" }, door(100), "import:i1:channel")
+		messages.import(
+			{ id: "m1", homeType: "channel", home: "c1", body: "Older", author: ADA, postedAt: 101 },
+			door(101),
+			"import:i1:m1",
+		)
+		imports.finish("i1", { counts: { channels: 1, messages: 1 } }, 200)
+		messages.post(
+			{ id: "m2", homeType: "channel", home: "c1", body: "Follow up" },
+			person(BEN, 201),
+			"post",
+		)
+		const preview = undoGroups.plan({ import: "i1" }, ada(300))
+		assert.strictEqual(preview.run.left, 1)
+		const run = undoGroups.run(preview, ada(301), "back")
+		assert.strictEqual(run.undone, 1)
+		assert.strictEqual(channels.get("c1")?.archived, false)
+		assert.strictEqual(messages.get("m1")?.archived, true)
+		assert.strictEqual(messages.get("m2")?.archived, false)
+	})
+
 	it("is taken back by one group undo, read as its own key range", () => {
 		const made = started()
 		const { imports, issues, undoGroups } = made
