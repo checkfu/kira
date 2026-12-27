@@ -713,9 +713,6 @@ const CodeSessionMessage = UiSchema.TaggedEnum({
 	ClickedArchive: {},
 })
 
-/** A start that failed on the host names no tool and no machine. */
-const ON_THE_HOST = { tool: "Its agent", machine: "its machine" }
-
 /** Words for the box, after what is written: a new name each time, so the same words are put in again. */
 const givenAfter = (last: Given | null, text: string): Given => ({
 	id: last?.id === "quote:one" ? "quote:other" : "quote:one",
@@ -1457,7 +1454,7 @@ export const CodeSessionPage = Html.component({
 		const ended = card?.life._tag === "Ended" || card?.life._tag === "Closed"
 		// an agent's machine is away: while the session is not over and its machine is not up, how
 		// it last stood is not how it stands
-		const machineAway = onAgent && !ended && !machineUp
+		const machineAway = onAgent && !ended && card?.life._tag !== "NotStarted" && !machineUp
 		// on its page a turn's yes is its person's to give: the card under the conversation
 		const told = heardIn(h.queries.feed)
 		const { events } = told
@@ -1572,10 +1569,20 @@ export const CodeSessionPage = Html.component({
 			card !== undefined &&
 			now !== null &&
 			now - card.updatedAt > STALLED_AFTER
-		// a start that failed is tried again by its person, where the words it was asked are kept. On a
-		// host that can't ask it fails the same way
+		const failedStart =
+			run === "failed" && card?.life._tag === "NotStarted"
+				? startFailedWords(
+						card.life.why,
+						{ tool: card.agentName ?? harnessLabel(card.harness), machine: machineName },
+						card.startWords,
+					)
+				: null
+		// Only the host can retry a start in place. A machine needs a new session.
 		const retries =
+			!onMachine &&
+			turns.length === 0 &&
 			card !== undefined &&
+			!card.archived &&
 			card.owner === me?.email &&
 			card.prompt !== null &&
 			!(card.life._tag === "NotStarted" && card.life.why === "asks")
@@ -2481,22 +2488,15 @@ export const CodeSessionPage = Html.component({
 																: "Starting the agent…",
 												),
 										turns.length === 0 &&
-											run === "failed" &&
-											card !== undefined &&
-											card.life._tag === "NotStarted" &&
-											(card.life.why === "refused" ||
-												card.life.why === "unreachable" ||
-												card.life.why === "settings" ||
-												card.life.why === "asks" ||
-												card.life.why === "unknown") &&
+											failedStart !== null &&
 											InlineNotice(h, {
 												tone: "danger",
 												// a try that failed again says it was tried: the same words alone
 												// would read as nothing having happened
 												text:
 													retry === "failed again"
-														? `Tried again just now: ${startFailedWords(card.life.why, ON_THE_HOST, card.startWords)}`
-														: startFailedWords(card.life.why, ON_THE_HOST, card.startWords),
+														? `Tried again just now: ${failedStart}`
+														: failedStart,
 												...(retries
 													? {
 															action: Button(h, { size: "sm" })
@@ -2984,9 +2984,8 @@ export const CodeSessionPage = Html.component({
 									? "The agent is starting…"
 									: machineAway
 										? `${machineName} is offline. Write a message to send when it is back…`
-										: card.owner !== me?.email
-											? // not theirs to message, whatever it waits on: the line under it says whose it is
-												""
+										: card.owner !== me?.email || run === "failed"
+											? ""
 											: asking
 												? "Answer what it asks first…"
 												: working

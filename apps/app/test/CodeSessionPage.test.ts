@@ -963,18 +963,32 @@ describe("A hosted session's page", () => {
 					})
 				: Effect.never
 		}).pipe(HttpClient.mapRequest(HttpClientRequest.prependUrl("http://kira")))
-		const over = (options: AgentOptions | null, up = true, begun = true) =>
+		const over = (
+			options: AgentOptions | null,
+			up = true,
+			start: "starting" | "failed" | "running" = "running",
+		) =>
 			Effect.provide([
 				world(
 					(board) => {
 						board.machines.connect({ id: MINI, name: "Studio" }, person(BEA, 1))
 						board.machines.saidAcp(MINI, true)
 						board.code.start(
-							{ id: "code_one", title: "Fix it", machine: MINI, harness: "acp", agent: "helper" },
+							{
+								id: "code_one",
+								title: "Fix it",
+								machine: MINI,
+								harness: "acp",
+								agent: "helper",
+								agentName: "Helper",
+								prompt: "Fix it",
+							},
 							person(BEA, 2),
 							"s1",
 						)
-						if (begun) {
+						if (start === "failed") {
+							board.code.told("code_one", "ended", person(BEA, 3), 3, "other")
+						} else if (start === "running") {
 							board.code.placed("code_one", "acp", person(BEA, 3), "s2")
 							board.code.told("code_one", "idle", person(BEA, 4), 4)
 						}
@@ -993,6 +1007,22 @@ describe("A hosted session's page", () => {
 					serverOf(Layer.succeed(HttpClient.HttpClient, http)),
 				),
 			])
+		for (const online of [true, false]) {
+			it(`explains a failed start without offering a retry while the machine is ${online ? "online" : "offline"}`, async () => {
+				await Effect.gen(function* () {
+					const page = yield* HtmlPlay.make(Page, {})
+					yield* page
+						.expect(Locator.text("This session didn't start. Start a new session."))
+						.toExist()
+					yield* page.expect(HtmlLocator.role("button", { name: "Try again" })).toBeAbsent()
+					yield* page
+						.expect(Locator.text("Helper could not start on Studio.", { exact: false }))
+						.toExist()
+					yield* page.expect(Locator.text("Studio is offline.", { exact: false })).toBeAbsent()
+				}).pipe(Effect.scoped, over(null, online, "failed"), Effect.runPromise)
+			})
+		}
+
 		const options: AgentOptions = {
 			modes: {
 				current: "edit",
@@ -1115,7 +1145,7 @@ describe("A hosted session's page", () => {
 				const page = yield* HtmlPlay.make(Page, {})
 				yield* page.expect(HtmlLocator.role("heading", { name: "Fix it" })).toExist()
 				yield* page.expect(older).toBeAbsent()
-			}).pipe(Effect.scoped, over(null, true, false), Effect.runPromise)
+			}).pipe(Effect.scoped, over(null, true, "starting"), Effect.runPromise)
 		})
 	})
 
@@ -3733,6 +3763,7 @@ describe("a session the host cannot say more of", () => {
 			yield* page
 				.expect(Locator.text("This session didn't start. Try again above, or start a new session."))
 				.toExist()
+			yield* page.expect(again).toExist()
 			yield* page.expect(Locator.text("Wait for the agent to start.")).toBeAbsent()
 		}).pipe(
 			Effect.scoped,
