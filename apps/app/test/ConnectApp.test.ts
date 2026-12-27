@@ -132,9 +132,7 @@ describe("the wall of apps on the connections page", () => {
 			yield* page.expect(Locator.text("needs a setup kira can't do", { exact: false })).toExist()
 			yield* page.expect(HtmlLocator.role("button", { name: "Odd App, Other setup" })).toBeAbsent()
 			// the server by its address stands first, whatever the list holds
-			yield* page
-				.expect(HtmlLocator.role("button", { name: "Add a server by its address" }))
-				.toExist()
+			yield* page.expect(HtmlLocator.role("button", { name: "Add a server by address" })).toExist()
 			// its kinds are chips over the wall
 			yield* page.expect(HtmlLocator.role("button", { name: "CRM" })).toExist()
 		}).pipe(Effect.scoped, Effect.provide(serving(layer, LIST)), Effect.runPromise)
@@ -232,9 +230,7 @@ describe("the wall of apps on the connections page", () => {
 				.expect(Locator.text("The agent service has no list of apps", { exact: false }))
 				.toExist()
 			yield* page.expect(Locator.inside(wallStage, HtmlLocator.role("listitem"))).toBeAbsent()
-			yield* page
-				.expect(HtmlLocator.role("button", { name: "Add a server by its address" }))
-				.toExist()
+			yield* page.expect(HtmlLocator.role("button", { name: "Add a server by address" })).toExist()
 			yield* page.expect(HtmlLocator.role("button", { name: "Keyed App, Key" })).toBeAbsent()
 		}).pipe(
 			Effect.scoped,
@@ -249,7 +245,7 @@ describe("the wall of apps on the connections page", () => {
 			const page = yield* HtmlPlay.make(Stage, {})
 			yield* page.expect(HtmlLocator.role("status")).toHaveText(NO_HOST)
 			yield* page
-				.expect(HtmlLocator.role("button", { name: "Add a server by its address" }))
+				.expect(HtmlLocator.role("button", { name: "Add a server by address" }))
 				.toBeAbsent()
 		}).pipe(
 			Effect.scoped,
@@ -274,7 +270,7 @@ describe("the wall of apps on the connections page", () => {
 		const { board, layer } = world((made) => made.bots.connect(BOT, "Claude", person(BEA, 2)))
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage, {})
-			yield* page.click(HtmlLocator.role("button", { name: "Add a server by its address" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Add a server by address" }))
 			yield* page.type(HtmlLocator.label("Server address"), "http://tools.example.com/mcp")
 			yield* page.click(HtmlLocator.role("button", { name: "Connect" }))
 			yield* page.expect(Locator.text("isn't an https one")).toExist()

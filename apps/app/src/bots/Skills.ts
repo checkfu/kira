@@ -807,12 +807,12 @@ export const Skills = Html.component({
 											h.button
 												.attrs({
 													type: "button",
-													"aria-label": `${skill.name}${skill.saved === null ? ", a draft" : ""}`,
 													...sx(part.row, part.listRow, styles.plain),
 												})
 												.on("click", SkillsMessage.ClickedSkill({ id: skill.id }))
 												.children(
 													h.span.attrs(sx(part.listName)).children(skill.name),
+													" ",
 													h.span
 														.attrs(sx(part.listNote))
 														.children(skill.saved === null ? `Draft. ${skill.when}` : skill.when),

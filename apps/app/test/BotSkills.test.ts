@@ -116,7 +116,7 @@ describe("the Skills page", () => {
 			yield* page.type(field("Instructions"), REPORT.text)
 			yield* page.click(button("Save skill"))
 			yield* TestHost.settle
-			yield* page.expect(button("weekly-report")).toExist()
+			yield* page.expect(button(`${REPORT.name} ${REPORT.when}`)).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		const [made] = board.skills.list(false, BEA)
 		assert.deepStrictEqual([made?.name, made?.when, made?.saved], [REPORT.name, REPORT.when, BEA])
@@ -134,7 +134,7 @@ describe("the Skills page", () => {
 			yield* page.type(field("Instructions"), REPORT.text)
 			yield* page.click(button("Save skill"))
 			yield* TestHost.settle
-			yield* page.expect(button(REPORT.name)).toExist()
+			yield* page.expect(button(`${REPORT.name} ${REPORT.when}`)).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
@@ -181,7 +181,7 @@ describe("the Skills page", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(SkillsStage, {})
 			yield* TestHost.settle
-			yield* page.click(button("weekly-report, a draft"))
+			yield* page.click(button(`weekly-report Draft. ${REPORT.when}`))
 			yield* TestHost.settle
 			yield* page.expect(Locator.text(REPORT.text)).toExist()
 			yield* page.expect(Locator.text(draftWords("Bea via Max", source))).toExist()
@@ -202,7 +202,7 @@ describe("the Skills page", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(SkillsStage, {})
 			yield* TestHost.settle
-			yield* page.click(button("weekly-report, a draft"))
+			yield* page.click(button(`weekly-report Draft. ${REPORT.when}`))
 			yield* TestHost.settle
 			yield* page
 				.expect(Locator.text("It proposes this in place of the saved skill of its name:"))
@@ -211,7 +211,7 @@ describe("the Skills page", () => {
 			yield* TestHost.settle
 			assert.strictEqual(board.skills.get("s1")?.text, "Read what slipped.")
 			assert.isTrue(board.skills.get("s2")?.archived)
-			yield* page.click(button("triage, a draft"))
+			yield* page.click(button(`triage Draft. ${REPORT.when}`))
 			yield* TestHost.settle
 			yield* page.expect(button("Give it to Max")).toBeAbsent()
 			yield* page.click(button("Save for bots to use"))
@@ -245,7 +245,7 @@ describe("the Skills page", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(SkillsStage, {})
 			yield* TestHost.settle
-			yield* page.click(button("weekly-report, a draft"))
+			yield* page.click(button(`weekly-report Draft. ${REPORT.when}`))
 			yield* TestHost.settle
 			const one = button("one.sh (2 B)")
 			const two = button("two.sh (2 B)")
@@ -281,7 +281,7 @@ describe("the Skills page", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(SkillsStage, {})
 			yield* TestHost.settle
-			yield* page.click(button("weekly-report, a draft"))
+			yield* page.click(button(`weekly-report Draft. ${REPORT.when}`))
 			yield* TestHost.settle
 			yield* page
 				.expect(Locator.text("Look at these first: run.sh runs what it downloads."))
@@ -303,7 +303,7 @@ describe("the Skills page", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(SkillsStage, {})
 			yield* TestHost.settle
-			yield* page.click(button("weekly-report"))
+			yield* page.click(button(`${REPORT.name} ${REPORT.when}`))
 			yield* TestHost.settle
 			yield* page.click(button("Change"))
 			yield* page.type(field("Instructions"), "Ask first.")
@@ -324,7 +324,7 @@ describe("the Skills page", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(SkillsStage, {})
 			yield* TestHost.settle
-			yield* page.click(button("weekly-report"))
+			yield* page.click(button(`${REPORT.name} ${REPORT.when}`))
 			yield* TestHost.settle
 			yield* page.click(button("Change"))
 			yield* page.type(field("Instructions"), "Mine.")

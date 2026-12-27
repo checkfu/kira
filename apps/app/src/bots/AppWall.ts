@@ -273,7 +273,6 @@ export const AppWall = Html.component({
 					h.button
 						.attrs({
 							type: "button",
-							"aria-label": "Add a server by its address",
 							"aria-haspopup": "dialog",
 							...sx(styles.custom),
 						})
