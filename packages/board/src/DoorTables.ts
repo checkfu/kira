@@ -529,12 +529,19 @@ export const makeDoorTables = (board: Board, finders: DoorFinders) => {
 		const table = findTable(id)
 		const columns = live(table)
 		const filters = (wanted.filter ?? []).map((each, at) => filterOf(table, each, at, call))
-		const sort = (wanted.sort ?? []).map(({ column, direction }): SortBy => ({
-			field: findColumn(table, column).id,
-			direction: direction ?? "asc",
-		}))
+		const sort = (wanted.sort ?? []).map(({ column, direction = "asc" }) => {
+			const field = findColumn(table, column)
+			// A cursor's numeric choice positions only mean the same thing in the same order.
+			const choices = field.choices.length === 0 ? undefined : field.choices.map(({ name }) => name)
+			return { field: field.id, direction, choices }
+		})
 		const take = wanted.limit ?? (wanted.format === "csv" ? ROWS_IN_A_SHEET : ROWS_READ)
-		const query = digestOf(JSON.stringify([table.id, filters, sort]))
+		// Only the first CSV page carries a header. Every later page must fit those columns.
+		const source =
+			wanted.format === "csv"
+				? { table: table.id, csv: columns.map(({ id, name }) => [id, name]) }
+				: table.id
+		const query = digestOf(JSON.stringify([source, filters, sort]))
 		const placed = wanted.after === undefined ? undefined : readPlace(wanted.after)
 		if (
 			placed !== undefined &&
@@ -544,7 +551,7 @@ export const makeDoorTables = (board: Board, finders: DoorFinders) => {
 		) {
 			throw refusal(
 				"BadInput",
-				"Use the cursor from this table with the same filter and sort. Leave it out to restart at the first page.",
+				"The cursor no longer matches this table, filter, sort or format. Leave it out to restart at the first page.",
 			)
 		}
 		const from = placed?.value
