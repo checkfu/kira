@@ -281,8 +281,20 @@ import WebKit
 	}
 
 	@objc private func turnShortcut() {
-		kept.shortcutOff.toggle()
-		if kept.shortcutOff { shortcut.off() } else { shortcut.on { [weak self] in self?.newSession() } }
+		if shortcut.isOn {
+			shortcut.off()
+			kept.shortcutOff = true
+			return
+		}
+		shortcut.on { [weak self] in self?.newSession() }
+		if shortcut.isOn {
+			kept.shortcutOff = false
+		} else {
+			let alert = NSAlert()
+			alert.messageText = "Couldn’t turn on \(Shortcut.words)"
+			alert.informativeText = "Try again from the kira menu, or choose New Coding Session."
+			alert.runModal()
+		}
 	}
 
 	func applicationShouldTerminate(_ app: NSApplication) -> NSApplication.TerminateReply {
@@ -352,7 +364,7 @@ import WebKit
 	}
 
 	func validateMenuItem(_ item: NSMenuItem) -> Bool {
-		if item.action == #selector(turnShortcut) { item.state = kept.shortcutOff ? .off : .on }
+		if item.action == #selector(turnShortcut) { item.state = shortcut.isOn ? .on : .off }
 		if item.action == #selector(savedPages) {
 			return pages != nil && window.contentView === pages?.view
 		}

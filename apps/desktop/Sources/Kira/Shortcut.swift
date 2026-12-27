@@ -9,25 +9,35 @@ import Carbon.HIToolbox
 	private var key: EventHotKeyRef?
 	private var handler: EventHandlerRef?
 
+	var isOn: Bool { key != nil }
+
 	func on(_ does: @escaping () -> Void) {
 		guard key == nil else { return }
-		Shortcut.pressed = does
+		let status = RegisterEventHotKey(
+			UInt32(kVK_ANSI_K), UInt32(controlKey | optionKey),
+			EventHotKeyID(signature: OSType(0x4B49_5241), id: 1), GetEventDispatcherTarget(), 0, &key)
+		guard status == noErr else { return }
 		var kind = EventTypeSpec(
 			eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
-		InstallEventHandler(
+		let installed = InstallEventHandler(
 			GetEventDispatcherTarget(),
 			{ _, _, _ in
 				MainActor.assumeIsolated { Shortcut.pressed() }
 				return noErr
 			}, 1, &kind, nil, &handler)
-		RegisterEventHotKey(
-			UInt32(kVK_ANSI_K), UInt32(controlKey | optionKey),
-			EventHotKeyID(signature: OSType(0x4B49_5241), id: 1), GetEventDispatcherTarget(), 0, &key)
+		guard installed == noErr else {
+			off()
+			return
+		}
+		Shortcut.pressed = does
 	}
 
 	func off() {
 		if let key { UnregisterEventHotKey(key) }
-		if let handler { RemoveEventHandler(handler) }
+		if let handler {
+			RemoveEventHandler(handler)
+			Shortcut.pressed = {}
+		}
 		(key, handler) = (nil, nil)
 	}
 }
