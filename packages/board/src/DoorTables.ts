@@ -1,6 +1,6 @@
 import { escapeMarkdown } from "./LinkAddress.ts"
 import { digestOf } from "./TextDigest.ts"
-import { Schema } from "effect"
+import { Equal, Schema } from "effect"
 import type { Board } from "./Board.ts"
 import { CELL_TEXT, CHECKED, choicesCell, choicesIn, Link, linkedCell } from "./DataTables.ts"
 import type {
@@ -490,9 +490,17 @@ export const makeDoorTables = (board: Board, finders: DoorFinders) => {
 			if (field.kind === "person") {
 				return asked.map((who) => personNamed(who, call))
 			}
-			return asked.every((name) => field.choices.some((choice) => choice.name === name))
-				? asked
-				: null
+			if (asked.every((name) => field.choices.some((choice) => choice.name === name))) {
+				return asked
+			}
+			// A view can still ask about a choice the column no longer offers.
+			const saved = table.views.some((view) =>
+				view.filters.some(
+					(filter) =>
+						filter.field === field.id && filter.op === op && Equal.equals(filter.value, asked),
+				),
+			)
+			return saved ? asked : null
 		}
 		const asked = { id: `asked${at}`, field: field.id, op, value: compared() }
 		const fits =

@@ -4,7 +4,7 @@ import { assert, describe, it } from "vitest"
 import { makeBoard } from "../src/Board.ts"
 import { answering, makeDoor } from "../src/Door.ts"
 import type { DoorCall } from "../src/Door.ts"
-import { ActLine, TableInFull, TableSummary } from "../src/DoorSchemas.ts"
+import { ActLine, RowFilters, TableInFull, TableSummary } from "../src/DoorSchemas.ts"
 import type { CellsGiven, RowsWanted } from "../src/DoorSchemas.ts"
 import { person } from "../src/Values.ts"
 import { memory } from "./sqlite.ts"
@@ -83,6 +83,13 @@ const tagOf = (work: () => void) => {
 	return Result.isFailure(result) ? result.failure.refused : "answered"
 }
 const namesOf = (table: ReturnType<Made["read"]>) => table.rows.map((row) => row.cells["Name"])
+
+const withdraw = ({ board }: Made, table: string, column: string, name: string) => {
+	const field =
+		board.tables.get(table)?.fields.find((each) => each.name === column) ?? assert.fail("no column")
+	const choices = field.choices.filter((choice) => choice.name !== name)
+	board.tables.editField(table, field.id, { choices }, person(BEA, 1_800_000_001_000), "withdraw")
+}
 
 describe("a connected agent and tables", () => {
 	it("replays a same-value row edit with the row id and leaves the next edit alone", () => {
@@ -581,6 +588,67 @@ describe("a connected agent and tables", () => {
 		assert.deepStrictEqual(seen, [...sorted, "Deal 1"])
 		const { cursor } = made.read(table, { sort, limit: 3 })
 		assert.strictEqual(refusedBy(() => made.read(table, { after: cursor ?? "" })).tag, "BadInput")
+	})
+
+	it.each(["choice", "status", "multi"])(
+		"reads and exports a saved %s filter after its choice leaves the column",
+		(kind) => {
+			const made = door()
+			const table =
+				made.act("TableCreate", {
+					title: "Leads",
+					columns: [
+						{ name: "Name", kind: "text" },
+						{ name: "Stage", kind, choices: ["Lead", "Talks", "Won"] },
+					],
+				}).table?.id ?? assert.fail("no table")
+			const stage = (name: string) => (kind === "multi" ? [name] : name)
+			made.act("RowAdd", {
+				table,
+				rows: [
+					{ Name: "One", Stage: stage("Talks") },
+					{ Name: "Two", Stage: stage("Lead") },
+				],
+			})
+			const op = kind === "multi" ? "hasAny" : "is"
+			const filter = [{ column: "Stage", op, value: ["Talks"] }] as const
+			made.act("TableAddView", { table, name: "Open", filter })
+			withdraw(made, table, "Stage", "Talks")
+			const saved = made.read(table).views.find((view) => view.name === "Open")?.filter
+			assert.deepStrictEqual(saved, filter)
+			const replay = Schema.decodeUnknownSync(RowFilters)(saved)
+			const found = made.read(table, { filter: replay })
+			assert.deepStrictEqual(namesOf(found), ["One"])
+			assert.deepStrictEqual(found.rows[0]?.cells["Stage"], stage("Talks"))
+			const csv = made.read(table, { filter: replay, format: "csv" }).csv
+			assert.strictEqual(csv?.text, "\uFEFFName,Stage\r\nOne,Talks\r\n")
+			const mixed = [{ column: "Stage", op, value: ["Talks", "Invented"] }] as const
+			assert.strictEqual(
+				tagOf(() => made.read(table, { filter: mixed })),
+				"BadInput",
+			)
+		},
+	)
+
+	it("keeps a saved exclusion even when no row holds its choice", () => {
+		const made = door()
+		const table = leads(made)
+		made.act("RowAdd", { table, rows: TEN })
+		const filter = [{ column: "Stage", op: "isNot", value: ["Talks"] }] as const
+		made.act("TableSetView", { table, filter })
+		made.act("TableChangeColumn", { table, column: "Stage", without: ["Talks"] })
+		assert.strictEqual(made.read(table, { filter }).total, TEN.length)
+		const other = [{ column: "Stage", op: "is", value: ["Talks"] }] as const
+		assert.strictEqual(
+			tagOf(() => made.read(table, { filter: other })),
+			"BadInput",
+		)
+		made.act("TableAddColumn", { table, name: "Next", kind: "status" })
+		const next = [{ ...filter[0], column: "Next" }]
+		assert.strictEqual(
+			tagOf(() => made.read(table, { filter: next })),
+			"BadInput",
+		)
 	})
 
 	it("asks each kind what its column can be asked, and says which when it can't", () => {
