@@ -58,6 +58,7 @@ describe("pins", () => {
 		// pinning again changes nothing; anyone unpins
 		board.pins.set("m1", true, ada(22), "p1b")
 		assert.strictEqual(board.pins.list("c1", ADA).length, 2)
+		assert.strictEqual(board.pins.pinnedAmong(["m1"]).get("m1"), BEA)
 		board.pins.set("m1", false, person(CAL, 23), "u1")
 		assert.deepStrictEqual(
 			board.pins.list("c1", ADA).map((pin) => pin.message),
@@ -69,6 +70,9 @@ describe("pins", () => {
 			board.pins.list("c1", ADA).map((pin) => pin.message),
 			["m1", "m3"],
 		)
+		assert.strictEqual(board.pins.list("c1", BEA)[0]?.by, ADA)
+		assert.strictEqual(board.pins.pinnedAmong(["m1"]).get("m1"), ADA)
+		assert.strictEqual(board.history("pin", "pin_m1").length, 3)
 	})
 
 	it("each leave a line of history, and an undo takes the pin off, or puts it back", () => {
@@ -78,13 +82,13 @@ describe("pins", () => {
 		assert.isDefined(line)
 		board.undo(line?.seq ?? 0, ada(21), "undo-pin")
 		assert.deepStrictEqual(board.pins.list("c1", ADA), [])
-		board.pins.set("m2", true, ada(22), "p2b")
+		board.pins.set("m2", true, person(BEA, 22), "p2b")
 		board.pins.set("m2", false, ada(23), "u2")
 		const unpinned = board.history("pin", "pin_m2").at(-1)
 		board.undo(unpinned?.seq ?? 0, ada(24), "undo-unpin")
 		assert.deepStrictEqual(
-			board.pins.list("c1", ADA).map((pin) => pin.message),
-			["m2"],
+			board.pins.list("c1", ADA).map((pin) => [pin.message, pin.by, pin.at]),
+			[["m2", ADA, 24]],
 		)
 	})
 
