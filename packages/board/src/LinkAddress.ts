@@ -1,3 +1,7 @@
+/** Keep literal words in Markdown, including inside a link label. */
+export const escapeMarkdown = (text: string) =>
+	text.replaceAll(/([\\`*_[\]~<>#|])/gu, String.raw`\$1`)
+
 // An address in markdown keeps a ")" that closes a "(" inside it ("…/Venus_(planet)"), as markdown
 // reads it: the first ")" with none open ends it. One reading for docs, descriptions and messages.
 

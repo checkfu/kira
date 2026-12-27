@@ -638,3 +638,22 @@ describe("notices", () => {
 		assert.deepStrictEqual(made.notices.inbox("p1@example.com").entries, [])
 	})
 })
+
+it("hides mentions in nested docs and table rows until their folder is restored", () => {
+	const { docs, messages, tables, notices } = board()
+	docs.create({ id: "root", title: "Root" }, ada(10), key())
+	docs.create({ id: "page", title: "Page", home: "doc:root" }, ada(11), key())
+	tables.create({ id: "tasks", title: "Tasks", doc: "page" }, ada(12), key())
+	tables.addField("tasks", { id: "name", name: "Name", kind: "text" }, ada(13), key())
+	tables.addRow({ id: "task", table: "tasks", cells: { name: "Test" } }, ada(14), key())
+	messages.post({ id: "one", homeType: "doc", home: "page", body: "Ask @Ben" }, ada(15), key())
+	messages.post({ id: "two", homeType: "row", home: "task", body: "Ask @Ben" }, ada(16), key())
+	const count = () => notices.inbox(BEN).entries.length
+	assert.strictEqual(count(), 2)
+	docs.edit("root", "archived", false, true, ada(17), key())
+	assert.strictEqual(count(), 0)
+	docs.edit("root", "archived", true, false, ada(18), key())
+	assert.strictEqual(count(), 2)
+	tables.edit("tasks", "archived", false, true, ada(19), key())
+	assert.strictEqual(count(), 1)
+})

@@ -240,6 +240,9 @@ const isDayColumn = (view: LakeView, quoted: string | null): boolean =>
 	columnsIn(view).some(([column, kind]) => kind === "day" && `"${column}"` === quoted)
 
 const MOST_OFFSET = 14 * 60
+export const QuestionOffset = Schema.Int.check(
+	Schema.isBetween({ minimum: -MOST_OFFSET, maximum: MOST_OFFSET }),
+)
 const minutesFromUtc = (offset: number) =>
 	Math.max(-MOST_OFFSET, Math.min(MOST_OFFSET, Math.trunc(offset)))
 

@@ -58,7 +58,7 @@ import {
 	saidOf,
 } from "./DoorSchemas.ts"
 import type { RunWanted } from "./RunWords.ts"
-import { linksWhole, tablesNamed } from "./DocLinks.ts"
+import { linksWhole } from "./DocLinks.ts"
 import { makeDoorDashboards } from "./DoorDashboards.ts"
 import { askedAfter, askedInFull } from "./DoorAsked.ts"
 import type { AskedReading } from "./DoorAsked.ts"
@@ -191,6 +191,7 @@ export type DoorLookup = {
 	readonly dashboard?: string | undefined
 	/** What to count, as a dashboard's chart asks it. */
 	readonly question?: QuestionAsked | undefined
+	readonly offset?: number | undefined
 	readonly picture?: PictureAsked | undefined
 	readonly read?: DesignAsked | undefined
 } & RowsWanted
@@ -356,33 +357,30 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 	const messagesWith = (words: string, reader: string): ReadonlyArray<MessageHit> => {
 		const nameOf = namer()
 		// an agent's search is as it was: messages on a record that stands
-		return board.messages
-			.find(words, 50, reader)
-			.filter((message) => !message.homeArchived)
-			.map((message) => {
-				const direct = message.homeType === "channel" ? board.channels.get(message.home) : undefined
-				const person = nameOf(message.author)
-				const via = message.by === message.author ? undefined : board.botName(message.by)
-				return {
-					in:
-						direct?.direct === true
-							? `a direct conversation with ${
-									direct.members
-										.filter((each) => each !== reader)
-										.map(nameOf)
-										.join(", ") || "nobody else"
-								}`
-							: message.homeType === "channel"
-								? `# ${message.homeTitle}`
-								: message.homeNumber === null
-									? message.homeTitle
-									: keyOf(message.homeNumber),
-					id: message.id,
-					by: via === undefined ? person : `${person} via ${via}`,
-					said: message.body.length > 300 ? `${message.body.slice(0, 299)}…` : message.body,
-					at: new Date(message.createdAt).toISOString(),
-				}
-			})
+		return board.messages.find(words, 50, reader, undefined, "active").map((message) => {
+			const direct = message.homeType === "channel" ? board.channels.get(message.home) : undefined
+			const person = nameOf(message.author)
+			const via = message.by === message.author ? undefined : board.botName(message.by)
+			return {
+				in:
+					direct?.direct === true
+						? `a direct conversation with ${
+								direct.members
+									.filter((each) => each !== reader)
+									.map(nameOf)
+									.join(", ") || "nobody else"
+							}`
+						: message.homeType === "channel"
+							? `# ${message.homeTitle}`
+							: message.homeNumber === null
+								? message.homeTitle
+								: keyOf(message.homeNumber),
+				id: message.id,
+				by: via === undefined ? person : `${person} via ${via}`,
+				said: message.body.length > 300 ? `${message.body.slice(0, 299)}…` : message.body,
+				at: new Date(message.createdAt).toISOString(),
+			}
+		})
 	}
 	/** A record's newest messages, oldest first, named as activity names people. */
 	/** Whether a text field a list shows of a record was written from outside. */
@@ -755,14 +753,11 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 		return projectSummaryOf(project, call)
 	}
 
-	/** A doc's text with each table it links named as the table is called now. */
-	const named = (markdown: string) => tablesNamed(markdown, (id) => board.tables.get(id)?.title)
-
 	/** A doc's blocks in order, each as the markdown it writes, its links to this app whole. */
 	const blocksOfDoc = (id: string, link: (path: string) => string): ReadonlyArray<DocBlock> =>
 		board.docs
 			.blocks(id)
-			.map((item) => ({ id: item.id, markdown: linksWhole(named(item.content), link) }))
+			.map((item) => ({ id: item.id, markdown: linksWhole(tables.namedIn(item.content), link) }))
 
 	/** A doc's suggestions with a change still open, for the answer of get; nothing when none. */
 	/** A whiteboard's shapes as a read answers them: the first of them, and how many more. */
@@ -1205,10 +1200,10 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 			}
 		}
 		if (given.dashboard !== undefined) {
-			return { dashboard: dashboards.inFull(given.dashboard, call) }
+			return { dashboard: dashboards.inFull(given.dashboard, call, given.offset) }
 		}
 		if (given.question !== undefined) {
-			return { question: dashboards.ask(given.question, call) }
+			return { question: dashboards.ask(given.question, call, given.offset) }
 		}
 		if (given.run !== undefined) {
 			return { run: runs.inFull(given.run, call, steps) }
@@ -1276,7 +1271,7 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 			return {
 				doc: {
 					...docSummaryOf(doc, call),
-					markdown: linksWhole(named(doc.text), call.link),
+					markdown: linksWhole(tables.namedIn(doc.text), call.link),
 					blocks: blocksOfDoc(doc.id, call.link),
 					...(doc.kind === "design"
 						? {

@@ -40,7 +40,7 @@ export const AskedInFull = Schema.Struct({
 	bot: Schema.String.annotate({ description: "The bot's name" }),
 	state: AskedState.annotate({
 		description:
-			"starting or working: its answer is still to come. ready: it is done, and said holds what it answered. waiting: it stopped for its person, who answers in kira. ended or failed: it goes no further; BotAsk starts another",
+			"While starting or working, use get again with the same chat id. Once ready, said holds its answer. When waiting, its person can help in kira. If it ended or failed, BotAsk starts another conversation.",
 	}),
 	why: Schema.optional(Schema.String).annotate({
 		description: "What it waits for, or why it failed",
@@ -81,7 +81,12 @@ export const askedStands = (
 ): { readonly state: AskedState; readonly why?: string } | undefined => {
 	switch (life._tag) {
 		case "Starting":
-			return { state: "starting" }
+			return life.retrying
+				? {
+						state: "starting",
+						why: "The agent service is unavailable. kira will retry automatically. Use get with the same chat id.",
+					}
+				: { state: "starting" }
 		case "Failed":
 			return { state: "failed", why: life.why }
 		case "Running": {

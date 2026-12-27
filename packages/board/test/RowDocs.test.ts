@@ -20,6 +20,24 @@ const withRow = () => {
 }
 
 describe("a doc on a row", () => {
+	it("keeps row docs out of active exports and refuses new ones while the table's doc is archived", () => {
+		const { docs, tables } = withRow()
+		docs.create({ id: "folder", title: "Archive" }, ada(7), "folder")
+		tables.create({ id: "nested", title: "Leads", doc: "folder" }, ada(8), "nested")
+		tables.addField("nested", { id: "name", name: "Name", kind: "text" }, ada(9), "column")
+		tables.addRow({ id: "lead", table: "nested", cells: { name: "One" } }, ada(10), "lead")
+		docs.create({ id: "note", title: "Review", home: "row:lead" }, ada(11), "note")
+		const listed = () => docs.onRows().map(({ doc }) => doc.id)
+		assert.deepStrictEqual(listed(), ["d", "e", "note"])
+		docs.edit("folder", "archived", false, true, ada(12), "away")
+		const add = () => docs.create({ id: "late", title: "Late", home: "row:lead" }, ada(13), "late")
+		assert.throws(add, "There's no such row.")
+		assert.deepStrictEqual(listed(), ["d", "e"])
+		docs.edit("folder", "archived", true, false, ada(14), "back")
+		add()
+		assert.deepStrictEqual(listed(), ["d", "e", "note", "late"])
+	})
+
 	it("is listed for its row alone, with the docs under it, and found by its words", () => {
 		const { docs } = withRow()
 		assert.deepStrictEqual(docs.list({}), [])

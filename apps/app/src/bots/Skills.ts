@@ -162,6 +162,15 @@ const styles = stylex.create({
 		whiteSpace: "pre-wrap",
 		overflowWrap: "anywhere",
 	},
+	fileButton: {
+		height: "auto",
+		minHeight: 40,
+		paddingBlock: space.sm,
+		whiteSpace: "normal",
+		overflowWrap: "anywhere",
+		textAlign: "start",
+		lineHeight: 1.4,
+	},
 	file: {
 		margin: 0,
 		maxBlockSize: 320,
@@ -561,8 +570,12 @@ export const Skills = Html.component({
 						const note =
 							over === null || now === file.digest ? "" : now === undefined ? ", new" : ", changed"
 						return h.li.key(file.path).children(
-							Button(h, { size: "sm", emphasis: "ghost" })
-								.attrs({ "aria-expanded": on ? "true" : "false" })
+							h.button
+								.attrs({
+									type: "button",
+									"aria-expanded": on ? "true" : "false",
+									...sx(...buttonStyle({ size: "sm", emphasis: "ghost" }), styles.fileButton),
+								})
 								.on("click", SkillsMessage.ClickedFile({ file }))
 								.children(`${file.path} (${bytesWords(file.size)}${note})`),
 							on &&

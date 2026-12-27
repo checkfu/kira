@@ -1,3 +1,4 @@
+import { putAway } from "./Docs.ts"
 import { ROW_ARCHIVED } from "./DataTables.ts"
 import { FIRST_PAGE } from "./CanvasStore.ts"
 import { Effect, Schema } from "effect"
@@ -204,6 +205,13 @@ const FoundRow = Schema.Struct({ ...MessageFound.fields, ...AS_STORED, homeArchi
 const COLUMNS =
 	"id, home_type AS homeType, home, parent, author, by, body, archived, resolved, spot_quote AS spot, spot_at AS spotAt, spot_item AS spotItem, spot_page AS spotPage, spot_x AS spotX, spot_y AS spotY, created_at AS createdAt, updated_at AS updatedAt, source, placeholder, in_channel AS inChannel, " +
 	"COALESCE(mirror_edited_at, (SELECT MAX(at) FROM changes WHERE type = 'message' AND record = messages.id AND field = 'body')) AS editedAt"
+const HOMES = `LEFT JOIN issues ON messages.home_type = 'issue' AND issues.id = messages.home
+				LEFT JOIN projects ON messages.home_type = 'project' AND projects.id = messages.home
+				LEFT JOIN channels ON messages.home_type = 'channel' AND channels.id = messages.home
+				LEFT JOIN docs ON messages.home_type = 'doc' AND docs.id = messages.home
+				LEFT JOIN data_rows AS r ON messages.home_type = 'row' AND r.id = messages.home
+				LEFT JOIN data_tables AS t ON t.id = r.table_id`
+const HOME_ARCHIVED = `COALESCE(issues.archived, projects.archived, channels.archived, ${putAway("docs")}, ${ROW_ARCHIVED}, 0)`
 /** Messages that are not retracted, each with its home's title, and whether that home is archived. */
 const FOUND = `SELECT messages.id, messages.home_type AS homeType, messages.home, messages.parent,
 					messages.author, messages.by, messages.body,
@@ -213,21 +221,14 @@ const FOUND = `SELECT messages.id, messages.home_type AS homeType, messages.home
 					COALESCE(messages.mirror_edited_at, (SELECT MAX(at) FROM changes WHERE type = 'message' AND record = messages.id AND field = 'body')) AS editedAt,
 					messages.source, messages.placeholder, messages.in_channel AS inChannel,
 					COALESCE(issues.title, projects.title, channels.title, docs.title, t.title) AS homeTitle, issues.number AS homeNumber,
-					COALESCE(issues.archived, projects.archived, channels.archived, docs.archived, ${ROW_ARCHIVED}, 0) AS homeArchived
-				FROM messages
-				LEFT JOIN issues ON messages.home_type = 'issue' AND issues.id = messages.home
-				LEFT JOIN projects ON messages.home_type = 'project' AND projects.id = messages.home
-				LEFT JOIN channels ON messages.home_type = 'channel' AND channels.id = messages.home
-				LEFT JOIN docs ON messages.home_type = 'doc' AND docs.id = messages.home
-				LEFT JOIN data_rows AS r ON messages.home_type = 'row' AND r.id = messages.home
-				LEFT JOIN data_tables AS t ON t.id = r.table_id
+					${HOME_ARCHIVED} AS homeArchived
+				FROM messages ${HOMES}
 				WHERE messages.archived = 0 AND messages.placeholder = 0`
 /** How many of the newest messages a search looks through before it looks through them all. */
 const LOOKED_FIRST = 5000
 /** When the first of those was said: the beginning, where there are fewer. */
 const NEWEST_FROM = `COALESCE((SELECT created_at FROM messages ORDER BY created_at DESC LIMIT 1 OFFSET ${LOOKED_FIRST}), 0)`
-/** What a message needs for its home to stand: where it is talked about, not where it is searched. */
-const HOME_STANDS = "AND homeArchived = 0"
+const HOME_STANDS = `AND ${HOME_ARCHIVED} = 0`
 
 /** A row as the message it is. */
 const shaped = <R extends typeof MessageRow.Type>({
@@ -318,6 +319,13 @@ const writtenBy = (record: Row, actor: Actor, field: string) => {
 
 const IdRow = Schema.Struct({ id: Schema.String })
 
+const archivedHome = (sql: Sql, table: (typeof TABLES)[HomeType], id: string) =>
+	any(
+		sql,
+		`SELECT 1 FROM ${table} WHERE id = ? AND ${table === "docs" ? putAway("docs") : "archived"} = 1`,
+		id,
+	)
+
 const archivedRow = (sql: Sql, id: string) =>
 	any(
 		sql,
@@ -347,7 +355,7 @@ export const messageType = (sql: Sql): RecordType => ({
 		if (
 			table === "data_rows"
 				? archivedRow(sql, String(message["home"]))
-				: any(sql, `SELECT 1 FROM ${table} WHERE id = ? AND archived = 1`, String(message["home"]))
+				: archivedHome(sql, table, String(message["home"]))
 		) {
 			throw refusal(
 				"Archived",
@@ -440,11 +448,7 @@ export const makeMessages = (sql: Sql, records: Records) => {
 					}
 					if (
 						message.homeType !== "issue" &&
-						any(
-							sql,
-							`SELECT 1 FROM ${TABLES[message.homeType]} WHERE id = ? AND archived = 1`,
-							message.home,
-						)
+						archivedHome(sql, TABLES[message.homeType], message.home)
 					) {
 						throw refusal(
 							"Archived",
@@ -652,8 +656,7 @@ export const makeMessages = (sql: Sql, records: Records) => {
 
 		/**
 		 * Messages with these words, newest first: not retracted ones. Those on an archived record
-		 * are found too, and say so (`homeArchived`), as an archived issue or doc is. No words, no
-		 * messages.
+		 * are found too and say so (`homeArchived`), unless only active homes are requested.
 		 */
 		find: (
 			text: string,
@@ -661,6 +664,7 @@ export const makeMessages = (sql: Sql, records: Records) => {
 			reader: string,
 			/** only what was said in this channel */
 			channel?: string,
+			homes: "all" | "active" = "all",
 		): ReadonlyArray<MessageFound> => {
 			/** The first of them, among all there are or among the newest: those are read by when they were said. */
 			const first = (among: "all" | "newest") => {
@@ -675,10 +679,11 @@ export const makeMessages = (sql: Sql, records: Records) => {
 					: rows(
 							sql,
 							Schema.Struct({ id: Schema.String }),
-							`SELECT messages.id FROM messages
+							`SELECT messages.id FROM messages ${homes === "active" ? HOMES : ""}
 							WHERE messages.archived = 0 AND messages.placeholder = 0
 								AND ${allOf(found.where)}
 								AND ${readable.message()}
+								${homes === "active" ? HOME_STANDS : ""}
 								${channel === undefined ? "" : "AND messages.home_type = 'channel' AND messages.home = ?"}
 								${among === "all" ? "" : `AND messages.created_at >= ${NEWEST_FROM}`}
 							ORDER BY messages.created_at DESC, messages.id DESC LIMIT ?`,

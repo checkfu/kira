@@ -201,10 +201,11 @@ const clockOf = (zone: string): Clock | undefined => {
 /** Whether a time zone is one this can read. */
 export const isZone = (zone: string): boolean => clockOf(zone) !== undefined
 
-/** The calendar day a moment falls on in a zone, as a number (20261211); UTC's for no such zone. */
-export const dayIn = (zone: string, at: number): number => {
+/** A local calendar day (20261211), counting from the day of `at`. Unknown zones use UTC. */
+export const dayIn = (zone: string, at: number, daysAfter = 0): number => {
 	const clock = clockOf(zone)
-	const local = new Date(clock === undefined ? at : at + offsetAt(clock, at))
+	const wall = clock === undefined ? at : at + offsetAt(clock, at)
+	const local = new Date(wall + daysAfter * DAY)
 	return local.getUTCFullYear() * 10_000 + (local.getUTCMonth() + 1) * 100 + local.getUTCDate()
 }
 
@@ -236,15 +237,14 @@ const momentOf = ({ zone }: Clock, wall: number): number =>
 		}),
 	)
 
-/** When a calendar day kept as a number (20261211) starts in a zone; undefined for no such zone. */
-export const dayStart = (zone: string, day: number): number | undefined => {
+/** Count minutes from a calendar day's midnight on the local clock before resolving the time zone. */
+export const fromDayStart = (zone: string, day: number, minutes: number): number | undefined => {
 	const clock = clockOf(zone)
-	return clock === undefined
-		? undefined
-		: momentOf(
-				clock,
-				Date.UTC(Math.floor(day / 10_000), (Math.floor(day / 100) % 100) - 1, day % 100),
-			)
+	if (clock === undefined) {
+		return undefined
+	}
+	const midnight = Date.UTC(Math.floor(day / 10_000), (Math.floor(day / 100) % 100) - 1, day % 100)
+	return momentOf(clock, midnight + minutes * MINUTE)
 }
 
 const matchesDay = (cron: Cron, day: Date): boolean => {

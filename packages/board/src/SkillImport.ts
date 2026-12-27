@@ -107,31 +107,39 @@ export const foldersIn = (
 	within = "",
 ): ReadonlyArray<SkillFolder> => {
 	const top = topOf(paths)
-	const all = paths.map((at) => ({ at, path: at.slice(top.length) }))
 	const under = within === "" ? "" : `${unslashed(within)}/`
-	const folders = all.flatMap(({ at, path }) =>
-		path === SKILL_FILE || path.endsWith(`/${SKILL_FILE}`)
-			? [{ about: at, root: path.slice(0, -SKILL_FILE.length) }]
-			: [],
-	)
-	/** the skill a file is of: the nearest folder above it that is one */
-	const rootOf = (path: string) =>
-		folders
-			.flatMap(({ root }) => (path.startsWith(root) ? [root] : []))
-			.toSorted((a, b) => b.length - a.length)[0]
-	const filesOf = ({ about, root }: (typeof folders)[number]) =>
-		all.flatMap(({ at, path }) => {
-			const inside = path.slice(root.length)
-			const hidden = inside.split("/").some((part) => part.startsWith("."))
-			return at === about || hidden || rootOf(path) !== root ? [] : [{ at, path: inside }]
-		})
-	return folders
-		.toSorted((a, b) => a.root.localeCompare(b.root))
-		.flatMap((each) =>
-			each.root.startsWith(under)
-				? [{ folder: unslashed(each.root), about: each.about, files: filesOf(each) }]
-				: [],
-		)
+	const folders = new Map<string, { about: string; files: Array<{ at: string; path: string }> }>()
+	for (const at of paths) {
+		const path = at.slice(top.length)
+		if (path.startsWith(under) && (path === SKILL_FILE || path.endsWith(`/${SKILL_FILE}`))) {
+			folders.set(path.slice(0, -SKILL_FILE.length), { about: at, files: [] })
+		}
+	}
+	for (const at of paths) {
+		const path = at.slice(top.length)
+		if (!path.startsWith(under)) {
+			continue
+		}
+		// The nearest skill owns the file, even when a parent is a skill too.
+		let end = path.lastIndexOf("/") + 1
+		while (end >= under.length) {
+			const owner = folders.get(path.slice(0, end))
+			if (owner !== undefined) {
+				const inside = path.slice(end)
+				if (at !== owner.about && !inside.split("/").some((part) => part.startsWith("."))) {
+					owner.files.push({ at, path: inside })
+				}
+				break
+			}
+			if (end === 0) {
+				break
+			}
+			end = path.slice(0, end - 1).lastIndexOf("/") + 1
+		}
+	}
+	return Array.from(folders)
+		.toSorted(([a], [b]) => a.localeCompare(b))
+		.map(([root, contents]) => ({ folder: unslashed(root), ...contents }))
 }
 
 // Keep issue references such as "Review #52" in plain descriptions.

@@ -4,6 +4,7 @@ import * as Effect from "effect/Effect"
 import { HttpServerRequest } from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Schema from "effect/Schema"
+import { codeRefusal } from "./CodeDeclared.ts"
 import { Answered } from "./Answered.ts"
 import { personsPress } from "./PullMerging.ts"
 import type { LandAnswer } from "./Relay.ts"
@@ -142,7 +143,19 @@ export const makeSessionFiles = <R>(needs: {
 			return undefined
 		}
 		return method === "GET"
-			? { session, answers: answers(session, which) }
+			? {
+					session,
+					answers: answers(session, which).pipe(
+						Effect.catchTag("Answered", (refused) => {
+							const error = codeRefusal(refused)
+							return error === undefined
+								? Effect.die(refused)
+								: Effect.succeed(
+										HttpServerResponse.jsonUnsafe(error, { ...FRESH, status: refused.status }),
+									)
+						}),
+					),
+				}
 			: method === "POST" && which === "/content"
 				? { session, answers: save(session) }
 				: undefined

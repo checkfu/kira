@@ -1,5 +1,5 @@
 import { Schema } from "effect"
-import type { Edit, Edits } from "./Body.ts"
+import type { AsRead, Edit, Edits } from "./Body.ts"
 import type { Docs } from "./Docs.ts"
 import { personOnly } from "./People.ts"
 import type { RecordType, Records } from "./Records.ts"
@@ -225,7 +225,7 @@ export const makeSuggestions = (
 		 * the doc as it is now, on its own, and must change something; the doc is not changed.
 		 * Sent again with the same id by the same maker, it answers the one there is.
 		 */
-		suggest: (given: NewSuggestion, actor: Actor): Suggestion =>
+		suggest: (given: NewSuggestion, actor: Actor, asRead?: AsRead): Suggestion =>
 			sql.atomically(() => {
 				const before = get(given.id)
 				if (before !== undefined) {
@@ -255,7 +255,7 @@ export const makeSuggestions = (
 					edit._tag === "Delete" ? [{ block: edit.block, i }] : [],
 				)
 				const hunks = given.edits.map((edit, i) => {
-					const tried: Edits = docs.tryEdits(doc.id, [edit])
+					const tried: Edits = docs.tryEdits(doc.id, [edit], asRead)
 					const which = `Change ${i + 1} of ${given.edits.length}`
 					// each change is accepted on its own, in any order: one placed after a block another
 					// removes would have nowhere to go once that removal is taken

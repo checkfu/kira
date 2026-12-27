@@ -132,7 +132,7 @@ describe("the files of a session on a machine", () => {
 			assert.include((yield* why({ _tag: "Unanswered" })).said, "did not answer")
 			assert.deepStrictEqual(
 				yield* why({ _tag: "Answered", outcome: { _tag: "Not", why: "That is outside." } }),
-				{ status: 409, said: JSON.stringify({ error: "That is outside." }) },
+				{ status: 409, said: JSON.stringify({ _tag: "CodeConflict", error: "That is outside." }) },
 			)
 		}),
 	)

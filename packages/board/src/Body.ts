@@ -1019,6 +1019,9 @@ export type Edit =
 	| { readonly _tag: "Delete"; readonly block: string; readonly was?: string | undefined }
 	| { readonly _tag: "Move"; readonly block: string; readonly after: string | null }
 
+/** How a writer read the stored markdown, including any live link titles. */
+export type AsRead = (markdown: string) => string
+
 /** Why a batch was not applied: which edit, and the block it could not be made on. */
 interface EditRefused {
 	readonly tag: "NotFound" | "Changed" | "BadInput"
@@ -1050,7 +1053,12 @@ const refusedAt = (edit: number, tag: EditRefused["tag"], block: string | null):
  * which one. The ops are strict: applied to another body than this one, a block that differs
  * is refused as Changed and not overwritten.
  */
-export const editsToOps = (body: Body, edits: ReadonlyArray<Edit>, makeId: () => string): Edits => {
+export const editsToOps = (
+	body: Body,
+	edits: ReadonlyArray<Edit>,
+	makeId: () => string,
+	asRead?: AsRead,
+): Edits => {
 	const now = writing(body)
 	/** the items shown as the edits so far leave them, in order, by id */
 	let order: ReadonlyArray<string> = shown(body).map((item) => item.id)
@@ -1152,12 +1160,16 @@ export const editsToOps = (body: Body, edits: ReadonlyArray<Edit>, makeId: () =>
 			}
 			continue
 		}
-		if (edit.was !== undefined && settled(edit.was).trim() !== item.content.trim()) {
+		const current = asRead?.(item.content) ?? item.content
+		if (edit.was !== undefined && settled(edit.was).trim() !== current.trim()) {
 			return refusedAt(index, "Changed", edit.block)
 		}
 		if (edit._tag === "Delete") {
 			set(item, "deleted", "1")
 			takeOut(item.id)
+			continue
+		}
+		if (current !== item.content && edit.markdown === current) {
 			continue
 		}
 		const blocks = blocksOf(edit.markdown)

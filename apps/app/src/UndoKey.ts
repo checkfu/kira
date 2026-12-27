@@ -3,7 +3,7 @@ import { Html, HtmlSubscription } from "effect/ui/html"
 import { Schema } from "effect"
 import { UndoInside } from "@kira/board/Api"
 import type { AppRoute } from "./routes.ts"
-import { afterStep, cleared, NO_STEPS, redoLine, Steps, waited } from "./design/Steps.ts"
+import { afterStep, NO_STEPS, redoLine, Steps, waited } from "./design/Steps.ts"
 import type { Step } from "./design/Steps.ts"
 import {
 	NOTHING_TO_REDO,
@@ -23,14 +23,12 @@ import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 // took. In a text field the keys are the field's own.
 
 const UndoKeyMessage = UiSchema.TaggedEnum({
+	ChangedScope: {},
 	PressedUndo: {},
 	PressedRedo: {},
 	/** `redid`: the line a redo went by; null after an undo */
-	Settled: { redid: Schema.NullOr(Schema.Int), settled: UndoSettled },
+	Settled: { visit: Schema.Int, redid: Schema.NullOr(Schema.Int), settled: UndoSettled },
 })
-
-const settledBy = (redid: number | null) => (settled: typeof UndoSettled.Type) =>
-	UndoKeyMessage.Settled({ redid, settled })
 
 /**
  * Whether the workspace's undo key listens on a route: a whiteboard takes back its own steps, and
@@ -59,15 +57,16 @@ export const UndoKey = Html.component({
 	props: Schema.Struct({ inside: Schema.NullOr(UndoInside) }),
 	model: Schema.Struct({
 		steps: Steps,
-		/** what the steps were undone inside of: a redo elsewhere would change what is not shown */
-		inside: Schema.NullOr(UndoInside),
+		/** A reply can arrive after leaving a page and coming back to it. */
+		visit: Schema.Int,
 	}),
 	message: UndoKeyMessage,
 	reads: { looking: lookingSource },
 	// an undo on its way is not after Back, forward or a reload: the key starts ready
 	restore: false,
 }).make({
-	init: ({ props }) => ({ steps: NO_STEPS, inside: props.inside }),
+	init: () => ({ steps: NO_STEPS, visit: 0 }),
+	onPropsChange: () => UndoKeyMessage.ChangedScope(),
 	subscriptions: () => [
 		// in a text field the keys are the field's own. A row without shift takes the shifted key too:
 		// SEEN, ⌘⇧Z took back one more change. So redo's goes first
@@ -78,18 +77,18 @@ export const UndoKey = Html.component({
 	],
 	update: ($, message) => {
 		// one who may only look has changed nothing to put back: the keys do nothing
-		if (lookingOf($)) {
+		if (message._tag !== "ChangedScope" && lookingOf($)) {
 			return $.model
 		}
 		const { inside } = $.props
-		const here = $.model.inside?.type === inside?.type && $.model.inside?.id === inside?.id
-		// what waits or was undone elsewhere is not this page's to go on with
-		const steps = here ? $.model.steps : cleared($.model.steps)
+		const { steps, visit } = $.model
+		const settledBy = (redid: number | null) => (settled: typeof UndoSettled.Type) =>
+			UndoKeyMessage.Settled({ visit, redid, settled })
 		const step = (from: Steps, by: Step) => {
 			if (from.busy) {
-				return $.evolve({ steps: waited(from, by), inside })
+				return $.evolve({ steps: waited(from, by) })
 			}
-			const busy = $.evolve({ steps: { ...from, busy: true }, inside })
+			const busy = $.evolve({ steps: { ...from, busy: true } })
 			if (by === "undo") {
 				return busy.run(
 					(inside === null ? undoLast() : undoLastIn(inside)).pipe(Command.map(settledBy(null))),
@@ -97,16 +96,20 @@ export const UndoKey = Html.component({
 			}
 			const line = redoLine(from)
 			return line === undefined
-				? $.evolve({ steps: { ...from, waiting: [] }, inside }).send(
+				? $.evolve({ steps: { ...from, waiting: [] } }).send(
 						ToastProvider,
 						showToast(NOTHING_TO_REDO),
 					)
 				: busy.run(undoChange(line).pipe(Command.map(settledBy(line))))
 		}
 		return UndoKeyMessage.match(message, {
+			ChangedScope: () => $.evolve({ steps: NO_STEPS, visit: visit + 1 }),
 			PressedUndo: () => step(steps, "undo"),
 			PressedRedo: () => step(steps, "redo"),
-			Settled: ({ redid, settled: { reason, left, line, what } }) => {
+			Settled: ({ visit: started, redid, settled: { reason, left, line, what } }) => {
+				if (started !== visit) {
+					return $.model
+				}
 				const settled = afterStep(steps, {
 					by: redid === null ? "undo" : "redo",
 					from: redid,

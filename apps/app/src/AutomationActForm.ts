@@ -244,17 +244,14 @@ export const withFieldText = (input: string, field: ActField, text: string): str
 	return JSON.stringify(value === undefined ? rest : { ...rest, [field.name]: value }, null, 2)
 }
 
-/** The input kept for another command: what its fields share stays, the rest goes. */
-export const inputForCommand = (input: string, command: string): string => {
-	const held = objectOf(input)
+const rowIn = (table: string) => (table === "" ? {} : { table, rows: [{}] })
+
+/** Shared fields stay. A new row starts in the trigger's table until another is picked. */
+export const inputForCommand = (input: string, command: string, table = ""): string => {
+	const held = objectOf(input) ?? {}
 	const names = new Set(actFieldsOf(command).map((field) => field.name))
-	return held === undefined
-		? "{}"
-		: JSON.stringify(
-				Object.fromEntries(Object.entries(held).filter(([name]) => names.has(name))),
-				null,
-				2,
-			)
+	const kept = Object.fromEntries(Object.entries(held).filter(([name]) => names.has(name)))
+	return JSON.stringify(command === "RowAdd" ? { ...rowIn(table), ...kept } : kept, null, 2)
 }
 
 /** A step's input as the object it is: nothing for text that isn't one. */
@@ -428,20 +425,20 @@ export const oneRow = (input: string): boolean => {
 }
 
 /**
- * The table a row step writes in: the one its input names, or the one picked for it, or the one a
- * cell it sets is a column of, or the one of the row that started it. A row to change says its table only when the run comes to it.
+ * Add a row has to name its table. Set cells can infer one for the picker because the row itself
+ * names its table when the run comes to it.
  */
 export const rowTable = (
 	input: string,
+	into: Cell["into"],
 	picked: string | undefined,
 	columns: ReadonlyMap<string, ReadonlyArray<ColumnWords>> | undefined,
 	/** the table of the row that starts the automation */
 	started?: string,
 ): string => {
 	const held = objectOf(input) ?? {}
-	const named = held["table"]
-	if (typeof named === "string") {
-		return named
+	if (into === "rows") {
+		return typeof held["table"] === "string" ? held["table"] : ""
 	}
 	const [first] = Object.keys(cellsIn(held, "set"))
 	const owner = [...(columns ?? [])].find(([, each]) =>
@@ -457,9 +454,7 @@ export const withTable = (input: string, command: string, table: string): string
 		? undefined
 		: JSON.stringify(
 				command === "RowAdd"
-					? table === ""
-						? {}
-						: { table, rows: [{}] }
+					? rowIn(table)
 					: Object.fromEntries(Object.entries(held).filter(([name]) => name === "row")),
 				null,
 				2,

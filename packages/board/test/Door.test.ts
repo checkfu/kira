@@ -38,6 +38,18 @@ const door = (hosted = false) => {
 	}
 	return { board, sql, call, ...makeDoor(board, hosted) }
 }
+
+const reusedLabel = () => {
+	const made = door()
+	const { board } = made
+	board.labels.create({ id: "old", name: "Bug", color: "red" }, person(ADA, 2), "l1")
+	board.issues.file({ id: "i1", title: "Fix login", labels: ["old"] }, person(ADA, 3), "i1")
+	board.labels.edit("old", "archived", false, true, person(ADA, 4), "archive")
+	board.labels.create({ id: "live", name: "Bug", color: "blue" }, person(ADA, 5), "l2")
+	board.labels.create({ id: "qa", name: "QA" }, person(ADA, 6), "l3")
+	return made
+}
+
 /** Every session on a board, whoever's. */
 const sessionsOn = (board: ReturnType<typeof door>["board"]) =>
 	board.code.list(null, {}, { take: 50 }).entries
@@ -399,6 +411,87 @@ describe("the door", () => {
 			call,
 		)
 		assert.strictEqual(off.done, "Took the labels off KIR-1")
+	})
+
+	it("keeps a reused name on the original label through bulk updates and a reopened retry", () => {
+		const { board, call, sql, get, act, actMany } = reusedLabel()
+		const issue = "KIR-1"
+		const was = get({ key: issue }, call).issue?.labels ?? assert.fail("no issue")
+		assert.deepStrictEqual(was, ["Bug"])
+		const same = {
+			command: "IssueSetLabels",
+			input: { issue, labels: was, was },
+			key: "same",
+		} as const
+		const before = board.lastLine()
+		act(same, call)
+		assert.strictEqual(board.lastLine(), before)
+		const replies = actMany(
+			{
+				commands: [
+					{ command: "IssueSetLabels", input: { issue, was, labels: ["bug", "QA"] } },
+					{ command: "IssueSetLabels", input: { issue, was, labels: [] } },
+					{ command: "IssueFile", input: { title: "New issue", labels: ["Bug"] } },
+				],
+			},
+			call,
+		)
+		assert.deepStrictEqual(
+			replies.map((line) => ("refused" in line ? line.refused : "done")),
+			["done", "Changed", "done"],
+		)
+		assert.deepStrictEqual(board.issues.get("i1")?.labels, ["old", "qa"])
+		assert.deepStrictEqual(board.issues.byNumber(2)?.labels, ["live"])
+		const after = board.lastLine()
+		const reopened = makeBoard(sql)
+		makeDoor(reopened).act(same, call)
+		assert.strictEqual(reopened.lastLine(), after)
+		assert.deepStrictEqual(reopened.issues.get("i1")?.labels, ["old", "qa"])
+	})
+
+	for (const keep of [false, true]) {
+		it(`retains a carried label without was and uses the live one after removal (keep ${keep})`, () => {
+			const { board, call, act } = reusedLabel()
+			const set = (labels: ReadonlyArray<string>) =>
+				act({ command: "IssueSetLabels", input: { issue: "KIR-1", labels, keep } }, call)
+			const before = board.lastLine()
+			set(["Bug"])
+			assert.strictEqual(board.lastLine(), before)
+			assert.deepStrictEqual(board.issues.get("i1")?.labels, ["old"])
+			act({ command: "IssueSetLabels", input: { issue: "KIR-1", labels: [], was: ["Bug"] } }, call)
+			set(["Bug"])
+			assert.deepStrictEqual(board.issues.get("i1")?.labels, ["live"])
+		})
+	}
+
+	it("preserves both carried IDs when names repeat and checks how many the caller saw", () => {
+		const { board, call, get, act } = reusedLabel()
+		board.issues.edit("i1", "labels", '["old"]', '["live","old"]', person(ADA, 7), "both")
+		const issue = "KIR-1"
+		const was = get({ key: issue }, call).issue?.labels ?? assert.fail("no issue")
+		assert.deepStrictEqual(was, ["Bug", "Bug"])
+		const set = (seen: ReadonlyArray<string>, labels: ReadonlyArray<string>) =>
+			act({ command: "IssueSetLabels", input: { issue, labels, was: seen } }, call)
+		const before = board.lastLine()
+		assert.strictEqual(
+			tagOf(() => set(["Bug"], [])),
+			"Changed",
+		)
+		set(was, was)
+		assert.strictEqual(board.lastLine(), before)
+		set(was, ["Bug", "QA"])
+		assert.deepStrictEqual(board.issues.get("i1")?.labels, ["live", "old", "qa"])
+		assert.strictEqual(
+			tagOf(() => set(["Bug", "QA", "QA"], [])),
+			"Changed",
+		)
+		set(["QA", ...was], [])
+		set([], ["Bug"])
+		assert.strictEqual(
+			tagOf(() => set(was, [])),
+			"Changed",
+		)
+		assert.deepStrictEqual(board.issues.get("i1")?.labels, ["live"])
 	})
 
 	it("files an issue with its labels by name, and refuses one the workspace hasn't, filing nothing", () => {
@@ -1825,6 +1918,94 @@ describe("the door", () => {
 			call,
 		)
 		assert.include(board.docs.get(id)?.text, "Now [KIR-3](/issue/KIR-3).")
+	})
+
+	describe("docs: after another person renames a linked table", () => {
+		const renamed = () => {
+			const { board, act, get, call } = door()
+			board.bots.set(CLAUDE, "trusted", true, person(ADA, 2))
+			const table =
+				act({ command: "TableCreate", input: { title: "Untitled table" } }, call).table?.id ??
+				assert.fail("no table")
+			const source = `See [Untitled table](/table/${table}?view=open).\n\nNotes.\n`
+			const doc =
+				act({ command: "DocCreate", input: { title: "Plan", markdown: source } }, call).doc?.id ??
+				assert.fail("no doc")
+			board.tables.edit(table, "title", "Untitled table", "Leads", person(ADA, 9), "rename")
+			const read = get({ doc }, call).doc ?? assert.fail("no read")
+			const block = read.blocks[0] ?? assert.fail("no block")
+			assert.strictEqual(
+				block.markdown,
+				`See [Leads](https://app.example/table/${table}?view=open).`,
+			)
+			const edit = (edits: ReadonlyArray<unknown>) =>
+				act({ command: "DocEditBlocks", input: { doc, edits } }, call)
+			return { board, act, call, doc, source, read, block, edit }
+		}
+
+		it("accepts a replacement using the current title and keeps the link destination", () => {
+			const { board, doc, source, block, edit } = renamed()
+			const markdown = block.markdown.replace("See", "Review")
+			edit([{ replace: block.id, was: block.markdown, markdown }])
+			assert.strictEqual(
+				board.docs.get(doc)?.text,
+				source.replace("See [Untitled table]", "Review [Leads]"),
+			)
+		})
+
+		it("accepts a deletion using the current title", () => {
+			const { board, doc, block, edit } = renamed()
+			edit([{ delete: block.id, was: block.markdown }])
+			assert.strictEqual(board.docs.get(doc)?.text, "Notes.\n")
+		})
+
+		it("accepts a suggestion against the read block and still checks its source on acceptance", () => {
+			const { board, act, call, doc, block, source } = renamed()
+			act(
+				{
+					command: "DocSuggest",
+					input: {
+						doc,
+						summary: "Remove the link",
+						edits: [{ delete: block.id, was: block.markdown }],
+					},
+				},
+				call,
+			)
+			const suggestion = board.suggestions.forDoc(doc)[0] ?? assert.fail("no suggestion")
+			assert.strictEqual(suggestion.hunks[0]?.was, source.split("\n")[0])
+			board.suggestions.accept(suggestion.id, 0, false, person(ADA, 11), "accept")
+			assert.strictEqual(board.docs.get(doc)?.text, "Notes.\n")
+		})
+
+		it("keeps the stored link and history on an unchanged document or block write", () => {
+			const { board, act, call, doc, read, block, source, edit } = renamed()
+			const line = board.lastLine()
+			const input = { doc, base: read.base, markdown: read.markdown }
+			assert.strictEqual(act({ command: "DocWrite", input }, call).done, "Plan already reads so")
+			assert.strictEqual(
+				edit([{ replace: block.id, was: block.markdown, markdown: block.markdown }]).done,
+				"Plan already reads so",
+			)
+			assert.strictEqual(board.lastLine(), line)
+			assert.strictEqual(board.docs.get(doc)?.text, source)
+			assert.strictEqual(board.docs.get(doc)?.body, read.base)
+		})
+
+		it("refuses stale prose, the old label and a different destination", () => {
+			const { board, doc, block, edit, source } = renamed()
+			for (const was of [
+				block.markdown.replace("See", "Review"),
+				block.markdown.replace("Leads", "Untitled table"),
+				block.markdown.replace("open", "closed"),
+			]) {
+				assert.strictEqual(
+					tagOf(() => edit([{ delete: block.id, was }])),
+					"Changed",
+				)
+			}
+			assert.strictEqual(board.docs.get(doc)?.text, source)
+		})
 	})
 
 	it("docs: a toggle and a column are kept by an agent that reads a doc and writes it back", () => {

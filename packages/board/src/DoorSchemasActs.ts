@@ -301,7 +301,7 @@ export const Acts = {
 		input: Schema.Struct({ issue: Key, agent: DelegateName, was: Schema.optional(DelegateName) }),
 	},
 	IssueSetLabels: {
-		does: "Set the labels an issue carries, by name: the whole list, so [] takes them all off. Only labels the workspace has go on: make a missing one with LabelCreate first. `was` is the list you saw; left out, the current one.",
+		does: "Set an issue's full list of labels by name. [] takes them all off. Make missing labels with LabelCreate first. If a name was reused, keeping it retains every label of that name on the issue. Remove it first, then add it again to use the live label. `was` is the list you saw and defaults to the current list.",
 		input: Schema.Struct({
 			issue: Key,
 			labels: Schema.Array(LabelNameGiven),

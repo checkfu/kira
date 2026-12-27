@@ -3,6 +3,7 @@ import { shortOf } from "./BotTasks.ts"
 import type { Bots } from "./Bots.ts"
 import { UNSURE_AFTER } from "./CodeWaiting.ts"
 import type { CodeWaiting, WaitingMessage } from "./CodeWaiting.ts"
+import { FAILED_FOR_GOOD, WAITS_ON_HOST } from "./HostAway.ts"
 import { chatLifeOf, titleOf } from "./HostedBots.ts"
 import type { BotChat, HostedBot, HostedBots } from "./HostedBots.ts"
 import { emailOf } from "./People.ts"
@@ -42,7 +43,7 @@ const Sent = Schema.Struct({
 
 /** How a conversation stands for the app that started it, as kira holds it, before the agent service is asked. */
 export type AskedLife =
-	| { readonly _tag: "Starting" }
+	| { readonly _tag: "Starting"; readonly retrying?: true }
 	| { readonly _tag: "Failed"; readonly why: string }
 	/** `next`: a message still to reach the bot, on its way or held by why it does not go */
 	| {
@@ -226,6 +227,24 @@ export const makeBotAsks = (
 		}
 		return { app, chat, bot }
 	}
+	const waitsOnHost = (id: string) =>
+		any(sql, `SELECT 1 FROM code_sessions WHERE id = ? AND ${WAITS_ON_HOST}`, id)
+	const lifeOf = (chat: BotChat, actor: Actor): AskedLife => {
+		const life = chatLifeOf(chat)
+		if (life._tag === "Starting") {
+			return life
+		}
+		if (life._tag === "NotStarted") {
+			return !chat.archived && waitsOnHost(chat.id)
+				? { _tag: "Starting", retrying: true }
+				: { _tag: "Failed", why: life.why }
+		}
+		return {
+			_tag: "Running",
+			run: life.run,
+			next: nextOf(waiting.list(chat.id, actor)[0], actor.at),
+		}
+	}
 
 	return {
 		/** The bots this app may talk to. */
@@ -279,11 +298,7 @@ export const makeBotAsks = (
 				if (before(waits, app.id, digest)) {
 					return { chat: id, name: bot.name }
 				}
-				// one that only waits for the agent service begins by itself, and is told this then
-				if (
-					chat.failure !== null &&
-					!any(sql, "SELECT 1 FROM code_sessions WHERE id = ? AND away_at IS NOT NULL", id)
-				) {
+				if (chat.failure !== null && !waitsOnHost(id)) {
 					throw refusal(
 						"BadInput",
 						`That conversation never started: ${chat.failure} Start another with BotAsk.`,
@@ -307,20 +322,10 @@ export const makeBotAsks = (
 		/** How a conversation it started stands. */
 		get: (id: string, actor: Actor): AskedChat => {
 			const { chat, bot } = mine(id, actor)
-			const life = chatLifeOf(chat)
 			return {
 				chat,
 				bot,
-				life:
-					life._tag === "Starting"
-						? { _tag: "Starting" }
-						: life._tag === "NotStarted"
-							? { _tag: "Failed", why: life.why }
-							: {
-									_tag: "Running",
-									run: life.run,
-									next: nextOf(waiting.list(id, actor)[0], actor.at),
-								},
+				life: lifeOf(chat, actor),
 				outside: bots.writesOutside(bot.id, chat.person, actor.at),
 			}
 		},
@@ -341,7 +346,7 @@ export const makeBotAsks = (
 					sql,
 					Schema.Struct({ id: Schema.String }),
 					`SELECT c.id FROM code_sessions c JOIN bot_asks a ON a.id = c.id
-					WHERE a.app = ? AND c.checkfu IS NULL AND c.failure IS NULL`,
+					WHERE a.app = ? AND c.checkfu IS NULL AND ${FAILED_FOR_GOOD("c")} IS NULL`,
 					app,
 				)) {
 					hosted.failChat(id, `${nameOf(app) ?? "The app"} was turned off before this began.`, at)

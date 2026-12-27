@@ -1,5 +1,5 @@
 import { assert, describe, it } from "vitest"
-import { linksOwn, linksWhole } from "../src/DocLinks.ts"
+import { linksOwn, linksWhole, tablesNamed } from "../src/DocLinks.ts"
 
 const link = (path: string) => `https://app.example${path}`
 
@@ -19,6 +19,25 @@ describe("a doc's links to this app, through the door", () => {
 		assert.strictEqual(linksOwn(text, link), text)
 		assert.strictEqual(linksWhole(text, link), text)
 	})
+
+	for (const marker of ["```", "~~~"]) {
+		it(`keeps links in a ${marker} example until a matching fence ends the line`, () => {
+			const code = [
+				marker + "markdown",
+				marker + "example",
+				"[Sample](/table/t)",
+				"  " + marker + "  ",
+			].join("\n")
+			const kept = code + "\n\n[Old](/table/t)"
+			const whole = code + "\n\n[Old](https://app.example/table/t)"
+			assert.strictEqual(linksWhole(kept, link), whole)
+			assert.strictEqual(linksOwn(whole, link), kept)
+			assert.strictEqual(
+				tablesNamed(kept, () => "Leads"),
+				code + "\n\n[Leads](/table/t)",
+			)
+		})
+	}
 
 	// code reads as typed: an example of a link in it is not a link
 	it("leave fenced and inline code as typed, both ways", () => {

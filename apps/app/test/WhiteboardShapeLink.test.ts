@@ -118,7 +118,12 @@ describe("a link to a shape", () => {
 
 // SEEN: a link to a box 100 px wide opened its board at 586%, with nothing else of the board in view
 describe("the view a link to a shape opens", () => {
-	const opened = (w: number, more: Partial<CanvasViewportProps>, reveal = "a") =>
+	const opened = (
+		w: number,
+		more: Partial<CanvasViewportProps>,
+		reveal = "a",
+		size = { w: 1000, h: 800 },
+	) =>
 		reduce(
 			{
 				label: "Board",
@@ -133,7 +138,7 @@ describe("the view a link to a shape opens", () => {
 			},
 			{
 				camera: { x: 0, y: 0, zoom: 1 },
-				size: { w: 1000, h: 800 },
+				size,
 				gesture: { _tag: "Idle" },
 				hover: null,
 				pointer: null,
@@ -151,6 +156,26 @@ describe("the view a link to a shape opens", () => {
 			},
 			{ _tag: "ChangedReveal", reveal },
 		).model.camera
+
+	for (const width of [525, 1200]) {
+		it(`keeps the first handle below the menu on a phone with a ${width}px board`, () => {
+			const camera = opened(
+				200,
+				{
+					sketch: true,
+					insets: { top: 64 },
+					shapes: [
+						{ id: "a", kind: "rect", name: "Start", x: 0, y: 0, w: 200, h: 200 },
+						{ id: "b", kind: "rect", name: "End", x: width - 200, y: 0, w: 200, h: 200 },
+					],
+				},
+				"all",
+				{ w: 375, h: 658 },
+			)
+			assert.isAbove(-camera.y * camera.zoom, 64)
+			assert.isAtLeast(camera.zoom, 0.5)
+		})
+	}
 
 	it("has the shape in its middle, no larger than it is", () => {
 		assert.deepStrictEqual(opened(100, { sketch: true }), { zoom: 1, x: 450, y: 350 })

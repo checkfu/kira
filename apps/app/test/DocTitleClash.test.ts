@@ -1,5 +1,6 @@
-import { person } from "@kira/board/Values"
-import { Effect, Layer, Schema } from "effect"
+import { refusal } from "@kira/board/Refused"
+import { person, TITLE_MOST } from "@kira/board/Values"
+import { Deferred, Effect, Layer, Schema } from "effect"
 import { TestClock } from "effect/testing"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
@@ -8,6 +9,7 @@ import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { DOC_TITLE_NOT_SAVED, titleWas, typedOver } from "../src/doc/Body.ts"
 import { DocPage } from "../src/DocPage.ts"
+import { EditDoc } from "../src/Kira.ts"
 import { LiveIssues } from "../src/LiveIssues.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
@@ -91,6 +93,96 @@ const titlesOf = (board: Seeded["board"]) =>
 const otherNamed = (board: Seeded["board"], was = "Plan") => {
 	board.docs.edit("d", "title", was, "Roadmap", person(SAM, 30), `k-other:${was}`)
 }
+
+describe("a doc's title the board refused", () => {
+	const long = "a".repeat(TITLE_MOST + 1)
+	const retry = HtmlLocator.role("button", { name: "Retry title" })
+
+	it("keeps a pasted title that is too long until the person corrects it", async () => {
+		const { board, layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheDoc, {})
+			yield* page.type(title, long)
+			yield* page.change(title, long)
+			assert.strictEqual(board.docs.get("d")?.title, "Plan")
+			yield* page
+				.expect(Locator.text(`Shorten the title to ${TITLE_MOST} characters or fewer.`))
+				.toExist()
+			yield* page.expect(retry).toBeAbsent()
+			yield* page.expect(title).toHaveValue(long)
+			yield* page.type(title, "Launch")
+			yield* page.change(title, "Launch")
+			assert.strictEqual(board.docs.get("d")?.title, "Launch")
+			yield* page.expect(HtmlLocator.role("alert")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+
+	it("can retry unchanged words once the person may edit again", async () => {
+		const { board, layer } = seeded()
+		board.people.setRole(SAM, "owner", person(BEA, 3))
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheDoc, {})
+			yield* page.type(title, "Launch")
+			board.people.setRole(BEA, "viewer", person(SAM, 4))
+			yield* page.change(title, "Launch")
+			assert.strictEqual(board.docs.get("d")?.title, "Plan")
+			yield* page.expect(title).toHaveValue("Launch")
+			board.people.setRole(BEA, "member", person(SAM, 5))
+			yield* page.click(retry)
+			assert.strictEqual(board.docs.get("d")?.title, "Launch")
+			yield* page.expect(retry).toBeAbsent()
+			yield* page.expect(HtmlLocator.role("alert")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+
+	it("keeps newer typing and saves it over the original title after a delayed failure", async () => {
+		const { board, layer } = seeded()
+		const held = Deferred.makeUnsafe<void>()
+		let first = true
+		const delayed = EditDoc.toLayer(({ id, field, was, to }) =>
+			Effect.gen(function* () {
+				if (first) {
+					first = false
+					yield* Deferred.await(held)
+					return yield* refusal("Unavailable")
+				}
+				return board.docs.edit(id, field, was, to, person(BEA, 4), "renamed")
+			}),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheDoc, {})
+			yield* page.type(title, "Launch")
+			yield* page.change(title, "Launch")
+			yield* page.type(title, "Launch day")
+			yield* Deferred.succeed(held, undefined)
+			yield* TestHost.settle
+			yield* page.expect(title).toHaveValue("Launch day")
+			yield* page.change(title, "Launch day")
+			assert.deepStrictEqual(titlesOf(board), [["Plan", "Launch day", BEA]])
+			assert.strictEqual(board.docs.get("d")?.title, "Launch day")
+		}).pipe(Effect.scoped, Effect.provide([withOutside(layer), delayed]), Effect.runPromise)
+	})
+
+	it("still checks the title seen before a rejection when someone else renames it", async () => {
+		const { board, layer, pulse } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheDoc, {})
+			yield* page.type(title, long)
+			yield* page.change(title, long)
+			otherNamed(board)
+			yield* heard(pulse)
+			yield* page.type(title, "Launch")
+			yield* page.change(title, "Launch")
+			assert.strictEqual(board.docs.get("d")?.title, "Roadmap")
+			yield* page.expect(title).toHaveValue("Launch")
+			yield* page.expect(Locator.text(DOC_TITLE_NOT_SAVED)).toExist()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(Layer.merge(withOutside(layer), TestClock.layer())),
+			Effect.runPromise,
+		)
+	})
+})
 
 describe("a doc's title two people write", () => {
 	it("keeps the first one's when the second leaves the field after the page re-read it", async () => {

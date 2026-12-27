@@ -1,9 +1,11 @@
+import { archivedAbove, openDoc } from "./DocOpen.ts"
 import { Effect, Schema } from "effect"
 import { wordsFromOutside } from "./CopiedWords.ts"
 import { applyAll, editsToOps, revertOps, shown, toMarkdown } from "./Body.ts"
-import type { Body, Edit, Edits, Item, Op } from "./Body.ts"
+import type { AsRead, Body, Edit, Edits, Item, Op } from "./Body.ts"
 import { canvasOf, hasVersion, keepVersion, opened, show, versionOf } from "./CanvasStore.ts"
 import { undoneOver } from "./CanvasUndo.ts"
+import { ROW_ARCHIVED } from "./DataTables.ts"
 import { attachedTo, SHOWN_PICTURES } from "./Files.ts"
 import type { Carry } from "./Files.ts"
 import { makeDocBody, SITTING_OPS } from "./DocBody.ts"
@@ -304,7 +306,6 @@ const parentOf = (home: string | null): string | null =>
 const Home = Schema.Struct({ home: Schema.NullOr(Schema.String) })
 const Project = Schema.Struct({ project: Schema.String })
 const Count = Schema.Struct({ count: Schema.Int })
-const KindRow = Schema.Struct({ kind: Schema.String })
 const Look = Schema.Struct({
 	icon: Schema.NullOr(Schema.String),
 	cover: Schema.NullOr(Schema.String),
@@ -382,21 +383,6 @@ const STORED_FILE = /^\/api\/files\/([\w-]{1,80})$/u
 /** Whether a row of docs is a whiteboard: its number counts steps, and names no kept version. */
 const isWhiteboard = (sql: Sql, id: string) =>
 	any(sql, "SELECT 1 FROM docs WHERE id = ? AND kind = 'whiteboard'", id)
-
-/** The title of the highest archived doc above this one, when one is: restoring it brings this back. */
-const archivedAbove = (sql: Sql, id: string): string | undefined =>
-	rows(
-		sql,
-		Schema.Struct({ title: Schema.String }),
-		`WITH RECURSIVE above(id, level) AS (
-			SELECT substr(home, 5), 1 FROM docs WHERE id = ? AND home LIKE 'doc:%'
-			UNION ALL SELECT substr(d.home, 5), above.level + 1 FROM docs AS d JOIN above ON d.id = above.id
-				WHERE d.home LIKE 'doc:%'
-		)
-		SELECT docs.title FROM above JOIN docs ON docs.id = above.id WHERE docs.archived = 1
-		ORDER BY above.level DESC LIMIT 1`,
-		id,
-	)[0]?.title
 
 export const docType = (sql: Sql): RecordType => ({
 	name: "doc",
@@ -485,7 +471,7 @@ export const docType = (sql: Sql): RecordType => ({
 					!any(
 						sql,
 						`SELECT 1 FROM data_rows AS r JOIN data_tables AS t ON t.id = r.table_id
-						WHERE r.id = ? AND r.archived = 0 AND t.archived = 0`,
+						WHERE r.id = ? AND NOT ${ROW_ARCHIVED}`,
 						target,
 					)
 				) {
@@ -493,17 +479,7 @@ export const docType = (sql: Sql): RecordType => ({
 				}
 				return
 			}
-			if (!any(sql, "SELECT 1 FROM docs WHERE id = ? AND archived = 0", target)) {
-				throw refusal("NotFound", "There's no such doc.")
-			}
-			// only a doc holds docs: under a design or a whiteboard no page shows them (KIR-1342)
-			const [holder] = rows(sql, KindRow, "SELECT kind FROM docs WHERE id = ?", target)
-			if (holder !== undefined && holder.kind !== "doc") {
-				throw refusal(
-					"NotAllowedHere",
-					`Nothing goes under a ${holder.kind === "design" ? "design file" : holder.kind}.`,
-				)
-			}
+			openDoc(sql, target, "There's no such doc.")
 			if (any(sql, `${WITHIN} SELECT 1 FROM within WHERE id = ?`, id, target)) {
 				throw refusal("BadInput", "A doc can't go under itself.")
 			}
@@ -1212,13 +1188,13 @@ export const makeDocs = (
 		},
 
 		/** What a batch of block edits would do to the doc as it is now, without doing it. */
-		tryEdits: (id: string, edits: ReadonlyArray<Edit>): Edits => {
+		tryEdits: (id: string, edits: ReadonlyArray<Edit>, asRead?: AsRead): Edits => {
 			const doc = existing(id)
 			if (doc.kind !== "doc") {
 				throw refusal("NotAllowedHere", NO_TEXT[doc.kind])
 			}
 			let count = 0
-			return editsToOps(body.read(id, doc.text), edits, () => `try:${(count += 1)}`)
+			return editsToOps(body.read(id, doc.text), edits, () => `try:${(count += 1)}`, asRead)
 		},
 
 		/**
@@ -1226,7 +1202,13 @@ export const makeDocs = (
 		 * names its block, and all of them apply or none does. Sent again with the same key
 		 * it does nothing. Answers the items it made, in the order they were asked for.
 		 */
-		editBlocks: (id: string, edits: ReadonlyArray<Edit>, actor: Actor, key: string) =>
+		editBlocks: (
+			id: string,
+			edits: ReadonlyArray<Edit>,
+			actor: Actor,
+			key: string,
+			asRead?: AsRead,
+		) =>
 			sql.atomically(() => {
 				const doc = existing(id)
 				if (doc.kind !== "doc") {
@@ -1243,7 +1225,7 @@ export const makeDocs = (
 					}
 				}
 				let count = 0
-				const made = editsToOps(now, edits, () => `${key}:${(count += 1)}`)
+				const made = editsToOps(now, edits, () => `${key}:${(count += 1)}`, asRead)
 				if (made.refused !== undefined) {
 					const { tag, edit, block } = made.refused
 					const which = `Edit ${edit + 1} of ${edits.length}`
@@ -1512,7 +1494,8 @@ export const makeDocs = (
 				`${treeUnder(["top.home LIKE 'row:%'"])} SELECT ${LISTED_COLUMNS}, r.table_id AS "table"
 				FROM docs JOIN up ON up.id = docs.id JOIN docs AS top ON top.id = up.top
 				JOIN data_rows AS r ON top.home = 'row:' || r.id
-				WHERE r.archived = 0 AND docs.kind = 'doc' AND docs.memory_of IS NULL
+				JOIN data_tables AS t ON t.id = r.table_id
+				WHERE NOT ${ROW_ARCHIVED} AND docs.kind = 'doc' AND docs.memory_of IS NULL
 					AND up.away = 0
 				ORDER BY docs.created_at, docs.id`,
 			).map(({ table, ...doc }) => ({

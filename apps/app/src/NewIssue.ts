@@ -43,7 +43,7 @@ import type { Project } from "./Project.ts"
 import { onToastAction, showToast } from "./ui/uicontext/components/Toast.ts"
 import { AskRepeat } from "./RepeatAsked.ts"
 import { AppRoute } from "./routes.ts"
-import type { IssueChoice, LabelToMake, PickerKey } from "./IssuePickers.ts"
+import type { LabelToMake, PickerKey } from "./IssuePickers.ts"
 import {
 	closedPicker,
 	IssuePickers,
@@ -67,8 +67,13 @@ import { failedToast } from "./Toasts.ts"
 export const Then = Schema.Literals(["close", "more", "repeat"])
 export type Then = typeof Then.Type
 
-/** An issue a draft names: its id, and its key and title as shown. */
-const IssueChoiceSchema = Schema.Struct({ id: Schema.String, label: Schema.String })
+/** A parent supplies the project while selected. Older drafts only kept its id and label. */
+const ParentChoice = Schema.Struct({
+	id: Schema.String,
+	label: Schema.String,
+	project: Schema.NullOr(ProjectId).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+})
+type ParentChoice = typeof ParentChoice.Type
 
 const Form = {
 	title: Schema.String,
@@ -89,9 +94,7 @@ const Form = {
 	/** its points, if any; none in a draft from before */
 	estimate: Schema.NullOr(Estimate).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	/** the issue it is filed under, with its key and title as shown; none in a draft from before */
-	parent: Schema.NullOr(IssueChoiceSchema).pipe(
-		Schema.withDecodingDefaultKey(Effect.succeed(null)),
-	),
+	parent: Schema.NullOr(ParentChoice).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	/** what follows once it is filed */
 	then: Then.pipe(Schema.withDecodingDefaultKey(Effect.succeed("close" as const))),
 }
@@ -416,20 +419,24 @@ export const filingFailure = (failure: typeof Failure.Type) =>
 		? failure.message
 		: "Couldn't confirm creation. Your draft is still here. When you're online, press Create issue again."
 
+export const draftProject = ({ project, parent }: Pick<Writing, "project" | "parent">) =>
+	parent === null ? project : parent.project
+
 export const newIssueOf = (draft: Writing) => ({
 	title: draft.title.trim(),
 	description: draft.description,
 	status: draft.status,
 	priority: draft.priority,
 	assignee: draft.assignee,
-	project: draft.project,
-	...(draft.milestone === null ? {} : { milestone: draft.milestone }),
+	...(draft.parent === null ? { project: draft.project } : { parent: draft.parent.id }),
+	...(draft.milestone === null || draftProject(draft) === null
+		? {}
+		: { milestone: draft.milestone }),
 	...(draft.cycle === null ? {} : { cycle: draft.cycle }),
 	...(draft.delegate === null ? {} : { delegate: draft.delegate }),
 	...(draft.labels.length === 0 ? {} : { labels: draft.labels }),
 	...(draft.due === null ? {} : { due: draft.due }),
 	...(draft.estimate === null ? {} : { estimate: draft.estimate }),
-	...(draft.parent === null ? {} : { parent: draft.parent.id }),
 })
 
 /** The title, which has focus as the dialog opens: its owner runs `focusOpened(NewIssueTitle)`. */
@@ -465,11 +472,12 @@ interface NewIssueReads extends NamingReads {
 export const parentChoices = (reads: {
 	readonly me: NamingReads["me"]
 	readonly candidates: IssuePages
-}): ReadonlyArray<IssueChoice> => {
+}): ReadonlyArray<ParentChoice> => {
 	const prefix = prefixShown(reads.me)
 	return valueOr(reads.candidates, [], ({ items }) => items).map((issue) => ({
 		id: issue.id,
 		label: `${issueKey(prefix, issue)} ${issue.title}`,
+		project: issue.project,
 	}))
 }
 
@@ -519,9 +527,15 @@ export const fileable = (draft: Draft): Writing | undefined =>
 		? draft
 		: undefined
 
-const projectChoice = (draft: Writing, project = draft.project, milestone = draft.milestone) => ({
+const projectChoice = (
+	draft: Writing,
+	project = draft.project,
+	milestone = draft.milestone,
+	parent = draft.parent,
+) => ({
 	project,
-	milestone: project === draft.project ? milestone : null,
+	parent,
+	milestone: draftProject({ project, parent }) === draftProject(draft) ? milestone : null,
 })
 
 /** What a pick in the dialog's pickers leaves: the draft, and a new label to make for it first. */
@@ -534,7 +548,7 @@ export const pick = (
 	value: string,
 	labels: ReadonlyArray<Label>,
 	/** the issues the parent search found: a parent picked is named from them */
-	issues: ReadonlyArray<IssueChoice> = [],
+	issues: ReadonlyArray<ParentChoice> = [],
 ): Picked => {
 	// the labels menu is an issue's page's: a label picked goes on, or comes off when it was there,
 	// a name typed is made; the list stays open for more
@@ -560,13 +574,16 @@ export const pick = (
 			priority: change?.priority ?? draft.priority,
 			assignee: change?.assignee === undefined ? draft.assignee : change.assignee,
 			delegate: change?.delegate === undefined ? draft.delegate : change.delegate,
-			...projectChoice(draft, change?.project, change?.milestone),
-			cycle: change?.cycle === undefined ? draft.cycle : change.cycle,
-			estimate: change?.estimate === undefined ? draft.estimate : change.estimate,
-			parent:
+			...projectChoice(
+				draft,
+				change?.project,
+				change?.milestone,
 				change?.parent === undefined
 					? draft.parent
 					: (issues.find((issue) => issue.id === change.parent) ?? null),
+			),
+			cycle: change?.cycle === undefined ? draft.cycle : change.cycle,
+			estimate: change?.estimate === undefined ? draft.estimate : change.estimate,
 			picker: closedPicker,
 		},
 	}
@@ -616,7 +633,7 @@ const templateOfDraft = (draft: Writing) => ({
 	status: draft.status,
 	priority: draft.priority,
 	assignee: draft.assignee,
-	project: draft.project,
+	project: draftProject(draft),
 	...(draft.labels.length === 0 ? {} : { labels: draft.labels }),
 	estimate: draft.estimate,
 })
@@ -836,6 +853,7 @@ export const NewIssueDialog = <M>(
 	trigger?: DialogOptions<M, []>["trigger"],
 ) => {
 	const form = draftShown(draft) ? draft : writing()
+	const project = draftProject(form)
 	const saving = draft._tag === "Saving"
 	// what an "@" or "#" in the description offers: Up and Down move, Enter or Tab takes the one lit
 	const at = draft._tag === "Writing" ? draft.naming : noNaming
@@ -973,11 +991,11 @@ export const NewIssueDialog = <M>(
 						priority: form.priority,
 						assignee: form.assignee,
 						delegation: { delegate: form.delegate, bots },
-						project: form.project,
+						project,
 						milestones: {
 							milestone: form.milestone,
 							of: valueOr(reads.milestones, [], (all) =>
-								all.filter((item) => item.project === form.project),
+								all.filter((item) => item.project === project),
 							),
 						},
 						cycles: { cycle: form.cycle, of: valueOr(reads.cycles, [], (all) => all) },

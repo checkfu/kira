@@ -75,7 +75,7 @@ const resolved = (folder: ReadonlyArray<string>, target: string) => {
  * A Markdown link or picture: its mark, its words, and where it leads, brackets in the address too. One
  * with no address is matched as well, with no third group, so that its words are read once.
  */
-const LINK = /(!?)\[([^\]\n]*)(?:\]\(((?:[^()\s]|\([^()\s]*\))+)\))?/gu
+const LINK = /(!?)\[((?:\\[^\n]|[^\]\\\n])*)(?:\]\(((?:[^()\s]|\([^()\s]*\))+)\))?/gu
 
 /** Where a link leads in the export, as a path; undefined for one that leads out of it. */
 const pathOf = (stem: string, target: string) =>

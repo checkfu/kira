@@ -1,3 +1,4 @@
+import { openDoc } from "./DocOpen.ts"
 import { termsWithin } from "./SearchTerms.ts"
 import { Effect, Schema, SchemaTransformation } from "effect"
 import type { Records, RecordType, Row as StoredRow } from "./Records.ts"
@@ -112,18 +113,6 @@ export const choiceColors = (choices: ReadonlyArray<Choice>): ReadonlyArray<Labe
 					: (ordered[place % ordered.length] ?? "gray"))
 		)
 	})
-}
-
-/** A field's choices with the colours picked for some by name, and each other's kept as it looks now. */
-export const withColors = (
-	choices: ReadonlyArray<Choice>,
-	picked: Readonly<Record<string, LabelColor>>,
-): ReadonlyArray<Choice> => {
-	const colors = choiceColors(choices)
-	return choices.map((choice, at) => ({
-		...choice,
-		color: picked[choice.name] ?? colors[at] ?? "gray",
-	}))
 }
 
 /** What a checked checkbox holds; one that isn't checked holds nothing. */
@@ -448,10 +437,31 @@ export const NewField = Schema.Struct({
 })
 export type NewField = typeof NewField.Type
 
-/** One change to a field: its name, its choices, or whether it is retired. */
+const ChoiceColor = Schema.Struct({ choice: Name, color: LabelColor })
+
+/** A color pick names just one choice. A choice removed since the picker opened stays gone. */
+export const coloredField = (
+	field: TableField,
+	{ choice, color }: typeof ChoiceColor.Type,
+): TableField | undefined => {
+	if (!field.choices.some((each) => each.name === choice)) {
+		return undefined
+	}
+	const colors = choiceColors(field.choices)
+	return {
+		...field,
+		choices: field.choices.map((each, at) => ({
+			...each,
+			color: each.name === choice ? color : (colors[at] ?? "gray"),
+		})),
+	}
+}
+
+/** One change to a field: its name, its choices, one color, or whether it is retired. */
 export const FieldChange = Schema.Union([
 	Schema.Struct({ name: Name }),
 	Schema.Struct({ choices: Schema.Array(Choice).check(Schema.isMaxLength(CHOICES_A_FIELD)) }),
+	ChoiceColor,
 	Schema.Struct({ retired: Schema.Boolean }),
 ])
 export type FieldChange = typeof FieldChange.Type
@@ -1098,11 +1108,8 @@ export const makeDataTables = (sql: Sql, records: Records) => {
 					if (readTable(made.id) !== undefined) {
 						throw refusal("IdTaken")
 					}
-					if (
-						made.doc !== undefined &&
-						!any(sql, "SELECT 1 FROM docs WHERE id = ? AND archived = 0", made.doc)
-					) {
-						throw refusal("NotFound", "There is no doc like that to put a table in.")
+					if (made.doc !== undefined) {
+						openDoc(sql, made.doc, "There is no doc like that to put a table in.")
 					}
 					const project = made.doc === undefined ? (made.project ?? null) : null
 					if (project !== null) {
@@ -1302,7 +1309,7 @@ export const makeDataTables = (sql: Sql, records: Records) => {
 				}),
 			),
 
-		/** Renames a field, sets its choices, or retires or restores it. */
+		/** Renames a field, changes its choices or a color, or retires or restores it. */
 		editField: (
 			id: string,
 			fieldId: string,
@@ -1319,7 +1326,19 @@ export const makeDataTables = (sql: Sql, records: Records) => {
 					if (!fields.some((field) => field.id === fieldId)) {
 						throw refusal("NotFound", "There is no field like that in this table.")
 					}
-					return fields.map((field) => (field.id === fieldId ? { ...field, ...change } : field))
+					return fields.map((field) => {
+						if (field.id !== fieldId) {
+							return field
+						}
+						if (!("choice" in change)) {
+							return { ...field, ...change }
+						}
+						const colored = coloredField(field, change)
+						if (colored === undefined) {
+							throw refusal("Changed", `${change.choice} is no longer a choice of ${field.name}.`)
+						}
+						return colored
+					})
 				},
 				actor,
 				key,
@@ -1516,7 +1535,7 @@ export const makeDataTables = (sql: Sql, records: Records) => {
 		 * first, then the newest. Each other one says the cell that matched. A cell whose column is
 		 * retired is not looked in, nor one that keeps an id and not words (UNREAD_KINDS).
 		 */
-		found: (asked: string, take: number): ReadonlyArray<RowFound> => {
+		found: (asked: string, take: number, archived = true): ReadonlyArray<RowFound> => {
 			const words = wordsOf(asked)
 			if (words.length === 0) {
 				return []
@@ -1567,7 +1586,7 @@ export const makeDataTables = (sql: Sql, records: Records) => {
 					r.created_by AS createdBy, r.created_at AS createdAt, r.updated_at AS updatedAt,
 					t.title AS tableTitle, t.fields
 				FROM data_rows AS r JOIN data_tables AS t ON t.id = r.table_id JOIN looked ON looked.id = t.id
-				WHERE NOT EXISTS (
+				WHERE ${archived ? "" : `NOT ${ROW_ARCHIVED} AND`} NOT EXISTS (
 					SELECT 1 FROM asked WHERE NOT EXISTS (
 						SELECT 1 FROM json_each(r.cells) AS cell
 						WHERE instr(${folded("cell.value")}, asked.word) > 0

@@ -1,5 +1,5 @@
 import { Schema } from "effect"
-import { dayStart, isZone } from "./Cron.ts"
+import { fromDayStart, isZone } from "./Cron.ts"
 import { rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
 
@@ -87,13 +87,10 @@ export const dayNumber = (at: number): number => {
 }
 
 /** The moment a record's date is, with the trigger's offset added; undefined in no known zone. */
-const momentOf = (asked: DateAsked, value: number): number | undefined => {
-	if (!isDayField(asked.field)) {
-		return value + asked.offset * MINUTE
-	}
-	const starts = dayStart(asked.timezone ?? "UTC", value)
-	return starts === undefined ? undefined : starts + asked.offset * MINUTE
-}
+const momentOf = (asked: DateAsked, value: number): number | undefined =>
+	isDayField(asked.field)
+		? fromDayStart(asked.timezone ?? "UTC", value, asked.offset)
+		: value + asked.offset * MINUTE
 
 const Dated = Schema.Struct({ id: Schema.String, value: Schema.Int })
 

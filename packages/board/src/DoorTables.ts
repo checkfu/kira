@@ -1,3 +1,4 @@
+import { escapeMarkdown } from "./LinkAddress.ts"
 import { digestOf } from "./TextDigest.ts"
 import { Schema } from "effect"
 import type { Board } from "./Board.ts"
@@ -10,6 +11,7 @@ import type {
 	FieldChange,
 	TableField,
 } from "./DataTables.ts"
+import { tablesNamed } from "./DocLinks.ts"
 import type { DoorFinders } from "./DoorFinders.ts"
 import type {
 	Acts,
@@ -717,6 +719,7 @@ export const makeDoorTables = (board: Board, finders: DoorFinders) => {
 		read,
 		findRow,
 		found,
+		namedIn: (markdown: string) => tablesNamed(markdown, (id) => board.tables.get(id)?.title),
 		summaryOf: (id: string, call: DoorCall) => summaryOf(findTable(id), call),
 
 		create: (given: Given<"TableCreate">, call: DoorCall, key: string): Done => {
@@ -745,7 +748,7 @@ export const makeDoorTables = (board: Board, finders: DoorFinders) => {
 				done: `Made the table ${made.title}${
 					doc === undefined
 						? ""
-						: `. It shows in ${doc.title} once a line there links it: [${made.title}](${call.link(`/table/${made.id}`)})`
+						: `. It shows in ${doc.title} once a line there links it: [${escapeMarkdown(made.title)}](${call.link(`/table/${made.id}`)})`
 				}`,
 				table: made.id,
 			}
