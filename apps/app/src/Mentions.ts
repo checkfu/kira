@@ -16,7 +16,7 @@ const EMAIL_MENTION =
 	/@(agent_[0-9a-f]{32}(?![0-9a-z_])|[^\s@]+@[^\s@]+\.[^\s@,;:!?)\]]*[^\s@,;:!?)\].])/gu
 
 /** "@channel" and "@here" as a channel's message calls them: after a space or an opening mark, and a whole word. */
-const BROADCAST_MENTION = /(?<![^\s([{"'“‘])@(channel|here)(?![\p{L}\p{N}_@.])/giu
+const BROADCAST_MENTION = /(?<![^\s([{"'“‘])@(channel|here)(?![\p{L}\p{N}_@.]|[^\s@,;:]*@)/giu
 
 /** What a channel's message may call to all at once: every member, or those talking there lately. */
 const BROADCASTS: ReadonlyArray<Mentionable> = [

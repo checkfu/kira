@@ -89,12 +89,13 @@ export type MentionSegment =
 			readonly end: number
 	  }
 
-const NAME_CHAR = /[\p{L}\p{N}_@]/u
+const NAME_CHAR = /[\p{L}\p{N}_]/u
+const ADDRESS = /^[^\s@,;:]+@/u
 
 /**
  * The text split into plain runs and "@Name" mentions, in order. A mention starts the text or
- * follows a space or an opening bracket, and doesn't run on into another word or address ("@Ada" is not in
- * "@Adams" or "@Ada@example.com"). Where two names could match ("@Ada" and "@Ada Lovelace"), the longer wins.
+ * follows a space or an opening bracket. A full address stays intact, and the longest
+ * matching name wins ("@Ada Lovelace" over "@Ada").
  */
 export const mentionSegments = (
 	text: string,
@@ -106,7 +107,11 @@ export const mentionSegments = (
 	let i = 0
 	while (i < text.length) {
 		const before = i === 0 ? "" : text.charAt(i - 1)
-		if (text[i] === "@" && (before === "" || /[\s([{"'“‘]/u.test(before))) {
+		if (
+			text[i] === "@" &&
+			(before === "" || /[\s([{"'“‘]/u.test(before)) &&
+			!ADDRESS.test(text.slice(i + 1))
+		) {
 			const actor = byLength.find((a) => {
 				if (!text.startsWith(a.name, i + 1)) {
 					return false

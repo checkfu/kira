@@ -164,6 +164,8 @@ describe("channels", () => {
 		const mentions = (who: string) =>
 			made.channels.list(who).find((each) => each.id === "c1")?.mentions
 		post("m1", "Lunch?", bob(1000))
+		post("contact", "Ask @channel+help@example.com", ada(1050))
+		assert.deepStrictEqual([mentions(BOB), mentions(CAT)], [0, 0])
 		post("m2", "Heads up: @here the build is red", ada(1100))
 		// Bob spoke a moment ago and is counted; Cat has said nothing here, and is not
 		assert.deepStrictEqual([mentions(BOB), mentions(CAT), mentions(ADA)], [1, 0, 0])

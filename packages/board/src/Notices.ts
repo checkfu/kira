@@ -278,7 +278,7 @@ const InboxRow = Schema.Struct({
 	asks: Schema.Int,
 })
 
-const BROADCAST = /(?:^|[\s([{"'“‘])@(channel|here)(?![\p{L}\p{N}_@.])/giu
+const BROADCAST = /(?:^|[\s([{"'“‘])@(channel|here)(?![\p{L}\p{N}_@.]|[^\s@,;:]*@)/giu
 
 /** How long ago someone spoke in a channel for "@here" to still reach them. */
 const HERE_FOR = 86_400_000
@@ -320,6 +320,7 @@ const namesIn = (body: string, members: ReadonlyArray<Member>): ReadonlyArray<Na
 		const name = member.name.toLowerCase()
 		byName.set(name, [...(byName.get(name) ?? []), member])
 	}
+	const addresses = new Set(Array.from(body.matchAll(MENTION), (match) => match.index))
 	const lower = body.toLowerCase()
 	for (const [name, named] of byName) {
 		const [only, ...others] = named
@@ -331,6 +332,7 @@ const namesIn = (body: string, members: ReadonlyArray<Member>): ReadonlyArray<Na
 			const after = body[at + 1 + name.length]
 			if (
 				(before === "" || /[\s([{"'“‘]/u.test(before)) &&
+				!addresses.has(at) &&
 				(after === undefined || !NAME_CHAR.test(after))
 			) {
 				found.push({ at, length: 1 + name.length, email: only.email })
