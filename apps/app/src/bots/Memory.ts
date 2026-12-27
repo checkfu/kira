@@ -2,7 +2,7 @@ import { NOTE_QUERY_MOST } from "@kira/board/BotNotes"
 import type { NoteChange } from "@kira/board/BotNotes"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
-import { UiSchema } from "effect/ui"
+import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import {
 	Asked,
@@ -22,6 +22,7 @@ import {
 	BotNoteHistory,
 	BotNotes,
 	DropBotNote,
+	failureText,
 	SaveBotNote,
 	settledAs,
 	UndoBotNote,
@@ -78,7 +79,8 @@ const MemoryMessage = UiSchema.TaggedEnum({
 	/** a note a teammate's conversation proposed: added to the notes, or dismissed */
 	AnsweredProposal: { id: Schema.String, add: Schema.Boolean },
 	Settled: { reason: Schema.NullOr(Schema.String) },
-	Saved: { draft: Draft, reason: Schema.NullOr(Schema.String) },
+	Saved: { draft: Draft, base: Schema.String },
+	SaveFailed: { draft: Draft, reason: Schema.String },
 })
 
 const styles = stylex.create({
@@ -243,16 +245,36 @@ export const Memory = Html.component({
 				return $.evolve({ asked: BUSY }).run(
 					SaveBotNote.make(
 						$.model.open === "" ? { ...draft, path: draft.path.trim() } : draft,
-					).pipe(settledAs((reason) => MemoryMessage.Saved({ draft, reason }))),
+					).pipe(
+						Command.match({
+							onSuccess: ({ base }) => MemoryMessage.Saved({ draft, base }),
+							onFailure: (failure) =>
+								MemoryMessage.SaveFailed({ draft, reason: failureText(failure) }),
+						}),
+					),
 				)
 			},
-			Saved: ({ draft, reason }) => {
-				if ($.model.draft === null || !sameDraft($.model.draft, draft)) {
+			SaveFailed: ({ draft, reason }) =>
+				$.evolve({
+					asked: $.model.draft !== null && sameDraft($.model.draft, draft) ? ended(reason) : IDLE,
+				}),
+			Saved: ({ draft, base }) => {
+				const current = $.model.draft
+				if (
+					current === null ||
+					current.bot !== draft.bot ||
+					current.path !== draft.path ||
+					current.base !== draft.base
+				) {
 					return $.evolve({ asked: IDLE })
 				}
-				return reason === null
+				return current.text === draft.text
 					? $.evolve({ asked: IDLE, open: null, draft: null })
-					: $.evolve({ asked: ended(reason) })
+					: $.evolve({
+							asked: IDLE,
+							open: draft.path.trim(),
+							draft: { ...current, path: draft.path.trim(), base },
+						})
 			},
 			ClickedDrop: () => {
 				const open = $.model.open
