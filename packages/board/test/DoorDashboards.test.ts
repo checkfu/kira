@@ -4,7 +4,7 @@ import { actorOf } from "../src/Bots.ts"
 import { makeBoard } from "../src/Board.ts"
 import { answering, makeDoor } from "../src/Door.ts"
 import { CHART_ROWS_MOST } from "../src/DoorDashboards.ts"
-import { LakeView } from "../src/Questions.ts"
+import { LakeView, questionOf } from "../src/Questions.ts"
 import type { Question, QuestionAsked } from "../src/Questions.ts"
 import { person } from "../src/Values.ts"
 import { memory } from "./sqlite.ts"
@@ -66,6 +66,54 @@ const setUp = () => {
 }
 
 describe("dashboards at the door", () => {
+	it("counts an issue under its current milestone after moves, deletion and undo", () => {
+		const { board, door, call } = setUp()
+		const ada = (at: number) => person(ADA, at)
+		board.projects.create({ id: "launch", title: "Launch" }, ada(6), "launch")
+		board.projects.create({ id: "web", title: "Web" }, ada(7), "web")
+		board.milestones.create({ id: "m1", project: "launch", name: "Alpha" }, ada(8), "m1")
+		const issue = board.issues.file(
+			{ id: "ship", title: "Ship", priority: "urgent", project: "launch", milestone: "m1" },
+			ada(9),
+			"ship",
+		)
+		const question = {
+			view: "lake_issues",
+			filters: [{ column: "priority", op: "eq", value: "urgent" }],
+			group: "milestone",
+		} satisfies QuestionAsked
+		board.dashboards.create(
+			{
+				id: "progress",
+				title: "Launch",
+				charts: [{ title: "Urgent", question: questionOf(question) }],
+			},
+			ada(10),
+			"progress",
+		)
+		const check = (label: string | null) => {
+			assert.strictEqual(
+				door.get({ issue: String(issue.number) }, call).issue?.milestone,
+				label === null ? null : "Alpha",
+			)
+			const rows = [{ label, value: 1 }]
+			assert.deepStrictEqual(door.get({ question }, call).question?.rows, rows)
+			assert.deepStrictEqual(
+				door.get({ dashboard: "progress" }, call).dashboard?.charts[0]?.rows,
+				rows,
+			)
+		}
+		check("m1")
+		board.issues.edit("ship", "project", "launch", "web", ada(11), "move")
+		check(null)
+		board.undo(board.lastLine(), ada(12), "undo-move")
+		check("m1")
+		board.milestones.edit("m1", "archived", false, true, ada(13), "remove")
+		check(null)
+		board.undo(board.lastLine(), ada(14), "undo-remove")
+		check("m1")
+	})
+
 	it("counts weeks on the same side of midnight as the reader's dashboard", () => {
 		const { board, door, call } = setUp()
 		const offset = -300

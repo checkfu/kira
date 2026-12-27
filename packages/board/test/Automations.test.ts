@@ -2227,6 +2227,46 @@ const urgentQueue = (made: ReturnType<typeof board>, backlog?: "work" | "only_ne
 }
 
 describe("a queue", () => {
+	it("starts work only on issues still in one of the queue's milestones", () => {
+		const made = board()
+		made.projects.create({ id: "launch", title: "Launch" }, ada(4), "launch")
+		made.projects.create({ id: "web", title: "Web" }, ada(4), "web")
+		for (const id of ["alpha", "beta"]) {
+			made.milestones.create({ id, project: "launch", name: id }, ada(5), id)
+		}
+		for (const id of ["removed", "moved", "current"]) {
+			made.issues.file(
+				{ id, title: id, project: "launch", milestone: id === "removed" ? "alpha" : "beta" },
+				ada(6),
+				id,
+			)
+		}
+		made.milestones.edit("alpha", "archived", false, true, ada(7), "remove")
+		made.issues.edit("moved", "project", "launch", "web", ada(8), "move")
+		const saved = made.automations.saveDraft(
+			"a1",
+			0,
+			{
+				...morning,
+				trigger: {
+					kind: "queue",
+					view: "lake_issues",
+					filters: [{ column: "milestone", op: "in", value: ["alpha", "beta"] }],
+					on: ["issue"],
+				},
+			},
+			ada(9),
+			"d1",
+		)
+		assert.strictEqual(made.automations.queueMatching("a1", 1, 10), 1)
+		made.automations.turnOn("a1", 1, saved.digest, {}, ada(11), "on")
+		made.automations.tendQueues(12)
+		assert.deepStrictEqual(
+			made.automations.runs("a1").map((run) => run.triggerKey),
+			["queue:current"],
+		)
+	})
+
 	it("counts and starts only issues due in the last day in UTC", () => {
 		const made = board()
 		const midnight = Date.UTC(2026, 0, 15)

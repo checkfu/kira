@@ -4588,4 +4588,23 @@ INSERT INTO side_costs (session, purpose, micros, unpriced, at)
 DROP TABLE side_costs_daily;
 CREATE INDEX side_costs_session ON side_costs (session, at);
 `,
+	// Keep the stored milestone for undo, but count it only while it belongs to this issue's project.
+	`
+DROP VIEW lake_issues;
+CREATE VIEW lake_issues AS
+	SELECT id, status, priority, assignee, project,
+		(SELECT milestones.id FROM milestones WHERE milestones.id = issues.milestone
+			AND milestones.archived = 0 AND milestones.project IS issues.project) AS milestone,
+		(SELECT cycles.id FROM cycles WHERE cycles.id = issues.cycle AND cycles.archived = 0) AS cycle,
+		estimate, created_at, updated_at,
+		unixepoch(substr(due, 1, 4) || '-' || substr(due, 5, 2) || '-' || substr(due, 7, 2)) * 1000 AS due,
+		CASE WHEN status = 'done' THEN (
+			SELECT line.at FROM changes AS line
+			WHERE line.type = 'issue' AND line.record = issues.id AND line.door != 'import'
+				AND ((line.field = 'status' AND line.now = '"done"')
+					OR (line.field = 'created' AND json_extract(line.now, '$.status') = 'done'))
+			ORDER BY line.seq DESC LIMIT 1
+		) END AS finished_at
+	FROM issues WHERE archived = 0;
+`,
 ]
