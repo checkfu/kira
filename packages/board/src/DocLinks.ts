@@ -16,8 +16,8 @@ const PATH_TARGET = /\]\((\/(?!\/)[^)\s]*)(\))?/gu
 /** Where a link's target begins that is a table of this app: its id is what comes next. */
 const TABLE_TARGET = /\]\(\/table\/(?=[^)\s?#/])/gu
 
-/** A line that opens or closes a fenced code block, by its run of ``` or ~~~. */
-const FENCE = /^ {0,3}(`{3,}|~{3,})/u
+const FENCE = /^ {0,3}(`{3,}(?=[^`]*$)|~{3,})/u
+const FENCE_END = /^ {0,3}(`{3,}|~{3,})\s*$/u
 
 /**
  * The inline code spans of words, as where each begins and ends: a run of backticks, and the same run
@@ -58,16 +58,17 @@ const outsideCode = (markdown: string, change: (words: string) => string): strin
 		}
 	}
 	for (const line of markdown.split("\n")) {
-		const marker = FENCE.exec(line)?.[1]
-		if (fence === null && marker !== undefined) {
-			flush()
-			fence = marker
-			out.push(line)
-		} else if (fence !== null) {
-			// the block ends at a run of the same character, at least as long
-			if (marker !== undefined && marker[0] === fence[0] && marker.length >= fence.length) {
+		if (fence !== null) {
+			if (FENCE_END.exec(line)?.[1]?.startsWith(fence)) {
 				fence = null
 			}
+			out.push(line)
+			continue
+		}
+		const marker = FENCE.exec(line)?.[1]
+		if (marker !== undefined) {
+			flush()
+			fence = marker
 			out.push(line)
 		} else {
 			prose.push(line)
