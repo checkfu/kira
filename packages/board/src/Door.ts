@@ -235,6 +235,13 @@ export const makeDoor = (board: Board, hosted = false) => {
 				const id = command === "MessagePin" ? message.trim() : message
 				return { id, where: { message: id } }
 			}
+			// Each field has its own key. The original names may be gone or reused on retry.
+			case "CycleEdit":
+				return { id: digestOf(decode(Acts.CycleEdit.input, input).cycle) }
+			case "MilestoneEdit": {
+				const { project, milestone } = decode(Acts.MilestoneEdit.input, input)
+				return { id: digestOf(JSON.stringify([project, milestone])) }
+			}
 			case "IssueRename":
 			case "IssueDescribe":
 			case "IssueSetStatus":
