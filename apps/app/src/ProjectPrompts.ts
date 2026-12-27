@@ -22,12 +22,12 @@ import { stillOpen } from "./StillOpen.ts"
 // message when "/" finds it there. With none it is one small button. They are all one field of the
 // project, so adding, changing or removing one is a line of its history, and is undone like any.
 
-/** What is being written: nothing, a new prompt, or one of those kept, by the name it has. */
+/** What is being written: nothing, a new prompt, or one as it was when opened. */
 const Writing = Schema.Union([
 	Schema.TaggedStruct("Nothing", {}),
 	Schema.TaggedStruct("Writing", {
-		/** the name of the one being changed; null for a new one */
-		over: Schema.NullOr(Schema.String),
+		/** the one being changed; null for a new one */
+		over: Schema.NullOr(SavedPrompt),
 		name: Schema.String,
 		text: Schema.String,
 		saving: Schema.Boolean,
@@ -132,7 +132,7 @@ export const ProjectPrompts = Html.component({
 				return prompt === undefined
 					? $.model
 					: $.evolve({
-							writing: { _tag: "Writing", over: name, ...prompt, saving: false },
+							writing: { _tag: "Writing", over: prompt, ...prompt, saving: false },
 							error: null,
 						})
 			},
@@ -153,7 +153,17 @@ export const ProjectPrompts = Html.component({
 				if (writing._tag === "Nothing" || writing.saving || held._tag === "Unreadable") {
 					return $.model
 				}
-				const others = prompts.filter((each) => each.name !== writing.over)
+				const { over } = writing
+				if (
+					over !== null &&
+					!prompts.some((each) => each.name === over.name && each.text === over.text)
+				) {
+					return $.evolve({
+						error:
+							"This saved prompt changed or was removed. Copy your edits before canceling and reopening the form.",
+					})
+				}
+				const others = prompts.filter((each) => each.name !== over?.name)
 				const wrong = wrongWith(writing, others)
 				return wrong === null
 					? $.evolve({ writing: { ...writing, saving: true }, error: null }).run(
@@ -212,24 +222,28 @@ export const ProjectPrompts = Html.component({
 								h.span.attrs({ title: prompt.text, ...sx(styles.text) }).children(prompt.text),
 								!archived &&
 									Button(h, { size: "sm", emphasis: "ghost" })
+										.disabled(writing._tag === "Writing")
 										.attr("aria-label", `Edit ${prompt.name}`)
 										.on("click", PromptsMessage.ClickedEdit({ name: prompt.name }))
 										.children("Edit"),
 								!archived &&
 									Button(h, { size: "sm", emphasis: "ghost" })
+										.disabled(writing._tag === "Writing")
 										.attr("aria-label", `Remove ${prompt.name}`)
 										.on("click", PromptsMessage.ClickedRemove({ name: prompt.name }))
 										.children("Remove"),
 							),
 					),
 				),
-			writing._tag === "Writing" &&
+			!archived &&
+				writing._tag === "Writing" &&
 				h.form
 					.attrs(sx(styles.form))
 					.on("submit", PromptsMessage.Submitted(), { preventDefault: true })
 					.children(
 						Input(h, { size: "sm" })
 							.attrs({
+								disabled: writing.saving ? "" : undefined,
 								"aria-label": "Prompt's name",
 								placeholder: "Name",
 								maxlength: String(PROMPT_NAME_MOST),
@@ -238,6 +252,7 @@ export const ProjectPrompts = Html.component({
 							.on("input", ({ value }) => PromptsMessage.TypedName({ name: value })),
 						Textarea(h)
 							.attrs({
+								disabled: writing.saving ? "" : undefined,
 								"aria-label": "Prompt's text",
 								placeholder: "What to tell the agent",
 								rows: "4",
@@ -252,6 +267,7 @@ export const ProjectPrompts = Html.component({
 									.disabled(writing.saving)
 									.children("Save"),
 								Button(h, { size: "sm", emphasis: "ghost" })
+									.disabled(writing.saving)
 									.on("click", PromptsMessage.ClickedCancel())
 									.children("Cancel"),
 							),
