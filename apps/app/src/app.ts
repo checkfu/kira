@@ -712,7 +712,7 @@ export const app = createApp({
 					? BotHome(h, {
 							fallback: arriving(h, LoadingShape.Bot()),
 							key: AppRoute.printPath(route),
-							props: { id: route.params.id },
+							props: { id: route.params.id, write: route.search.write === "1" },
 						})
 					: NoSuchPage(h, { key: "no-such-bot", props: { what: "bot" } })
 			case "BotGroup":
@@ -743,7 +743,12 @@ export const app = createApp({
 				return BotChatPage(h, {
 					fallback: arriving(h, LoadingShape.Bot()),
 					key: AppRoute.printPath(route),
-					props: { id: route.params.id, reply: route.search.reply, turn: route.search.turn },
+					props: {
+						id: route.params.id,
+						reply: route.search.reply,
+						turn: route.search.turn,
+						write: route.search.write === "1",
+					},
 				})
 			case "BotsChanges":
 				return BotsPage(h, {

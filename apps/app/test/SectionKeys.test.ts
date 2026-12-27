@@ -282,7 +282,7 @@ describe("Bots' keys", () => {
 					yield* page.expect(option("Stop the bot")).toBeAbsent()
 					yield* page.click(option("Write to the bot"))
 				}
-				assert.strictEqual(url(), `/bots/chats/${OWLS}`)
+				assert.strictEqual(url(), `/bots/chats/${OWLS}?write=1`)
 			}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		},
 	)
