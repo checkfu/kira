@@ -373,6 +373,67 @@ describe("code sessions", () => {
 		refused("BadInput", () => code.start({ ...NEW, id: "s2", title: " " }, ada(), "k4"))
 	})
 
+	describe("a session asked for in a thread", () => {
+		const asked = () => {
+			const made = board()
+			made.channels.create({ id: "c", title: "general" }, ada(), "c")
+			for (const id of ["first", "other"]) {
+				made.messages.post({ id, homeType: "channel", home: "c", body: "Fix login" }, ada(), id)
+			}
+			return made
+		}
+
+		it("cannot take its replacement's seat through restore or undo", () => {
+			const made = asked()
+			const { code } = made
+			code.start(NEW, claude, "k1", "first")
+			code.edit("s1", "archived", false, true, ada(21), "archive")
+			const archive = made.lastLine()
+			const next = code.start({ ...NEW, id: "s2" }, claude, "k2", "first")
+			assert.strictEqual(next.id, "s2")
+			const line = made.lastLine()
+			refused("IdTaken", () => code.edit("s1", "archived", true, false, ada(22), "restore"))
+			refused("IdTaken", () => made.undo(archive, ada(23), "undo"))
+			assert.strictEqual(made.lastLine(), line)
+			assert.isTrue(code.get("s1")?.archived)
+			assert.deepStrictEqual(
+				code.onMachine(MINI.id).map((session) => session.id),
+				["s2"],
+			)
+			assert.strictEqual(code.seated(claude, "first")?.id, "s2")
+
+			code.start({ ...NEW, id: "s3" }, claude, "k3", "other")
+			code.edit("s2", "archived", false, true, ada(24), "away")
+			code.edit("s1", "archived", true, false, ada(25), "restore")
+			assert.strictEqual(code.seated(claude, "first")?.id, "s1")
+			assert.strictEqual(code.seated(claude, "other")?.id, "s3")
+		})
+
+		it("can be restored alongside its replacement once ended", () => {
+			const { code } = asked()
+			code.start(NEW, claude, "k1", "first")
+			code.placed("s1", "t7", ada(21), "placed")
+			code.told("s1", "ended", ada(22), 22)
+			code.edit("s1", "archived", false, true, ada(23), "archive")
+			code.start({ ...NEW, id: "s2" }, claude, "k2", "first")
+			assert.isFalse(code.edit("s1", "archived", true, false, ada(24), "restore").archived)
+			assert.strictEqual(code.seated(claude, "first")?.id, "s2")
+		})
+
+		it("cannot take its replacement's seat by retrying a failed start", () => {
+			const { code } = asked()
+			code.host({ id: "h1", title: "Fix", prompt: "Fix login" }, claude, "k1", "first")
+			code.fail("h1", "unreachable", ada(21), "failed")
+			code.start(NEW, claude, "k2", "first")
+			refused("IdTaken", () => code.retry("h1", ada(22), "retry"))
+			assert.strictEqual(code.get("h1")?.life._tag, "NotStarted")
+			assert.deepStrictEqual(code.unstarted(10), [])
+			code.edit("s1", "archived", false, true, ada(23), "away")
+			assert.strictEqual(code.retry("h1", ada(24), "retry").life._tag, "Starting")
+			assert.strictEqual(code.seated(claude, "first")?.id, "h1")
+		})
+	})
+
 	it("keeps where it starts from, a branch or a pull request of its project, and starts from the base branch otherwise", () => {
 		const made = board()
 		const { code, projects, pullRequests } = made

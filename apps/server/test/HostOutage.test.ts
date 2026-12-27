@@ -1,4 +1,5 @@
 import { makeBoard } from "@kira/board/Board"
+import { actorOf } from "@kira/board/Bots"
 import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
 import { Effect, Layer } from "effect"
@@ -194,6 +195,28 @@ describe("a start the service took after kira stopped waiting", () => {
 			yield* TestClock.setTime(START)
 			yield* passes(LATE_AFTER + MINUTE)
 			assert.deepStrictEqual(ended, ["run_late"])
+		}),
+	)
+
+	it.effect("is ended if a replacement took the thread while the host was away", () =>
+		Effect.gen(function* () {
+			const { state, ended, host } = late({ code_a: "run_late" })
+			const { board, passes } = yield* workspace(host, () => Effect.succeed(true))
+			const ada = person(ADA, START)
+			const bot = actorOf(ADA, `agent_${"a".repeat(32)}`, "mcp", START)
+			board.channels.create({ id: "c", title: "general" }, ada, "c")
+			board.messages.post({ id: "m", homeType: "channel", home: "c", body: "Build it" }, ada, "m")
+			const start = { title: "Go", prompt: "Build it" }
+			board.code.host({ ...start, id: "code_a" }, bot, "first", "m")
+			board.code.fail("code_a", "unreachable", ada, "fail")
+			board.code.host({ ...start, id: "code_b" }, bot, "next", "m")
+			board.code.attach("code_b", "run_next", ada, "attach")
+			state.up = true
+			yield* TestClock.setTime(START)
+			yield* passes(LATE_AFTER + MINUTE)
+			assert.deepStrictEqual(ended, ["run_late"])
+			assert.strictEqual(board.code.get("code_a")?.life._tag, "NotStarted")
+			assert.strictEqual(board.code.seated(bot, "m")?.id, "code_b")
 		}),
 	)
 

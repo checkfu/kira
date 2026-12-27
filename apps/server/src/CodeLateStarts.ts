@@ -1,4 +1,5 @@
 import type { Board as TheBoard } from "@kira/board/Board"
+import { asking } from "@kira/board/Refused"
 import { person } from "@kira/board/Values"
 import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
@@ -21,7 +22,7 @@ const LATE_A_RING = 5
  * session says the host could not be reached, so nothing here would count its deadline or its
  * spending, or let its person stop it. The host is asked once it answers, by the session's id,
  * which every start carries: a run found is kept as the session's own, and one whose session was
- * put away meanwhile is ended. None is started here: only its person tries again.
+ * put away or replaced meanwhile is ended. None is started here: only its person tries again.
  *
  * Which were asked about is kept in memory: after a restart each is asked about once more.
  */
@@ -76,24 +77,34 @@ const lateStartsOf = (
 					const run = found.value
 					// its person may have tried again, or put it away, while the host was asked
 					const current = board.code.get(session.id)
-					if (
-						run !== null &&
-						(current === undefined || current.archived || !board.people.works(current.owner))
-					) {
+					let mustEnd =
+						current === undefined || current.archived || !board.people.works(current.owner)
+					if (run !== null && !mustEnd && current?.life._tag === "NotStarted") {
+						const actor = person(session.owner, now)
+						const attached = yield* asking(() =>
+							board.code.attach(session.id, run, actor, `run:${run}:late`),
+						).pipe(
+							// Another session took this thread while the host was away.
+							Effect.catch((error) =>
+								error.tag === "IdTaken" ? Effect.succeed(null) : Effect.die(error),
+							),
+						)
+						mustEnd = attached === null
+						if (!mustEnd) {
+							stand(board, session.id, "working", now)
+							changed = true
+						}
+					}
+					if (run !== null && mustEnd) {
 						const ended = yield* checkfu
 							.end(run)
 							.pipe(
 								Effect.as(true),
-								recovering("code: a run of an archived session could not be ended", false, "Warn"),
+								recovering("code: could not end a displaced late run", false, "Warn"),
 							)
 						if (!ended) {
 							continue
 						}
-					} else if (run !== null && current?.life._tag === "NotStarted") {
-						const actor = person(session.owner, now)
-						board.code.attach(session.id, run, actor, `run:${run}:late`)
-						stand(board, session.id, "working", now)
-						changed = true
 					}
 					asked.add(name)
 					answered += 1

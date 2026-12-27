@@ -158,6 +158,10 @@ export const WAITS_TO_START =
 /** A run on the host that has not ended, whose deadline the clock checks with the host. */
 export const RUNS_ON_THE_HOST = `bot IS NULL AND machine IS NULL AND checkfu IS NOT NULL AND state IS NOT 'ended'`
 
+/** Which sessions hold the seat of the bot, person and thread that asked for them. */
+export const HOLDS_SEAT =
+	"bot IS NULL AND archived = 0 AND state IS NOT 'ended' AND failure IS NULL AND start_failed IS NULL"
+
 /** When such a run is due, in SQL: since its row last moved, by how it stands. */
 export const DUE_SQL = `updated_at + CASE state WHEN 'waiting' THEN ${DEADLINES.waiting.after} WHEN 'idle' THEN ${DEADLINES.idle.after} ELSE COALESCE((SELECT session_hours FROM projects WHERE projects.id = code_sessions.project), 1) * ${HOUR} END`
 
@@ -275,8 +279,27 @@ export const codeSessionType = (sql: Sql): RecordType => ({
 			throw refusal("BadInput", "A session is looked over once it has ended.")
 		}
 	},
-	// a title somebody chose, or put back, stays: no model names the session after that
-	follow: (before, field) => {
+	follow: (before, field, to) => {
+		// Restore, undo and clearing a failed start can all return a session to its seat.
+		// Check the resulting row while the whole change can still roll back.
+		if (
+			((field === "archived" && to === false) || (field === "failure" && to === null)) &&
+			before["thread"] !== null &&
+			any(
+				sql,
+				`SELECT 1 FROM code_sessions WHERE ${HOLDS_SEAT} AND id <> ?1
+					AND (thread, asked_by, owner) = (
+						SELECT thread, asked_by, owner FROM code_sessions WHERE id = ?1 AND ${HOLDS_SEAT}
+					)`,
+				before["id"] ?? null,
+			)
+		) {
+			throw refusal(
+				"IdTaken",
+				"Another coding session is working on this thread. End or archive it before bringing this one back.",
+			)
+		}
+		// a title somebody chose, or put back, stays: no model names the session after that
 		if (field === "title") {
 			sql.run("UPDATE code_sessions SET title_by = 'person' WHERE id = ?", before["id"] ?? null)
 		}
