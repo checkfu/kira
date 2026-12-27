@@ -1,3 +1,4 @@
+import type { Inbox } from "@kira/board/Notices"
 import { Option, Schema, Stream } from "effect"
 import { Command, Component, Subscription, UiSchema } from "effect/ui"
 import { Html, HtmlSubscription } from "effect/ui/html"
@@ -14,24 +15,11 @@ import { stillOpen } from "./StillOpen.ts"
 export const CodeSessionSeenMessage = UiSchema.TaggedEnum({
 	Shown: { visible: Schema.Boolean },
 	/** this session's notice is unread, with the page showing */
-	Told: { notice: Schema.Int },
+	Told: { notice: Schema.Int, cause: Schema.optional(Schema.Int) },
 })
 
 /** The reader's unread notice of this session, if they have one: only its own person has any. */
-export const unreadOf = (
-	inbox:
-		| {
-				readonly entries: ReadonlyArray<{
-					readonly id: number
-					readonly subjectType: string
-					readonly subject: string
-					readonly state: string
-					readonly at: number
-				}>
-		  }
-		| undefined,
-	session: string,
-) =>
+const unreadOf = (inbox: Inbox | undefined, session: string) =>
 	inbox?.entries.find(
 		(entry) =>
 			entry.subjectType === "code_session" && entry.subject === session && entry.state === "unread",
@@ -49,9 +37,9 @@ export const CodeSessionSeen = Html.component({
 	update: ($, message) =>
 		CodeSessionSeenMessage.match(message, {
 			Shown: ({ visible }) => $.evolve({ visible }),
-			Told: ({ notice }) =>
+			Told: ({ notice, cause }) =>
 				$.set($.model).run(
-					MarkNotice.make({ id: notice, state: "read" }).pipe(
+					MarkNotice.make({ id: notice, state: "read", seen: cause }).pipe(
 						Command.match({
 							// one that could not be read stays unread: the inbox still says it
 							onSuccess: () => Component.noop,
@@ -68,13 +56,13 @@ export const CodeSessionSeen = Html.component({
 			HtmlSubscription.onVisibility((visible: boolean) =>
 				CodeSessionSeenMessage.Shown({ visible }),
 			),
-			// each time it tells them anew: its notice and when, so a second rest is read as the first was
+			// Watch the cause too. A notice can change twice in the same millisecond.
 			unread !== undefined &&
 				Subscription.make(
 					"session-notice",
-					[unread.id, unread.at],
-					(deps: ReadonlyArray<unknown>) =>
-						Stream.make(CodeSessionSeenMessage.Told({ notice: Number(deps[0]) })),
+					[unread.id, unread.at, unread.cause ?? null],
+					([notice, , cause]) =>
+						Stream.make(CodeSessionSeenMessage.Told({ notice, cause: cause ?? undefined })),
 				),
 		]
 	},

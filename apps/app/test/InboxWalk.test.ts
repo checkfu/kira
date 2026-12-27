@@ -90,6 +90,31 @@ describe("j and k with a notice open", () => {
 		assert.match(seen.up, new RegExp(`/inbox/notice/${id("c1")}#message-m1$`, "u"))
 	})
 
+	it.each(["click", "j", "Done"])(
+		"keeps a notice dismissed on another device when opened by %s",
+		async (action) => {
+			const { board, layer } = seeded()
+			const notices = board.notices.inbox(BEA).entries
+			const open = notices.find((entry) => entry.subject === "c1")
+			const next = notices.find((entry) => entry.subject === "c2")
+			assert.isDefined(next)
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(TheInbox(String(open?.id)), {})
+				yield* TestHost.settle
+				board.notices.mark(next.id, "done", person(BEA, 9))
+				if (action === "click") {
+					yield* page.click(HtmlLocator.role("link", { name: /Launch checklist/u }))
+				} else if (action === "Done") {
+					yield* page.click(HtmlLocator.role("button", { name: "Done: Sign-in page" }))
+				} else {
+					yield* page.press("j")
+				}
+				yield* TestHost.settle
+				assert.isFalse(board.notices.inbox(BEA).entries.some((entry) => entry.id === next.id))
+			}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+		},
+	)
+
 	it("with none open, only move the cursor", async () => {
 		const { layer } = seeded()
 		const url = await Effect.gen(function* () {
