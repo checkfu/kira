@@ -57,6 +57,8 @@ export type Unset =
 export interface PickerRow<K extends string> {
 	readonly key: K
 	readonly field: Property
+	/** An inherited value can be read even where other fields can be changed. */
+	readonly readOnly?: boolean
 	/** the option the trigger shows; "" for none */
 	readonly value: string
 	/** for a field that holds several: the ones it holds. Each pick then adds or takes one away. */
@@ -341,9 +343,14 @@ export const PropertyPickers = <K extends string, M>(
 	const isSet = (row: PickerRow<K>) => row.set ?? row.value !== ""
 	// what "Add" offers: the properties that wait behind it and aren't set yet
 	const unset =
-		options.add === undefined ? [] : rows.filter((row) => row.addLabel !== undefined && !isSet(row))
+		options.add === undefined
+			? []
+			: rows.filter((row) => !row.readOnly && row.addLabel !== undefined && !isSet(row))
 	const adding = options.add !== undefined && state?.key === options.add
-	const picking = state === null || adding ? undefined : rows.find((row) => row.key === state.key)
+	const picking =
+		state === null || adding
+			? undefined
+			: rows.find((row) => row.key === state.key && !row.readOnly)
 	const items: ReadonlyArray<ChoicePickerItem> = adding
 		? unset
 				.map((row) => ({ value: row.key as string, label: row.addLabel ?? row.field.label }))
@@ -469,7 +476,7 @@ export const PropertyPickers = <K extends string, M>(
 					look === "chips" ? styles.chip : styles.row,
 					look === "rows" && pills.length > 0 && styles.pillRow,
 				]
-				if (reads) {
+				if (reads || row.readOnly) {
 					// read, not changed: the same look, as a fact among the others
 					return h.div
 						.key(row.key)

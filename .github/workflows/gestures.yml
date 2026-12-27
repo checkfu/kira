@@ -13,6 +13,12 @@ on:
       - "apps/app/src/design/**"
       - "apps/app/test/gestures/**"
       - "tools/gestures.ts"
+      - "tools/DesignSpeed.ts"
+      - "apps/app/scenes/large.ts"
+      - "packages/board/src/Canvas*"
+      - "packages/board/src/Design*"
+      - "packages/board/src/Instances.ts"
+      - ".github/workflows/gestures.yml"
 
 concurrency:
   group: gestures-${{ github.ref }}
@@ -43,6 +49,8 @@ jobs:
             exit 1
           fi
         shell: bash
+      - name: Check the 8,000-layer canvas and single-edit counts
+        run: bun run look design-large-8000 --do tools/DesignSpeed.ts
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:

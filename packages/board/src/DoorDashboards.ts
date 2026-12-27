@@ -57,14 +57,14 @@ export const makeDoorDashboards = (board: Board) => {
 				.slice(0, DASHBOARDS_FOUND)
 				.map((dashboard) => hitOf(dashboard, call)),
 
-		inFull: (name: string, call: DoorCall): DashboardInFull => {
+		inFull: (name: string, call: DoorCall, offset = 0): DashboardInFull => {
 			const dashboard = named(name)
 			return {
 				...hitOf(dashboard, call),
 				description: dashboard.description,
 				...(dashboard.archived ? { archived: true } : {}),
 				charts: board.dashboards
-					.answered(dashboard, call.actor.at)
+					.answered(dashboard, call.actor.at, offset)
 					.map(({ title, question, answers, failed }) => ({
 						title,
 						question,
@@ -75,9 +75,9 @@ export const makeDoorDashboards = (board: Board) => {
 			}
 		},
 
-		ask: (asked: QuestionAsked, call: DoorCall): QuestionAnswered => {
+		ask: (asked: QuestionAsked, call: DoorCall, offset = 0): QuestionAnswered => {
 			const question = questionOf(asked)
-			const rows = board.ask(question, call.actor.at).map(rowOf)
+			const rows = board.ask(question, call.actor.at, offset).map(rowOf)
 			return { rows, ...(rows.length === question.limit ? { full: true as const } : {}) }
 		},
 	}

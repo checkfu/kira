@@ -4,7 +4,7 @@ import { Effect, Schema, Stream } from "effect"
 import { Component, Mount } from "effect/ui"
 import { VirtualList, VirtualListScrollTarget } from "effect/ui/kit"
 import type { View } from "effect/ui"
-import type { Html } from "effect/ui/html"
+import { Html, HtmlCommand } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Checkbox } from "../ui/uicontext/components/Checkbox.ts"
 import { FrameIcon } from "../ui/uicontext/components/AppFrame.ts"
@@ -27,11 +27,38 @@ import type { Layer } from "./StageTypes.ts"
 // The design page's side: its pages, the layers of the page shown as a tree, and the versions
 // kept. It draws what it is given and says what was asked of it; the page decides what happens.
 
-/** A field that appears to be typed in takes the caret, with what it holds selected. */
+const selectName = (node: HTMLInputElement) => {
+	node.focus({ preventScroll: true })
+	node.select()
+}
+
 export const FocusName = Mount.make("DesignPage.FocusName", {}, (node: HTMLInputElement) =>
-	Effect.sync(() => {
-		node.focus({ preventScroll: true })
-		node.select()
+	Effect.sync(() => selectName(node)).pipe(Effect.as(Component.noop)),
+)
+
+const LayerName = Html.ref("DesignPage.layerName", "input")
+export const focusLayerName = () => [
+	HtmlCommand.focus(LayerName, () => Component.noop),
+	HtmlCommand.select(LayerName, () => Component.noop),
+]
+
+// A collapsing sidebar still has a width. Wait for the shell to reopen it before taking focus.
+const RevealLayerName = Mount.make("DesignPage.RevealLayerName", {}, (node: HTMLInputElement) =>
+	Effect.callback<void>((resume) => {
+		const show = node
+			.closest("[data-shell-frame]")
+			?.querySelector<HTMLButtonElement>('[data-shell-sidebar][aria-expanded="false"]')
+		if (show === undefined || show === null) {
+			resume(Effect.void)
+			return Effect.void
+		}
+		const opened = new MutationObserver(() => {
+			opened.disconnect()
+			resume(Effect.sync(() => selectName(node)))
+		})
+		opened.observe(show, { attributes: true, attributeFilter: ["aria-expanded"] })
+		show.click()
+		return Effect.sync(() => opened.disconnect())
 	}).pipe(Effect.as(Component.noop)),
 )
 
@@ -76,6 +103,10 @@ const shownRows = (
 	return rows
 }
 
+export const matchesLayer = (layer: Layer, beside: ReadonlyArray<Layer>, words: string) =>
+	labelOf(layer, beside).toLowerCase().includes(words) ||
+	(layer.kind === "text" && layer.content.toLowerCase().includes(words))
+
 /**
  * The layers of the page with `text` in their names or, of a text, in its words, as a list: the
  * front layer first in each frame, a frame before what is in it, folded frames searched too.
@@ -90,10 +121,7 @@ export const foundLayers = (
 	return words === ""
 		? []
 		: shownRows(tops, inside, new Set()).flatMap(({ layer }) =>
-				labelOf(layer, layer.parent === null ? tops : inside(layer.parent))
-					.toLowerCase()
-					.includes(words) ||
-				(layer.kind === "text" && layer.content.toLowerCase().includes(words))
+				matchesLayer(layer, layer.parent === null ? tops : inside(layer.parent), words)
 					? [layer]
 					: [],
 			)
@@ -494,7 +522,8 @@ export const SidePanel = <M, R = never, T = never>(
 								// the name it starts with, not its live value: each key typed draws the panel
 								// again, and a live value would put the old name back over the typing
 								.attrs({ "aria-label": "Layer name", maxlength: "200", value: layer.name })
-								.onMount(FocusName())
+								.ref(LayerName)
+								.onMount(RevealLayerName())
 								.on("change", ({ value }) => to.renamed(layer.id, value))
 								.on("keydown", ({ key }) => (key === "Escape" ? to.renaming(null) : to.idle()))
 						: h.button

@@ -191,6 +191,7 @@ export type DoorLookup = {
 	readonly dashboard?: string | undefined
 	/** What to count, as a dashboard's chart asks it. */
 	readonly question?: QuestionAsked | undefined
+	readonly offset?: number | undefined
 	readonly picture?: PictureAsked | undefined
 	readonly read?: DesignAsked | undefined
 } & RowsWanted
@@ -356,33 +357,30 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 	const messagesWith = (words: string, reader: string): ReadonlyArray<MessageHit> => {
 		const nameOf = namer()
 		// an agent's search is as it was: messages on a record that stands
-		return board.messages
-			.find(words, 50, reader)
-			.filter((message) => !message.homeArchived)
-			.map((message) => {
-				const direct = message.homeType === "channel" ? board.channels.get(message.home) : undefined
-				const person = nameOf(message.author)
-				const via = message.by === message.author ? undefined : board.botName(message.by)
-				return {
-					in:
-						direct?.direct === true
-							? `a direct conversation with ${
-									direct.members
-										.filter((each) => each !== reader)
-										.map(nameOf)
-										.join(", ") || "nobody else"
-								}`
-							: message.homeType === "channel"
-								? `# ${message.homeTitle}`
-								: message.homeNumber === null
-									? message.homeTitle
-									: keyOf(message.homeNumber),
-					id: message.id,
-					by: via === undefined ? person : `${person} via ${via}`,
-					said: message.body.length > 300 ? `${message.body.slice(0, 299)}…` : message.body,
-					at: new Date(message.createdAt).toISOString(),
-				}
-			})
+		return board.messages.find(words, 50, reader, undefined, "active").map((message) => {
+			const direct = message.homeType === "channel" ? board.channels.get(message.home) : undefined
+			const person = nameOf(message.author)
+			const via = message.by === message.author ? undefined : board.botName(message.by)
+			return {
+				in:
+					direct?.direct === true
+						? `a direct conversation with ${
+								direct.members
+									.filter((each) => each !== reader)
+									.map(nameOf)
+									.join(", ") || "nobody else"
+							}`
+						: message.homeType === "channel"
+							? `# ${message.homeTitle}`
+							: message.homeNumber === null
+								? message.homeTitle
+								: keyOf(message.homeNumber),
+				id: message.id,
+				by: via === undefined ? person : `${person} via ${via}`,
+				said: message.body.length > 300 ? `${message.body.slice(0, 299)}…` : message.body,
+				at: new Date(message.createdAt).toISOString(),
+			}
+		})
 	}
 	/** A record's newest messages, oldest first, named as activity names people. */
 	/** Whether a text field a list shows of a record was written from outside. */
@@ -1202,10 +1200,10 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 			}
 		}
 		if (given.dashboard !== undefined) {
-			return { dashboard: dashboards.inFull(given.dashboard, call) }
+			return { dashboard: dashboards.inFull(given.dashboard, call, given.offset) }
 		}
 		if (given.question !== undefined) {
-			return { question: dashboards.ask(given.question, call) }
+			return { question: dashboards.ask(given.question, call, given.offset) }
 		}
 		if (given.run !== undefined) {
 			return { run: runs.inFull(given.run, call, steps) }

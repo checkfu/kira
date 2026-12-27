@@ -1,9 +1,10 @@
 import { person } from "@kira/board/Values"
-import { Effect, Schema } from "effect"
+import { Deferred, Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
+import { EditField } from "../src/kira/Tables.ts"
 import { NowProvider } from "../src/Now.ts"
 import { RowPage } from "../src/RowPage.ts"
 import { TablePage } from "../src/TablePage.ts"
@@ -126,6 +127,87 @@ describe("a choice's colour", () => {
 			])
 			yield* page.click(button("Done"))
 			yield* page.expect(pill("purple", "On it")).toHaveCount(2)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("keeps choices and other colors changed while the color menu was open", async () => {
+		const { board, layer } = launch()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, { shows: "grid" })
+			yield* page.click(button("State column menu"))
+			yield* page.click(button("Choice colors"))
+			yield* page.click(button(/Color of On it/u))
+			const choices = [
+				{ name: "On it", group: "doing", color: "yellow" },
+				{ name: "Blocked", group: "todo", color: "orange" },
+				{ name: "Shipped", group: "done", color: "indigo" },
+				{ name: "constructor", group: "todo", color: "red" },
+			] as const
+			board.tables.editField("t1", "f_state", { choices }, bea(7), "other")
+			board.tables.setCells("r1", { f_state: "On it" }, { f_state: "Blocked" }, bea(8), "blocked")
+			yield* page.click(HtmlLocator.role("menuitemradio", { name: "Purple" }))
+			yield* TestHost.settle
+			assert.deepStrictEqual(board.tables.get("t1")?.fields[1]?.choices, [
+				{ ...choices[0], color: "purple" },
+				choices[1],
+				choices[2],
+				choices[3],
+			])
+			yield* page.expect(button(/Color of Blocked/u)).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("keeps rapid picks in order while the first write is delayed", async () => {
+		const { board, layer } = launch()
+		const first = Deferred.makeUnsafe<void>()
+		const delayed = EditField.toLayer(
+			Effect.succeed(({ table, field, change }) =>
+				Effect.gen(function* () {
+					if ("choice" in change) {
+						if (change.color === "purple") {
+							yield* Deferred.await(first)
+						}
+						board.tables.editField(table, field, change, bea(7), change.color)
+					}
+				}),
+			),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, { shows: "grid" })
+			yield* page.click(button("State column menu"))
+			yield* page.click(button("Choice colors"))
+			for (const [choice, color] of [
+				[/Color of On it/u, "Purple"],
+				[/Color of Shipped/u, "Red"],
+				[/Color of On it/u, "Blue"],
+			] as const) {
+				yield* page.click(button(choice))
+				yield* page.click(HtmlLocator.role("menuitemradio", { name: color }))
+			}
+			yield* Deferred.succeed(first, undefined)
+			yield* TestHost.settle
+			assert.deepStrictEqual(
+				board.tables.get("t1")?.fields[1]?.choices.map((choice) => choice.color),
+				["gray", "blue", "red"],
+			)
+		}).pipe(Effect.scoped, Effect.provide([layer, delayed]), Effect.runPromise)
+	})
+
+	it("refuses a color for a choice removed while the menu was open", async () => {
+		const { board, layer } = launch()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, { shows: "grid" })
+			yield* page.click(button("State column menu"))
+			yield* page.click(button("Choice colors"))
+			yield* page.click(button(/Color of Shipped/u))
+			const choices = [{ name: "On it", group: "doing" }] as const
+			board.tables.editField("t1", "f_state", { choices }, bea(7), "other")
+			const before = board.lastLine()
+			yield* page.click(HtmlLocator.role("menuitemradio", { name: "Purple" }))
+			yield* TestHost.settle
+			assert.deepStrictEqual(board.tables.get("t1")?.fields[1]?.choices, choices)
+			assert.strictEqual(board.lastLine(), before)
+			yield* page.expect(Locator.text("Shipped is no longer a choice of State.")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 

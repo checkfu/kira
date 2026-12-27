@@ -110,7 +110,7 @@ const styles = stylex.create({
  * A save from `seen` is refused by the board when the charts have changed since.
  */
 const Place = Schema.Union([
-	Schema.TaggedStruct("New", {}),
+	Schema.TaggedStruct("New", { example: Schema.Int }),
 	Schema.TaggedStruct("At", { index: Schema.Int, seen: Schema.String }),
 ])
 
@@ -305,7 +305,7 @@ export const DashboardPage = Html.component({
 			ClickedAdd: () => {
 				const start = EXAMPLES[0]
 				const fresh: Editing = {
-					place: { _tag: "New" },
+					place: { _tag: "New", example: 0 },
 					title: start?.title ?? "Chart",
 					question: start?.question ?? blankQuestion(),
 					answers: null,
@@ -330,10 +330,14 @@ export const DashboardPage = Html.component({
 			},
 			ClickedRemove: ({ index }) => setCharts((charts) => charts.filter((_, at) => at !== index)),
 			PickedExample: ({ value }) => {
-				const example = EXAMPLES[Number(value)]
-				return editing === null || example === undefined
+				const index = Number(value)
+				const example = EXAMPLES[index]
+				return editing?.place._tag !== "New" || example === undefined
 					? $.model
-					: asking({ ...editing, title: example.title }, example.question)
+					: asking(
+							{ ...editing, place: { _tag: "New", example: index }, title: example.title },
+							example.question,
+						)
 			},
 			TypedChartTitle: ({ title }) =>
 				editing === null ? $.model : $.evolve({ editing: { ...editing, title } }),
@@ -497,6 +501,7 @@ export const DashboardPage = Html.component({
 				)
 		const editing = model.editing
 		const question = editing?.question
+		const start = editing?.place._tag === "New" ? editing.place.example : null
 		const saving = editing?.save._tag === "Saving"
 		const settings = h.fieldset
 			.attrs({ "aria-label": "Chart settings", ...sx(styles.editor) })
@@ -513,7 +518,7 @@ export const DashboardPage = Html.component({
 				question === undefined || editing === null
 					? null
 					: settings.children(
-							editing.place._tag === "New" &&
+							start !== null &&
 								FormField(h, { id: "chart-example", label: "Start from" }, (attrs) =>
 									Select(h, { size: "sm" })
 										.attrs(attrs)
@@ -527,7 +532,7 @@ export const DashboardPage = Html.component({
 															.key(String(at))
 															.attrs({
 																value: String(at),
-																selected: example.title === editing.title ? "" : undefined,
+																selected: at === start ? "" : undefined,
 															})
 															.children(example.title),
 											),

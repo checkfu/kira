@@ -5,7 +5,7 @@ import { zoomAt, stepZoom } from "../ui/uicontext/components/canvas/Camera.ts"
 import { isLocked, alsoOf, nudged } from "./DesignPageRead.ts"
 import { commentingAt, placeLeft } from "./CommentTool.ts"
 import { askedBy, lookedOn } from "./NumberZoom.ts"
-import { ungrouped, allBeside, byPlace } from "./Layers.ts"
+import { ungrouped, allBeside, besideOf, byPlace } from "./Layers.ts"
 import { keptPlaces } from "./Flex.ts"
 import { arranged } from "./Stage.ts"
 import { Side } from "./Side.ts"
@@ -17,7 +17,9 @@ import { clips } from "./InspectorLayout.ts"
 import { lockedOn } from "./Unlock.ts"
 import { lookSwapped } from "./Drawing.ts"
 import { resizedBy } from "./Resize.ts"
-import { allFolded, openedTo } from "./Folds.ts"
+import { allFolded } from "./Folds.ts"
+import { INSIDE } from "./SideLevel.ts"
+import { focusLayerName, matchesLayer } from "./SidePanel.ts"
 import { others, within, outside, beside, nextFrame } from "./Walk.ts"
 import { aheadAfter } from "./WordsAhead.ts"
 import { afterStep, redoLine, waited } from "./Steps.ts"
@@ -112,6 +114,7 @@ export const cameraUpdates = {
 			pickedSizes,
 			folds,
 			fold,
+			revealRow,
 			pickAll,
 			openText,
 			showPage,
@@ -390,14 +393,23 @@ export const cameraUpdates = {
 			}
 			case "foldAll":
 				return fold(allFolded(folds, layers))
-			case "rename":
-				return selected === undefined || isLocked($)
-					? $.model
-					: fold(openedTo(folds, layers, selected.id)).evolve({
-							renaming: selected.id,
-							// its name is typed over in the list
-							panels: "shown",
-						})
+			case "rename": {
+				if (selected === undefined || isLocked($)) {
+					return $.model
+				}
+				const find = $.model.find ?? ""
+				const words = find.trim().toLowerCase()
+				return revealRow(selected.id)
+					.evolve({
+						renaming: selected.id,
+						panels: "shown",
+						level: INSIDE,
+						sideTab: "design",
+						find:
+							words === "" || matchesLayer(selected, besideOf(layers, selected), words) ? find : "",
+					})
+					.run(...focusLayerName())
+			}
 			case "showDesign":
 				return $.evolve({ sideTab: "design" })
 			case "showTheme":
