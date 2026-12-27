@@ -8,6 +8,7 @@ import * as Stream from "effect/Stream"
 
 export interface ZipEntry<E> {
 	readonly path: string
+	readonly comment?: string
 	/** when it was last changed */
 	readonly at: number
 	readonly bytes: Stream.Stream<Uint8Array, E>
@@ -108,10 +109,11 @@ export const zipped = <E, E2, R>(
 			written += bytes.length
 			return bytes
 		}
-		const entryOf = ({ path, at, bytes }: ZipEntry<E>) =>
+		const entryOf = ({ path, at, bytes, comment }: ZipEntry<E>) =>
 			Stream.suspend(() => {
 				const start = written
 				const name = encoder.encode(path)
+				const note = encoder.encode(comment)
 				const { time, day } = stampOf(at)
 				let sum = MOST_32
 				let size = 0
@@ -139,10 +141,18 @@ export const zipped = <E, E2, R>(
 								joined(
 									packed([0x02_01_4b_50, 4], [far ? 45 : 20, 2], [far ? 45 : 20, 2], [FLAGS, 2]),
 									packed([0, 2], [time, 2], [day, 2], [crc, 4], [size, 4], [size, 4]),
-									packed([name.length, 2], [far ? 12 : 0, 2], [0, 2], [0, 2], [0, 2], [0, 4]),
+									packed(
+										[name.length, 2],
+										[far ? 12 : 0, 2],
+										[note.length, 2],
+										[0, 2],
+										[0, 2],
+										[0, 4],
+									),
 									packed([far ? MOST_32 : start, 4]),
 									name,
 									far ? packed([1, 2], [8, 2], [start, 8]) : new Uint8Array(),
+									note,
 								),
 							)
 							return send(packed([0x08_07_4b_50, 4], [crc, 4], [size, 4], [size, 4]))
