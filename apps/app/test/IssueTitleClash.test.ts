@@ -1,5 +1,7 @@
+import { refusal } from "@kira/board/Refused"
+import type { Refused } from "@kira/board/Refused"
 import { person } from "@kira/board/Values"
-import { Effect, Schema } from "effect"
+import { Deferred, Effect, Schema } from "effect"
 import { TestClock } from "effect/testing"
 import { Router } from "effect/ui"
 import { Html } from "effect/ui/html"
@@ -7,6 +9,7 @@ import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { IssuePage, TITLE_NOT_SAVED, titleWas, typedOver } from "../src/IssuePage.ts"
+import { EditIssue } from "../src/Kira.ts"
 import { LiveIssues } from "../src/LiveIssues.ts"
 import { NowProvider } from "../src/Now.ts"
 import { AppRoute } from "../src/routes.ts"
@@ -90,6 +93,43 @@ const titlesOf = (board: ReturnType<typeof filed>["board"]) =>
 		.map((line) => [line.now, line.by])
 
 describe("an issue's title two people write", () => {
+	it.each(["Unavailable", "Archived"] as const)(
+		"keeps later typing when an earlier save comes back %s",
+		async (tag) => {
+			const { board, layer } = filed()
+			const pending = Deferred.makeUnsafe<never, Refused>()
+			const delayed = EditIssue.toLayer(
+				Effect.succeed(({ id, field, was, to }) =>
+					to === "First draft"
+						? Deferred.await(pending)
+						: Effect.sync(() => board.issues.edit(id, field, was, to, person(BEA, 30), "next")),
+				),
+			)
+			await Effect.gen(function* () {
+				const page = yield* opened
+				yield* page.type(title, "First draft")
+				yield* page.change(title, "First draft")
+				yield* page.type(title, "Later typing")
+				yield* Deferred.fail(pending, refusal(tag))
+				yield* TestHost.settle
+				yield* page.expect(Locator.text("You wrote: “First draft”")).toExist()
+				if (tag === "Archived") {
+					yield* page.expect(Locator.text("You wrote: “Later typing”")).toExist()
+					yield* page.expect(HtmlLocator.role("button", { name: "Copy" })).toHaveCount(2)
+					yield* page.expect(title).toHaveValue("Fix the login")
+				} else {
+					yield* page.expect(title).toHaveValue("Later typing")
+					yield* page.change(title, "Later typing")
+					assert.strictEqual(board.issues.byNumber(1)?.title, "Later typing")
+				}
+			}).pipe(
+				Effect.scoped,
+				Effect.provide([layer, sampleFilePicker(), TestClock.layer(), delayed]),
+				Effect.runPromise,
+			)
+		},
+	)
+
 	it("keeps the first one's when the second leaves the field after the page re-read it", async () => {
 		const { board, layer, pulse } = filed()
 		await Effect.gen(function* () {
