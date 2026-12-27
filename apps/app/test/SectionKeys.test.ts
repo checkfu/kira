@@ -65,13 +65,19 @@ const pageAt = (at: At) =>
 								props: {
 									acts: {
 										section: at.section,
-										open: at.section === "Code" ? at.session !== null : at.chat !== null,
+										open:
+											at.section === "Code"
+												? at.session !== null
+												: at.chat !== null || at.bot !== null,
 									},
 								},
 							}),
 							at.section === "Code"
 								? CodeKeys(h, { key: "keys", props: { session: at.session } })
-								: BotKeys(h, { key: "keys", props: { bot: at.bot, chat: at.chat } }),
+								: BotKeys(h, {
+										key: "keys",
+										props: { bot: at.bot, chat: at.chat, home: at.bot !== null },
+									}),
 						),
 					}),
 			}),
@@ -245,6 +251,23 @@ const botsAt = (chat: string | null) => {
 }
 
 describe("Bots' keys", () => {
+	it.each(["M", "Search"])(
+		"opens the bot’s existing conversation to write from %s",
+		async (from) => {
+			const { at, layer } = botsAt(null)
+			await Effect.gen(function* () {
+				const { page, url } = yield* opened({ ...at, bot: OWL })
+				if (from === "M") {
+					yield* page.press("m")
+				} else {
+					yield* page.press("k", { meta: true })
+					yield* page.click(option("Write to the bot"))
+				}
+				assert.strictEqual(url(), `/bots/chats/${OWLS}`)
+			}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		},
+	)
+
 	it("Command and a number opens the bot at that place, while typing too; U the one that needs you", async () => {
 		const { at, layer } = botsAt(null)
 		await Effect.gen(function* () {

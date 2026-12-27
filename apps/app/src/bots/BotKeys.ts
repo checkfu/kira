@@ -7,6 +7,7 @@ import { AppCommand } from "../AppCommand.ts"
 import { nextWanted } from "../CodeKeys.ts"
 import { BotChatsMine, HostedBots, HostedBotsShared } from "../Kira.ts"
 import { BOT_ACTS, BOT_NUMBERS, BotAct, onPageActAsked } from "../PageActs.ts"
+import { lookingOf, lookingSource } from "../Looking.ts"
 import { AppRoute } from "../routes.ts"
 import { ownPresses } from "../ui/uicontext/components/OwnKeys.ts"
 import { pageKeys } from "../ui/uicontext/components/PageKeys.ts"
@@ -52,10 +53,12 @@ export const BotKeys = Html.component({
 	props: Schema.Struct({
 		/** the bot whose own page is open, if one is */
 		bot: Schema.NullOr(Schema.String),
+		home: Schema.Boolean,
 		/** the open conversation, if one is */
 		chat: Schema.NullOr(Schema.String),
 	}),
 	message: BotKeysMessage,
+	reads: { looking: lookingSource },
 	queries: {
 		preferences: ownKeysQuery,
 		bots: { query: HostedBots, args: () => ({}) },
@@ -110,8 +113,22 @@ export const BotKeys = Html.component({
 					const bot = nextWanted(listed, open, (each) => each.tone !== "plain")
 					return bot === undefined ? says("No bot needs you.") : opens(bot)
 				}
-				case "write":
-					return open === null ? $.model : $.run(Command.asNoop(FocusComposer.make({})))
+				case "write": {
+					if (open === null || lookingOf($)) {
+						return $.model
+					}
+					if ($.props.bot !== null) {
+						const bot = listed.find((each) => each.id === open)
+						if (bot === undefined) {
+							return $.model
+						}
+						const to = botRoute(bot)
+						if (!$.props.home || to._tag === "BotChat") {
+							return $.run(Router.push(AppRoute, to).pipe(Command.asNoop))
+						}
+					}
+					return $.run(Command.asNoop(FocusComposer.make({})))
+				}
 				case "stop": {
 					const chat = chats.find((each) => each.id === $.props.chat)
 					const status = chat === undefined ? undefined : sessionStanding(chat)?.status

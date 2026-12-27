@@ -1013,7 +1013,11 @@ export const app = createApp({
 			// Code's keys and Bots', each on its own section's pages
 			section === "code" &&
 				CodeKeys(h, { key: "code-keys", props: { session: sessionOpen(route) } }),
-			section === "bots" && BotKeys(h, { key: "bot-keys", props: botOpen(route) }),
+			section === "bots" &&
+				BotKeys(h, {
+					key: "bot-keys",
+					props: { ...botOpen(route), home: route._tag === "HostedBot" },
+				}),
 			// a phone's bar: the sections it has no room for, Settings and the account
 			RailMore(h, { key: "more", props: { current: section } }),
 			LiveIssues(h, { key: "live-issues" }),
