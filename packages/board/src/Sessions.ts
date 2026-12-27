@@ -413,12 +413,11 @@ export const makeUndoGroups = (sql: Sql, records: Records, putsBack: PutsBack) =
 	}
 	const apply = (group: UndoGroup, actor: Actor, key: string): GroupPreview => {
 		const lines = standing(group, actor)
-		const run = undoLines(
-			putsBack,
-			lines,
-			"import" in group ? { ...actor, door: "import" } : actor,
-			key,
-		)
+		// Restoring an import brings back messages written by other people, just as taking it back does.
+		const importing =
+			"import" in group ||
+			("undo" in group && lines.every((line) => line.by === actor.by && line.door === "import"))
+		const run = undoLines(putsBack, lines, importing ? { ...actor, door: "import" } : actor, key)
 		const revision = digestOf(JSON.stringify([actor.by, normalized(group), lines, run]))
 		return { reviewed: { group, revision }, run }
 	}
