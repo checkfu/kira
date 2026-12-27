@@ -3,6 +3,7 @@ import * as DateTime from "effect/DateTime"
 import * as Effect from "effect/Effect"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Stream from "effect/Stream"
+import { ATTACHMENT } from "./ExportNames.ts"
 import { memberCalling } from "./Callers.ts"
 import type { CopyBucket } from "./FileCopies.ts"
 import { takeOut } from "./TakeOut.ts"
@@ -40,7 +41,7 @@ export const takeOutRoute = <E>(board: Board, bucket: Pick<CopyBucket<E>, "get">
 									missing.push(each.path)
 									return Stream.empty
 								}
-								return Stream.succeed({ ...each, bytes: found.body })
+								return Stream.succeed({ ...each, comment: ATTACHMENT, bytes: found.body })
 							}),
 						),
 			),

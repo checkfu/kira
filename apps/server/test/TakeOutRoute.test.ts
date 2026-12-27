@@ -199,6 +199,38 @@ describe("the docs taken out", () => {
 		}),
 	)
 
+	it.effect(
+		"keeps Markdown and CSV attachments as files even alongside documents named Files",
+		() =>
+			Effect.gen(function* () {
+				const made = workspace()
+				const notes = made.upload("notes", "notes.md", "# Notes", ADA)
+				const sheet = made.upload("sheet", "rows.csv", "Name\nOne", ADA)
+				doc(made, "d", "Downloads", `[Notes](/api/files/${notes}) [Rows](/api/files/${sheet})`)
+				doc(made, "files", "Files", "Separate page")
+				doc(made, "child", "Child", "Still a page", "files")
+				for (const id of [notes, sheet]) {
+					made.board.files.attach(id, "doc", "d", at(ADA, 4), `k-${id}`)
+				}
+				const { bytes, read } = yield* made.files(ADA, "docs")
+				assert.strictEqual(read.get("Files/notes.md"), "# Notes")
+				assert.strictEqual(read.get("Files/rows.csv"), "Name\nOne")
+				const upload = uploadOf(bytes)
+				const items = (yield* everyPage(workspaceSource(upload.held)("up"), "documents")).flat()
+				assert.lengthOf(upload.carried, 2)
+				const pages = yield* Schema.decodeUnknownEffect(Schema.Array(TrackerDocument))(items)
+				assert.sameMembers(
+					pages.map((page) => page.title),
+					["Downloads", "Files", "Child"],
+				)
+				assert.strictEqual(pages.find((page) => page.title === "Files")?.content, "Separate page")
+				assert.strictEqual(
+					pages.find((page) => page.title === "Downloads")?.content,
+					`[Notes](/api/files/${upload.carried[0]}) [Rows](/api/files/${upload.carried[1]})`,
+				)
+			}),
+	)
+
 	it.effect("have the files they name beside them, and say which could not be found", () =>
 		Effect.gen(function* () {
 			const made = workspace()
