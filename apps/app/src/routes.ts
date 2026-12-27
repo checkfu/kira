@@ -277,7 +277,16 @@ export const AppRoute = Route.union(
 	// with the search its route declares, as every redirect to a route with one gives (KIR-1254)
 	Route.redirect("/views", () => ({ _tag: "Dashboards", search: {} })),
 	// the list of issues is the first page: the address a person would guess goes to it
-	Route.redirect("/issues", () => ({ _tag: "Issues", search: {} })),
+	Route.redirect("/issues", (_, search) => ({
+		_tag: "Issues",
+		search: Object.fromEntries(
+			Object.entries(search).filter(([key, value]) =>
+				key === "view"
+					? LAYOUTS_IN_ADDRESS.some((layout) => layout === value)
+					: Object.hasOwn(ListSearch, key) && typeof value === "string",
+			),
+		),
+	})),
 	// links from when bots were called agents: each goes to the same page under /bots
 	Route.redirect("/agents", () => ({ _tag: "Bots" })),
 	// pages gone from Bots: the rest have another home, or the conversation list is the way in

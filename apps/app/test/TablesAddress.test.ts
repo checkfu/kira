@@ -18,6 +18,21 @@ describe("the address a person would guess for tables", () => {
 		assert.isTrue(found?.redirected)
 	})
 
+	it.each([
+		"view=board&cycle=spring&status=todo&title=fix%20it",
+		"status=done&view=bad&other=unused",
+		"status=done&cycle=spring&cycle=fall",
+	])("keeps the same valid filters as the list for /issues?%s", (query) => {
+		const alias = Option.getOrThrow(AppRoute.resolve(`/issues?${query}`))
+		const direct = Option.getOrThrow(AppRoute.resolve(`/?${query}`))
+		assert.isTrue(alias.redirected)
+		assert.strictEqual(AppRoute.print(alias.route), AppRoute.print(direct.route))
+		if (alias.route._tag !== "Issues" || direct.route._tag !== "Issues") {
+			assert.fail("Expected the issue list")
+		}
+		assert.deepStrictEqual(alias.route.search, direct.route.search)
+	})
+
 	// SEEN in a walk (KIR-1254): /views went to /dashboards and drew nothing. Its redirect gave the
 	// Dashboards route no search once the route had one (KIR-1152), so it was a value no page reads.
 	// Each old address lands on a route that is the same as opening the address it prints.
