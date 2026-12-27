@@ -25,13 +25,14 @@ export const FILTER_OPS = [
 	"lastDays",
 	"before",
 	"from",
+	"after",
 ] as const
 export type FilterOp = (typeof FILTER_OPS)[number]
 
 export const FormFilter = Schema.Struct({
 	column: Schema.String,
 	op: Schema.Literals(FILTER_OPS),
-	/** as typed: several with commas between for oneOf, days for lastDays, a day for before and from */
+	/** as typed: several with commas between for oneOf, days for lastDays, a date for a boundary */
 	value: Schema.String,
 })
 export type FormFilter = typeof FormFilter.Type
@@ -88,6 +89,7 @@ const OP_WORDS: Readonly<Record<FilterOp, string>> = {
 	lastDays: "is in the last",
 	before: "is before",
 	from: "is on or after",
+	after: "is after the start of",
 }
 
 const isTime = (view: RecordView, column: string): boolean => timesIn(view).includes(column)
@@ -157,8 +159,12 @@ const formFilter = (view: RecordView, filter: Filter): FormFilter | null => {
 		if (op === "since") {
 			return value > 0 ? as("lastDays", String(value)) : null
 		}
+		// The board compares milliseconds strictly. An inclusive day starts just after the previous millisecond.
+		if (op === "gt" && value >= -1 && (value + 1) % DAY === 0) {
+			return as("from", new Date(value + 1).toISOString().slice(0, 10))
+		}
 		return (op === "lt" || op === "gt") && value >= 0 && value % DAY === 0
-			? as(op === "lt" ? "before" : "from", new Date(value).toISOString().slice(0, 10))
+			? as(op === "lt" ? "before" : "after", new Date(value).toISOString().slice(0, 10))
 			: null
 	}
 	if (value === null) {
@@ -212,11 +218,12 @@ const writeFilter = ({ column, op, value }: FormFilter): Filter | { readonly why
 				: { why: `Say how many days its ${name} may be ago.` }
 		}
 		case "before":
+		case "after":
 		case "from": {
 			const at = dayStart(value)
 			return at === undefined
 				? { why: `Pick a day for its ${name}.` }
-				: { column, op: op === "before" ? "lt" : "gt", value: at }
+				: { column, op: op === "before" ? "lt" : "gt", value: op === "from" ? at - 1 : at }
 		}
 	}
 }
@@ -254,6 +261,7 @@ const withOp = (filter: FormFilter, op: FilterOp): FormFilter => {
 		case "lastDays":
 			return { ...filter, op, value: "7" }
 		case "before":
+		case "after":
 		case "from":
 			return { ...filter, op, value: dayStart(filter.value) === undefined ? "" : filter.value }
 	}
@@ -353,6 +361,7 @@ const filterWords = (filter: FormFilter, names: QueueNames): string => {
 		case "lastDays":
 			return `${start} ${value} ${value === "1" ? "day" : "days"}`
 		case "before":
+		case "after":
 		case "from":
 			return `${start} ${value} (UTC)`
 	}
