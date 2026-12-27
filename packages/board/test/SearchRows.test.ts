@@ -36,6 +36,38 @@ const seeded = () => {
 }
 
 describe("a search", () => {
+	it("shows literal numbering and all matching tags in cell previews", () => {
+		const board = seeded()
+		board.tables.addField(
+			"t1",
+			{
+				id: "tags",
+				name: "Tags",
+				kind: "multi",
+				choices: [{ name: "Finance" }, { name: "Outreach" }],
+			},
+			person(ADA, 11),
+			"k-tags",
+		)
+		board.tables.addRow(
+			{
+				id: "r4",
+				table: "t1",
+				cells: { f_name: "Delivery", f_note: "4783. Pine Street", tags: "Finance\nOutreach" },
+			},
+			person(ADA, 12),
+			"k-r4",
+		)
+		assert.deepStrictEqual(board.search("4783", 5, ADA).rows[0]?.cell, {
+			column: "Note",
+			line: "4783. Pine Street",
+		})
+		assert.deepStrictEqual(board.search("Finance Outreach", 5, ADA).rows[0]?.cell, {
+			column: "Tags",
+			line: "Finance, Outreach",
+		})
+	})
+
 	it("finds accented names and words from another alphabet in a second cell across case", () => {
 		const board = seeded()
 		board.tables.addRow(

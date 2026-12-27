@@ -29,14 +29,18 @@ const keptTo = (line: string, words: ReadonlyArray<string>): string => {
  * The line of a doc's text a search shows under its title: the first that holds each word asked,
  * else the first that holds any of them. None when no line does (the title was what matched).
  */
-export const lineHolding = (text: string, asked: string): string | undefined => {
+export const lineHolding = (
+	text: string,
+	asked: string,
+	format: "markdown" | "plain" = "markdown",
+): string | undefined => {
 	const words = wordsOf(asked)
 	if (words.length === 0) {
 		return undefined
 	}
 	const lines = text
 		.split("\n")
-		.map(readAs)
+		.map((line) => (format === "markdown" ? readAs(line) : line.trim()))
 		.filter((line) => line !== "")
 	const holds = (line: string, every: boolean) => {
 		const held = line.toLowerCase()

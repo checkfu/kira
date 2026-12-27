@@ -1598,7 +1598,7 @@ export const makeDataTables = (sql: Sql, records: Records) => {
 						UNREAD_KINDS.includes(field.kind) ||
 						(typeof value !== "string" && typeof value !== "number")
 							? undefined
-							: lineHolding(String(value), missing)
+							: lineHolding(cellSaid(value, field.kind), missing, "plain")
 					return line === undefined ? [] : [{ column: field.name, line }]
 				})
 				return {
