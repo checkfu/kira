@@ -155,6 +155,28 @@ describe("the docs taken out", () => {
 			}),
 	)
 
+	it.effect("keeps escaped brackets in links to a table through download and reimport", () =>
+		Effect.gen(function* () {
+			const made = workspace()
+			const label = String.raw`[Q1 \] actuals USD]`
+			doc(made, "index", "Index", `${label}(/table/actuals)`)
+			made.board.tables.create({ id: "actuals", title: "Q1 ] actuals USD" }, at(ADA, 5), "table")
+			const { bytes } = yield* made.files(ADA, "everything")
+			const items = (yield* everyPage(
+				workspaceSource(uploadOf(bytes).held)("up"),
+				"documents",
+			)).flat()
+			const table = items
+				.filter(Schema.is(TrackerTable))
+				.find((item) => item.title === "Q1 ] actuals USD")
+			assert.isDefined(table)
+			assert.strictEqual(
+				items.filter(Schema.is(TrackerDocument)).find((item) => item.title === "Index")?.content,
+				`${label}(/table/workspace:${table?.id})`,
+			)
+		}),
+	)
+
 	it.effect("keeps a link to a heading through download and reimport", () =>
 		Effect.gen(function* () {
 			const made = workspace()
