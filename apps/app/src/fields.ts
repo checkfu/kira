@@ -473,6 +473,21 @@ export const delegateField = (
 	}
 }
 
+/** An archived label can still be picked for removal after its name has been reused. */
+export const labelChoices = (labels: ReadonlyArray<Label>) => {
+	const names = Map.groupBy(labels, (label) => label.name.toLowerCase())
+	const suffixes = new Map<string, string>()
+	for (const group of names.values()) {
+		if (group.length > 1) {
+			const archived = group.filter((label) => label.archived)
+			for (const [index, label] of archived.entries()) {
+				suffixes.set(label.id, archived.length === 1 ? " (archived)" : ` (archived ${index + 1})`)
+			}
+		}
+	}
+	return labels.map((label) => ({ label, name: label.name + (suffixes.get(label.id) ?? "") }))
+}
+
 /**
  * The labels field: the workspace's labels, each a dot of its colour and its name. With `makes`, a
  * name typed into the picker that no label has becomes a new one. One archived still shows where
@@ -490,9 +505,9 @@ export const labelsField = (
 	empty: "No labels",
 	emptyAs: "blank",
 	...(makes ? { create: "New label" } : {}),
-	options: labels.map((label) => ({
+	options: labelChoices(labels).map(({ label, name }) => ({
 		value: label.id,
-		label: label.name,
+		label: name,
 		tone: label.color,
 		...(!label.archived ? {} : archived === "hidden" ? { offered: false } : { hint: "Archived" }),
 	})),

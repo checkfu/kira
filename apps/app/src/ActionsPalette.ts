@@ -22,7 +22,7 @@ import { EDITS_AT_ONCE } from "@kira/board/Api"
 import { isMember } from "./Members.ts"
 import type { Issue, IssueChange, Person } from "./Issue.ts"
 import { PRIORITIES, priorityLabel, STATUSES, statusLabel } from "./Issue.ts"
-import { delegateField, issueFields, personGlyph, issueKeyFor } from "./fields.ts"
+import { delegateField, issueFields, labelChoices, personGlyph, issueKeyFor } from "./fields.ts"
 import type { Project } from "./Project.ts"
 import { projectRing } from "./Project.ts"
 import { plural } from "./Plural.ts"
@@ -68,7 +68,7 @@ export interface PaletteEntry {
 		| { readonly step: Exclude<PaletteStep, "commands"> }
 		| { readonly change: IssueChange }
 		/** puts the label on every issue, or takes it off every one when all have it */
-		| { readonly label: string }
+		| { readonly label: string; readonly removeOnly?: boolean }
 		/** the one issue's link, key or git branch name, to the clipboard */
 		| { readonly copy: IssueCopy }
 		/** true archives, false restores */
@@ -79,8 +79,9 @@ export interface PaletteEntry {
 export const labelsAfter = (
 	issues: ReadonlyArray<{ readonly labels: ReadonlyArray<string> }>,
 	label: string,
+	removeOnly = false,
 ) => {
-	const off = issues.every((issue) => issue.labels.includes(label))
+	const off = removeOnly || issues.every((issue) => issue.labels.includes(label))
 	return (labels: ReadonlyArray<string>) =>
 		off ? labels.filter((l) => l !== label) : labels.includes(label) ? labels : [...labels, label]
 }
@@ -202,21 +203,23 @@ export const paletteEntries = (
 		}
 		// live labels, and an archived one an issue still has, so it can be taken off
 		case "labels":
-			return labels.flatMap((label): ReadonlyArray<PaletteEntry> =>
-				label.archived && !selected.some((issue) => issue.labels.includes(label.id))
-					? []
-					: [
-							{
-								id: label.id,
-								label: label.name,
-								glyph: { _tag: "Swatch", color: choice[label.color] },
-								key: undefined,
-								checked:
-									selected.length > 0 && selected.every((issue) => issue.labels.includes(label.id)),
-								does: { label: label.id },
-							},
-						],
-			)
+			return labelChoices(labels).flatMap(({ label, name }): ReadonlyArray<PaletteEntry> => {
+				const held = selected.filter((issue) => issue.labels.includes(label.id)).length
+				if (label.archived && held === 0) {
+					return []
+				}
+				const checked = held > 0 && held === selected.length
+				return [
+					{
+						id: label.id,
+						label: label.archived && !checked ? `Remove ${name}` : name,
+						glyph: { _tag: "Swatch", color: choice[label.color] },
+						key: undefined,
+						checked,
+						does: { label: label.id, removeOnly: label.archived },
+					},
+				]
+			})
 		// Projects and people have no key: their names are typed to find them, and a name
 		// may start with a digit. A key there would move every selected issue on the first letter.
 		case "project":
@@ -348,6 +351,7 @@ export const paletteRuns = (
 		const after = labelsAfter(
 			targets.map(({ shown }) => shown),
 			does.label,
+			does.removeOnly,
 		)
 		return targets.flatMap(({ request, shown }) => {
 			const to = after(shown.labels)

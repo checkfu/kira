@@ -34,6 +34,31 @@ const offered = (step: "commands" | "labels", issues: ReturnType<typeof picked>)
 	).map((entry) => `${entry.label}${entry.checked === true ? " ✓" : ""}`)
 
 describe("the actions palette", () => {
+	it("only removes an archived label from a mixed selection", () => {
+		const issues = picked({ labels: ["old"] }, { labels: [] })
+		const entries = paletteEntries(
+			{ ...openPalette(["a", "b"]), step: "labels" },
+			issues,
+			[],
+			undefined,
+			[],
+			[label("old", "Bug", true), label("live", "Bug")],
+		)
+		assert.deepStrictEqual(
+			entries.map((entry) => entry.label),
+			["Remove Bug (archived)", "Bug"],
+		)
+		const action = entries[0]?.does
+		if (action === undefined || !("label" in action)) {
+			assert.fail("Expected a label action")
+		}
+		const after = labelsAfter(issues, action.label, action.removeOnly)
+		assert.deepStrictEqual(
+			issues.map((issue) => after(issue.labels)),
+			[[], []],
+		)
+	})
+
 	it("offers copying only for one issue, and archives as many as are picked", () => {
 		const one = offered("commands", picked({ labels: [] }))
 		const two = offered("commands", picked({ labels: [] }, { labels: [] }))
