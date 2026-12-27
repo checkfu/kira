@@ -9,7 +9,7 @@ import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { ImportTracker } from "../src/ImportTracker.ts"
 import { Import as ImportSection } from "../src/settings/Import.ts"
-import { GetMe, ImportsOf, StartExportImport, StartImport } from "../src/Kira.ts"
+import { ConfirmImport, GetMe, ImportsOf, StartExportImport, StartImport } from "../src/Kira.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import { LEFT_NAMED } from "@kira/board/Imports"
@@ -368,6 +368,40 @@ describe("an import on its way", () => {
 describe("reviewing an import", () => {
 	const poll = TestClock.adjust("3 seconds").pipe(Effect.andThen(TestHost.settle))
 	const submit = HtmlLocator.role("button", { name: "Import" })
+	it("distinguishes members with the same name when assigning authorship", async () => {
+		const { board, layer } = world()
+		const other = "other@example.com"
+		board.people.invite(other, person(BEA, 2))
+		board.people.join(other, "Bea", person(other, 3))
+		board.imports.start("first", "chat", person(BEA, 5))
+		board.imports.offer("first", {
+			people: [{ id: "U1", email: null, name: "Alex" }],
+			private: [],
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheImport, {})
+			for (const email of [BEA, other]) {
+				yield* page.expect(Locator.text(`Bea (${email})`)).toExist()
+			}
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+	it("holds the submitted people and private channels until confirmation returns", async () => {
+		const { board, layer } = world()
+		board.imports.start("first", "chat", person(BEA, 5))
+		board.imports.offer("first", {
+			people: [{ id: "U1", email: null, name: "Alex" }],
+			private: [{ id: "D1", name: "Secret", seenBy: null }],
+		})
+		const confirming = ConfirmImport.toLayer(Effect.succeed(() => Effect.never))
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheImport, {})
+			const channel = HtmlLocator.role("switch", { name: "Secret" })
+			yield* page.click(channel)
+			yield* page.click(submit)
+			yield* page.expect(channel).toBeDisabled()
+			yield* page.expect(HtmlLocator.label("Alex here")).toBeDisabled()
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, confirming)), Effect.runPromise)
+	})
 	for (const [next, choose] of [
 		["D1", false],
 		["D2", false],

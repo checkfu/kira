@@ -1,5 +1,6 @@
 import { Command, UiSchema } from "effect/ui"
 import { Asked, BUSY, ended, failureOf, IDLE, isBusy, withoutFailure } from "./Asked.ts"
+import { addressToTellApart } from "./Mentions.ts"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Redacted, Schema } from "effect"
@@ -358,6 +359,7 @@ export const ImportTracker = Html.component({
 					SegmentedControl(h, {
 						key: "source",
 						label: "Import from",
+						disabled: busy,
 						size: "sm",
 						value: model.source,
 						options: [
@@ -483,13 +485,20 @@ export const ImportTracker = Html.component({
 						),
 				]
 			}
+			const choices = members.map((member) => {
+				const address = addressToTellApart(member, members)
+				return {
+					email: member.email,
+					label: address === undefined ? member.name : `${member.name} (${address})`,
+				}
+			})
 			return [
 				h.p
 					.attrs(sx(styles.hint))
 					.children(
 						"Who is who? Someone matched to a member brings their work in as theirs; anyone else is kept as a contact, and what they wrote comes in marked as from outside.",
 					),
-				h.ul.attrs(sx(styles.people)).children(
+				h.div.attrs(sx(styles.people)).children(
 					open.offered.people.flatMap((each) => {
 						const picked = choiceOf(review, each, members)
 						return [
@@ -499,7 +508,7 @@ export const ImportTracker = Html.component({
 								.children(each.email === null ? each.name : `${each.name} (${each.email})`),
 							Select(h)
 								.key(`${open.id}:${each.id}:pick`)
-								.attrs({ "aria-label": `${each.name} here` })
+								.attrs({ "aria-label": `${each.name} here`, disabled: busy ? "" : undefined })
 								.on("change", ({ value }) =>
 									ImportTrackerMessage.PickedPerson({ job: open.id, id: each.id, email: value }),
 								)
@@ -507,14 +516,14 @@ export const ImportTracker = Html.component({
 									h.option
 										.attrs({ value: CONTACT, selected: picked === CONTACT ? "" : undefined })
 										.children("Keep as a contact"),
-									...members.map((member) =>
+									...choices.map((member) =>
 										h.option
 											.key(member.email)
 											.attrs({
 												value: member.email,
 												selected: picked === member.email ? "" : undefined,
 											})
-											.children(member.name),
+											.children(member.label),
 									),
 								),
 						]
@@ -531,6 +540,7 @@ export const ImportTracker = Html.component({
 							Switch(h, {
 								key: `private:${each.id}`,
 								size: "sm",
+								disabled: busy,
 								checked: review.ticked.includes(each.id),
 								label:
 									each.seenBy === null || each.seenBy.length === 0
