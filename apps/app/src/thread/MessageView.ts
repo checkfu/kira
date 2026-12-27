@@ -343,7 +343,7 @@ const FocusEdit = /* @__PURE__ */ Mount.make(
 	{ args: {} },
 	(node: HTMLTextAreaElement) =>
 		Effect.sync(() => {
-			node.focus({ preventScroll: true })
+			node.focus()
 			node.setSelectionRange(node.value.length, node.value.length)
 		}).pipe(Effect.as(Component.noop)),
 )
