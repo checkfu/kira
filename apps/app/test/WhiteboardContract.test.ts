@@ -102,6 +102,45 @@ describe("the screen's steps, applied by the board", () => {
 		])
 	})
 
+	it("keeps a teammate's new parent when another shape comes to the front", () => {
+		const frame = shape("f", null, { kind: "frame" })
+		const start = [frame, shape("a"), shape("b"), shape("c")]
+		const mine = commandCanvas({ ...canvasState(start), selection: ["a"] }, "front", "n")
+		const board = walked([start, [frame, shape("c", "f"), shape("a"), shape("b")]])
+		const changes = decode(forBoard(changesBetween(start, mine.shapes, "front")))
+		board.whiteboards.change("w", changes, person(ADA, 20), "front", "passes")
+		assert.deepStrictEqual(shown(board.whiteboards.read("w").shapes).order, {
+			"": ["f", "b", "a"],
+			f: ["c"],
+		})
+	})
+
+	it("doesn't bring the ordered shape back out of another frame", () => {
+		const frame = shape("f", null, { kind: "frame" })
+		const start = [frame, shape("a"), shape("b")]
+		const mine = commandCanvas({ ...canvasState(start), selection: ["a"] }, "front", "n")
+		const board = walked([start, [frame, shape("a", "f"), shape("b")]])
+		const changes = decode(forBoard(changesBetween(start, mine.shapes, "front")))
+		board.whiteboards.change("w", changes, person(ADA, 20), "front", "passes")
+		assert.deepStrictEqual(shown(board.whiteboards.read("w").shapes).order, {
+			"": ["f", "b"],
+			f: ["a"],
+		})
+	})
+
+	it("sends a shape behind the next sibling if the first one has moved away", () => {
+		const frame = shape("f", null, { kind: "frame" })
+		const start = [shape("a"), shape("b"), shape("c"), frame]
+		const mine = commandCanvas({ ...canvasState(start), selection: ["c"] }, "back", "n")
+		const board = walked([start, [shape("b"), shape("c"), frame, shape("a", "f")]])
+		const changes = decode(forBoard(changesBetween(start, mine.shapes, "back")))
+		board.whiteboards.change("w", changes, person(ADA, 20), "back", "passes")
+		assert.deepStrictEqual(shown(board.whiteboards.read("w").shapes).order, {
+			"": ["c", "b", "f"],
+			f: ["a"],
+		})
+	})
+
 	it("give the scene after a group is made around shapes, and after it is taken apart", () => {
 		const group = shape("g", null, { kind: "group", name: "Group" })
 		walked([

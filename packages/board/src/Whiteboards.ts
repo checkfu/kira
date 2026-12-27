@@ -73,6 +73,12 @@ export const WhiteboardChange = Schema.Union([
 	Schema.TaggedStruct("Remove", { ids: Schema.Array(Schema.String) }),
 	/** a frame or group taken off, leaving all its current children in its place */
 	Schema.TaggedStruct("Ungroup", { id: Schema.String }),
+	/** move only these shapes within their parent, using the other siblings as landmarks */
+	Schema.TaggedStruct("Reorder", {
+		parent: Schema.NullOr(Schema.String),
+		order: Schema.Array(Schema.String),
+		moving: Schema.Array(Schema.String),
+	}),
 	/** shapes moved into a parent (null: the board itself), under `before` or on top */
 	Schema.TaggedStruct("Reparent", {
 		ids: Schema.Array(Schema.String),
@@ -299,6 +305,7 @@ const standing = (held: Held, change: WhiteboardChange): WhiteboardChange => {
 				before: isUnder ? change.before : null,
 			}
 		}
+		case "Reorder":
 		case "Ungroup":
 		case "Remove":
 		case "Background":
@@ -403,6 +410,21 @@ const apply = (held: Held, change: WhiteboardChange): void => {
 						held.inside.delete(each)
 					}
 				}
+			}
+			return
+		}
+		case "Reorder": {
+			const { parent } = change
+			const moving = new Set(change.moving)
+			let before: string | null = null
+			for (const id of change.order.toReversed()) {
+				if (held.parents.get(id) !== parent) {
+					continue
+				}
+				if (moving.has(id)) {
+					apply(held, { _tag: "Reparent", ids: [id], parent, before })
+				}
+				before = id
 			}
 			return
 		}
