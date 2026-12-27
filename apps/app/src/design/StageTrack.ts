@@ -1010,7 +1010,7 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 				window.addEventListener("pointercancel", onLift)
 				window.addEventListener("keydown", onEscape, true)
 				// Where the selected layer is: read again whenever the plane is drawn again, the
-				// stage changes size or a picture arrives, and said only when it moved.
+				// stage changes size or a picture or font arrives, and said only when it moved.
 				let last = ""
 				let lastComputed = "{}"
 				let lastView = ""
@@ -1326,6 +1326,8 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 				window.addEventListener("keyup", onAltUp)
 				node.addEventListener("pointerleave", onLeave)
 				node.addEventListener("load", soon, true)
+				const fonts = node.ownerDocument.fonts
+				fonts.addEventListener("loadingdone", soon)
 				node.addEventListener("wheel", onWheel, { passive: false })
 				node.addEventListener("paste", onPaste)
 				node.addEventListener("contextmenu", onContext)
@@ -1359,6 +1361,7 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 					window.removeEventListener("keyup", onAltUp)
 					node.removeEventListener("pointerleave", onLeave)
 					node.removeEventListener("load", soon, true)
+					fonts.removeEventListener("loadingdone", soon)
 					node.removeEventListener("wheel", onWheel)
 					node.removeEventListener("paste", onPaste)
 					node.removeEventListener("contextmenu", onContext)
