@@ -7,7 +7,7 @@ import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
-import { MakeSkill } from "../src/Kira.ts"
+import { ImportSkills, MakeSkill } from "../src/Kira.ts"
 import { skillCommands } from "../src/bots/SkillCommands.ts"
 import { BotSkills, draftWords, Skills } from "../src/bots/Skills.ts"
 import { BEA, StageMessage, world } from "./world.ts"
@@ -60,6 +60,30 @@ const button = (name: string) => HtmlLocator.role("button", { name })
 const field = (name: string) => HtmlLocator.role("textbox", { name })
 
 describe("the Skills page", () => {
+	it("holds the import until the result arrives and allows correction after failure", async () => {
+		const { layer } = seeded(() => undefined)
+		const answer = Deferred.makeUnsafe<{ found: null; error: string }>()
+		const read = ImportSkills.toLayer(Effect.succeed(() => Deferred.await(answer)))
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(SkillsStage, {})
+			yield* TestHost.settle
+			yield* page.click(button("Import"))
+			const address = field("Public repository")
+			const url = "https://git.example.com/team/skills"
+			yield* page.type(address, url)
+			yield* page.click(
+				Locator.inside(HtmlLocator.role("form", { name: "Import skills" }), button("Import")),
+			)
+			yield* page.expect(button("Cancel")).toBeDisabled()
+			yield* page.expect(address).toBeDisabled()
+			yield* Deferred.succeed(answer, { found: null, error: "Offline" })
+			yield* TestHost.settle
+			yield* page.expect(address).toHaveValue(url)
+			yield* page.click(button("Cancel"))
+			yield* page.expect(address).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, read)), Effect.runPromise)
+	})
+
 	it("holds the skill during save and returns the draft on failure", async () => {
 		const { layer } = seeded(() => undefined)
 		const answer = Deferred.makeUnsafe<never, Refused>()
