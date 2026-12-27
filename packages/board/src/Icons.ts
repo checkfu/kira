@@ -87,9 +87,18 @@ export const iconOf = (markup: string): string | undefined => {
 /** The icon's drawing with another's shapes in it: its color, its size and its stroke stay. */
 export const iconSwapped = (markup: string, icon: Icon): string => {
 	const open = OPEN.exec(markup)
-	return open === null
-		? markup
-		: `${open[1] ?? ""}${(open[2] ?? "").replace(ICON, "")} data-icon="${SET}${icon.name}">${icon.shapes}</svg>`
+	if (open === null) {
+		return markup
+	}
+	const previous = iconOf(markup)
+	const attributes = (open[2] ?? "")
+		.replace(ICON, "")
+		.replace(
+			/\sdata-name\s*=\s*(["'])([^"']*)\1/iu,
+			(whole: string, _quote: string, name: string) =>
+				name === previous ? ` data-name="${icon.name}"` : whole,
+		)
+	return `${open[1] ?? ""}${attributes} data-icon="${SET}${icon.name}">${icon.shapes}</svg>`
 }
 
 /** How an icon is drawn where its svg says nothing else. */
