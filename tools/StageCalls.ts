@@ -51,10 +51,20 @@ const Registered = Schema.decodeUnknownSync(
 const Traded = Schema.decodeUnknownSync(
 	Schema.fromJsonString(Schema.Struct({ access_token: Schema.String })),
 )
+const TextBlock = Schema.Struct({ type: Schema.Literal("text"), text: Schema.String })
+const ImageBlock = Schema.Struct({
+	type: Schema.Literal("image"),
+	mimeType: Schema.String,
+	data: Schema.String,
+})
 const Told = Schema.decodeUnknownSync(
 	Schema.fromJsonString(
 		Schema.Struct({
-			result: Schema.Struct({ content: Schema.Array(Schema.Struct({ text: Schema.String })) }),
+			result: Schema.Struct({
+				content: Schema.TupleWithRest(Schema.Tuple([TextBlock]), [
+					Schema.Union([TextBlock, ImageBlock]),
+				]),
+			}),
 		}),
 	),
 )
@@ -160,5 +170,5 @@ export const called = (
 /** The words of a tool's answer, whether it did it or refused. */
 export const wordsOf = (answer: Answer): string => {
 	assert.equal(answer.status, 200, answer.body)
-	return Told(answer.body).result.content[0]?.text ?? ""
+	return Told(answer.body).result.content[0].text
 }
