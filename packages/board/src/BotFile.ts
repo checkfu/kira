@@ -441,7 +441,12 @@ export const makeBotFiles = ({
 		const plan = file.skills.map((words) => {
 			const saved = listed.find(({ name, saved }) => name === words.name && saved !== null)
 			const held = saved === undefined ? undefined : skills.get(saved.id)
-			if (held !== undefined && held.when === words.when && held.text === words.text) {
+			if (
+				held !== undefined &&
+				held.files.length === 0 &&
+				held.when === words.when &&
+				held.text === words.text
+			) {
 				return { words, stands: "here" as const, id: held.id }
 			}
 			const drafted = listed.some(({ name, saved }) => name === words.name && saved === null)

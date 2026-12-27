@@ -369,6 +369,32 @@ describe("a file of bots, brought in", () => {
 		assert.deepStrictEqual(b.hosted.get(bots[1] ?? "")?.skills, [draft?.id ?? ""])
 	})
 
+	it("does not give a bot unlisted files when the skill's words match", () => {
+		const b = bobs()
+		const file = crew()
+		const words = file.skills[0]
+		assert.isDefined(words)
+		const id = "local"
+		const files = [
+			{ path: "guide.md", content: "Local", size: 5, encoding: "utf8" as const, digest: "d1" },
+		]
+		b.skills.bring(
+			{ ...words, id },
+			{ source: "Local guide", origin: null, files },
+			person(BOB, 2),
+			"guide",
+		)
+		b.skills.save({ id, was: words, to: words }, person(BOB, 3), "saved")
+		assert.deepStrictEqual(b.botFiles.look(file, "UTC", person(BOB, NOW)).skills, [
+			{ name: words.name, stands: "draft" },
+		])
+		const { bots } = b.botFiles.bring(file, first, person(BOB, NOW), null)
+		assert.deepStrictEqual(b.hosted.get(bots[1] ?? "")?.skills, [])
+		assert.lengthOf(b.skills.get(id)?.files ?? [], 1)
+		const draft = b.skills.list(false, BOB).find((skill) => skill.saved === null)
+		assert.deepStrictEqual(b.skills.get(draft?.id ?? "")?.files, [])
+	})
+
 	it("makes nothing twice when it is sent again, and says how often it was brought in", () => {
 		const b = bobs()
 		const file = crew()
