@@ -1,3 +1,4 @@
+import { TITLE_MOST } from "@kira/board/Values"
 import { lookingOf, lookingSource } from "../Looking.ts"
 import { Command, Component, Mount, Router, Subscription, UiSchema } from "effect/ui"
 import { AppCommand } from "../AppCommand.ts"
@@ -251,13 +252,21 @@ export const DOC_REFUSED = `Couldn't save some of what you typed: the board woul
  */
 const TitleTyped = Schema.Union([
 	Schema.TaggedStruct("Typing", { words: Schema.String, saw: Schema.String }),
+	/** A retry still checks the title the person saw before the failed save. */
+	Schema.TaggedStruct("Failed", {
+		words: Schema.String,
+		saw: Schema.String,
+		reason: Schema.String,
+	}),
 	Schema.TaggedStruct("NotSaved", { words: Schema.String }),
 ])
 type TitleTyped = typeof TitleTyped.Type
 
 /** The words now typed: over the title held as the first of them was typed, or still not saved. */
 export const typedOver = (typed: TitleTyped | null, words: string, held: string): TitleTyped =>
-	typed === null ? { _tag: "Typing", words, saw: held } : { ...typed, words }
+	typed === null || typed._tag === "Failed"
+		? { _tag: "Typing", words, saw: typed?.saw ?? held }
+		: { ...typed, words }
 
 /**
  * What a save of the title says it was: the one this page sent that the board has not answered
@@ -265,7 +274,7 @@ export const typedOver = (typed: TitleTyped | null, words: string, held: string)
  * told) the one the page holds.
  */
 export const titleWas = (typed: TitleTyped | null, sent: string | null, held: string): string =>
-	sent ?? (typed?._tag === "Typing" ? typed.saw : held)
+	sent ?? (typed === null || typed._tag === "NotSaved" ? held : typed.saw)
 
 /** Said while a title the board refused is still in the field. */
 export const DOC_TITLE_NOT_SAVED =
@@ -433,8 +442,8 @@ export const DocBodyMessage = UiSchema.TaggedEnum({
 	Settled: { reason: Schema.NullOr(Schema.String) },
 	/** typing in the title stopped: it is saved as it stands, with the reader still in it */
 	TitleDue: {},
-	/** the board answered a save of the title `sent`; null when it took it */
-	TitleKept: { reason: Schema.NullOr(Schema.String), sent: Schema.String },
+	TitleKept: { sent: Schema.String },
+	TitleFailed: { words: Schema.String, saw: Schema.String, reason: Schema.String },
 	/** the board kept someone else's title over the one sent: `words` is the one it did not take */
 	TitleOvertaken: { words: Schema.String },
 	/** the page read the doc's title again: `title` is the one it holds now */
@@ -1118,26 +1127,30 @@ export const DocBody = Html.component({
 		 * Saves the title when it is not the one the board has, as far as this page knows. The
 		 * field keeps the words (`stay`) while the reader is still in it.
 		 */
-		/** The title's save, when what is typed differs from the title held: what changes, and the call. */
 		const titleSave = (title: string, stay: boolean) => {
 			const to = title.trim()
 			const typed = stay ? $.model.title : null
+			const was = titleWas($.model.title, $.model.titleSent, $.props.title)
 			return to === "" || to === ($.model.titleSent ?? $.props.title)
 				? null
 				: {
-						fields: { title: typed, titleSent: to, error: null },
+						fields: { title: typed, titleSent: to },
 						call: EditDoc.make({
 							id: $.props.id,
 							field: "title",
-							was: titleWas($.model.title, $.model.titleSent, $.props.title),
+							was,
 							to,
 						}).pipe(
 							Command.match({
-								onSuccess: () => DocBodyMessage.TitleKept({ reason: null, sent: to }),
+								onSuccess: () => DocBodyMessage.TitleKept({ sent: to }),
 								onFailure: (failure) =>
 									failure._tag === "Refused" && failure.tag === "Changed"
 										? DocBodyMessage.TitleOvertaken({ words: to })
-										: DocBodyMessage.TitleKept({ reason: failureText(failure), sent: to }),
+										: DocBodyMessage.TitleFailed({
+												words: title,
+												saw: was,
+												reason: failureText(failure),
+											}),
 							}),
 						),
 					}
@@ -1667,14 +1680,25 @@ export const DocBody = Html.component({
 			// typed and then lost to a reload was never sent
 			TitleDue: () =>
 				$.model.title?._tag === "Typing" ? named($.model.title.words, true) : $.model,
-			TitleKept: ({ reason, sent }) =>
+			TitleKept: ({ sent }) =>
 				$.evolve({
-					titleSent: (last) => (reason === null && last !== $.props.title ? last : null),
+					titleSent: (last) => (last === $.props.title ? null : last),
 					// the board has this page's title now: what is typed on is typed over it
-					title: (typed) =>
-						reason === null && typed?._tag === "Typing" ? { ...typed, saw: sent } : typed,
-					error: reason ?? $.model.error,
+					title: (typed) => (typed?._tag === "Typing" ? { ...typed, saw: sent } : typed),
 				}),
+			TitleFailed: ({ words, saw, reason }) => {
+				const { title, titleSent } = $.model
+				if (titleSent !== words.trim()) {
+					return $.model
+				}
+				return $.evolve({
+					titleSent: null,
+					title:
+						title !== null && title.words !== words
+							? { _tag: "Typing", words: title.words, saw }
+							: { _tag: "Failed", words, saw, reason },
+				})
+			},
 			// theirs is kept and shown; the words refused go back in the field, or the newer ones
 			// if the reader has typed on since
 			TitleOvertaken: ({ words }) =>
@@ -2248,6 +2272,18 @@ export const DocBody = Html.component({
 							}
 						: {}),
 				}),
+			model.title?._tag === "Failed" &&
+				InlineNotice(h, {
+					tone: "danger",
+					...(model.title.words.trim().length > TITLE_MOST
+						? { text: `Shorten the title to ${TITLE_MOST} characters or fewer.` }
+						: {
+								text: model.title.reason,
+								action: Button(h, { size: "sm", emphasis: "outline" })
+									.on("click", DocBodyMessage.ChangedTitle({ title: model.title.words }))
+									.children("Retry title"),
+							}),
+				}),
 			model.title?._tag === "NotSaved" &&
 				InlineNotice(h, { tone: "danger", text: DOC_TITLE_NOT_SAVED }),
 			// what waits for an answer is over the text, not behind the details: gone once answered
@@ -2589,12 +2625,7 @@ export const DocBody = Html.component({
 					),
 					{
 						// words the board refused are not the doc's title: it goes by the one kept
-						label: withIcon(
-							icon,
-							model.title === null || model.title._tag === "NotSaved"
-								? props.title
-								: model.title.words,
-						),
+						label: withIcon(icon, model.title?._tag === "Typing" ? model.title.words : props.title),
 						href: docHref(props.id),
 					},
 				],
