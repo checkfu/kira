@@ -459,6 +459,7 @@ export const coloredField = (
 
 /** One change to a field: its name, its choices, one color, or whether it is retired. */
 export const FieldChange = Schema.Union([
+	Schema.Struct({ rename: Name, was: Name }),
 	Schema.Struct({ name: Name }),
 	Schema.Struct({ choices: Schema.Array(Choice).check(Schema.isMaxLength(CHOICES_A_FIELD)) }),
 	ChoiceColor,
@@ -1329,6 +1330,15 @@ export const makeDataTables = (sql: Sql, records: Records) => {
 					return fields.map((field) => {
 						if (field.id !== fieldId) {
 							return field
+						}
+						if ("rename" in change) {
+							if (field.retired || (field.name !== change.was && field.name !== change.rename)) {
+								throw refusal(
+									"Changed",
+									"This column changed. Reopen it to review its current name.",
+								)
+							}
+							return { ...field, name: change.rename }
 						}
 						if (!("choice" in change)) {
 							return { ...field, ...change }
