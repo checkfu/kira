@@ -85,6 +85,19 @@ describe("a doc's move", () => {
 		}
 	})
 
+	it("keeps both parts of another person's move to the same place after an undo", () => {
+		const { board, undo, place } = placed()
+		const nested = { home: "doc:over", project: null }
+		board.docs.move("d", TOP_A, nested, person(ADA, 11), "move")
+		const change = board.lastLine()
+		undo()
+		board.docs.move("d", TOP_A, nested, person(BEN, 102), "later")
+		const latest = board.lastLine()
+		assert.throws(() => board.undo(change, person(ADA, 103), "again"), "undone already")
+		assert.deepStrictEqual(place(), { home: "doc:over", project: "b" })
+		assert.strictEqual(board.lastLine(), latest)
+	})
+
 	it("is redone whole or not at all", () => {
 		const { board, undo, redo, place } = placed()
 		board.docs.move("d", TOP_A, { home: "doc:over", project: null }, person(ADA, 11), "move")

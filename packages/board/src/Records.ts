@@ -3,7 +3,7 @@ import type { RecordTypeName } from "./Channels.ts"
 import { Schema } from "effect"
 import { COPIED_OUTSIDE, COPIED_STILL, putBackOutside, withCopied } from "./CopiedWords.ts"
 import { batchKeys, importKeys, importOfKey } from "./Imports.ts"
-import { isRefused, refusal } from "./Refused.ts"
+import { refusal } from "./Refused.ts"
 import { any, historyOf, rows, stored, Value } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
 import { Change, ViaRun } from "./Values.ts"
@@ -689,6 +689,30 @@ export const makeRecords = (
 		return lines.map((line) => ({ ...line, undo: offered.has(line.seq) }))
 	}
 
+	const lineToUndo = (seq: number, actor: Actor) => {
+		const [line] = rows(
+			sql,
+			StandingRow,
+			`SELECT ${stands("c")} AS standing, ${CHANGE} AS c WHERE c.seq = ?`,
+			seq,
+		)
+		if (line === undefined) {
+			throw refusal("NotFound")
+		}
+		const way = wayBack(line)
+		if (way === undefined) {
+			throw refusal("CannotUndo")
+		}
+		const type = typeOf(line.type)
+		if (line.standing === 0) {
+			// A missing record or a refusal of who may change it still takes precedence.
+			const record = existing(type, line.record)
+			type.mayChange?.(record, actor, way.field, true, way.to)
+			throw refusal("Changed", "That has been undone already.")
+		}
+		return { line, type, way }
+	}
+
 	/**
 	 * Puts back what one change changed, as a new change, so an undo can be
 	 * undone. Refused if the field has moved on since. A record's creation
@@ -704,60 +728,36 @@ export const makeRecords = (
 			if (before !== undefined) {
 				return before
 			}
+			const { line, type, way } = lineToUndo(seq, actor)
 			let left = 0
-			const [line] = rows(sql, ChangeRow, `SELECT ${CHANGE} WHERE seq = ?`, seq)
-			if (line === undefined) {
-				throw refusal("NotFound")
-			}
-			const putBack = () => {
-				const type = typeOf(line.type)
-				const way = wayBack(line)
-				if (way === undefined) {
-					throw refusal("CannotUndo")
+			const { field, from, to } = way
+			const record = existing(type, line.record)
+			const current = record[field]
+			if (type.parts?.field === field) {
+				const back = type.parts.revert(record, to, from)
+				if (back === undefined) {
+					throw refusal("Changed")
 				}
-				const { field, from, to } = way
-				const record = existing(type, line.record)
-				const current = record[field]
-				if (type.parts?.field === field) {
-					const back = type.parts.revert(record, to, from)
-					if (back === undefined) {
-						throw refusal("Changed")
-					}
-					changeParts(type, line.record, field, back.full, back.was, back.now, actor, key, seq)
-				} else if (
-					type.undoOver?.field === field &&
-					current !== undefined &&
-					current !== stored(from)
-				) {
-					// moved on since: put back what this line changed, keeping what came after
-					const over = type.undoOver.over(record, to, from, key)
-					if (over === undefined) {
-						throw refusal("Changed")
-					}
-					change(type, line.record, field, current, over.to, actor, key, seq)
-					left = over.left
-				} else {
-					change(type, line.record, field, from, to, actor, key, seq)
+				changeParts(type, line.record, field, back.full, back.was, back.now, actor, key, seq)
+			} else if (
+				type.undoOver?.field === field &&
+				current !== undefined &&
+				current !== stored(from)
+			) {
+				// moved on since: put back what this line changed, keeping what came after
+				const over = type.undoOver.over(record, to, from, key)
+				if (over === undefined) {
+					throw refusal("Changed")
 				}
-				// what was left as it is, because someone changed it since, is said: never taken quietly
-				return left > 0
-					? { type: line.type, record: line.record, left }
-					: { type: line.type, record: line.record }
+				change(type, line.record, field, current, over.to, actor, key, seq)
+				left = over.left
+			} else {
+				change(type, line.record, field, from, to, actor, key, seq)
 			}
-			try {
-				return putBack()
-			} catch (error) {
-				// undone before, and that undo still standing: putting it back again reads as a clash,
-				// which is said as what it is; a refusal of who may do it is said first, as it was
-				if (
-					isRefused(error) &&
-					error.tag === "Changed" &&
-					any(sql, `SELECT 1 FROM changes AS c WHERE c.seq = ? AND NOT ${stands("c")}`, seq)
-				) {
-					throw refusal("Changed", "That has been undone already.")
-				}
-				throw error
-			}
+			// what was left as it is, because someone changed it since, is said: never taken quietly
+			return left > 0
+				? { type: line.type, record: line.record, left }
+				: { type: line.type, record: line.record }
 		})
 
 	/**
@@ -975,11 +975,8 @@ export const makeRecords = (
 		 * the line did is put back part by part and the rest is left as it is.
 		 */
 		undoneTo: (seq: number, was: Value, to: Value, actor: Actor, key: string) => {
-			const [line] = rows(sql, ChangeRow, `SELECT ${CHANGE} WHERE seq = ?`, seq)
-			if (line === undefined) {
-				throw refusal("NotFound")
-			}
-			change(typeOf(line.type), line.record, line.field, was, to, actor, key, seq)
+			const { line, type } = lineToUndo(seq, actor)
+			change(type, line.record, line.field, was, to, actor, key, seq)
 		},
 
 		/**

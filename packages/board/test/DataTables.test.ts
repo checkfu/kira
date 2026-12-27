@@ -544,6 +544,20 @@ describe("a table's rows", () => {
 		assert.deepStrictEqual(records.outside("row", "r1"), ["cells"])
 	})
 
+	it("keep the same cells written again by someone else after an undo", () => {
+		const { tables, records, undo, lastLine } = tasks()
+		const before = { f_size: 3, f_name: "Write the post" }
+		const after = { f_size: 5, f_name: "Write it" }
+		tables.setCells("r1", before, after, person(ADA, 40), "first")
+		const change = lastLine()
+		undo(change, person(ADA, 41), "undo")
+		tables.setCells("r1", before, after, person(BOB, 42), "later")
+		const latest = lastLine()
+		refused("Changed", () => records.undo(change, person(ADA, 43), "again"), "undone already")
+		assert.deepStrictEqual(tables.row("r1")?.cells, after)
+		assert.strictEqual(lastLine(), latest)
+	})
+
 	it("keep only the written cells in each line, and refuse an undo when one of them moved since", () => {
 		const { tables, records } = tasks()
 		tables.setCells(

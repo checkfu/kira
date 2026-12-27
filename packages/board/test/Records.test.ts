@@ -18,8 +18,8 @@ const claude = (at: number, more: Partial<Actor> = {}): Actor => ({
 	...more,
 })
 
-const board = () => {
-	const made = makeBoard(memory())
+const board = (sql = memory()) => {
+	const made = makeBoard(sql)
 	made.people.join(ADA, "Ada", person(ADA, 1))
 	made.people.invite(BEN, person(ADA, 1))
 	made.people.join(BEN, "Ben", person(BEN, 1))
@@ -283,6 +283,42 @@ describe("Records.amend", () => {
 })
 
 describe("Records.undo on a field with no parts", () => {
+	it("checks whose message it is before saying the edit was undone already", () => {
+		const made = board()
+		made.messages.post({ id: "m", homeType: "issue", home: "t", body: "One" }, person(ADA, 3), "m")
+		made.messages.edit("m", "body", "One", "Two", person(ADA, 4), "edit")
+		const edit = made.lastLine()
+		made.undo(edit, person(ADA, 5), "undo")
+		assert.strictEqual(
+			tagOf(() => made.undo(edit, person(BEN, 6), "other")),
+			"NotYours",
+		)
+	})
+
+	it("keeps another person's edit to the same value when an old undo is repeated", () => {
+		const sql = memory()
+		const made = board(sql)
+		made.issues.edit("t", "status", "backlog", "todo", person(ADA, 3), "edit")
+		const change = made.lastLine()
+		const first = made.undo(change, person(ADA, 4), "undo")
+		made.issues.edit("t", "status", "backlog", "todo", person(BEN, 5), "later")
+		const reopened = makeBoard(sql)
+		const after = reopened.lastLine()
+		assert.strictEqual(reopened.undo(change, person(ADA, 6), "undo").line, first.line)
+		assert.strictEqual(
+			tagOf(() => reopened.undo(change, person(ADA, 7), "again")),
+			"Changed",
+		)
+		assert.strictEqual(reopened.issues.get("t")?.status, "todo")
+		assert.strictEqual(reopened.lastLine(), after)
+
+		reopened.undo(after, person(BEN, 8), "undo-later")
+		reopened.undo(first.line ?? 0, person(ADA, 9), "redo")
+		assert.strictEqual(reopened.issues.get("t")?.status, "todo")
+		reopened.undo(change, person(ADA, 10), "again")
+		assert.strictEqual(reopened.issues.get("t")?.status, "backlog")
+	})
+
 	it("keeps the whole value in the line, puts it back whole, and refuses as Changed once it moved", () => {
 		const made = board()
 		made.issues.edit("t", "title", "Fix", "Fix the door", person(ADA, 3), "e1")
