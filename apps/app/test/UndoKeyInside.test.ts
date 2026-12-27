@@ -1,9 +1,9 @@
 import { refusal } from "@kira/board/Refused"
 import { person } from "@kira/board/Values"
-import { Clock, Effect, Schema } from "effect"
+import { Clock, Deferred, Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlPlay } from "effect/ui/html/testing"
-import { Locator, Story } from "effect/ui/testing"
+import { Locator, Story, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { redoToast, UndoChange, UndoLastChange, undoToast } from "../src/Kira.ts"
 import { UndoKey, undoInside } from "../src/UndoKey.ts"
@@ -100,6 +100,78 @@ describe("the workspace's undo key on a doc's page", () => {
 			assert.deepStrictEqual(title(), ["Ship it now", "Launch notes"])
 			yield* undo
 			assert.deepStrictEqual(title(), ["Ship it", "Launch notes"])
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	const doc = (id: string) => ({ inside: { type: "doc" as const, id } })
+	const heldFirstUndo = () => {
+		const { board, layer } = seeded()
+		board.docs.create({ id: "other", title: "Notes" }, person(BEA, 4), "other")
+		board.docs.edit("d", "title", "Launch plan", "Launch notes", person(BEA, 5), "edit-d")
+		board.docs.edit("other", "title", "Notes", "Minutes", person(BEA, 6), "edit-other")
+		const held = Deferred.makeUnsafe<void>()
+		let calls = 0
+		const delayed = UndoLastChange.toLayer(({ inside }) =>
+			Effect.gen(function* () {
+				calls += 1
+				const answer = board.undoLast(person(BEA, 6 + calls), 5, `undo-${calls}`, inside)
+				if (calls === 1) {
+					yield* Deferred.await(held)
+				}
+				return answer
+			}),
+		)
+		return { board, held, layer: [layer, delayed] as const }
+	}
+
+	it.each(["same doc", "another doc", "back to the first doc"])(
+		"keeps a delayed Undo in its original visit (%s)",
+		async (where) => {
+			const { board, held, layer } = heldFirstUndo()
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(Page, doc("d"))
+				yield* page.press("z", { code: "KeyZ", meta: true })
+				assert.strictEqual(board.docs.get("d")?.title, "Launch plan")
+				page.root.setProps(doc(where === "same doc" ? "d" : "other"))
+				yield* TestHost.settle
+				if (where === "back to the first doc") {
+					page.root.setProps(doc("d"))
+					yield* TestHost.settle
+				}
+				yield* page.press("z", { code: "KeyZ", meta: true, shift: true })
+				yield* Deferred.succeed(held, undefined)
+				yield* TestHost.settle
+				assert.strictEqual(
+					board.docs.get("d")?.title,
+					where === "same doc" ? "Launch notes" : "Launch plan",
+				)
+				assert.strictEqual(board.docs.get("other")?.title, "Minutes")
+				yield* page
+					.expect(Locator.text(where === "same doc" ? "Redone" : "Nothing to redo"))
+					.toExist()
+			}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		},
+	)
+
+	it("drops queued presses on leaving and takes Undo and Redo on the next doc independently", async () => {
+		const { board, held, layer } = heldFirstUndo()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, doc("d"))
+			const undo = page.press("z", { code: "KeyZ", meta: true })
+			const redo = page.press("z", { code: "KeyZ", meta: true, shift: true })
+			yield* undo
+			yield* redo
+			page.root.setProps(doc("other"))
+			yield* TestHost.settle
+			yield* undo
+			assert.strictEqual(board.docs.get("other")?.title, "Notes")
+			yield* Deferred.succeed(held, undefined)
+			yield* TestHost.settle
+			yield* redo
+			assert.strictEqual(board.docs.get("other")?.title, "Minutes")
+			yield* redo
+			yield* page.expect(Locator.text("Nothing to redo")).toExist()
+			assert.strictEqual(board.docs.get("d")?.title, "Launch plan")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
