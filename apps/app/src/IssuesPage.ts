@@ -127,11 +127,18 @@ import {
 	readOf,
 	shownOf,
 } from "./ListDisplay.ts"
-import { MINE_TABS, mineHome, ViewDisplay, ViewGrouping, ViewOrdering } from "@kira/board/Views"
+import {
+	MINE_TABS,
+	mineHome,
+	PLAIN_DISPLAY,
+	View as SavedView,
+	ViewGrouping,
+	ViewOrdering,
+} from "@kira/board/Views"
 import { AppRoute, issueHref, projectHref } from "./routes.ts"
 import type { MineTab } from "@kira/board/Views"
 import type { ListSearch } from "./routes.ts"
-import { SavedViews } from "./SavedViews.ts"
+import { differences, SavedViews } from "./SavedViews.ts"
 import { ProjectTabs, projectUnavailable } from "./ProjectTabs.ts"
 import { ProjectActions } from "./ProjectActions.ts"
 import {
@@ -188,12 +195,22 @@ import { onNarrow } from "./Narrow.ts"
 import { failedToast } from "./Toasts.ts"
 import { stillOpen } from "./StillOpen.ts"
 
+const settings = (view: SavedView) => ({
+	tab: view.tab,
+	chosen: view.chosen,
+	grouping: view.grouping ?? null,
+	ordering: view.ordering ?? null,
+	display: view.display ?? PLAIN_DISPLAY,
+	layout: view.layout,
+})
+
 const IssuesPageMessage = UiSchema.TaggedEnum({
 	ChoseTab: { tab: Schema.Literals(["all", "active", "backlog"]) },
 	/** a pill of the Issues page: its address changes, and the page follows */
 	ChosePill: { pill: Schema.Literals(["assigned", "created", "subscribed", "activity", "all"]) },
 	/** the address names another filter than it did: a link, Back, or the list's own choice arriving */
 	ChangedAddress: { chosen: Chosen },
+	ViewChanged: { before: SavedView, layout: ViewLayout },
 	ChangedComposer: { open: Schema.Boolean },
 	ComposedInGroup: { group: Schema.String },
 	UpdatedTitle: { title: Schema.String },
@@ -583,19 +600,11 @@ const IssuesPageShown = Html.component({
 		 */
 		chosen: Schema.optional(Chosen),
 		/** the saved view this page shows: the list starts as it was saved */
-		view: Schema.optional(
-			Schema.Struct({
-				id: Schema.String,
-				tab: Schema.Literals(["all", "active", "backlog"]),
-				chosen: Chosen,
-				grouping: Schema.optional(Schema.NullOr(ViewGrouping)),
-				ordering: Schema.optional(Schema.NullOr(ViewOrdering)),
-				display: Schema.optional(ViewDisplay),
-			}),
-		),
+		view: Schema.optional(SavedView),
 	}),
 	model: Schema.Struct({
 		tab: Schema.Literals(["all", "active", "backlog"]),
+		viewConflict: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 		draft: DraftSchema,
 		/** how many times pictures were pasted into its description: tells one paste's uploads from another's */
 		pastes: Schema.Int.pipe(Schema.withDecodingDefaultKey(Effect.succeed(0))),
@@ -695,6 +704,7 @@ const IssuesPageShown = Html.component({
 	init: ($) =>
 		$.set({
 			tab: $.props.view?.tab ?? ("all" as const),
+			viewConflict: false,
 			draft: closedDraft,
 			pastes: 0,
 			fresh: [],
@@ -716,12 +726,18 @@ const IssuesPageShown = Html.component({
 		}).run(
 			ReadDisplay.make({}).pipe(Command.map((kept) => IssuesPageMessage.ReadDisplay({ kept }))),
 		),
-	onPropsChange: (props, previous) =>
-		props.view !== undefined ||
-		props.chosen === undefined ||
-		(previous.chosen !== undefined && sameFilter(props.chosen, previous.chosen))
+	onPropsChange: (props, previous) => {
+		if (props.view !== undefined && previous.view !== undefined) {
+			return differences(previous.view, settings(props.view)).length === 0
+				? undefined
+				: IssuesPageMessage.ViewChanged({ before: previous.view, layout: previous.layout })
+		}
+		return props.view !== undefined ||
+			props.chosen === undefined ||
+			(previous.chosen !== undefined && sameFilter(props.chosen, previous.chosen))
 			? undefined
-			: IssuesPageMessage.ChangedAddress({ chosen: props.chosen }),
+			: IssuesPageMessage.ChangedAddress({ chosen: props.chosen })
+	},
 	subscriptions: ($) => [
 		onNarrow((narrow) => IssuesPageMessage.ChangedWidth({ narrow })),
 		// C starts a new issue in the list's own dialog, which marks the row it files; not where the
@@ -896,6 +912,36 @@ const IssuesPageShown = Html.component({
 				: evolved
 		}
 		return IssuesPageMessage.match(message, {
+			ViewChanged: ({ before, layout }) => {
+				const view = $.props.view
+				if (view === undefined) {
+					return $.model
+				}
+				const { tab, chosen, grouping, ordering, hidden, subGrouping, subIssues, emptyGroups } =
+					$.model
+				const local = {
+					tab,
+					chosen,
+					grouping,
+					ordering,
+					display: { hidden, subGrouping, subIssues, emptyGroups },
+				}
+				if (differences(view, { ...local, layout: $.props.layout }).length === 0) {
+					return $.evolve({ viewConflict: false })
+				}
+				if (differences(before, { ...local, layout }).length !== 0) {
+					return $.evolve({ viewConflict: true })
+				}
+				const next = settings(view)
+				return $.evolve({
+					tab: next.tab,
+					chosen: next.chosen,
+					grouping: next.grouping,
+					ordering: next.ordering,
+					...next.display,
+					viewConflict: false,
+				})
+			},
 			ChoseTab: ({ tab }) => $.evolve({ tab }),
 			ChosePill: ({ pill }) =>
 				$.run(
@@ -1290,7 +1336,8 @@ const IssuesPageShown = Html.component({
 					home:
 						h.props.project ??
 						(h.props.list === "mine" ? mineHome(h.props.mine ?? "assigned") : "all"),
-					current: h.props.view?.id ?? null,
+					current: h.props.view ?? null,
+					conflict: model.viewConflict,
 					tab: model.tab,
 					chosen: model.chosen,
 					layout: h.props.layout,
@@ -1510,6 +1557,11 @@ const IssuesPageShown = Html.component({
 						),
 					toolbarEnd,
 				),
+			model.viewConflict &&
+				InlineNotice(h, {
+					tone: "info",
+					text: "This view changed elsewhere. Save your changes as a new view or reload to see the latest version.",
+				}),
 			// what is chosen, in a row of its own under the toolbar
 			FilterChips(h, {
 				...filterData,

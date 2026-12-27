@@ -1,6 +1,7 @@
 import { LiveIssues } from "../src/LiveIssues.ts"
 import { NARROW_QUERY } from "../src/Narrow.ts"
 import { person } from "@kira/board/Values"
+import { chosenText } from "@kira/board/Views"
 import type { NewView } from "@kira/board/Views"
 import { Effect, Layer, Schema } from "effect"
 import { Html } from "effect/ui/html"
@@ -122,6 +123,64 @@ describe("a saved view's page", () => {
 			assert.strictEqual(board.views.of(BEA).length, 0)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
+
+	for (const edited of [true, false]) {
+		it(
+			edited
+				? "preserves a local filter draft without replacing the new shared filter"
+				: "follows changed filters when this reader has no draft",
+			async () => {
+				const { board, layer, pulse } = world((made) => {
+					made.people.invite(CY, person(BEA, 2))
+					made.people.join(CY, "Cy", person(CY, 3))
+					made.views.save(TODO, person(CY, 6))
+					made.views.share("v1", true, person(CY, 7))
+				})
+				await Effect.gen(function* () {
+					const page = yield* HtmlPlay.make(TheView, {})
+					const status = HtmlLocator.role("button", { name: "Remove the status filter" })
+					yield* page.expect(status).toExist()
+					if (edited) {
+						yield* page.click(status)
+					}
+					const chosen = { ...NOTHING, priority: ["high"] }
+					board.views.change(
+						"v1",
+						"chosen",
+						chosenText(TODO.chosen),
+						chosenText(chosen),
+						person(CY, 8),
+						"filter",
+					)
+					yield* pulse
+					yield* TestHost.settle
+					yield* TestClock.adjust("2 seconds")
+					yield* TestHost.settle
+					yield* page.expect(status).toBeAbsent()
+					const priority = page.expect(
+						HtmlLocator.role("button", { name: "Remove the priority filter" }),
+					)
+					yield* edited ? priority.toBeAbsent() : priority.toExist()
+					yield* page.click(HtmlLocator.role("button", { name: TODO.name }))
+					yield* page
+						.expect(HtmlLocator.role("menuitem", { name: "Save changes to this view" }))
+						.toBeAbsent()
+					if (edited) {
+						yield* page
+							.expect(HtmlLocator.role("menuitem", { name: "Save as a new view…" }))
+							.toExist()
+						yield* page
+							.expect(Locator.text("This view changed elsewhere.", { exact: false }))
+							.toExist()
+					}
+				}).pipe(
+					Effect.scoped,
+					Effect.provide(Layer.merge(layer, TestClock.layer())),
+					Effect.runPromise,
+				)
+			},
+		)
+	}
 
 	it("keeps a teammate's new name and the local draft after a live refresh", async () => {
 		const { board, layer, pulse } = world((made) => {
