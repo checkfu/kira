@@ -1,5 +1,5 @@
 import { Schema } from "effect"
-import { edited, Shape, withoutTurns } from "./Scene.ts"
+import { edited, indexScene, Shape, withoutTurns } from "./Scene.ts"
 import type { CanvasChange } from "./Scene.ts"
 
 // Undo and redo for a scene, as plain data an app keeps in its Model. Each entry is a whole scene
@@ -139,6 +139,33 @@ export const storedShapes = (
 	return changed ? next : shapes
 }
 
+const repairParents = (held: Map<string, Shape>, now: ReadonlyMap<string, Shape>) => {
+	// A frame may be gone or now sit inside its former child. Only change
+	// the nesting of shapes whose old path no longer leads to the page.
+	const valid = new Map<string, boolean>()
+	for (const shape of held.values()) {
+		if (valid.has(shape.id)) {
+			continue
+		}
+		const path = new Set<string>()
+		let id: string | null = shape.id
+		while (id !== null && !valid.has(id) && !path.has(id) && held.has(id)) {
+			path.add(id)
+			id = held.get(id)?.parent ?? null
+		}
+		const rooted = id === null || valid.get(id) === true
+		for (const seen of path) {
+			valid.set(seen, rooted)
+		}
+	}
+	for (const [id, shape] of held) {
+		if (!valid.get(id)) {
+			const parent = now.get(id)?.parent ?? null
+			held.set(id, { ...shape, parent: parent !== null && held.has(parent) ? parent : null })
+		}
+	}
+}
+
 /**
  * Someone else's changes, from the scene this person had (`mine`) to the one the board now holds
  * (`theirs`), carried into every undo and redo step, so going back or on never takes the other's
@@ -154,7 +181,7 @@ export const carriedOver = (
 	alike: (one: Shape, other: Shape) => boolean,
 ): SceneHistory => {
 	const before = new Map(mine.map((shape) => [shape.id, shape]))
-	const now = new Set(theirs.map((shape) => shape.id))
+	const { byId: now, children: siblings } = indexScene(theirs)
 	const removed = new Set(mine.flatMap((shape) => (now.has(shape.id) ? [] : [shape.id])))
 	const changed = new Map(
 		theirs.flatMap((shape) => {
@@ -162,17 +189,84 @@ export const carriedOver = (
 			return had !== undefined && alike(had, shape) ? [] : [[shape.id, shape] as const]
 		}),
 	)
-	if (removed.size === 0 && changed.size === 0) {
+	const rank = new Map(mine.map((shape, i) => [shape.id, i]))
+	const moved = new Set<string>()
+	for (const [parent, children] of siblings) {
+		let last = -1
+		for (const shape of children) {
+			const at = rank.get(shape.id)
+			if (at === undefined || at < last || (before.get(shape.id)?.parent ?? null) !== parent) {
+				moved.add(shape.id)
+			} else {
+				last = at
+			}
+		}
+	}
+	if (removed.size === 0 && changed.size === 0 && moved.size === 0) {
 		return history
 	}
+	// A child someone edited still needs its frame even in steps before the paste.
+	const ancestors = new Map<string, Shape>()
+	for (const shape of changed.values()) {
+		let id = shape.parent
+		while (id !== undefined && id !== null && !ancestors.has(id)) {
+			const parent = now.get(id)
+			if (parent === undefined) {
+				break
+			}
+			ancestors.set(id, parent)
+			id = parent.parent
+		}
+	}
+	const parentsChanged =
+		removed.size > 0 ||
+		[...changed.values()].some(
+			(shape) => (before.get(shape.id)?.parent ?? null) !== (shape.parent ?? null),
+		)
 	const step = (one: SceneHistory["past"][number]) => {
-		const held = new Set(one.shapes.map((shape) => shape.id))
-		const shapes = [
-			...one.shapes.flatMap((shape) =>
-				removed.has(shape.id) ? [] : [changed.get(shape.id) ?? shape],
-			),
-			...[...changed.values()].filter((shape) => !held.has(shape.id)),
-		]
+		const held = new Map(one.shapes.map((shape) => [shape.id, shape]))
+		for (const id of removed) {
+			held.delete(id)
+		}
+		for (const [id, shape] of ancestors) {
+			if (!held.has(id)) {
+				held.set(id, shape)
+			}
+		}
+		for (const [id, shape] of changed) {
+			held.set(id, shape)
+		}
+		if (parentsChanged) {
+			repairParents(held, now)
+		}
+		// Place each arrival or move before its next surviving sibling. Keep the step's
+		// own positions for everything else, including earlier edits to the same shapes.
+		const insert = new Map<string, Array<Shape>>()
+		const end: Array<Shape> = []
+		if (moved.size > 0) {
+			for (const [parent, children] of siblings) {
+				let pending: Array<Shape> = []
+				for (const { id } of children) {
+					const shape = held.get(id)
+					if (shape === undefined || (shape.parent ?? null) !== parent) {
+						continue
+					}
+					if (moved.has(id)) {
+						pending.push(shape)
+						held.delete(id)
+					} else if (pending.length > 0) {
+						insert.set(id, pending)
+						pending = []
+					}
+				}
+				end.push(...pending)
+			}
+		}
+		const shapes: Array<Shape> = []
+		for (const shape of held.values()) {
+			shapes.push(...(insert.get(shape.id) ?? []), shape)
+		}
+		shapes.push(...end)
 		return { shapes, selection: one.selection.filter((id) => !removed.has(id)) }
 	}
 	return { ...history, past: history.past.map(step), future: history.future.map(step) }
