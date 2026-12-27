@@ -108,6 +108,9 @@ it("keeps newer typing when an earlier save completes", async () => {
 		yield* TestHost.settle
 		assert.strictEqual(board.botNotes.get(bot, BEA, "a.md")?.text, "Saving this")
 		yield* page.expect(field).toHaveValue("More typing")
+		yield* page.click(button("Save note"))
+		yield* TestHost.settle
+		assert.strictEqual(board.botNotes.get(bot, BEA, "a.md")?.text, "More typing")
 	}).pipe(Effect.scoped, Effect.provide([layer, delayed]), Effect.runPromise)
 })
 
