@@ -1,6 +1,7 @@
 import { Command, Component, Mount, UiSchema } from "effect/ui"
 import { browserClipboardLayer } from "./BrowserClipboard.ts"
 import { writeClipboard } from "./Clipboard.ts"
+import { readTsv, writeTsv } from "./Tsv.ts"
 import { Html, HtmlCommand } from "effect/ui/html"
 import { Menu, VirtualList, VirtualListScrollTo } from "effect/ui/kit"
 import * as stylex from "@stylexjs/stylex"
@@ -870,8 +871,6 @@ const rangeOf = (model: DataGridModel, layout: Layout): Range | null => {
 	return { rows, keys, single: rows.length === 1 && keys.length === 1 }
 }
 
-const onOneLine = (text: string) => text.replaceAll(/[\t\r\n]+/gu, " ")
-
 /** A value as copied text that pastes back as the same value: labels for choices, ISO dates, raw numbers. */
 const copiedText = (property: Property, value: Value, locale: string | undefined): string => {
 	if (value === null) {
@@ -881,19 +880,19 @@ const copiedText = (property: Property, value: Value, locale: string | undefined
 	switch (property.kind) {
 		case "select":
 		case "person":
-			return typeof value === "string" ? onOneLine(label(value)) : ""
+			return typeof value === "string" ? label(value) : ""
 		case "multiSelect":
 		case "relation":
-			return isList(value) ? value.map((v) => onOneLine(label(v))).join(", ") : ""
+			return isList(value) ? value.map(label).join(", ") : ""
 		case "attachment":
 			return Array.isArray(value) ? value.join(" ") : ""
 		case "checkbox":
 			return value === true ? "true" : "false"
 		case "rollup":
 		case "formula":
-			return onOneLine(formatValue(property, value, locale))
+			return formatValue(property, value, locale)
 		default:
-			return Array.isArray(value) ? value.join(", ") : onOneLine(String(value))
+			return Array.isArray(value) ? value.join(", ") : String(value)
 	}
 }
 
@@ -2923,22 +2922,20 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 
 					/** the range as tab-separated text, a row per line */
 					const rangeText = (range: Range) =>
-						range.rows
-							.map((row) =>
-								range.keys
-									.map((key) => {
-										const property = propertyOf(props, key)
-										return property === undefined
-											? ""
-											: copiedText(
-													property,
-													shownValue(model, props, row, key),
-													localeOf($, props.locale),
-												)
-									})
-									.join("\t"),
-							)
-							.join("\n")
+						writeTsv(
+							range.rows.map((row) =>
+								range.keys.map((key) => {
+									const property = propertyOf(props, key)
+									return property === undefined
+										? ""
+										: copiedText(
+												property,
+												shownValue(model, props, row, key),
+												localeOf($, props.locale),
+											)
+								}),
+							),
+						)
 
 					/** empties every cell of the range a person can edit */
 					const clearRange = (range: Range) =>
@@ -3622,20 +3619,17 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 							model.editing === null ? $.model : $.run(focusEditor(retry)),
 						ToggledGroup: ({ group }) => toggleGroup(group),
 						PastedText: ({ text }) => {
-							if (model.editing !== null || props.readOnly !== undefined) {
+							if (text === "" || model.editing !== null || props.readOnly !== undefined) {
 								return $.model
 							}
 							const range = rangeOf(model, layout)
 							if (range === null) {
 								return $.model
 							}
-							const lines = text.replaceAll("\r", "").split("\n")
-							if (lines.at(-1) === "") {
-								lines.pop()
-							}
+							const lines = readTsv(text)
 							// one value pasted on a range fills all of it
-							const only = lines.length === 1 ? lines[0] : undefined
-							if (!range.single && only !== undefined && !only.includes("\t")) {
+							const only = lines.length === 1 && lines[0]?.length === 1 ? lines[0][0] : undefined
+							if (!range.single && only !== undefined) {
 								return commitReporting(
 									range.rows.flatMap((item) =>
 										range.keys.flatMap((key) => {
@@ -3655,7 +3649,7 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 							const outside: Array<string> = []
 							const beyond: Array<Array<{ key: string; value: Value }>> = []
 							const edits = lines.flatMap((line, r) =>
-								line.split("\t").flatMap((cell, c) => {
+								line.flatMap((cell, c) => {
 									const item = layout.visible[row + r]
 									const key = layout.cells[col + c]
 									const property = key === undefined ? undefined : propertyOf(props, key)
