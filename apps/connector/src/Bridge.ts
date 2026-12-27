@@ -1808,11 +1808,11 @@ export const makeBridge = (
 						}
 						case "pick": {
 							const { run, port } = words.want
-							const goes = runScripts.of(words.session)?.id === run
+							const over = runScripts.whenOver(words.session, run)
 							return Effect.forkScoped(
 								Effect.flatMap(
-									goes
-										? picks.pick(words.session, words.want)
+									over !== undefined
+										? picks.pick(words.session, words.want, over)
 										: Effect.succeed({ _tag: "Gone" } as const),
 									(told) =>
 										Effect.andThen(

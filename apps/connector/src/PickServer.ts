@@ -195,7 +195,12 @@ export const makePickServer = (listens: Listens) =>
 		/** the port each session's app is shown at to pick from, while it is */
 		const shownAt = new Map<string, number>()
 
-		const serving = (session: string, { port, to }: PickWant, told: Deferred.Deferred<PickTold>) =>
+		const serving = (
+			session: string,
+			{ port, to }: PickWant,
+			told: Deferred.Deferred<PickTold>,
+			over: Effect.Effect<unknown>,
+		) =>
 			Effect.gen(function* () {
 				const run = yield* FiberSet.makeRuntime()
 				const token = randomUUID()
@@ -276,17 +281,21 @@ export const makePickServer = (listens: Listens) =>
 						}),
 				)
 				yield* Deferred.succeed(told, { _tag: "Picking", port: at, token, relayed: true })
-				yield* Effect.sleep(OPEN_FOR)
+				yield* Effect.timeoutOption(over, OPEN_FOR)
 			}).pipe(Effect.scoped, Effect.ensuring(Deferred.succeed(told, { _tag: "Gone" })))
 
 		/** Shows a session's app with the picker in it. The one it was shown at before is closed. */
-		const pick = (session: string, want: PickWant): Effect.Effect<PickTold> =>
+		const pick = (
+			session: string,
+			want: PickWant,
+			over: Effect.Effect<unknown>,
+		): Effect.Effect<PickTold> =>
 			Effect.gen(function* () {
 				if ((yield* listens(session, want.port, true)) === undefined) {
 					return { _tag: "Gone" } as const
 				}
 				const told = yield* Deferred.make<PickTold>()
-				yield* FiberMap.run(open, session, serving(session, want, told))
+				yield* FiberMap.run(open, session, serving(session, want, told, over))
 				return yield* Deferred.await(told)
 			})
 		return {

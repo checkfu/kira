@@ -373,6 +373,10 @@ export const makeRunScripts = (
 			/** A session's run, as it stands or as it ended. */
 			of: (session: string): { readonly id: string; readonly state: RunState } | undefined =>
 				held.get(session),
+			whenOver: (session: string, id: string) => {
+				const run = held.get(session)
+				return run?.id === id && run.going !== undefined ? Fiber.await(run.going.fiber) : undefined
+			},
 			isGoing: (session: string): boolean => held.get(session)?.going !== undefined,
 			/** The sessions with a run that goes, of this project. */
 			goingOf: (project: string): ReadonlyArray<string> =>
