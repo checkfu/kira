@@ -401,6 +401,16 @@ describe("a bot's watches on its page", () => {
 						.toBeDisabled()
 						.type(HtmlLocator.label("Sheet"), "Sign-ups")
 						.type(HtmlLocator.label("Most", { exact: false }), "5")
+						.change(HtmlLocator.label("Ask it"), "15")
+						.expect(Locator.text("a read-only tool every 15 minutes", { exact: false }))
+						.toExist()
+						.change(HtmlLocator.label("Starts when"), "webhook")
+						.expect(HtmlLocator.label("Ask it"))
+						.toBeAbsent()
+						.change(HtmlLocator.label("Starts when"), "app")
+						.expect(HtmlLocator.label("Sheet"))
+						.toHaveValue("Sign-ups")
+						.change(HtmlLocator.label("Ask it"), "60")
 						.click(set)
 						.expectExact(
 							AddBotWatch.make({

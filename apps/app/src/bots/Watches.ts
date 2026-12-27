@@ -735,7 +735,7 @@ export const Watches = Html.component({
 								h.p
 									.attrs(sx(part.hint))
 									.children(
-										`An app doesn't tell kira when something happens in it, so kira asks one of its tools on a schedule, and starts ${h.props.name} only when the answer changes. Only a tool that reads can be asked.`,
+										`kira checks a read-only tool ${everyWords(model.every)}. The first answer sets the starting point. Later changes start ${h.props.name}. If your app can send a webhook, choose “A webhook arrives” under “Starts when” for direct delivery.`,
 									),
 								...(appsUnread !== null
 									? [appsUnread]
