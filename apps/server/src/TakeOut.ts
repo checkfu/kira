@@ -1,5 +1,6 @@
 import type { Board } from "@kira/board/Board"
 import { csvPage, issuesSheet, tableSheet } from "@kira/board/Csv"
+import { escapeMarkdown } from "@kira/board/LinkAddress"
 import type { Edge } from "@kira/board/Messages"
 import type { Actor } from "@kira/board/Values"
 import * as DateTime from "effect/DateTime"
@@ -219,7 +220,7 @@ export function* takeOut(board: Board, actor: Actor, asked: Asked): Generator<Ta
 								const said = [
 									message.body,
 									...(attached.get(message.id) ?? []).map(
-										(file) => `[${file.name.replaceAll(/[[\]\\]/gu, "")}](/api/files/${file.id})`,
+										(file) => `[${escapeMarkdown(file.name)}](/api/files/${file.id})`,
 									),
 								].join("\n\n")
 								const via = message.by === message.author ? undefined : board.botName(message.by)

@@ -290,6 +290,28 @@ describe("the whole workspace taken out", () => {
 		}),
 	)
 
+	it.effect("keeps a channel attachment's name literal in its Markdown link", () =>
+		Effect.gen(function* () {
+			const made = workspace()
+			const { board } = made
+			board.channels.create({ id: "c", title: "general" }, at(ADA, 5), "k-c")
+			board.messages.post(
+				{ id: "msg", homeType: "channel", home: "c", body: "Read this" },
+				at(ADA, 6),
+				"k-m",
+			)
+			const name = "[Draft] _report_.txt"
+			const file = made.upload("file_report", name, "Report", ADA)
+			board.files.attach(file, "message", "msg", at(ADA, 7), "k-f")
+			const { read } = yield* made.files(ADA, "everything")
+			assert.strictEqual(read.get(`Files/${name}`), "Report")
+			assert.include(
+				read.get("Channels/general.md"),
+				String.raw`[\[Draft\] \_report\_.txt](../Files/%5BDraft%5D%20_report_.txt)`,
+			)
+		}),
+	)
+
 	it.effect("has issues and tables as sheets, and each channel with its replies in order", () =>
 		Effect.gen(function* () {
 			const made = workspace()
