@@ -216,15 +216,15 @@ export const writerOf = (
 	actors: ReadonlyArray<Actor>,
 	people: ReadonlyArray<{ readonly email: string; readonly name: string }>,
 	message: { readonly author: string; readonly by: string },
-): { readonly name: string; readonly bot: boolean } => {
+) => {
 	const bot = message.by === message.author ? undefined : people.find((p) => p.email === message.by)
 	if (bot !== undefined && isBot(message.by)) {
-		return { name: bot.name, bot: true }
+		return { name: bot.name, bot: true } as const
 	}
 	const member = people.find((p) => p.email === message.author)
 	const address = member === undefined ? undefined : addressToTellApart(member, people)
 	const name = nameOf(actors, message.author)
-	return { name: address === undefined ? name : `${name} (${address})`, bot: false }
+	return { name: address === undefined ? name : `${name} (${address})`, bot: false } as const
 }
 
 export const namedIn = (queries: {
