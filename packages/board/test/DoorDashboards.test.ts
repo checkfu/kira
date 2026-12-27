@@ -66,6 +66,21 @@ const setUp = () => {
 }
 
 describe("dashboards at the door", () => {
+	it("counts weeks on the same side of midnight as the reader's dashboard", () => {
+		const { board, door, call } = setUp()
+		const offset = -300
+		const question = PER_WEEK_ASKED
+		const expected = board
+			.ask(PER_WEEK, NOW, offset)
+			.map(({ label, series, value }) => ({ label, ...(series === null ? {} : { series }), value }))
+		assert.notDeepEqual(door.get({ question }, call).question?.rows, expected)
+		assert.deepStrictEqual(door.get({ question, offset }, call).question?.rows, expected)
+		assert.deepStrictEqual(
+			door.get({ dashboard: "dash_1", offset }, call).dashboard?.charts[0]?.rows,
+			expected,
+		)
+	})
+
 	it("lists them, reads one by its title, and answers a question as a chart does", () => {
 		const { board, door, call } = setUp()
 		const hit = {
