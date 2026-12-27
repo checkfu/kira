@@ -4569,4 +4569,7 @@ ALTER TABLE code_forgets DROP COLUMN title;
 	`
 CREATE INDEX doc_versions_newest ON doc_versions (doc, at DESC, digest);
 `,
+	`
+ALTER TABLE bot_note_history ADD COLUMN was_until TEXT;
+`,
 ]

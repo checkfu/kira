@@ -150,7 +150,7 @@ export const makeBotRecall = (sql: Sql) => {
 		 * null when there is nothing to keep of it. Not one they only added, which is told when a
 		 * message is about it, and never in a teammate's conversation nor one that somebody else woke.
 		 */
-		changedFor: (chat: string): NotesChanged | null => {
+		changedFor: (chat: string, now: number): NotesChanged | null => {
 			const [heard] = rows(
 				sql,
 				Heard,
@@ -188,13 +188,14 @@ export const makeBotRecall = (sql: Sql) => {
 						WHERE bot = ? AND person = ? AND seq > ?${seq === null ? " AND at > ?" : ""} GROUP BY path) AS w
 					JOIN bot_note_history AS f ON f.seq = w.first
 					JOIN bot_note_history AS l ON l.seq = w.last
-					LEFT JOIN bot_notes AS n ON n.bot = l.bot AND n.person = l.person AND n.path = l.path
+					LEFT JOIN bot_notes AS n ON n.bot = l.bot AND n.person = l.person AND n.path = l.path AND ${LIVE}
 				WHERE l.kind IN ('person', 'undo') AND NOT (f.kind = 'person' AND f.was IS NULL)
 				ORDER BY w.last LIMIT ${CHANGED_MOST}`,
 				bot,
 				person,
 				seq ?? 0,
 				...(seq === null ? [createdAt] : []),
+				now,
 			)
 			return { notes, upto: notes.length < CHANGED_MOST ? newest : (notes.at(-1)?.seq ?? newest) }
 		},
