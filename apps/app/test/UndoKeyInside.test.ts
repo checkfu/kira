@@ -1,6 +1,6 @@
 import { refusal } from "@kira/board/Refused"
 import { person } from "@kira/board/Values"
-import { Clock, Deferred, Effect, Schema } from "effect"
+import { Clock, Deferred, Effect, Layer, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlPlay } from "effect/ui/html/testing"
 import { Locator, Story, TestHost } from "effect/ui/testing"
@@ -121,7 +121,7 @@ describe("the workspace's undo key on a doc's page", () => {
 				return answer
 			}),
 		)
-		return { board, held, layer: [layer, delayed] as const }
+		return { board, held, layer: Layer.merge(layer, delayed) }
 	}
 
 	it.each(["same doc", "another doc", "back to the first doc"])(
