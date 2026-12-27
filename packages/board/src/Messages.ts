@@ -811,8 +811,8 @@ export const makeMessages = (sql: Sql, records: Records) => {
 		 * One page of a record's thread: whole conversations, each a first message and its replies, those
 		 * spoken in last first, and every message oldest first. `next` is the edge of the page before it.
 		 *
-		 * The newest page also has whatever a page must not be without: in a doc every comment still
-		 * open, since each is a mark in its text, and the conversation a link names.
+		 * The newest page always includes every open doc comment for its mark in the text and the
+		 * conversation a link names. Only the other conversations count towards a page.
 		 */
 		threadPage: (
 			homeType: HomeType,
@@ -820,16 +820,20 @@ export const makeMessages = (sql: Sql, records: Records) => {
 			before: Edge | null,
 			named: string | null,
 		): MessagePage => {
+			const onFirst = `SELECT id FROM messages WHERE ?1 = 'doc' AND home_type = ?1 AND home = ?2
+				AND parent IS NULL AND resolved = 0 AND archived = 0
+				UNION SELECT COALESCE(parent, id) FROM messages WHERE id = ?3`
 			const found = rows(
 				sql,
 				Edge,
 				`SELECT COALESCE(parent, id) AS id, MAX(created_at) AS at FROM messages
-				WHERE home_type = ? AND home = ? GROUP BY COALESCE(parent, id)
-				HAVING ? IS NULL OR (MAX(created_at), COALESCE(parent, id)) < (?, ?)
+				WHERE home_type = ?1 AND home = ?2 AND COALESCE(parent, id) NOT IN (${onFirst})
+				GROUP BY COALESCE(parent, id)
+				HAVING ?4 IS NULL OR (MAX(created_at), COALESCE(parent, id)) < (?4, ?5)
 				ORDER BY at DESC, id DESC LIMIT ${MESSAGES_A_PAGE + 1}`,
 				homeType,
 				home,
-				before?.at ?? null,
+				named,
 				before?.at ?? null,
 				before?.id ?? null,
 			)
@@ -838,16 +842,14 @@ export const makeMessages = (sql: Sql, records: Records) => {
 				sql,
 				MessageRow,
 				`SELECT ${COLUMNS} FROM messages WHERE home_type = ?1 AND home = ?2 AND COALESCE(parent, id) IN (
-					SELECT value FROM json_each(?3)
-					UNION SELECT id FROM messages WHERE ?4 AND home_type = 'doc' AND home_type = ?1 AND home = ?2
-						AND parent IS NULL AND resolved = 0 AND archived = 0
-					UNION SELECT COALESCE(parent, id) FROM messages WHERE ?4 AND id = ?5
+					SELECT value FROM json_each(?4)
+					UNION SELECT id FROM (${onFirst}) WHERE ?5
 				) ORDER BY created_at, id`,
 				homeType,
 				home,
+				named,
 				JSON.stringify(page.map(({ id }) => id)),
 				before === null ? 1 : 0,
-				named,
 			).map(shaped)
 			return { messages: kept, next: found.length > page.length ? (page.at(-1) ?? null) : null }
 		},
