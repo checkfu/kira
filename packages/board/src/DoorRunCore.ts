@@ -3,8 +3,6 @@ import { pagesOf } from "./Canvas.ts"
 import type { DoorFinders } from "./DoorFinders.ts"
 import type { Done, DoorCall, LinkWord, RunsAsLine } from "./DoorSchemas.ts"
 import type { DoorTables } from "./DoorTables.ts"
-import type { Issue } from "./Issues.ts"
-import { labelIdsText } from "./Labels.ts"
 import { refusal } from "./Refused.ts"
 import type { Value } from "./Sql.ts"
 import { inkOf, labelFor, labelHand, labelId, labelSize } from "./WhiteboardDoor.ts"
@@ -227,19 +225,31 @@ export const makeDoorCore = (board: Board, finders: DoorFinders, tables: DoorTab
 		)
 		return listed.number
 	}
-	/**
-	 * Labels by name, as an issue's column holds them: each the workspace's live label of that name,
-	 * or one the issue already carries (archived since, it may stay). An unknown name is refused,
-	 * naming those there are.
-	 */
-	/** The labels these names say, by id: live ones, or one the issue already carries. */
-	const labelIdsNamed = (names: ReadonlyArray<string>, current?: Issue): ReadonlyArray<string> =>
-		names.map((name) => {
-			const live = board.labels.named(name)
-			const kept = (current?.labels ?? [])
-				.map((id) => board.labels.get(id))
-				.find((label) => label?.name.toLowerCase() === name.trim().toLowerCase())
-			const found = live ?? kept
+	/** A name can belong to several labels on an issue if it was reused after an archive. */
+	const labelIdsNamed = (
+		names: ReadonlyArray<string>,
+		current: ReadonlyArray<string> = [],
+		was?: ReadonlyArray<string>,
+	): ReadonlyArray<string> => {
+		const carried = Map.groupBy(
+			current.flatMap((id) => board.labels.get(id) ?? []),
+			(label) => label.name.toLowerCase(),
+		)
+		if (was !== undefined) {
+			const seen = Map.groupBy(was, (name) => name.trim().toLowerCase())
+			if (
+				was.length !== current.length ||
+				[...seen].some(([name, labels]) => labels.length !== carried.get(name)?.length)
+			) {
+				throw refusal("Changed")
+			}
+		}
+		return names.flatMap((name) => {
+			const kept = carried.get(name.trim().toLowerCase())
+			if (kept !== undefined) {
+				return kept.map((label) => label.id)
+			}
+			const found = board.labels.named(name)
 			if (found === undefined) {
 				const there = board.labels.list().map((label) => label.name)
 				throw refusal(
@@ -251,8 +261,7 @@ export const makeDoorCore = (board: Board, finders: DoorFinders, tables: DoorTab
 			}
 			return found.id
 		})
-	const labelsNamed = (names: ReadonlyArray<string>, current: Issue): string =>
-		labelIdsText(labelIdsNamed(names, current))
+	}
 	/** A project's live milestone by its name: what the project has is listed when there is none. */
 	const milestoneNamed = (project: string | null, name: string) => {
 		const found = project === null ? undefined : board.milestones.named(project, name)
@@ -377,7 +386,6 @@ export const makeDoorCore = (board: Board, finders: DoorFinders, tables: DoorTab
 		labelChanges,
 		labelIdsNamed,
 		labelOf,
-		labelsNamed,
 		linkOf,
 		machineFor,
 		milestoneNamed,
