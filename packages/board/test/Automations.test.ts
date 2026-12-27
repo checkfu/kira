@@ -2227,6 +2227,36 @@ const urgentQueue = (made: ReturnType<typeof board>, backlog?: "work" | "only_ne
 }
 
 describe("a queue", () => {
+	it("counts and starts only issues due in the last day in UTC", () => {
+		const made = board()
+		const midnight = Date.UTC(2026, 0, 15)
+		for (const due of [20_260_114, 20_260_115, 20_260_116]) {
+			made.issues.file({ id: `i${due}`, title: "Task", due }, ada(5), `file-${due}`)
+		}
+		const saved = made.automations.saveDraft(
+			"a1",
+			0,
+			{
+				...morning,
+				trigger: {
+					kind: "queue",
+					view: "lake_issues",
+					filters: [{ column: "due", op: "since", value: 1 }],
+					on: ["issue"],
+				},
+			},
+			ada(11),
+			"d1",
+		)
+		assert.strictEqual(made.automations.queueMatching("a1", 1, midnight), 1)
+		made.automations.turnOn("a1", 1, saved.digest, {}, ada(midnight), "on")
+		made.automations.tendQueues(midnight + 1)
+		assert.deepStrictEqual(
+			made.automations.runs("a1").map((run) => run.triggerKey),
+			["queue:i20260115"],
+		)
+	})
+
 	it("admits each record that newly matches once, asked at most once a minute (QueueAdmitsNewMatchesOnce)", () => {
 		const made = board()
 		made.issues.file({ id: "t1", title: "Card declined", priority: "urgent" }, ada(5), "t1")
