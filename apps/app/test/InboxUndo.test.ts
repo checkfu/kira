@@ -1,11 +1,14 @@
 import { person } from "@kira/board/Values"
-import { Effect, Layer, Schema } from "effect"
+import { Deferred, Effect, Layer, Schema } from "effect"
 import { TestClock } from "effect/testing"
+import { UiRpc } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { InboxNotices } from "../src/InboxNotices.ts"
+import { InboxOf, MarkNotice } from "../src/Kira.ts"
+import { UNREACHED } from "../src/kira/Client.ts"
 import { NowProvider } from "../src/Now.ts"
 import { UndoKey } from "../src/UndoKey.ts"
 import { Toaster } from "../src/ui/uicontext/components/Toast.ts"
@@ -68,6 +71,23 @@ type Board = ReturnType<typeof twoNotices>["board"]
 const listed = (board: Board) =>
 	Object.fromEntries(board.notices.inbox(BEA).entries.map((entry) => [entry.title, entry.state]))
 
+const failFirstUndo = (board: Board, wait: Effect.Effect<void> = Effect.void) => {
+	let failed = false
+	return MarkNotice.toLayer(
+		Effect.succeed(({ id, state }) =>
+			Effect.gen(function* () {
+				if (state !== "done" && !failed) {
+					failed = true
+					yield* wait
+					return yield* new UiRpc.UiRpcError({ kind: "TransportError" })
+				}
+				board.notices.mark(id, state, person(BEA, 5))
+				yield* InboxOf.invalidate()
+			}),
+		),
+	)
+}
+
 /** The Done button of a row, named for its row. */
 const doneOn = (title: string) => HtmlLocator.role("button", { name: `Done: ${title}` })
 const undo = HtmlLocator.role("button", { name: "Undo" })
@@ -93,6 +113,60 @@ describe("a notice marked done", () => {
 			// taken back, its notice goes with it
 			yield* page.expect(leaving).toExist()
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+
+	it.each(["button", "key"])(
+		"can be restored with the %s after Undo lost its connection",
+		async (by) => {
+			const { board, layer } = twoNotices()
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(TheInbox, {})
+				yield* page.click(doneOn("Sign-in page"))
+				yield* page.click(undo)
+				yield* page.expect(Locator.text(UNREACHED)).toExist()
+				assert.deepStrictEqual(listed(board), { "Launch checklist": "unread" })
+				if (by === "button") {
+					yield* page.click(undo)
+				} else {
+					yield* page.keydown(HtmlLocator.role("list", { name: "Inbox" }), "z")
+				}
+				assert.deepStrictEqual(listed(board), {
+					"Sign-in page": "unread",
+					"Launch checklist": "unread",
+				})
+			}).pipe(
+				Effect.scoped,
+				Effect.provide([withOutside(layer), failFirstUndo(board)]),
+				Effect.runPromise,
+			)
+		},
+	)
+
+	it.each(["before", "after"])("ignores an earlier failure %s a newer Undo", async (when) => {
+		const { board, layer } = twoNotices()
+		const held = Deferred.makeUnsafe<void>()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheInbox, {})
+			yield* page.click(doneOn("Sign-in page"))
+			yield* page.click(undo)
+			yield* page.click(doneOn("Launch checklist"))
+			if (when === "after") {
+				yield* page.click(undo)
+			}
+			yield* Deferred.succeed(held, undefined)
+			yield* TestHost.settle
+			yield* page.expect(Locator.text(UNREACHED)).toExist()
+			if (when === "before") {
+				yield* page.click(undo)
+			} else {
+				yield* page.keydown(HtmlLocator.role("list", { name: "Inbox" }), "z")
+			}
+			assert.deepStrictEqual(listed(board), { "Launch checklist": "unread" })
+		}).pipe(
+			Effect.scoped,
+			Effect.provide([layer, failFirstUndo(board, Deferred.await(held))]),
+			Effect.runPromise,
+		)
 	})
 
 	it("comes back read when it had been read", async () => {

@@ -66,6 +66,15 @@ const Next = Schema.Union([
 	Schema.TaggedStruct("Approval", { href: Schema.String }),
 ])
 
+/** What Undo needs to restore a dismissed notice. */
+const DoneNotice = Schema.TaggedStruct("Done", {
+	item: Schema.String,
+	was: Schema.Literals(["read", "unread"]),
+	title: Schema.String,
+	/** where it was open beside the list, for Undo to open it again; null when it was not */
+	href: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+})
+
 const InboxNoticesMessage = UiSchema.TaggedEnum({
 	Opened: { item: Schema.String },
 	/**
@@ -87,27 +96,13 @@ const InboxNoticesMessage = UiSchema.TaggedEnum({
 	Explain: { item: Schema.String },
 	/** the bar's Undo (or Z), for the notice the bar names */
 	Undone: { item: Schema.String },
+	UndoFailed: { last: DoneNotice, doneCount: Schema.Int, reason: Schema.String },
 	/** conversations of bots that wait on their person, each as it stood when it was last read */
 	Asking: { chats: Schema.Array(Schema.String) },
 	/** what a conversation that waits asks first: nothing where the host holds no call now */
 	Wanted: { chat: Schema.String, ask: Schema.NullOr(HeldCall) },
 	Marked: { reason: Schema.NullOr(Schema.String) },
 })
-
-/**
- * The last notice marked done on this visit, kept so it can be brought back as it was: one tap
- * takes a notice out of the list, and nothing else in the app lists a done one.
- */
-const LastDone = Schema.Union([
-	Schema.TaggedStruct("None", {}),
-	Schema.TaggedStruct("Done", {
-		item: Schema.String,
-		was: Schema.Literals(["read", "unread"]),
-		title: Schema.String,
-		/** where it was open beside the list, for Undo to open it again; null when it was not */
-		href: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
-	}),
-])
 
 /**
  * What this app's inbox turns on, in one place: its page gives the list exactly this, and the keys
@@ -170,7 +165,9 @@ export const InboxNotices = Html.component({
 		stands: Schema.optional(Schema.Literals(["beside", "alone"])),
 	}),
 	model: Schema.Struct({
-		last: LastDone,
+		last: Schema.Union([Schema.TaggedStruct("None", {}), DoneNotice]),
+		/** A later Done supersedes an outstanding Undo, even if it too has since been undone. */
+		doneCount: Schema.Int.pipe(Schema.withDecodingDefaultKey(Effect.succeed(0))),
 		/** what each waiting conversation asks first, as it was last read; a row says it while it waits */
 		wants: Schema.Record(Schema.String, Schema.NullOr(HeldCall)).pipe(
 			Schema.withDecodingDefaultKey(Effect.succeed({})),
@@ -211,7 +208,7 @@ export const InboxNotices = Html.component({
 		},
 	},
 }).make({
-	init: () => ({ last: { _tag: "None" as const }, wants: {} }),
+	init: () => ({ last: { _tag: "None" as const }, doneCount: 0, wants: {} }),
 	subscriptions: ($) => {
 		const chats = Option.getOrUndefined(stillOpen($.queries.chats))
 		const groups = Option.getOrUndefined(stillOpen($.queries.groups))?.groups ?? []
@@ -240,7 +237,7 @@ export const InboxNotices = Html.component({
 	},
 	update: ($, message) => {
 		const marked = settledAs((reason) => InboxNoticesMessage.Marked({ reason }))
-		const mark = (item: string, state: "read" | "unread" | "done") =>
+		const mark = (item: string, state: "read" | "done") =>
 			MarkNotice.make({ id: Number(item), state }).pipe(marked)
 		return InboxNoticesMessage.match(message, {
 			// the row is a link: the page it names opens on its own
@@ -251,6 +248,7 @@ export const InboxNotices = Html.component({
 			Done: ({ item, was, title, from }) => {
 				const done = $.evolve({
 					last: { _tag: "Done", item, was, title, href: from?.href ?? null },
+					doneCount: $.model.doneCount + 1,
 				})
 					.send(ToastProvider, showToast(doneToast(item, title)))
 					.run(mark(item, "done"))
@@ -265,15 +263,38 @@ export const InboxNotices = Html.component({
 			},
 			// only the notice the bar names; asked for another (a bar that has since changed), nothing
 			Undone: ({ item }) => {
-				const { last } = $.model
+				const { last, doneCount } = $.model
 				if (last._tag !== "Done" || last.item !== item) {
 					return $.model
 				}
 				// taken back by the notice's Undo or by z: the notice that offered it goes
 				const back = $.evolve({ last: { _tag: "None" } })
 					.send(ToastProvider, closeToast(DONE_TOAST))
-					.run(mark(item, last.was))
+					.run(
+						MarkNotice.make({ id: Number(item), state: last.was }).pipe(
+							settledAs((reason) =>
+								reason === null
+									? Component.noop
+									: InboxNoticesMessage.UndoFailed({ last, doneCount, reason }),
+							),
+						),
+					)
 				return last.href === null ? back : back.run(follow(last.href))
+			},
+			UndoFailed: ({ last, doneCount, reason }) => {
+				const title = `Couldn't restore ${last.title}`
+				if (doneCount !== $.model.doneCount) {
+					return $.send(ToastProvider, failedToast("inbox", title, reason))
+				}
+				return $.evolve({ last }).send(
+					ToastProvider,
+					showToast({
+						...doneToast(last.item, last.title),
+						title,
+						description: reason,
+						variant: "danger",
+					}),
+				)
 			},
 			Explain: () => $.send(ToastProvider, showToast(explainToast())),
 			Asking: ({ chats }) => {
