@@ -73,6 +73,15 @@ export const within = (
 		each.deleted ? [] : open(arranged(standing(layers), each.page ?? undefined).inside(each.id)),
 	)
 
+/** The nearest frame around the selected layer that the canvas can pick. */
+export const outside = (
+	layers: ReadonlyArray<Layer>,
+	selected: Layer | undefined,
+): string | null => {
+	const parents = selected === undefined ? [] : around(layers, selected).slice(1)
+	return open(standing(parents))[0] ?? null
+}
+
 /** The layer before or after the one picked, among those beside it. */
 export const beside = (
 	layers: ReadonlyArray<Layer>,

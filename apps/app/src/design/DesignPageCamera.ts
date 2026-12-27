@@ -20,7 +20,7 @@ import { resizedBy } from "./Resize.ts"
 import { allFolded } from "./Folds.ts"
 import { INSIDE } from "./SideLevel.ts"
 import { focusLayerName, matchesLayer } from "./SidePanel.ts"
-import { others, within, beside, nextFrame } from "./Walk.ts"
+import { others, within, outside, beside, nextFrame } from "./Walk.ts"
 import { aheadAfter } from "./WordsAhead.ts"
 import { afterStep, redoLine, waited } from "./Steps.ts"
 import type { Step, Steps } from "./Steps.ts"
@@ -471,7 +471,7 @@ export const cameraUpdates = {
 			case "play":
 				return play()
 			case "goOut":
-				return pick(selected?.parent ?? null, false)
+				return pick(outside(layers, selected), false)
 			case "nextBeside":
 			case "previousBeside": {
 				const next =
