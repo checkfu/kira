@@ -219,18 +219,18 @@ export const cautionsIn = (text: string): ReadonlyArray<string> => [
 
 /** What to look at first in a skill brought in, and in which of its files. */
 export const cautionsOf = (
-	skill: { readonly text: string; readonly files: ReadonlyArray<SkillFile> },
+	skill: Pick<SkillWords, "when" | "text"> & { readonly files: ReadonlyArray<SkillFile> },
 	held: ReadonlyArray<SkillFileHeld>,
 ): ReadonlyArray<{ readonly path: string; readonly what: string }> => [
-	...cautionsIn(skill.text).map((what) => ({ path: SKILL_FILE, what })),
+	...cautionsIn(`${skill.when}\n${skill.text}`).map((what) => ({ path: SKILL_FILE, what })),
 	...skill.files.flatMap(({ path, digest }) => {
 		const file = held.find((each) => each.digest === digest)
-		return (
+		const content =
 			file === undefined
 				? ["is missing"]
 				: file.encoding === "utf8"
 					? cautionsIn(file.content)
 					: ["is not text, so it can't be read here"]
-		).map((what) => ({ path, what }))
+		return [...new Set([...cautionsIn(path), ...content])].map((what) => ({ path, what }))
 	}),
 ]
