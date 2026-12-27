@@ -9,28 +9,49 @@ import KiraDesktop
 	/// Its last words, to copy when something is wrong.
 	private(set) var log: [String] = []
 
+	private var pending: UUID?
 	private var process: Process?
 	/// Whether there is one to wait for, whatever it last said.
 	var isRunning: Bool { process != nil || standing.isRunning }
 	private var stopping: [CheckedContinuation<Void, Never>] = []
 
-	private static var program: URL? { Bundle.main.url(forAuxiliaryExecutable: "kira-connector") }
+	private let program: URL?
+	private let shell: @MainActor () async -> [String: String]
 
-	func start(door: Address, folder: URL) async {
+	init(
+		program: URL? = Bundle.main.url(forAuxiliaryExecutable: "kira-connector"),
+		shell: @escaping @MainActor () async -> [String: String] = Running.shellEnvironment
+	) {
+		self.program = program
+		self.shell = shell
+	}
+
+	func start(
+		folder: URL, lookup: @MainActor () async -> Pages.Door, choose: (Pages.Door) -> Address?
+	) async {
 		guard !isRunning else { return }
-		let mustSignIn = standing == .signedOut
-		guard let program = Running.program else {
+		let previous = standing
+		let request = UUID()
+		pending = request
+		standing = .starting
+		defer { if pending == request { pending = nil } }
+
+		let found = await lookup()
+		guard pending == request else { return }
+		guard let door = choose(found) else {
+			standing = previous
+			return
+		}
+		guard let program else {
 			standing = .ended("The connector is missing from this copy of the app. Install it again.")
 			return
 		}
-		standing = .starting
-		var environment = await Running.shellEnvironment()
-		// stopped while its environment was read
-		guard standing == .starting, process == nil else { return }
+		var environment = await shell()
+		guard pending == request else { return }
 		let config = connectorConfig(in: environment, folder: folder)
 		environment["KIRA_CONFIG_DIR"] = config.path
 		let file = config.appending(path: "machine.json")
-		let kept = mustSignIn ? nil : (try? Data(contentsOf: file)).flatMap(keptDoor)
+		let kept = previous == .signedOut ? nil : (try? Data(contentsOf: file)).flatMap(keptDoor)
 		let run = Process()
 		run.executableURL = program
 		run.arguments = connectorWords(door: door, folder: folder.path, keptFor: kept)
@@ -108,6 +129,7 @@ import KiraDesktop
 	/// Asks it to end as Control-C in a terminal does, so what it runs is put away, and ends it after
 	/// ten seconds if it has not.
 	func stop() async {
+		pending = nil
 		guard let run = process else {
 			standing = .off
 			return
