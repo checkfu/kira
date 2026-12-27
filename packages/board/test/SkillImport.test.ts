@@ -175,7 +175,7 @@ describe("a skill brought in", () => {
 	it("again is refused when nothing is new, and else is a change to it that can be undone", () => {
 		const board = setUp()
 		board.skills.bring({ id: "s1", ...PDF }, from("ls", "d1", "c1"), person(ADA, 2), "k1")
-		board.skills.save({ id: "s1", was: PDF, to: PDF }, person(ADA, 3), "k2")
+		const over = board.skills.save({ id: "s1", was: PDF, to: PDF }, person(ADA, 3), "k2")
 		try {
 			board.skills.bring({ id: "s2", ...PDF }, from("ls", "d1", "c2"), person(BEN, 4), "k3")
 			assert.fail("brought in")
@@ -183,7 +183,7 @@ describe("a skill brought in", () => {
 			assert.isTrue(isRefused(error) && error.message.startsWith("Nothing is new"))
 		}
 		board.skills.bring({ id: "s3", ...PDF }, from("rm", "d2", "c3"), person(BEN, 5), "k4")
-		board.skills.save({ id: "s3", was: PDF, to: PDF, over: PDF }, person(BEN, 6), "k5")
+		board.skills.save({ id: "s3", was: PDF, to: PDF, over }, person(BEN, 6), "k5")
 		assert.deepStrictEqual(
 			[board.skills.get("s1")?.files[0]?.digest, board.skills.get("s1")?.origin?.commit],
 			["d2", "c3"],
@@ -194,6 +194,52 @@ describe("a skill brought in", () => {
 		assert.strictEqual(back?.files[0]?.digest, "d1")
 		// what it held then is still here to give
 		assert.strictEqual(board.skills.filesOf(back?.files ?? [])[0]?.content, "ls")
+	})
+
+	it("refuses a file-only replacement reviewed before another person changed the files", () => {
+		const board = setUp()
+		board.skills.bring({ id: "s1", ...PDF }, from("one", "d1", "c1"), person(ADA, 2), "k1")
+		const over = board.skills.save({ id: "s1", was: PDF, to: PDF }, person(ADA, 3), "k2")
+		board.skills.bring({ id: "s2", ...PDF }, from("two", "d2", "c2"), person(BEN, 4), "k3")
+		board.skills.bring({ id: "s3", ...PDF }, from("three", "d3", "c3"), person(ADA, 5), "k4")
+		const fresh = board.skills.save({ id: "s2", was: PDF, to: PDF, over }, person(BEN, 6), "k5")
+		const change = { id: "s3", was: PDF, to: PDF, over }
+		assert.throws(() => board.skills.save(change, person(ADA, 7), "k6"), /changed/iu)
+		assert.strictEqual(board.skills.get("s1")?.files[0]?.digest, "d2")
+		assert.isFalse(board.skills.get("s3")?.archived)
+		board.skills.save({ ...change, over: fresh }, person(ADA, 8), "k7")
+		assert.strictEqual(board.skills.get("s1")?.files[0]?.digest, "d3")
+	})
+
+	it("a replacement ZIP owns its files, including an empty set, while bot suggestions keep them", () => {
+		const board = setUp()
+		board.skills.bring({ id: "s1", ...PDF }, from("one", "d1", "c1"), person(ADA, 2), "k1")
+		const over = board.skills.save({ id: "s1", was: PDF, to: PDF }, person(ADA, 3), "k2")
+		const zip = { source: "a zip", origin: null, files: [file("two", "d2")] }
+		board.skills.bring({ id: "s2", ...PDF }, zip, person(BEN, 4), "k3")
+		const saved = board.skills.save({ id: "s2", was: PDF, to: PDF, over }, person(BEN, 5), "k4")
+		assert.strictEqual(saved.files[0]?.digest, "d2")
+		assert.isNull(saved.origin)
+		const words = { ...PDF, text: "Read the output." }
+		board.skills.propose(
+			{ id: "s3", ...words },
+			"a zip",
+			{ by: "agent_test", kind: "agent", for: ADA, door: "mcp", at: 6 },
+			"k5",
+		)
+		const edited = board.skills.save(
+			{ id: "s3", was: words, to: words, over: saved },
+			person(ADA, 7),
+			"k6",
+		)
+		assert.strictEqual(edited.files[0]?.digest, "d2")
+		board.skills.bring({ id: "s4", ...words }, { ...zip, files: [] }, person(ADA, 8), "k7")
+		const empty = board.skills.save(
+			{ id: "s4", was: words, to: words, over: edited },
+			person(ADA, 9),
+			"k8",
+		)
+		assert.isEmpty(empty.files)
 	})
 
 	it("lets go of what thrown-away drafts held when room is needed, and of nothing else", () => {
@@ -210,10 +256,10 @@ describe("a skill brought in", () => {
 				person(ADA, 2),
 				`bring-${name}`,
 			)
-		const save = (name: string, over?: typeof PDF) => {
+		const save = (name: string) => {
 			const words = { ...PDF, name }
-			board.skills.save(
-				{ id: `s-${name}`, was: words, to: words, ...(over === undefined ? {} : { over }) },
+			return board.skills.save(
+				{ id: `s-${name}`, was: words, to: words },
 				person(ADA, 3),
 				`save-${name}`,
 			)
@@ -223,7 +269,7 @@ describe("a skill brought in", () => {
 		const heldOf = (digest: string) => board.skills.filesHeld([digest]).length === 1
 		// a skill whose file changed: what it had once can be put back
 		bring("kept", "d-old", 5 * MB)
-		save("kept")
+		const over = save("kept")
 		const words = { ...PDF, name: "kept" }
 		board.skills.bring(
 			{ id: "s-newer", ...words },
@@ -231,7 +277,7 @@ describe("a skill brought in", () => {
 			person(ADA, 3),
 			"bring-newer",
 		)
-		board.skills.save({ id: "s-newer", was: words, to: words, over: words }, person(ADA, 3), "k")
+		board.skills.save({ id: "s-newer", was: words, to: words, over }, person(ADA, 3), "k")
 		bring("thrown", "d-thrown", 8 * MB)
 		away("thrown")
 		assert.isTrue(heldOf("d-thrown"))

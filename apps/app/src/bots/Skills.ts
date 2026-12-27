@@ -1,6 +1,6 @@
 import { lookingOf, lookingSource } from "../Looking.ts"
-import { A_BOT_MOST, SKILL_TEXT_MOST, SKILL_WHEN_MOST, skillWrong } from "@kira/board/Skills"
-import type { Skill, SkillLine } from "@kira/board/Skills"
+import { A_BOT_MOST, SKILL_TEXT_MOST, SKILL_WHEN_MOST, Skill, skillWrong } from "@kira/board/Skills"
+import type { SkillLine } from "@kira/board/Skills"
 import type { SkillImportAsked } from "@kira/board/SkillImport"
 import { SkillsImported } from "@kira/board/SkillImport"
 import type { Change, ChangeOffered } from "@kira/board/Values"
@@ -127,7 +127,7 @@ const SkillsMessage = UiSchema.TaggedEnum({
 		id: Schema.String,
 		words: Words,
 		/** the saved skill the draft proposes a change to, as it was read */
-		over: Schema.NullOr(Schema.Struct({ id: Schema.String, words: Words })),
+		over: Schema.NullOr(Skill),
 	},
 	/** a skill a bot drafted, once saved, given to that bot */
 	ClickedGive: { bot: Schema.String, has: Schema.Array(Schema.String), id: Schema.String },
@@ -358,7 +358,7 @@ export const Skills = Html.component({
 									id,
 									was: words,
 									to: words,
-									...(over === null ? {} : { over: over.words }),
+									...(over === null ? {} : { over }),
 								},
 							}).pipe(then({ _tag: "Reading", id: over?.id ?? id })),
 						),
@@ -562,7 +562,7 @@ export const Skills = Html.component({
 		const filesOf = (skill: Skill, over: Skill | null) => {
 			const had = new Map((over?.files ?? []).map((file) => [file.path, file.digest]))
 			const goes = (over?.files ?? []).filter(
-				(file) => skill.origin !== null && !skill.files.some(({ path }) => path === file.path),
+				(file) => skill.imported && !skill.files.some(({ path }) => path === file.path),
 			)
 			const text = Option.getOrUndefined(stillOpen(shownFile))
 			return (
@@ -608,8 +608,7 @@ export const Skills = Html.component({
 				(bot) =>
 					bot.id === skill.by && !bot.skills.includes(skill.id) && bot.skills.length < A_BOT_MOST,
 			)
-			// a person's own words are saved as they are made: one with a source was brought in
-			const brought = skill.source !== null && !skill.by.startsWith("agent_")
+			const brought = skill.imported
 			return h.section.attrs({ "aria-label": skill.name, ...sx(styles.open) }).children(
 				h.h2.attrs(sx(styles.title)).children(skill.name),
 				h.p.attrs(sx(part.hint)).children(skill.when),
@@ -652,7 +651,7 @@ export const Skills = Html.component({
 					h.p
 						.attrs(sx(part.hint))
 						.children(
-							`From ${skill.source ?? origin.address}${origin.commit === null ? "" : `, at ${origin.commit.slice(0, 7)}`}`,
+							`From ${origin.folder === "" ? origin.address : `${origin.address}, folder ${origin.folder}`}${origin.commit === null ? "" : `, at ${origin.commit.slice(0, 7)}`}`,
 						),
 				h.div.attrs(sx(styles.buttons)).children(
 					!looking &&
@@ -665,7 +664,7 @@ export const Skills = Html.component({
 								SkillsMessage.ClickedSaveDraft({
 									id: skill.id,
 									words: wordsOf(skill),
-									over: over === null ? null : { id: over.id, words: wordsOf(over) },
+									over,
 								}),
 							)
 							.children(over === null ? "Save for bots to use" : "Save the change"),

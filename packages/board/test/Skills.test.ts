@@ -317,7 +317,7 @@ describe("a skill a bot proposes at the door", () => {
 		assert.strictEqual(board.skills.over(read)?.id, "s1")
 		const words = { ...REPORT, text: read.text }
 		// its reader has to have read the skill it goes over, as it is now
-		for (const over of [undefined, { ...REPORT, text: "Old." }]) {
+		for (const over of [undefined, { ...saved, text: "Old." }, { ...saved, id: "other" }]) {
 			assert.strictEqual(
 				tag(() =>
 					board.skills.save(
@@ -330,7 +330,7 @@ describe("a skill a bot proposes at the door", () => {
 			)
 		}
 		const after = board.skills.save(
-			{ id, was: words, to: words, over: REPORT },
+			{ id, was: words, to: words, over: saved },
 			person(ADA, DAY + 1),
 			"k2",
 		)

@@ -99,7 +99,9 @@ export const Skill = Schema.Struct({
 	...SkillLine.fields,
 	text: Schema.String,
 	files: Schema.Array(SkillFile).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
-	/** null for one written here */
+	/** Both ZIP and repository imports own their files. A bot proposal only replaces words. */
+	imported: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
+	/** Only repositories have an address to check for updates. */
 	origin: Schema.NullOr(SkillOrigin).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 })
 export type Skill = typeof Skill.Type
@@ -112,7 +114,7 @@ export const SkillChange = Schema.Struct({
 	was: SkillWords,
 	to: SkillWords,
 	/** a draft of a change to a saved skill of its name: that skill as its reader read it, which the draft's words go over */
-	over: Schema.optional(SkillWords),
+	over: Schema.optional(Skill),
 })
 export type SkillChange = typeof SkillChange.Type
 
@@ -233,9 +235,12 @@ const Row = Schema.Struct({
 	text: Schema.String,
 	files: SkillFilesText,
 	origin: Schema.NullOr(SkillOriginText),
+	imported: Schema.BooleanFromBit,
 })
 /** A skill whole, beyond what a list shows of it. */
-const WHOLE = "text, files, origin"
+const WHOLE = `text, files, origin, source IS NOT NULL AND EXISTS (
+	SELECT 1 FROM changes WHERE type = 'skill' AND record = skills.id AND field = 'created' AND kind = 'person'
+) AS imported`
 const LINE = `id, name, use_when AS "when", saved, source, archived, updated_at AS updatedAt,
 	COALESCE((SELECT by FROM changes WHERE type = 'skill' AND record = skills.id AND field = 'created'), '') AS by`
 const shown = <A extends { readonly archived: number }>(row: A) => ({
@@ -536,15 +541,25 @@ export const makeSkills = (sql: Sql, records: Records) => {
 					}
 					// a change to a saved skill goes over it, as its reader read it, and the draft is put away
 					const saved = over(before)
+					if (read !== undefined && read.id !== saved?.id) {
+						throw refusal("Changed")
+					}
 					if (saved !== undefined && to.name === saved.name) {
-						if (read === undefined || read.when !== saved.when || read.text !== saved.text) {
+						if (
+							read === undefined ||
+							read.name !== saved.name ||
+							read.when !== saved.when ||
+							read.text !== saved.text ||
+							filesText(read.files) !== filesText(saved.files) ||
+							originText(read.origin) !== originText(saved.origin)
+						) {
 							throw refusal("Changed")
 						}
 						const lines: ReadonlyArray<readonly [string, Value, Value]> = [
 							["use_when", saved.when, to.when],
 							["text", saved.text, to.text],
 							// what was brought in has files of its own; a bot's words leave the skill's as they are
-							...(before.origin === null
+							...(!before.imported
 								? []
 								: ([
 										["files", filesText(saved.files), filesText(before.files)],
