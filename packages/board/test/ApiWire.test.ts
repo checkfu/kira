@@ -55,12 +55,12 @@ describe("the wire", () => {
 		const decode = Schema.decodeUnknownResult(HostedBotEdit.payloadSchema)
 		for (const action of ["publish", "discard"]) {
 			const legacy = { id, edit: { [action]: true } }
-			assert.strictEqual(Schema.decodeUnknownResult(old)(legacy)._tag, "Success")
+			assert.strictEqual(Schema.decodeResult(old)(legacy)._tag, "Success")
 			assert.strictEqual(decode(legacy)._tag, "Failure")
 			for (const draft of ["Be brief.", ""]) {
 				const reviewed = { id, edit: { [action]: draft } }
 				assert.strictEqual(decode(reviewed)._tag, "Success")
-				assert.strictEqual(Schema.decodeUnknownResult(old)(reviewed)._tag, "Failure")
+				assert.strictEqual(Schema.decodeResult(old)(reviewed)._tag, "Failure")
 			}
 		}
 	})
