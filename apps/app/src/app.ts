@@ -112,6 +112,7 @@ import { ForMembers } from "./Welcome.ts"
 import { UndoKey, undoInside, workspaceUndoOn } from "./UndoKey.ts"
 import { UndoSchedule } from "./UndoSchedule.ts"
 import { UndoDocToast } from "./doc/Moving.ts"
+import { UndoTable } from "./table/UndoTable.ts"
 import { LinkMade } from "./LinkMade.ts"
 import { CyclesLink } from "./CyclesLink.ts"
 import { TriageCount } from "./TriageCount.ts"
@@ -1057,6 +1058,10 @@ export const app = createApp({
 			UndoDocToast(h, { key: "undo-doc-toast" }),
 			UndoSchedule(h, { key: "undo-schedule" }),
 			LinkMade(h, { key: "link-made" }),
+			UndoTable(h, {
+				key: "undo-table",
+				props: { current: route._tag === "Table" ? route.params.id : null },
+			}),
 			Settings(h, {
 				key: "settings",
 				props: {
