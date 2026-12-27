@@ -19,7 +19,7 @@ import { figuresOf, NAMES_READ } from "./dashboard/Figure.ts"
 import {
 	AskQuestion,
 	DashboardOf,
-	offsetHere,
+	chartTimeHere,
 	EditDashboard,
 	failureText,
 	readFailed,
@@ -219,7 +219,7 @@ export const DashboardPage = Html.component({
 	queries: {
 		dashboard: {
 			query: DashboardOf,
-			args: ({ props }) => ({ id: props.id, offset: offsetHere() }),
+			args: ({ props }) => ({ id: props.id, ...chartTimeHere() }),
 		},
 		...NAMES_READ,
 	},
@@ -231,7 +231,7 @@ export const DashboardPage = Html.component({
 		/** Sets the editor's question and asks it again, for the preview. */
 		const asking = (editing: Editing, question: Question) =>
 			$.evolve({ editing: { ...editing, question, answers: null, save: Save.IDLE } }).run(
-				AskQuestion.make({ question, offset: offsetHere() }).pipe(
+				AskQuestion.make({ question, ...chartTimeHere() }).pipe(
 					Command.match({
 						onSuccess: (answers) => DashboardMessage.Asked({ answers, reason: null }),
 						onFailure: (failure) =>

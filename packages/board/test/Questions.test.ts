@@ -184,6 +184,78 @@ describe("saved questions", () => {
 		)
 	})
 
+	it("groups instants by their own local days and ISO weeks, preserving fixed offsets and due dates", () => {
+		const made = board()
+		const now = Date.UTC(2026, 11, 27)
+		for (const [i, at] of [
+			Date.UTC(2026, 0, 13, 4, 30),
+			Date.UTC(2026, 6, 13, 4, 30),
+			Date.UTC(2026, 6, 13, 5, 30),
+			Date.UTC(2026, 11, 13, 4, 30),
+		].entries()) {
+			made.issues.file({ id: `i${i}`, title: "One", due: 20_260_713 }, ada(at), `f${i}`)
+		}
+		const zone = "America/New_York"
+		const day = question({ bucket: "day", order: "label" })
+		const week = question({ bucket: "week", order: "label" })
+		const dash = made.dashboards.create(
+			{ id: "dash", title: "Local", charts: [{ title: "Issues", question: week }] },
+			ada(now),
+			"dash",
+		)
+		assert.deepStrictEqual(
+			made.ask(day, now, -300).map((r) => r.label),
+			["2026-01-12", "2026-07-12", "2026-07-13", "2026-12-12"],
+		)
+		assert.deepStrictEqual(
+			made.ask(day, now, -300, zone).map((r) => [r.label, r.value]),
+			[
+				["2026-01-12", 1],
+				["2026-07-13", 2],
+				["2026-12-12", 1],
+			],
+		)
+		assert.deepStrictEqual(
+			made.dashboards.answered(dash, now, -300, zone)[0]?.answers.map((r) => [r.label, r.value]),
+			[
+				["2026-W03", 1],
+				["2026-W29", 2],
+				["2026-W50", 1],
+			],
+		)
+		assert.deepStrictEqual(
+			made.ask({ ...day, when: "due" }, now, -300, zone).map((r) => r.label),
+			["2026-07-13"],
+		)
+	})
+
+	it("keeps local midnight on the right date on days when the clock changes", () => {
+		const made = board()
+		const instants = [
+			Date.UTC(2026, 2, 8, 4, 59),
+			Date.UTC(2026, 2, 8, 7),
+			Date.UTC(2026, 10, 1, 4),
+			Date.UTC(2026, 10, 1, 6),
+		]
+		for (const [i, at] of instants.entries()) {
+			made.issues.file({ id: `i${i}`, title: "Open", priority: "high" }, ada(at), `f${i}`)
+		}
+		const days = question({
+			bucket: "day",
+			order: "label",
+			filters: [{ column: "priority", op: "eq", value: "high" }],
+		})
+		assert.deepStrictEqual(
+			made.ask(days, NOW, -240, "America/New_York").map((r) => [r.label, r.value]),
+			[
+				["2026-03-07", 1],
+				["2026-03-08", 1],
+				["2026-11-01", 2],
+			],
+		)
+		assert.deepStrictEqual(made.ask(days, NOW, -240, "unknown/zone"), made.ask(days, NOW, -240))
+	})
+
 	it("answer counts by a group, and by day", () => {
 		const made = board()
 		made.issues.file({ id: "a", title: "One", priority: "high" }, ada(NOW - 2 * DAY), "k1")

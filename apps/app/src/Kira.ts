@@ -377,6 +377,7 @@ export {
 	DashboardsOf,
 	DashboardOf,
 	offsetHere,
+	chartTimeHere,
 	CreateDashboard,
 	EditDashboard,
 	AskQuestion,

@@ -523,7 +523,11 @@ export class AutomationTurnOff extends Rpc.make("AutomationTurnOff", {
 /** What a question answers of the lake now: a chart's rows, before it is saved. */
 export class QuestionAsk extends Rpc.make("QuestionAsk", {
 	/** offset: the page's minutes from UTC, so its days and weeks are the asker's own */
-	payload: { question: Question, offset: Schema.optional(Schema.Int) },
+	payload: {
+		question: Question,
+		offset: Schema.optional(Schema.Int),
+		zone: Schema.optional(Schema.String),
+	},
 	success: Schema.Array(Answer),
 	error: Refused,
 }) {}

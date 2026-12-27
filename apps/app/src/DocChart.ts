@@ -5,7 +5,7 @@ import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { figuresOf, NAMES_READ } from "./dashboard/Figure.ts"
 import { readFailed, refusalWords } from "./Kira.ts"
-import { offsetHere, QuestionAnswerOf } from "./kira/Dashboards.ts"
+import { chartTimeHere, QuestionAnswerOf } from "./kira/Dashboards.ts"
 import { OutsideMark } from "./Outside.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
@@ -70,7 +70,7 @@ export const DocChart = Html.component({
 	queries: {
 		answers: {
 			query: QuestionAnswerOf,
-			args: ({ props }) => ({ question: props.question, offset: offsetHere() }),
+			args: ({ props }) => ({ question: props.question, ...chartTimeHere() }),
 		},
 		...NAMES_READ,
 	},
