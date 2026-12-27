@@ -1,5 +1,6 @@
 import { Command, UiSchema } from "effect/ui"
 import { Asked, BUSY, ended, failureOf, IDLE, isBusy, withoutFailure } from "./Asked.ts"
+import { addressToTellApart } from "./Mentions.ts"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Redacted, Schema } from "effect"
@@ -84,6 +85,7 @@ const styles = stylex.create({
 		margin: 0,
 		padding: 0,
 	},
+	sourceName: { fontSize: font.sm, overflowWrap: "anywhere" },
 	name: { fontSize: font.sm, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
 	past: { display: "flex", flexDirection: "column", gap: space.sm, margin: 0, padding: 0 },
 	// on a narrow width the link to what it brought in goes under the words, which are read whole
@@ -170,6 +172,16 @@ const reviewFor = (job: string, review: typeof Review.Type | null): typeof Revie
 	review?.job === job ? review : { job, picks: {}, ticked: [] }
 const activeMembers = (people: Parameters<typeof peopleOf>[0]) =>
 	peopleOf(people).filter((each) => each.state === "active")
+interface SourceItem {
+	readonly id: string
+	readonly name: string
+}
+const sourceLabel = (items: ReadonlyArray<SourceItem>) => {
+	const key = (item: SourceItem) => item.name.trim().toLowerCase()
+	const groups = Map.groupBy(items, key)
+	return (item: SourceItem) =>
+		groups.get(key(item))?.length === 1 ? item.name : `${item.name} (${item.id})`
+}
 const choiceOf = (
 	review: typeof Review.Type,
 	each: Import["offered"]["people"][number],
@@ -358,6 +370,7 @@ export const ImportTracker = Html.component({
 					SegmentedControl(h, {
 						key: "source",
 						label: "Import from",
+						disabled: busy,
 						size: "sm",
 						value: model.source,
 						options: [
@@ -483,23 +496,33 @@ export const ImportTracker = Html.component({
 						),
 				]
 			}
+			const personLabel = sourceLabel(open.offered.people)
+			const privateLabel = sourceLabel(open.offered.private)
+			const choices = members.map((member) => {
+				const address = addressToTellApart(member, members)
+				return {
+					email: member.email,
+					label: address === undefined ? member.name : `${member.name} (${address})`,
+				}
+			})
 			return [
 				h.p
 					.attrs(sx(styles.hint))
 					.children(
 						"Who is who? Someone matched to a member brings their work in as theirs; anyone else is kept as a contact, and what they wrote comes in marked as from outside.",
 					),
-				h.ul.attrs(sx(styles.people)).children(
+				h.div.attrs(sx(styles.people)).children(
 					open.offered.people.flatMap((each) => {
 						const picked = choiceOf(review, each, members)
+						const label = personLabel(each)
 						return [
 							h.span
 								.key(`${each.id}:name`)
-								.attrs(sx(styles.name))
-								.children(each.email === null ? each.name : `${each.name} (${each.email})`),
+								.attrs(sx(styles.sourceName))
+								.children(each.email === null ? label : `${label} (${each.email})`),
 							Select(h)
 								.key(`${open.id}:${each.id}:pick`)
-								.attrs({ "aria-label": `${each.name} here` })
+								.attrs({ "aria-label": `${label} here`, disabled: busy ? "" : undefined })
 								.on("change", ({ value }) =>
 									ImportTrackerMessage.PickedPerson({ job: open.id, id: each.id, email: value }),
 								)
@@ -507,14 +530,14 @@ export const ImportTracker = Html.component({
 									h.option
 										.attrs({ value: CONTACT, selected: picked === CONTACT ? "" : undefined })
 										.children("Keep as a contact"),
-									...members.map((member) =>
+									...choices.map((member) =>
 										h.option
 											.key(member.email)
 											.attrs({
 												value: member.email,
 												selected: picked === member.email ? "" : undefined,
 											})
-											.children(member.name),
+											.children(member.label),
 									),
 								),
 						]
@@ -531,11 +554,12 @@ export const ImportTracker = Html.component({
 							Switch(h, {
 								key: `private:${each.id}`,
 								size: "sm",
+								disabled: busy,
 								checked: review.ticked.includes(each.id),
 								label:
 									each.seenBy === null || each.seenBy.length === 0
-										? each.name
-										: `${each.name}, seen by ${each.seenBy.join(", ")}`,
+										? privateLabel(each)
+										: `${privateLabel(each)}, seen by ${each.seenBy.join(", ")}`,
 								onToggle: (on) =>
 									ImportTrackerMessage.ToggledPrivate({ job: open.id, id: each.id, on }),
 							}),
