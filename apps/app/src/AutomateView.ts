@@ -8,15 +8,15 @@ import type { Status } from "./Issue.ts"
 // comes into it. A queue knows an issue's status, priority, assignee and project. A list narrowed
 // by anything else is not offered as one, since its queue would work issues the list doesn't show.
 
-const filterNames: Readonly<Record<string, string>> = {
-	delegate: "bot",
-	createdBy: "creator",
-	projectMember: "project member",
-	without: "exclusion",
-	due: "due date",
-	created: "creation date",
-	updated: "update date",
-}
+const filterNames = new Map([
+	["delegate", "bot"],
+	["createdBy", "creator"],
+	["projectMember", "project member"],
+	["without", "exclusion"],
+	["due", "due date"],
+	["created", "creation date"],
+	["updated", "update date"],
+])
 
 type ViewQueue =
 	| { readonly _tag: "Queue"; readonly trigger: Trigger }
@@ -41,7 +41,7 @@ export const queueOfView = (
 		me ?? "",
 		new Date(),
 	)
-	const beyond = Object.keys(rest).map((field) => filterNames[field] ?? field)
+	const beyond = Object.keys(rest).map((field) => filterNames.get(field) ?? field)
 	if (beyond.length > 0) {
 		return { _tag: "Not", why: `not with its ${beyond.join(" and ")} filter` }
 	}
