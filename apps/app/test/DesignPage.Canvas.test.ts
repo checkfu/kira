@@ -63,14 +63,14 @@ const BELL = { name: "bell", words: [], shapes: '<path d="M0 0h9"/>' }
 
 describe("a design file's page", () => {
 	// SEEN (KIR-1405): two nameless frames side by side were both "Frame" in Layers and over the canvas
-	it("numbers nameless frames in Layers and over the canvas alike: Frame, Frame 2", async () => {
+	it.each(["page", "card"])("numbers unnamed %s frames as in Layers", async (home) => {
 		const { board, layer } = seeded()
 		const nameless = (id: string, layerId: string, place: string) => ({
 			id,
 			_tag: "AddLayer" as const,
 			layer: layerId,
 			kind: "frame",
-			home: { page: FIRST_PAGE },
+			home: home === "page" ? { page: FIRST_PAGE } : { parent: "card" },
 			place,
 			name: "",
 			styles: { width: "100px", height: "100px" },
@@ -85,8 +85,18 @@ describe("a design file's page", () => {
 			const page = yield* HtmlPlay.make(File, {})
 			yield* page.expect(HtmlLocator.role("button", { name: "Frame" })).toExist()
 			yield* page.expect(HtmlLocator.role("button", { name: "Frame 2" })).toExist()
-			// the label over the frame on the canvas says the same
-			yield* page.expect(Locator.text("Frame 2")).toHaveCount(2)
+			if (home === "page") {
+				yield* page.expect(Locator.text("Frame 2")).toHaveCount(2)
+			}
+			const canvas = HtmlLocator.role("application", { name: "Canvas" })
+			const under = home === "page" ? ["two", "one"] : ["two", "card"]
+			yield* page.mounted(Track, { _tag: "Listed", layers: under })
+			yield* page.fire(canvas, "contextmenu", { clientX: 40, clientY: 40, button: 2 })
+			yield* page
+				.expect(HtmlLocator.role("menuitem", { name: home === "page" ? "Frame" : "Card" }))
+				.toHaveCount(1)
+			yield* page.click(HtmlLocator.role("menuitem", { name: "Frame 2" }))
+			yield* page.expect(canvas).toHaveAttribute("data-selected", "two")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
