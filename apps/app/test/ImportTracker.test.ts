@@ -385,6 +385,24 @@ describe("reviewing an import", () => {
 			}
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
+	it("tells apart matching source names and private conversations before sharing", async () => {
+		const { board, layer } = world()
+		board.imports.start("first", "chat", person(BEA, 5))
+		board.imports.offer("first", {
+			people: ["U1", "U2"].map((id) => ({ id, email: null, name: "Alex" })),
+			private: ["D1", "D2"].map((id) => ({ id, name: "Alex, Rae", seenBy: ["Alex", "Rae"] })),
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheImport, {})
+			yield* page.change(HtmlLocator.label("Alex (U2) here"), BEA)
+			yield* page.click(HtmlLocator.role("switch", { name: "Alex, Rae (D2), seen by Alex, Rae" }))
+			yield* page.click(submit)
+			yield* TestHost.settle
+			const job = board.imports.get("first")
+			assert.deepStrictEqual(job?.people, { U1: null, U2: BEA })
+			assert.deepStrictEqual(job?.ticked, ["D2"])
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
 	it("holds the submitted people and private channels until confirmation returns", async () => {
 		const { board, layer } = world()
 		board.imports.start("first", "chat", person(BEA, 5))

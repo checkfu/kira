@@ -85,6 +85,7 @@ const styles = stylex.create({
 		margin: 0,
 		padding: 0,
 	},
+	sourceName: { fontSize: font.sm, overflowWrap: "anywhere" },
 	name: { fontSize: font.sm, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
 	past: { display: "flex", flexDirection: "column", gap: space.sm, margin: 0, padding: 0 },
 	// on a narrow width the link to what it brought in goes under the words, which are read whole
@@ -171,6 +172,16 @@ const reviewFor = (job: string, review: typeof Review.Type | null): typeof Revie
 	review?.job === job ? review : { job, picks: {}, ticked: [] }
 const activeMembers = (people: Parameters<typeof peopleOf>[0]) =>
 	peopleOf(people).filter((each) => each.state === "active")
+interface SourceItem {
+	readonly id: string
+	readonly name: string
+}
+const sourceLabel = (items: ReadonlyArray<SourceItem>) => {
+	const key = (item: SourceItem) => item.name.trim().toLowerCase()
+	const groups = Map.groupBy(items, key)
+	return (item: SourceItem) =>
+		groups.get(key(item))?.length === 1 ? item.name : `${item.name} (${item.id})`
+}
 const choiceOf = (
 	review: typeof Review.Type,
 	each: Import["offered"]["people"][number],
@@ -485,6 +496,8 @@ export const ImportTracker = Html.component({
 						),
 				]
 			}
+			const personLabel = sourceLabel(open.offered.people)
+			const privateLabel = sourceLabel(open.offered.private)
 			const choices = members.map((member) => {
 				const address = addressToTellApart(member, members)
 				return {
@@ -501,14 +514,15 @@ export const ImportTracker = Html.component({
 				h.div.attrs(sx(styles.people)).children(
 					open.offered.people.flatMap((each) => {
 						const picked = choiceOf(review, each, members)
+						const label = personLabel(each)
 						return [
 							h.span
 								.key(`${each.id}:name`)
-								.attrs(sx(styles.name))
-								.children(each.email === null ? each.name : `${each.name} (${each.email})`),
+								.attrs(sx(styles.sourceName))
+								.children(each.email === null ? label : `${label} (${each.email})`),
 							Select(h)
 								.key(`${open.id}:${each.id}:pick`)
-								.attrs({ "aria-label": `${each.name} here`, disabled: busy ? "" : undefined })
+								.attrs({ "aria-label": `${label} here`, disabled: busy ? "" : undefined })
 								.on("change", ({ value }) =>
 									ImportTrackerMessage.PickedPerson({ job: open.id, id: each.id, email: value }),
 								)
@@ -544,8 +558,8 @@ export const ImportTracker = Html.component({
 								checked: review.ticked.includes(each.id),
 								label:
 									each.seenBy === null || each.seenBy.length === 0
-										? each.name
-										: `${each.name}, seen by ${each.seenBy.join(", ")}`,
+										? privateLabel(each)
+										: `${privateLabel(each)}, seen by ${each.seenBy.join(", ")}`,
 								onToggle: (on) =>
 									ImportTrackerMessage.ToggledPrivate({ job: open.id, id: each.id, on }),
 							}),
