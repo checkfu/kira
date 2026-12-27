@@ -184,8 +184,8 @@ export const IssueFilter = Schema.Struct({
 	followedBy: Schema.optional(Email),
 	/** Only the issues this person changed or wrote in, as themselves or by an agent for them. */
 	touchedBy: Schema.optional(Email),
-	/** Archived issues too. */
-	archived: Schema.optional(Schema.Boolean),
+	/** Include archived issues with true, or select them alone with "only". */
+	archived: Schema.optional(Schema.Union([Schema.Boolean, Schema.Literal("only")])),
 	/** Words of the title, or a key like KIR-12. */
 	text: Schema.optional(Schema.String.check(Schema.isMaxLength(200))),
 	/** What an issue must not be: each field's values it may not hold, as "is not" on the filter bar. */
@@ -577,7 +577,7 @@ const whereOf = (filter: IssueFilter, has: (letters: string) => boolean) => {
 	const where: Array<string> = []
 	const binds: Array<Bind> = []
 	if (filter.archived !== true) {
-		where.push("issues.archived = 0")
+		where.push(filter.archived === "only" ? "issues.archived = 1" : "issues.archived = 0")
 	}
 	if (filter.numbers !== undefined) {
 		where.push("issues.number IN (SELECT value FROM json_each(?))")
@@ -1467,7 +1467,7 @@ export const makeIssues = (sql: Sql, records: Records, carry: Carry) => {
 				named === undefined
 					? keysOf(page)
 					: [{ expr: `(issues.number = ${named})`, desc: true }, ...keysOf(page)]
-			if (filter.archived !== true && where.length === 1 && keys.length === 1) {
+			if (!filter.archived && where.length === 1 && keys.length === 1) {
 				// all that are not archived, by number: read in that order up to the page's end, which the
 				// database does only when it is not offered the index of all that are not archived to sort
 				where[0] = "+issues.archived = 0"

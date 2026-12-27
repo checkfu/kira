@@ -514,8 +514,6 @@ export class DownloadIssues extends AppCommand.Service<DownloadIssues>()("kira/D
 		filter: IssueFilter,
 		order: Schema.optional(IssueOrder),
 		group: Schema.optional(IssueGroup),
-		/** the archived alone, which no filter of the board's asks for */
-		onlyArchived: Schema.Boolean,
 		/** the properties the list hides */
 		hidden: Schema.Array(Schema.String),
 	},
@@ -523,7 +521,7 @@ export class DownloadIssues extends AppCommand.Service<DownloadIssues>()("kira/D
 	error: Failure,
 }) {
 	static readonly layer = this.toLayer(
-		withClient((client) => ({ name, onlyArchived, hidden, ...asked }) => {
+		withClient((client) => ({ name, hidden, ...asked }) => {
 			const names = UiRpc.wrap(
 				Effect.all(
 					{
@@ -549,7 +547,7 @@ export class DownloadIssues extends AppCommand.Service<DownloadIssues>()("kira/D
 				yield* saveFile(
 					`${name}.csv`,
 					"text/csv",
-					issuesCsv(onlyArchived ? issues.filter(({ archived }) => archived) : issues, hidden, {
+					issuesCsv(issues, hidden, {
 						prefix: me.prefix,
 						people: new Map(people.map((each) => [each.email, each.name])),
 						bots: new Map(bots.map((each) => [each.id, each.name])),

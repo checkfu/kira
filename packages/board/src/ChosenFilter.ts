@@ -88,16 +88,6 @@ export const archivedPicks = (choice: ArchivedChoice): ReadonlyArray<string> =>
 
 export const decodeArchived = Schema.decodeUnknownOption(ArchivedChoice)
 
-/**
- * What a list keeps of the board's answer for the filter's archived values: with "Only archived",
- * the archived issues alone. The board reads archived ones too or none, so "only" narrows here.
- */
-export const keptBy = <I extends { readonly archived: boolean }>(
-	archived: ReadonlyArray<string>,
-	issues: ReadonlyArray<I>,
-): ReadonlyArray<I> =>
-	archivedChoice(archived) === "only" ? issues.filter((issue) => issue.archived) : issues
-
 const decodeStatuses = Schema.decodeUnknownOption(Schema.Array(Status))
 const decodePriorities = Schema.decodeUnknownOption(
 	Schema.Array(Schema.Literals(["urgent", "high", "medium", "low", "none"])),
@@ -112,6 +102,7 @@ const one = (values: ReadonlyArray<string>) => (values[0] === NONE ? null : valu
  * clock the ready-made date spans are worked from.
  */
 export const filterOf = (chosen: ViewChosen, now: Date) => {
+	const archived = archivedChoice(chosen.archived)
 	const statuses = decodeStatuses(chosen.status)
 	const priorities = decodePriorities(chosen.priority)
 	const not = (field: FilterField) => chosen.not.includes(field) && canBeNot(field)
@@ -186,8 +177,7 @@ export const filterOf = (chosen: ViewChosen, now: Date) => {
 		...(words === ""
 			? {}
 			: { title: { text: words, ...(not("title") ? { not: true as const } : {}) } }),
-		// the board answers archived ones too or not at all: "only" is narrowed by the list (`keptBy`)
-		...(archivedChoice(chosen.archived) === "hide" ? {} : { archived: true }),
+		...(archived === "hide" ? {} : { archived: archived === "only" ? ("only" as const) : true }),
 		...(chosen.parent.length > 0 && !not("parent") ? { parent: one(chosen.parent) ?? null } : {}),
 		...(chosen.outside[0] === "yes" || chosen.outside[0] === "no"
 			? { outside: chosen.outside[0] === "yes" }

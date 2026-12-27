@@ -181,7 +181,7 @@ import { PickerSearch } from "./PropertyPickers.ts"
 import { focusOpened, pageKeys } from "./ui/uicontext/components/PageKeys.ts"
 import { filterKey, NEW_ISSUE_KEY, ISSUE_LIST_KEYS } from "./issue/Keys.ts"
 import { countIn, KeepWalk, walkFrom } from "./issue/Walk.ts"
-import { archivedChoice, filterOf, keptBy, NONE, statusesOn } from "@kira/board/ChosenFilter"
+import { filterOf, NONE, statusesOn } from "@kira/board/ChosenFilter"
 import { onNewIssueAsked } from "./NewIssueAsked.ts"
 import { onNarrow } from "./Narrow.ts"
 import { failedToast } from "./Toasts.ts"
@@ -763,7 +763,7 @@ const IssuesPageShown = Html.component({
 	],
 	update: ($, message) => {
 		const inProject = $.props.project
-		const loaded = () => keptBy($.model.chosen.archived, loadedIssues($.queries.issues))
+		const loaded = () => loadedIssues($.queries.issues)
 		const people = () => peopleOf($.queries.people)
 		const me = () => (AsyncResult.isSuccess($.queries.me) ? $.queries.me.value : undefined)
 		const selectedIssues = (items: ReadonlyArray<string>) =>
@@ -938,7 +938,6 @@ const IssuesPageShown = Html.component({
 									$.props.named ??
 									projectsOf($.queries.projects).find(({ id }) => id === $.props.project)?.title ??
 									"Issues",
-								onlyArchived: archivedChoice($.model.chosen.archived) === "only",
 								hidden: $.model.hidden,
 							}).pipe(
 								Command.match({
@@ -1222,8 +1221,7 @@ const IssuesPageShown = Html.component({
 					KeepWalk.make({
 						walk: walkFrom(item, among, loaded(), {
 							more: hasMoreIssues($.queries.issues),
-							// "only archived" is narrowed here, not by the board: it can't count those
-							...(read === undefined || archivedChoice($.model.chosen.archived) === "only"
+							...(read === undefined
 								? {}
 								: { ...countIn($.queries.counts, read.filter.statuses), list: read }),
 						}),
@@ -1312,8 +1310,7 @@ const IssuesPageShown = Html.component({
 					...(trigger === "save" ? { trigger } : model.narrow ? { iconOnly: true } : {}),
 				},
 			})
-		// "Only archived" is narrowed here: the board answers archived ones too, or none
-		const issues = keptBy(model.chosen.archived, loadedIssues(h.queries.issues))
+		const issues = loadedIssues(h.queries.issues)
 		const cycles = AsyncResult.isSuccess(h.queries.cycles) ? h.queries.cycles.value : []
 		// what the filter reads its fields and values from: the menu and the chips both
 		const filterData = {
