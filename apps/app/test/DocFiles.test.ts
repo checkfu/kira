@@ -9,6 +9,7 @@ import { HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it, vi } from "vitest"
 import { DocBodyMessage } from "../src/doc/Body.ts"
+import { fileLine } from "../src/doc/Pictures.ts"
 import { withCards, withoutCards } from "../src/DocCards.ts"
 import { StoreFile } from "../src/Kira.ts"
 import type { Storing } from "../src/kira/Messages.ts"
@@ -338,7 +339,13 @@ describe("a file in a doc", () => {
 	})
 
 	// KIR-1099: a file an agent attached to a doc showed nowhere on its page
-	it("attached through the door is drawn at the end of the doc, as its card", async () => {
+	it.each([
+		["notes.txt", "notes.txt"],
+		["__init__.py", String.raw`\_\_init\_\_.py`],
+		["_final_ report.pdf", String.raw`\_final\_ report.pdf`],
+		["A **very** good report.pdf", String.raw`A \*\*very\*\* good report.pdf`],
+		["[Draft] 2026.pdf", String.raw`\[Draft\] 2026.pdf`],
+	])("draws %s attached through the door as the same card as a drop", async (name, label) => {
 		const BOT = `agent_${"c".repeat(32)}`
 		const { board, layer } = world((made) => {
 			made.docs.create({ id: "d", title: "Plan", text: "Before.\n" }, person(BEA, 2), "k")
@@ -349,20 +356,34 @@ describe("a file in a doc", () => {
 				newId: (type) => `${type}_1`,
 			}
 			made.files.begin(
-				{ id: MINE, name: "notes.txt", kind: "text/plain", size: 2048, digest: "a".repeat(64) },
+				{
+					id: MINE,
+					name,
+					kind: name.endsWith(".pdf") ? "application/pdf" : "text/plain",
+					size: 2048,
+					digest: "a".repeat(64),
+				},
 				`blob-${MINE}`,
 				call.actor,
 			)
-			makeDoor(made, false).act(
-				{ command: "AttachFile", input: { doc: "d", file: MINE }, key: "attach" },
-				call,
+			const door = makeDoor(made, false)
+			door.act({ command: "AttachFile", input: { doc: "d", file: MINE }, key: "attach" }, call)
+			const read = door.get({ doc: "d" }, call).doc
+			assert.strictEqual(
+				read?.blocks?.at(-1)?.markdown,
+				`[${label}](https://kira.test/api/files/${MINE})`,
 			)
+			assert.strictEqual(read?.files?.[0]?.name, name)
 		})
-		assert.strictEqual(board.docs.get("d")?.text, `Before.\n\n[notes.txt](/api/files/${MINE})\n`)
+
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.fromCase(typing(board, heldOf(board), -1, ""))
 			yield* TestHost.settle
 			yield* page.expect(Locator.text("2 KB")).toExist()
+			yield* page.expect(Locator.text(name)).toExist()
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+		const line = `[${label}](/api/files/${MINE})`
+		assert.strictEqual(toMarkdown(fileLine([card], card.id, { id: MINE, name })), line)
+		assert.strictEqual(board.docs.get("d")?.text, `Before.\n\n${line}\n`)
 	})
 })
