@@ -3,10 +3,11 @@ import { actorOf } from "@kira/board/Bots"
 import { NOT_A_COLOUR } from "@kira/board/ColourText"
 import { NOT_A_SIZE } from "@kira/board/StyleValues"
 import { person } from "@kira/board/Values"
-import { Clock, Effect, Layer } from "effect"
+import { Clock, Deferred, Effect, Layer } from "effect"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it, vi } from "vitest"
+import { NameVersion } from "../src/kira/Designs.ts"
 import { anchors, nudged } from "../src/design/DesignPage.ts"
 import { INSPECTOR_SAYS } from "../src/design/Inspector.ts"
 import { colourFault, NOT_COLOUR_DRAWN, typedColour } from "../src/design/InspectorColor.ts"
@@ -2072,6 +2073,25 @@ describe("a design file's page", () => {
 			yield* page.expect(Locator.text("Hello there")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.strictEqual(read(board).find((each) => each.id === "title")?.content, "Hello there")
+	})
+
+	it("keeps the submitted version label fixed while it is being saved", async () => {
+		const { layer } = seeded()
+		const held = Deferred.makeUnsafe<void>()
+		const saving = NameVersion.toLayer(Effect.succeed(() => Deferred.await(held)))
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "File" }))
+			yield* page.click(HtmlLocator.role("menuitem", { name: "Save a version" }))
+			const label = HtmlLocator.label("Label")
+			yield* page.type(label, "First draft")
+			yield* page.submit(label)
+			yield* page.expect(label).toBeDisabled()
+			yield* Deferred.succeed(held, undefined)
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("Version saved: First draft")).toExist()
+			yield* page.expect(label).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, saving)), Effect.runPromise)
 	})
 
 	it("saves the version shown under a label, lists it by that, alone if asked, and takes it off", async () => {

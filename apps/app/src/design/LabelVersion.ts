@@ -106,6 +106,7 @@ export const LabelVersion = Html.component({
 								maxlength: String(VERSION_LABEL_MOST),
 								placeholder: "What it is, or who it was shown to",
 							})
+							.disabled(saving)
 							.value(label)
 							.on("input", ({ value }) => Message.Typed({ label: value })),
 				),
