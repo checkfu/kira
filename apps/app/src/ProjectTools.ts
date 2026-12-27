@@ -561,7 +561,7 @@ export const ProjectTools = Html.component({
 													rows: "2",
 													spellcheck: "false",
 													placeholder: "Authorization: ERRORS_AUTH",
-													disabled: saving,
+													disabled: saving ? "" : undefined,
 												})
 												.value(draft.values)
 												.on("input", ({ value }) =>
