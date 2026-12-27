@@ -26,7 +26,7 @@ import { filterItems, isEmpty, sortItems } from "./ui/uicontext/components/domai
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import type { Person } from "./Issue.ts"
 import { Priority } from "./Issue.ts"
-import { priorityField } from "./fields.ts"
+import { listAccess, priorityField } from "./fields.ts"
 import type { Progress, Project, ProjectChange } from "./Project.ts"
 import { ProjectStatus, projectGroup } from "./Project.ts"
 import {
@@ -453,7 +453,8 @@ export const ProjectsPage = Html.component({
 		const records = projects.map((project) =>
 			toProjectItem(project, progress.get(project.id) ?? { done: 0, total: 0 }),
 		)
-		const fields = projectListFields(people)
+		const looking = lookingOf(h)
+		const fields = listAccess(projectListFields(people), looking)
 		const timeline = h.props.layout === "timeline"
 		// the timeline has no list to filter and order its rows: they are the list's, one under another
 		const byId = new Map(projects.map((project) => [project.id, project]))
@@ -470,7 +471,7 @@ export const ProjectsPage = Html.component({
 			{
 				trail: [{ label: "Projects" }],
 				actions:
-					!lookingOf(h) &&
+					!looking &&
 					NewProjectDialog(
 						h,
 						model.draft,
@@ -582,6 +583,7 @@ export const ProjectsPage = Html.component({
 							onEmit: only({ ChoseZoom: ({ zoom }) => ProjectsPageMessage.ChoseZoom({ zoom }) }),
 						})
 					: RecordList(h, {
+							key: looking ? "read" : "edit",
 							props: {
 								ownKeys: ownKeysOf(h),
 								pageKeys: true,
@@ -600,11 +602,11 @@ export const ProjectsPage = Html.component({
 								columns: projectColumns(records).filter(
 									(column) => !model.hidden.includes(column.key),
 								),
-								...(lookingOf(h) ? {} : { shortcuts: PROJECT_FIELDS }),
+								...(looking ? {} : { shortcuts: PROJECT_FIELDS }),
 								barFields: false,
 								noPeekButton: true,
 								selectable: false,
-								...(lookingOf(h) ? {} : { create: "New project" }),
+								...(looking ? {} : { create: "New project" }),
 								noun: { one: "project", other: "projects" },
 								empty: readFailed(h.queries.projects)
 									? { title: "Couldn't load the projects", hint: NOT_LOADED, art: "statuses" }
@@ -617,7 +619,7 @@ export const ProjectsPage = Html.component({
 										: {
 												title: "No projects yet",
 												hint: "A project groups issues toward a goal.",
-												...(lookingOf(h) ? {} : { create: "New project" }),
+												...(looking ? {} : { create: "New project" }),
 												art: "statuses",
 											},
 								fresh: model.fresh,

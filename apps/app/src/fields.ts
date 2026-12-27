@@ -565,6 +565,15 @@ const groupFields = (
 	]
 }
 
+export const listAccess = (fields: ReadonlyArray<Property>, looking: boolean) =>
+	looking
+		? fields.map((field) =>
+				field.readOnly === undefined
+					? { ...field, readOnly: "Only members can change this." }
+					: field,
+			)
+		: fields
+
 export const listFields = (
 	people: ReadonlyArray<Person>,
 	projects: ReadonlyArray<Project>,
