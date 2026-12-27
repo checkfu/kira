@@ -521,6 +521,62 @@ describe("a whiteboard", () => {
 		assert.deepStrictEqual(made.whiteboards.read("w"), before)
 	})
 
+	it("undoes an untouched sibling but keeps an edited child and its nested frames", () => {
+		const made = board()
+		const outer = shape("outer", null, { kind: "frame" })
+		const inner = shape("inner", "outer", { kind: "frame" })
+		const note = shape("a", "inner", { text: "Draft" })
+		made.whiteboards.change(
+			"w",
+			[create(outer, inner, note, shape("b", "inner"))],
+			ada(20),
+			"paste",
+		)
+		const paste = lastStep(made)
+		made.whiteboards.change(
+			"w",
+			[{ _tag: "Patch", patches: [{ id: "a", patch: { text: "Published" } }] }],
+			ada(21),
+			"write",
+		)
+		const result = made.undo(paste, ada(22), "undo")
+		assert.deepStrictEqual(made.whiteboards.read("w").shapes, [
+			outer,
+			inner,
+			{ ...note, text: "Published" },
+		])
+		assert.deepInclude(result, { putBack: 1, left: 3 })
+		made.undo(lastStep(made), ada(23), "redo")
+		assert.deepStrictEqual(ids(made), ["outer", "inner", "a", "b"])
+	})
+
+	it("refuses to undo a pasted frame when that would take away someone else's edit", () => {
+		const made = board()
+		const bob = person("bob@example.com", 21)
+		made.people.invite(bob.by, ada(2))
+		made.people.join(bob.by, "Bob", person(bob.by, 3))
+		made.whiteboards.change(
+			"w",
+			[create(shape("frame", null, { kind: "frame" }), shape("a", "frame", { x: 0 }))],
+			ada(20),
+			"paste",
+		)
+		made.whiteboards.change(
+			"w",
+			[{ _tag: "Patch", patches: [{ id: "a", patch: { x: 125 } }] }],
+			bob,
+			"move",
+		)
+		const before = made.whiteboards.read("w")
+		const line = made.lastLine()
+		assert.match(
+			refusedAs(() => made.undoLast(ada(30), 0, "undo")),
+			/^CannotUndo:/u,
+		)
+		assert.deepStrictEqual(made.whiteboards.read("w"), before)
+		assert.strictEqual(made.lastLine(), line)
+	})
+
 	// KIR-244: two different people on one whiteboard. What one does shows to the other, and an
 	// undo takes back only the presser's own step, never the other person's
 	it("takes each person's steps as their own: an undo keeps the other person's changes", () => {
