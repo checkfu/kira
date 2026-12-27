@@ -1,5 +1,5 @@
 import { heightProp } from "./FramePresets.ts"
-import { toggled, shown, closed } from "./Side.ts"
+import { toggled, shown, closed, opening } from "./Side.ts"
 import { armedOf, Mode, pointsClosed } from "./Mode.ts"
 import { alsoOf, isLocked } from "./DesignPageRead.ts"
 import { sweptWith, inView } from "./Walk.ts"
@@ -32,6 +32,9 @@ export const guidesUpdates = {
 					},
 				]).evolve({ framing: "asked" })
 	}),
+	LinkedComment: DesignPageSpec.update("LinkedComment", ($, { id }) =>
+		$.evolve({ side: opening(id) }),
+	),
 	ClickedComments: DesignPageSpec.update("ClickedComments", ($) => {
 		return $.evolve({ side: toggled })
 	}),
