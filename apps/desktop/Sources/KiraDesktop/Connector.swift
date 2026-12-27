@@ -69,6 +69,18 @@ public func heard(_ line: String, onError: Bool, door: Address) -> Heard {
 	return .nothing
 }
 
+/// As SignIn.ts resolves it in the connector. A relative path, even one starting with ~, is in its folder.
+public func connectorConfig(in environment: [String: String], folder: URL) -> URL {
+	func directory(_ path: String) -> URL {
+		if path.hasPrefix("/") { return URL(filePath: path, directoryHint: .isDirectory).standardized }
+		return folder.appending(path: path).standardized
+	}
+	if let own = environment["KIRA_CONFIG_DIR"] { return directory(own) }
+	let home = environment["HOME"].flatMap { $0.isEmpty ? nil : directory($0) }
+		?? FileManager.default.homeDirectoryForCurrentUser
+	return home.appending(path: ".config/kira", directoryHint: .isDirectory)
+}
+
 /// How to start it: with the sign-in it kept from before when that is for this door, or by signing in.
 public func connectorWords(door: Address, folder: String, keptFor: String?) -> [String] {
 	keptFor == door.origin

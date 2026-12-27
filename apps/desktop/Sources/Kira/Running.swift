@@ -16,12 +16,6 @@ import KiraDesktop
 
 	private static var program: URL? { Bundle.main.url(forAuxiliaryExecutable: "kira-connector") }
 
-	private static var keptSignIn: URL {
-		let own = ProcessInfo.processInfo.environment["KIRA_CONFIG_DIR"].map { URL(filePath: $0) }
-		let usual = FileManager.default.homeDirectoryForCurrentUser.appending(path: ".config/kira")
-		return (own ?? usual).appending(path: "machine.json")
-	}
-
 	func start(door: Address, folder: URL) async {
 		guard !isRunning else { return }
 		let mustSignIn = standing == .signedOut
@@ -30,10 +24,13 @@ import KiraDesktop
 			return
 		}
 		standing = .starting
-		let environment = await Running.shellEnvironment()
+		var environment = await Running.shellEnvironment()
 		// stopped while its environment was read
 		guard standing == .starting, process == nil else { return }
-		let kept = mustSignIn ? nil : (try? Data(contentsOf: Running.keptSignIn)).flatMap(keptDoor)
+		let config = connectorConfig(in: environment, folder: folder)
+		environment["KIRA_CONFIG_DIR"] = config.path
+		let file = config.appending(path: "machine.json")
+		let kept = mustSignIn ? nil : (try? Data(contentsOf: file)).flatMap(keptDoor)
 		let run = Process()
 		run.executableURL = program
 		run.arguments = connectorWords(door: door, folder: folder.path, keptFor: kept)
