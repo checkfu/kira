@@ -362,7 +362,7 @@ const previewOf = (undo: UndoAll) => {
 			return {
 				open: true,
 				says: planSentence(undo.plan.run),
-				confirm: `Put back ${undo.plan.run.undone}`,
+				confirm: undo.plan.run.undone === 0 ? "Undo" : `Put back ${undo.plan.run.undone}`,
 				can: undo.plan.run.undone > 0,
 			}
 	}
@@ -381,7 +381,7 @@ const endingMark = <M>(h: Html.H<M>, ending: Ending, ahead: boolean) =>
 			}).children(ending.outcome === "conflict" ? "Changed since" : "Can't be put back")
 const WORKING_OUT = "Working out what can be put back…"
 
-/** The preview in one sentence: what goes back, and what is left and why. */
+/** What goes back and why anything stays. */
 const planSentence = (plan: UndoRun) => {
 	const conflicts = plan.lines.filter((line) => line.outcome === "conflict").length
 	const cannot = plan.lines.filter((line) => line.outcome === "cannot").length
@@ -394,7 +394,7 @@ const planSentence = (plan: UndoRun) => {
 		plan.undone === 0
 			? "Nothing here can be put back."
 			: `${changes(plan.undone)} will be put back, newest first.`,
-		...(left.length > 0
+		...(left.length > 0 && !why
 			? [
 					`Left as ${conflicts + cannot === 1 ? "it is" : "they are"}: ${left.join(", and ")}. Each is marked in the list.`,
 				]
