@@ -1478,6 +1478,7 @@ export const StartSession = Html.component({
 							),
 					)
 			}
+			const offered = offeredOn(h.queries.setup)
 			const saved = savedBefore(h.props.project, h.queries)
 			const namesHere =
 				machine === null
@@ -1568,6 +1569,7 @@ export const StartSession = Html.component({
 					props: {
 						label: "Start a session",
 						disabledReason: lookingWords(looking),
+						sendDisabled: machine !== null && offered._tag === "Reading",
 						agentId: "code-start",
 						placeholder:
 							after !== null && after.asked === ""
@@ -1616,8 +1618,8 @@ export const StartSession = Html.component({
 							!looking &&
 							pickers(h, {
 								project: h.props.project,
-								offered: offeredOn(h.queries.setup),
-								runs: runsOf(model.runs, offeredOn(h.queries.setup)),
+								offered,
+								runs: runsOf(model.runs, offered),
 								pickedAgent: (id) => StartSessionMessage.PickedAgent({ id }),
 								pickedModel: (picked) => StartSessionMessage.PickedModel({ model: picked }),
 								machines: mine,
@@ -1807,7 +1809,6 @@ export const StartSession = Html.component({
 					// a conversation had there before kira, instead of first words
 					...(() => {
 						const { project } = h.props
-						const offered = offeredOn(h.queries.setup)
 						if (
 							machine === null ||
 							project === null ||

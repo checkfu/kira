@@ -1,5 +1,5 @@
 import { person } from "@kira/board/Values"
-import { Effect, Schema } from "effect"
+import { Deferred, Effect, Schema } from "effect"
 import { TestClock } from "effect/testing"
 import { Router } from "effect/ui"
 import { Html } from "effect/ui/html"
@@ -165,9 +165,18 @@ describe("Code's home", () => {
 			[STUDIO],
 		)
 		const prompt = HtmlLocator.role("combobox", { name: "Start a session" })
+		const ready = Deferred.makeUnsafe<void>()
 		const at = await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Home, {})
 			yield* page.type(prompt, "Fix the login bug")
+			const send = HtmlLocator.role("button", { name: "Send" })
+			yield* page.expect(send).toBeDisabled()
+			yield* page.keydown(prompt, "Enter")
+			yield* Deferred.succeed(ready, undefined)
+			yield* TestHost.settle
+			yield* page.expect(prompt).toHaveValue("Fix the login bug")
+			yield* page.expect(Locator.text("Reading how Studio is set up…")).toBeAbsent()
+			yield* page.expect(send).toBeDisabled(false)
 			yield* page.keydown(prompt, "Enter")
 			// its answer takes the person to the session
 			const router = yield* Router.Router
@@ -180,7 +189,7 @@ describe("Code's home", () => {
 				door,
 				MachineSetupOf.toLayer(
 					Effect.succeed(() =>
-						Effect.succeed({
+						Effect.as(Deferred.await(ready), {
 							_tag: "Stands",
 							arrangement: {
 								start: "/Users/bea",
