@@ -1,6 +1,6 @@
 import { ownKeysOf, ownKeysQuery } from "./OwnKeysHere.ts"
 import { lookingOf, lookingSource } from "./Looking.ts"
-import { Command, Component, Mount, Router, UiSchema } from "effect/ui"
+import { Command, Component, Mount, Router, Subscription, UiSchema } from "effect/ui"
 import { Html, HtmlSubscription } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Layer, Option, Schema, Stream } from "effect"
@@ -107,7 +107,8 @@ import { stillOpen } from "./StillOpen.ts"
 const SearchMessage = UiSchema.TaggedEnum({
 	ChangedOpen: { open: Schema.Boolean },
 	Typed: { query: Schema.String },
-	Submitted: {},
+	Paused: {},
+	Submitted: { afterRead: Schema.Boolean },
 	/** the row Enter opens, moved by the arrows, Home and End, or the pointer */
 	Moved: { to: Schema.Int },
 	/** one of the open issue's commands: a step to pick in, or a change to make */
@@ -1060,6 +1061,9 @@ const SearchShown = Html.component({
 	model: Schema.Struct({
 		open: Schema.Boolean,
 		query: Schema.String,
+		lookup: Schema.Literals(["typing", "list", "open"]).pipe(
+			Schema.withDecodingDefaultKey(Effect.succeed("list" as const)),
+		),
 		step: SearchStep,
 		active: Schema.Int,
 		/**
@@ -1097,9 +1101,15 @@ const SearchShown = Html.component({
 			query: CodePromptSearch,
 			args: ({ model }) => {
 				const text = model.query.trim()
-				return model.open && model.step === "commands" && promptWords(text) ? { text } : undefined
+				return model.open &&
+					model.step === "commands" &&
+					model.lookup !== "typing" &&
+					promptWords(text)
+					? { text }
+					: undefined
 			},
-			debounce: "150 millis",
+			dropPrevious: true,
+			onChange: () => SearchMessage.Submitted({ afterRead: true }),
 		},
 		session: {
 			query: CodeGet,
@@ -1139,21 +1149,31 @@ const SearchShown = Html.component({
 		// Asked of the server as the person types, and only while the dialog is open.
 		found: {
 			query: Everything,
-			args: ({ model }) => (model.open ? { text: model.query.trim(), take: EACH } : undefined),
-			// One read when the typing pauses, not one a letter.
-			debounce: "150 millis",
+			args: ({ model }) =>
+				model.open && model.step === "commands" && model.lookup !== "typing"
+					? { text: model.query.trim(), take: EACH }
+					: undefined,
+			dropPrevious: true,
+			onChange: () => SearchMessage.Submitted({ afterRead: true }),
 		},
 	},
 }).make({
 	init: () => ({
 		open: false,
 		query: "",
+		lookup: "list" as const,
 		step: "commands" as const,
 		active: 0,
 		leaving: "back" as const,
 	}),
 	// Ctrl K (⌘K on a Mac) opens it from anywhere, a text field too.
 	subscriptions: ($) => [
+		// Both searches wait for typing to pause. Enter starts them at once.
+		$.model.open &&
+			$.model.lookup === "typing" &&
+			Subscription.make("search-pause", $.model.query, () =>
+				Stream.fromEffect(Effect.as(Effect.sleep("150 millis"), SearchMessage.Paused())),
+			),
 		HtmlSubscription.keySequences(
 			ownPresses(ownKeysOf($), [
 				{ ...SEARCH_KEY, message: SearchMessage.ChangedOpen({ open: true }) },
@@ -1265,14 +1285,28 @@ const SearchShown = Html.component({
 		}
 		return SearchMessage.match(message, {
 			ChangedOpen: ({ open }) => {
-				const next = $.evolve({ open, query: "", step: "commands", active: 0, leaving: "back" })
+				const next = $.evolve({
+					open,
+					query: "",
+					lookup: "list",
+					step: "commands",
+					active: 0,
+					leaving: "back",
+				})
 				// opened, the field has focus in this same turn, so the letters typed after ⌘K land there
 				return open && !$.model.open ? next.run(focusOpened(SearchField)) : next
 			},
 			// new words, new rows: the first is the one Enter opens
-			Typed: ({ query }) => $.evolve({ query, active: 0 }),
-			SteppedBack: () => $.evolve({ step: "commands", query: "", active: 0 }),
-			Moved: ({ to }) => $.evolve({ active: to }),
+			Typed: ({ query }) =>
+				$.evolve({
+					query,
+					active: 0,
+					lookup: $.model.step === "commands" && query.trim() !== "" ? "typing" : "list",
+				}),
+			Paused: () => ($.model.lookup === "typing" ? $.evolve({ lookup: "list" }) : $.model),
+			SteppedBack: () => $.evolve({ step: "commands", query: "", lookup: "list", active: 0 }),
+			Moved: ({ to }) =>
+				$.evolve({ active: to, lookup: $.model.lookup === "open" ? "list" : $.model.lookup }),
 			Chose: ({ id }) => {
 				const entry = commands().find((e) => e.id === id)
 				return entry === undefined ? $.model : choose(entry)
@@ -1313,7 +1347,13 @@ const SearchShown = Html.component({
 					ToastProvider,
 					showToast({ id: `copy:${title}`, title, variant: copied ? "success" : "danger" }),
 				),
-			Submitted: () => {
+			Submitted: ({ afterRead }) => {
+				if (
+					afterRead &&
+					(!$.model.open || $.model.lookup !== "open" || $.model.step !== "commands")
+				) {
+					return $.model
+				}
 				if ($.model.step === "channel") {
 					return makeChannel()
 				}
@@ -1340,6 +1380,10 @@ const SearchShown = Html.component({
 						: [],
 				)
 				const row = rows[activeOf($.model.active, rows.length)]
+				// A command that appeared while the results were loading was never selected.
+				if (afterRead && row !== undefined && !("hit" in row)) {
+					return $.evolve({ lookup: "list" })
+				}
 				// the active row: a command is done, a hit is opened
 				if (row !== undefined && "entry" in row) {
 					return choose(row.entry)
@@ -1371,7 +1415,11 @@ const SearchShown = Html.component({
 						? lit?.href
 						: (named ?? AppRoute.IssueByKey.href({ params: { key } }))
 				if (href === undefined) {
-					return $.model
+					const words = $.model.query.trim()
+					const pending =
+						AsyncResult.isInitial($.queries.found) ||
+						(promptWords(words) && AsyncResult.isInitial($.queries.prompts))
+					return $.evolve({ lookup: words !== "" && pending ? "open" : "list" })
 				}
 				// followed as its link is, #message and all; the page it opens keeps the focus
 				return $.evolve({ open: false, query: "", active: 0, leaving: "away" }).run(
@@ -1620,7 +1668,7 @@ const SearchShown = Html.component({
 						}),
 					)
 					.children(FrameIcon(h, "search", 16)),
-			onSubmit: SearchMessage.Submitted(),
+			onSubmit: SearchMessage.Submitted({ afterRead: false }),
 			focusOnClose: model.leaving === "away" ? "stay" : "trigger",
 			children: h.div
 				.attrs(sx(styles.keys))
@@ -1636,7 +1684,7 @@ const SearchShown = Html.component({
 							return undefined
 						}
 						if (key === "Enter" && (meta || ctrl)) {
-							return SearchMessage.Submitted()
+							return SearchMessage.Submitted({ afterRead: false })
 						}
 						if (key === "Backspace" && stepping && model.query === "") {
 							return SearchMessage.SteppedBack()
