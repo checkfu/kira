@@ -3,6 +3,7 @@
 // difference: shapes gone, shapes new, fields set or dropped, and each parent whose children are
 // in a new order. Applied to the first scene on the board, they give the second.
 import { keptOnMove, turnedGroupOver } from "@kira/board/SketchPlace"
+import type { WhiteboardChange } from "@kira/board/Whiteboards"
 import type { Schema } from "effect"
 import { indexScene, withoutTurns } from "../ui/uicontext/components/canvas/Scene.ts"
 import type { CanvasChange, CanvasCommand, Shape } from "../ui/uicontext/components/canvas/Scene.ts"
@@ -29,7 +30,7 @@ interface Fields {
 /** A change as the board takes it: the kit's own, but a patch may drop a field by naming it null. */
 type BoardChange =
 	| Exclude<CanvasChange, { readonly _tag: "Patch" }>
-	| { readonly _tag: "Ungroup"; readonly id: string }
+	| Extract<WhiteboardChange, { readonly _tag: "Ungroup" | "Reorder" }>
 	| {
 			readonly _tag: "Patch"
 			readonly patches: ReadonlyArray<{ readonly id: string; readonly patch: Patched }>
@@ -199,11 +200,10 @@ const differences = (
 			old === undefined || old === shape || made.has(shape.id) ? undefined : patchOf(old, shape)
 		return patch === undefined ? [] : [{ id: shape.id, patch }]
 	})
-	// what the board will have under each parent once the above is applied: what stayed there, in
-	// its old order, then what was made there. A parent whose children are otherwise is told all of
-	// them, bottom to top.
+	// What the board will have under each parent: what stayed there, in its old order,
+	// then what was made there. Only arrivals need to change parents.
 	const parents = [...new Set(after.map(parentOf))]
-	const reordered = parents.flatMap((parent) => {
+	const reordered = parents.flatMap((parent): ReadonlyArray<BoardChange> => {
 		const wanted = after.flatMap((shape) => (parentOf(shape) === parent ? [shape.id] : []))
 		// what was there before and is there still
 		const stayed = before.flatMap((shape) =>
@@ -218,9 +218,34 @@ const differences = (
 			...stayed,
 			...created.flatMap((shape) => (parentOf(shape) === parent ? [shape.id] : [])),
 		]
-		return sameOrder(wanted, expected)
-			? []
-			: [{ _tag: "Reparent" as const, ids: wanted, parent, before: null }]
+		if (sameOrder(wanted, expected)) {
+			return []
+		}
+		const moves: Array<BoardChange> = []
+		const here = new Set(expected)
+		const incoming = wanted.filter((id) => !here.has(id))
+		if (incoming.length > 0) {
+			moves.push({ _tag: "Reparent", ids: incoming, parent, before: null })
+			if (sameOrder(wanted, [...expected, ...incoming])) {
+				return moves
+			}
+		}
+		// Leave siblings in place if they are already in order. Scan from the other
+		// end for Send to back so the shape that moved, not its neighbours, is named.
+		const fromTop = command === "back" || command === "backward"
+		const rank = new Map((fromTop ? stayed.toReversed() : stayed).map((id, at) => [id, at]))
+		const moving: Array<string> = []
+		let last = -1
+		for (const id of fromTop ? wanted.toReversed() : wanted) {
+			const at = rank.get(id)
+			if (at === undefined || at < last) {
+				moving.push(id)
+			} else {
+				last = at
+			}
+		}
+		moves.push({ _tag: "Reorder", parent, order: wanted, moving })
+		return moves
 	})
 	// a shape that stays while what held it goes (a group taken apart) is moved out first: the
 	// board takes off everything inside what it removes. It goes where it will be, or onto the

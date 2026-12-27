@@ -56,8 +56,11 @@ describe("what changed between two scenes", () => {
 		const b = rect("b")
 		const frame = rect("f", { kind: "frame" })
 		// b sent to the back
-		assert.deepStrictEqual(changesBetween([a, b], [b, a]), [
-			{ _tag: "Reparent", ids: ["b", "a"], parent: null, before: null },
+		assert.deepStrictEqual(changesBetween([a, b], [b, a], "back"), [
+			{ _tag: "Reorder", parent: null, order: ["b", "a"], moving: ["b"] },
+		])
+		assert.deepStrictEqual(changesBetween([a, b], [b, a], "front"), [
+			{ _tag: "Reorder", parent: null, order: ["b", "a"], moving: ["a"] },
 		])
 		// a moved into the frame
 		const inside = { ...a, parent: "f" }
