@@ -176,6 +176,7 @@ export const makeTalkActs = (core: DoorCore) => {
 						body: mentionsByEmail(
 							given.body.trim(),
 							board.people.list().filter((each) => each.state === "active"),
+							home.homeType === "channel",
 						),
 						...(given.layer === undefined || said === undefined
 							? {}
