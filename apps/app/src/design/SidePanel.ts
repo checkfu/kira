@@ -1,6 +1,6 @@
 import type { CanvasVersion } from "@kira/board/Designs"
 import type { Pressed } from "./Keys.ts"
-import { Effect, Schema, Stream } from "effect"
+import { Effect } from "effect"
 import { Component, Mount } from "effect/ui"
 import { VirtualList, VirtualListScrollTarget } from "effect/ui/kit"
 import type { View } from "effect/ui"
@@ -62,20 +62,9 @@ const RevealLayerName = Mount.make("DesignPage.RevealLayerName", {}, (node: HTML
 	}).pipe(Effect.as(Component.noop)),
 )
 
-/** Focus on a row ↑ or ↓ went to, so the next key goes on from it. */
-export const FocusRow = Mount.make(
-	"DesignPage.FocusRow",
-	{ args: { want: Schema.Boolean } },
-	// the body runs once per row: each later step to it comes as a change of its args
-	(node: HTMLButtonElement, _args, changes) =>
-		Stream.runForEach(changes, ({ want }) =>
-			Effect.sync(() => {
-				if (want) {
-					node.focus()
-				}
-			}),
-		).pipe(Effect.as(Component.noop)),
-)
+const LayerRow = Html.ref("DesignPage.layerRow", "button")
+export const focusRow = (layer: string) =>
+	HtmlCommand.focus(LayerRow.at(layer), () => Component.noop)
 
 /** A row of the layers list: a layer, how deep it is in the frames listed, and the frame it is in. */
 interface Row {
@@ -407,8 +396,6 @@ export const SidePanel = <M, R = never, T = never>(
 		readonly find: string
 		/** the layer whose row is to be in sight, and how many were before it */
 		readonly rowTo: { readonly layer: string; readonly count: number } | null
-		/** the row ↑ or ↓ last went to: it takes focus as it shows */
-		readonly stepped: string | null
 		/** who made a version, by name */
 		readonly byOf: (by: string) => string
 		/** the frame a layer links to, while it is one on a page */
@@ -551,7 +538,7 @@ export const SidePanel = <M, R = never, T = never>(
 											: rowKey(layer, { key, code, mod: meta || ctrl, shift, alt }),
 									{ preventDefault: true },
 								)
-								.onMount(FocusRow({ want: layer.id === options.stepped }))
+								.ref(LayerRow.at(layer.id))
 								.children(
 									layerIcon(layer),
 									h.span.attrs(sx(side.name)).children(label(layer)),

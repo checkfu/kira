@@ -4,7 +4,7 @@ import { ownerOf } from "@kira/board/Instances"
 import { carriedOf } from "./Carried.ts"
 import { copiedTo, copiesOf, heldIn, after } from "./Copies.ts"
 import { contextMenuClosed } from "../ui/uicontext/components/ContextMenu.ts"
-import { layerOfMenuRow } from "./SidePanel.ts"
+import { focusRow, layerOfMenuRow } from "./SidePanel.ts"
 import { pageOfMenu } from "./Pages.ts"
 import { RereadCanvas } from "../Kira.ts"
 import { Command } from "effect/ui"
@@ -245,14 +245,20 @@ export const layersUpdates = {
 	}),
 	SteppedRow: DesignPageSpec.update("SteppedRow", ($, { layer, shift }) => {
 		const { pick } = scopeOf($)
-		return pick(layer, shift).evolve({ stepped: layer })
+		return pick(layer, shift).run(focusRow(layer))
 	}),
-	// the row the key was heard on may be drawn again (a group made, a frame taken apart): the
-	// caret goes on to the row of what is picked after it, so the next key is heard there too
+	// The virtual list mounts the requested row in the same render that commits the focus command.
 	PressedRowKey: DesignPageSpec.update("PressedRowKey", ($, pressed) => {
 		const heard = cameraUpdates.PressedStageKey($, { ...pressed, _tag: "PressedStageKey" })
 		const step = "evolve" in heard ? heard : $.set(heard)
-		return step.evolve({ stepped: step.model.selected })
+		const selected = step.model.selected
+		if (selected === null || selected === $.model.selected) {
+			return step
+		}
+		const reveal = scopeOf($).revealRow(selected)
+		return step
+			.evolve({ folded: reveal.model.folded, rowTo: reveal.model.rowTo })
+			.run(...reveal.commands, focusRow(selected))
 	}),
 	TogglePicker: DesignPageSpec.update("TogglePicker", ($, { prop }) => {
 		const { untold } = scopeOf($)

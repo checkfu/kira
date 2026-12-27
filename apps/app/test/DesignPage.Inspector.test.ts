@@ -21,7 +21,6 @@ import { ListDrag } from "../src/design/ListDrag.ts"
 import { Scrub } from "../src/design/Scrub.ts"
 import { Track } from "../src/design/StageTrack.ts"
 import { TypeWords } from "../src/design/TypeWords.ts"
-import { FocusRow } from "../src/design/SidePanel.ts"
 import { CopyLayerPng, ExportLayers } from "../src/kira/DesignExport.ts"
 import type { ExportFile } from "../src/kira/DesignExport.ts"
 import { FIRST_PAGE } from "@kira/board/Designs"
@@ -1728,13 +1727,37 @@ describe("a design file's page", () => {
 			yield* page.keydown(row("Card"), "ArrowDown")
 			yield* page.expect(row("Hello there")).toHaveAttribute("aria-pressed", "true")
 			yield* page.expect(row("Card")).toHaveAttribute("aria-pressed", "false")
-			yield* page.expectMount(row("Hello there"), FocusRow({ want: true }))
+			yield* page.expect(row("Hello there")).toBeFocused()
 			// the last row: down goes nowhere, and the key is not the canvas's
 			yield* page.keydown(row("Hello there"), "ArrowDown")
 			yield* page.expect(row("Hello there")).toHaveAttribute("aria-pressed", "true")
 			yield* page.keydown(row("Hello there"), "ArrowUp")
 			yield* page.expect(row("Card")).toHaveAttribute("aria-pressed", "true")
-			yield* page.expectMount(row("Card"), FocusRow({ want: true }))
+			yield* page.expect(row("Card")).toBeFocused()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("can step to the same row twice and keeps focus in Find when the row returns", async () => {
+		const { layer } = seeded()
+		const card = layerRow("Card")
+		const text = layerRow("Hello there")
+		const find = HtmlLocator.label("Find a layer")
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			for (let turn = 0; turn < 2; turn++) {
+				yield* page.click(card)
+				yield* page.focus(card)
+				yield* page.press("ArrowDown")
+				yield* page.expect(text).toBeFocused()
+			}
+			yield* page.click(card)
+			yield* page.focus(find)
+			yield* page.type(find, "card")
+			yield* page.expect(text).toBeAbsent()
+			yield* page.type(find, "")
+			yield* page.expect(text).toHaveAttribute("aria-pressed", "false")
+			yield* page.expect(card).toHaveAttribute("aria-pressed", "true")
+			yield* page.expect(find).toBeFocused()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
