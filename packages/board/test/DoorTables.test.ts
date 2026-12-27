@@ -495,6 +495,53 @@ describe("a connected agent and tables", () => {
 		const next = made.read(table, { sort, after: first.cursor ?? "" })
 		assert.deepStrictEqual(namesOf(next), ["Second", "First", "Empty"])
 	})
+	it.each(["choice", "status", "multi"])(
+		"requires a restart when a %s column's sort positions change",
+		(kind) => {
+			const made = door()
+			const table =
+				made.act("TableCreate", {
+					title: "Leads",
+					columns: [
+						{ name: "Name", kind: "text" },
+						{ name: "Amount", kind: "number" },
+						{ name: "Stage", kind, choices: ["Unused", "Lead", "Talks", "Won"] },
+					],
+				}).table?.id ?? assert.fail("missing table")
+			const row = (Name: string, stage: string) => ({
+				Name,
+				Amount: 1,
+				Stage: kind === "multi" ? [stage] : stage,
+			})
+			made.act("RowAdd", {
+				table,
+				rows: [row("Charlie", "Won"), row("Bravo", "Talks"), row("Alpha", "Lead")],
+			})
+			const sort = [{ column: "Amount" }, { column: "Stage" }]
+			const first = made.read(table, { sort, limit: 1 })
+			assert.deepStrictEqual(namesOf(first), ["Alpha"])
+			const byName = [{ column: "Name" }]
+			const other = made.read(table, { sort: byName, limit: 1 })
+			made.act("TableChangeColumn", { table, column: "Stage", without: ["Unused"] })
+			assert.strictEqual(
+				refusedBy(() => made.read(table, { sort, after: first.cursor ?? "" })).tag,
+				"BadInput",
+			)
+			assert.deepStrictEqual(namesOf(made.read(table, { sort })), ["Alpha", "Bravo", "Charlie"])
+			assert.deepStrictEqual(
+				namesOf(made.read(table, { sort: byName, after: other.cursor ?? "" })),
+				["Bravo", "Charlie"],
+			)
+
+			const next = made.read(table, { sort, limit: 1 })
+			made.act("TableChangeColumn", { table, column: "Stage", choices: ["Won", "Talks", "Lead"] })
+			assert.include(
+				refusedBy(() => made.read(table, { sort, after: next.cursor ?? "" })).message,
+				"restart",
+			)
+			assert.deepStrictEqual(namesOf(made.read(table, { sort })), ["Charlie", "Bravo", "Alpha"])
+		},
+	)
 	it("rejects invalid sort positions and can continue after an archived boundary", () => {
 		const made = door()
 		const table = leads(made)
