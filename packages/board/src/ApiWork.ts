@@ -48,7 +48,14 @@ import { MessageFound } from "./Messages.ts"
 import { PrefixShown } from "./Prefixes.ts"
 import { Cycle, CycleField, CycleLater, CycleListed, CycleMove, NewCycle } from "./Cycles.ts"
 import { Milestone, MilestoneField, MilestoneListed, NewMilestone } from "./Milestones.ts"
-import { NewProject, Project, ProjectField, ProjectFilter, ProjectListed } from "./Projects.ts"
+import {
+	NewProject,
+	Project,
+	ProjectField,
+	ProjectFilter,
+	ProjectListed,
+	ProjectWas,
+} from "./Projects.ts"
 import { PullCommentsRead, PullOpened } from "./PullComments.ts"
 import { PullListed, PullRequest, PullToStart, SessionPull } from "./PullRequests.ts"
 import { SaidFound } from "./Said.ts"
@@ -242,7 +249,7 @@ export class ProjectCreate extends Rpc.make("ProjectCreate", {
 }) {}
 
 export class ProjectEdit extends Rpc.make("ProjectEdit", {
-	payload: { id: Id, field: ProjectField, was: Value, to: Value, key: Key },
+	payload: { id: Id, field: ProjectField, was: ProjectWas, to: Value, key: Key },
 	success: Project,
 	error: Refused,
 }) {}

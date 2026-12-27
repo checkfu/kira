@@ -77,6 +77,7 @@ import {
 	CONTACTS_A_READ,
 	countsOf,
 	editProject,
+	editProjectDay,
 	EditProject,
 	failureText,
 	GetMe,
@@ -630,8 +631,6 @@ export const ProjectPage = Html.component({
 				)
 				return change === undefined ? $.evolve({ picker: null }) : save(change)
 			},
-			// the answer is the project as kept: when the other date isn't what the page showed,
-			// the pick took it along
 			PickedDay: ({ key, day }) => {
 				const project = shown()
 				if (project === undefined) {
@@ -639,12 +638,15 @@ export const ProjectPage = Html.component({
 				}
 				const other = otherDay[key]
 				return $.evolve({ picker: null, error: null }).run(
-					EditProject.make({ id: project.id, field: key, was: project[key], to: day }).pipe(
+					editProjectDay(project, key, day).pipe(
 						Command.match({
 							onSuccess: (kept) => {
-								const moved = kept[other]
-								return moved !== null && moved !== project[other]
-									? ProjectPageMessage.TookAlong({ field: other, day: moved })
+								const was = project[other]
+								return day !== null &&
+									was !== null &&
+									kept[other] === day &&
+									(key === "start" ? day > was : day < was)
+									? ProjectPageMessage.TookAlong({ field: other, day })
 									: ProjectPageMessage.EditSettled({ request: ON_ITS_PAGE, reason: null })
 							},
 							onFailure: (failure) =>

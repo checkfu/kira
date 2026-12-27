@@ -287,6 +287,7 @@ export {
 	archiveProject,
 	restoreProject,
 	editProject,
+	editProjectDay,
 } from "./kira/Edits.ts"
 
 /** Every domain's services, put together. The app's layer and RefreshAll both come from this one list. */
