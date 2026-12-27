@@ -175,11 +175,7 @@ describe("a project's milestones", () => {
 			yield* TestHost.settle
 			page.root.setProps({ project: "p1", archived: false, away: true })
 			yield* TestHost.settle
-			board.milestones.create(
-				{ id: "m2", project: "p1", name: "Alpha" },
-				person(BEA, Date.now()),
-				"new",
-			)
+			board.milestones.create({ id: "m2", project: "p1", name: "Alpha" }, person(BEA, 6), "new")
 			yield* page.click(HtmlLocator.role("button", { name: "Undo" }))
 			yield* TestHost.settle
 			yield* page.expect(Locator.text("Couldn't restore the milestone")).toExist()
