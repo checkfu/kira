@@ -1,3 +1,5 @@
+import { putAway } from "./Docs.ts"
+import { ROW_ARCHIVED } from "./DataTables.ts"
 import { Effect, Schema } from "effect"
 import { STANDS_NOW, TOLD_WORDS } from "./CodeTold.ts"
 import { inboxAsksSql, inboxKeeps, inboxKeepsSql } from "./InboxRules.ts"
@@ -405,7 +407,8 @@ const SUBJECTS = `LEFT JOIN issues ON n.subject_type = 'issue' AND issues.id = n
 	LEFT JOIN projects ON n.subject_type = 'project' AND projects.id = n.subject
 	LEFT JOIN channels ON n.subject_type = 'channel' AND channels.id = n.subject
 	LEFT JOIN docs ON n.subject_type = 'doc' AND docs.id = n.subject
-	LEFT JOIN data_rows ON n.subject_type = 'row' AND data_rows.id = n.subject
+	LEFT JOIN data_rows AS r ON n.subject_type = 'row' AND r.id = n.subject
+	LEFT JOIN data_tables AS t ON t.id = r.table_id
 	LEFT JOIN automations ON n.subject_type = 'automation' AND automations.id = n.subject
 	LEFT JOIN bots AS subject_bots ON n.subject_type = 'bot' AND subject_bots.id = n.subject
 	-- a session's own notice; a chat with a bot is a session too, and tells through its bot
@@ -427,11 +430,11 @@ const HELD = `SELECT n.id, COALESCE(last.at, latest.at) AS at
 	WHERE n.person = ?1 AND n.state != 'done'
 		-- a direct conversation's notices only while the person may read it
 		AND (channels.id IS NULL OR ${readable.channel("channels", "?2")})
-		AND COALESCE(issues.archived, projects.archived, channels.archived, docs.archived, data_rows.archived, automations.archived, told_sessions.archived, 1 - subject_bots.connected, CASE n.subject_type WHEN 'workspace' THEN 0 END) = 0`
+		AND COALESCE(issues.archived, projects.archived, channels.archived, ${putAway("docs")}, ${ROW_ARCHIVED}, automations.archived, told_sessions.archived, 1 - subject_bots.connected, CASE n.subject_type WHEN 'workspace' THEN 0 END) = 0`
 
 /** The rows of these notices, oldest first. */
 const INBOX_ROWS = `SELECT 'notice' AS kind, n.id, n.subject_type AS subjectType, n.subject, n.snoozed_until AS snoozedUntil,
-		COALESCE(issues.title, projects.title, channels.title, docs.title, row_tables.title, automations.title, told_by.name, told_sessions.title, CASE n.subject_type WHEN 'workspace' THEN 'Backup' END) AS title, issues.number AS number, docs.kind AS subjectKind, n.state,
+		COALESCE(issues.title, projects.title, channels.title, docs.title, t.title, automations.title, told_by.name, told_sessions.title, CASE n.subject_type WHEN 'workspace' THEN 'Backup' END) AS title, issues.number AS number, docs.kind AS subjectKind, n.state,
 		MIN(${rankOf("c")}) AS reason, ${rankOf("last")} AS latest,
 		EXISTS (SELECT 1 FROM notice_causes AS ask_c
 			WHERE ask_c.notice = n.id AND ask_c.live = 1 AND ${inboxAsksSql("n", "ask_c")}) AS asks,
@@ -464,7 +467,6 @@ const INBOX_ROWS = `SELECT 'notice' AS kind, n.id, n.subject_type AS subjectType
 	LEFT JOIN changes AS caused ON caused.seq = c.seq
 	LEFT JOIN read_marks AS read_mark ON read_mark.person = n.person AND read_mark.subject_type = n.subject_type AND read_mark.subject = n.subject
 	${SUBJECTS}
-	LEFT JOIN data_tables AS row_tables ON row_tables.id = data_rows.table_id
 	LEFT JOIN hosted_bots AS told_by ON n.subject_type = 'bot' AND told_by.bot = n.subject
 	${LAST}
 	LEFT JOIN messages ON last.source_type = 'message' AND messages.id = last.source
