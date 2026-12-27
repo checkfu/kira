@@ -127,6 +127,7 @@ describe("a SKILL.md", () => {
 			"disable-model-invocation: True # manual",
 			"disable-model-invocation: TRUE #123",
 			'"disable-model-invocation": true',
+			'"disable\\u002dmodel-invocation": true',
 			'disable-model-invocation: !!bool "true"',
 			"manual: &only true\ndisable-model-invocation: *only",
 			"disable-model-invocation: # manual\n  true",
@@ -140,6 +141,7 @@ describe("a SKILL.md", () => {
 	it("accepts false, strings and comments as the agent service does", () => {
 		for (const setting of [
 			"disable-model-invocation: false # true",
+			'"disable\\u002dmodel-invocation": false',
 			'disable-model-invocation: "true" # text',
 			"disable-model-invocation: 'true'",
 			"disable-model-invocation: >-\n  true",

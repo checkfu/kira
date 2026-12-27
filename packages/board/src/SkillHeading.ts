@@ -6,9 +6,6 @@ import type { SkillWords } from "./Skills.ts"
 // The host distinguishes the boolean true from the string "true". Check before rewriting
 // the heading and losing that distinction. Keep accepting plain descriptions like "Use when: ...".
 const invocationProblem = (heading: string): string | undefined => {
-	if (!heading.includes("disable-model-invocation")) {
-		return undefined
-	}
 	const yaml = heading.replaceAll(
 		/^description:[ \t]+([^\s"'|>[{&*!].*:[ \t].*)$/gmu,
 		(_, text: string) => `description: ${JSON.stringify(text)}`,
@@ -24,7 +21,7 @@ const invocationProblem = (heading: string): string | undefined => {
 			? "Its SKILL.md sets disable-model-invocation to true. Only the model can invoke skills in a bot conversation."
 			: undefined
 	} catch {
-		return "Its SKILL.md has invalid YAML. Check disable-model-invocation before importing."
+		return "Its SKILL.md has invalid YAML in the heading."
 	}
 }
 
