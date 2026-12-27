@@ -105,7 +105,7 @@ describe("a project's name two people write", () => {
 				Effect.runPromise,
 			)
 		},
-		30000,
+		30_000,
 	)
 
 	it("keeps a new spending limit when only effort was edited", async () => {
@@ -118,17 +118,17 @@ describe("a project's name two people write", () => {
 			yield* page.click(button("Coding sessions"))
 			yield* page.click(button("Limit what each session may spend"))
 			yield* page.change(HtmlLocator.label("Effort"), "high")
-			board.projects.edit("p1", "spend_limit", null, 5000000, person(BEA, 4), "k3")
+			board.projects.edit("p1", "spend_limit", null, 5_000_000, person(BEA, 4), "k3")
 			yield* heard(pulse)
 			yield* page.click(button("Save"))
 			assert.strictEqual(board.projects.get("p1")?.effort, "high")
-			assert.strictEqual(board.projects.get("p1")?.spend_limit, 5000000)
+			assert.strictEqual(board.projects.get("p1")?.spend_limit, 5_000_000)
 		}).pipe(
 			Effect.scoped,
 			Effect.provide([layer, sampleFilePicker(), TestClock.layer()]),
 			Effect.runPromise,
 		)
-	}, 30000)
+	}, 30_000)
 	it("keeps both the live prompt and the local draft after a teammate edits it", async () => {
 		const { board, layer, pulse } = world((made) => {
 			made.projects.create({ id: "p1", title: "Launch", code: true }, person(BEA, 2), "k1")
@@ -157,7 +157,7 @@ describe("a project's name two people write", () => {
 			Effect.provide([layer, sampleFilePicker(), TestClock.layer()]),
 			Effect.runPromise,
 		)
-	}, 30000)
+	}, 30_000)
 	it("keeps the first one's when the second leaves the field after the page re-read it", async () => {
 		const { board, layer, pulse } = made()
 		await Effect.gen(function* () {
