@@ -468,7 +468,7 @@ export const pageMessages = {
 	/** a label is asked for a version, or no longer */
 	LabellingVersion: { version: Schema.optional(Labelling) },
 	TypedFind: { text: Schema.String },
-	/** ↑ or ↓ on a layer's row: the row above or below is picked, and focus goes with it */
+	/** A click or arrow key picks a row and moves focus with it */
 	SteppedRow: { layer: Schema.String, shift: Schema.Boolean },
 	/** a key the canvas answers, heard on a layer's row: the caret stays on the rows after it */
 	PressedRowKey: {
