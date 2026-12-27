@@ -659,6 +659,59 @@ describe("a connected agent and tables", () => {
 
 // KIR-1059: the door's search finds what the page's search finds, rows and automations among them
 describe("a table read as a sheet", () => {
+	it("requires a new CSV header after a column is added, renamed, retired or replaced", () => {
+		const made = door()
+		const table = leads(made)
+		made.act("RowAdd", { table, rows: TEN })
+		const first = () =>
+			made.read(table, { format: "csv", limit: 1 }).cursor ?? assert.fail("one page")
+		const stale = (after: string) =>
+			assert.include(refusedBy(() => made.read(table, { format: "csv", after })).message, "restart")
+		const original = first()
+		made.act("TableAddColumn", { table, name: "Margin", kind: "number" })
+		stale(original)
+		const added = first()
+		made.act("TableChangeColumn", { table, column: "Margin", name: "Profit" })
+		stale(added)
+		const renamed = first()
+		made.act("TableRemoveColumn", { table, column: "Profit" })
+		stale(renamed)
+		made.act("TableAddColumn", { table, name: "Profit", kind: "number" })
+		stale(renamed)
+	})
+
+	it("keeps CSV pages separate from row pages while allowing unrelated edits", () => {
+		const made = door()
+		const table = leads(made)
+		made.act("RowAdd", { table, rows: TEN })
+		const sort = [{ column: "Name" }]
+		const first = made.read(table, { format: "csv", sort, limit: 2 })
+		const csv = first.cursor ?? assert.fail("one sheet page")
+		const rows = made.read(table, { sort, limit: 2 }).cursor ?? assert.fail("one row page")
+		assert.strictEqual(refusedBy(() => made.read(table, { sort, after: csv })).tag, "BadInput")
+		assert.strictEqual(
+			refusedBy(() => made.read(table, { format: "csv", sort, after: rows })).tag,
+			"BadInput",
+		)
+
+		made.act("TableSetView", { table, hidden: ["Signed"], columns: ["Owner", "Stage"] })
+		made.act("TableChangeColumn", {
+			table,
+			column: "Stage",
+			choices: ["Lead", "Talks", "Won", "Lost"],
+		})
+		const rest = made.read(table, { format: "csv", sort, after: csv })
+		assert.strictEqual(
+			`${first.csv?.text}${rest.csv?.text}`,
+			made.read(table, { format: "csv", sort }).csv?.text,
+		)
+		made.act("TableAddColumn", { table, name: "Margin", kind: "number" })
+		assert.deepStrictEqual(
+			namesOf(made.read(table, { sort, after: rows })),
+			TEN.slice(2).map((row) => row.Name),
+		)
+	})
+
 	it("answers the rows asked for as CSV, whose pages put together are one file", () => {
 		const made = door()
 		const table = leads(made)
