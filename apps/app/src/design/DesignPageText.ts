@@ -24,7 +24,7 @@ export const textUpdates = {
 		return openText(layer, at)
 	}),
 	ClosedText: DesignPageSpec.update("ClosedText", ($, { layer, content, runs }) => {
-		const { layers, edit } = scopeOf($)
+		const { layers, edit, said } = scopeOf($)
 		if (layer !== ownerOf(layer)) {
 			// a text an instance draws: its words are that instance's change to the part, at
 			// any depth, runs included
@@ -40,6 +40,12 @@ export const textUpdates = {
 		// its words all taken out: a text with none is a layer nobody can see or pick on the
 		// canvas, so it goes, as a delete takes it; undo brings it back with its words
 		if (content !== null && text !== undefined && content.trim() === "") {
+			if (text.locked) {
+				return said("Unlock this layer to delete it.").evolve({
+					mode: (mode) => typed(mode, layer),
+					held: "",
+				})
+			}
 			return edit([{ _tag: "SetLayer", layer, slot: "deleted", value: "1" }]).evolve({
 				mode: (mode) => typed(mode, layer),
 				held: "",

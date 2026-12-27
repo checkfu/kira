@@ -14,7 +14,7 @@ import { colorValues } from "../src/ui/uicontext/components/tokenValues.ts"
 import { homeFor, TOOL_KEYS } from "../src/design/DesignPageRead.ts"
 import { Track } from "../src/design/StageTrack.ts"
 import { TypeWords } from "../src/design/TypeWords.ts"
-import { DESIGN_KEYS } from "../src/design/Keys.ts"
+import { DESIGN_KEYS, pressOf } from "../src/design/Keys.ts"
 import { BEA, world } from "./world.ts"
 import {
 	File,
@@ -1205,6 +1205,29 @@ describe("a design file's page", () => {
 			yield* page.press("z", { meta: true })
 			assert.strictEqual(title()?.content, "Hello there")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("keeps a locked text's last saved words when its editor closes empty", async () => {
+		const { board, layer } = seeded()
+		const title = () => read(board).find((each) => each.id === "title")
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.mounted(Track, { _tag: "PressedLayer", layer: "title", shift: false })
+			yield* page.mounted(Track, { _tag: "PressedStageKey", ...pressOf("toggleLocked") })
+			yield* page.mounted(Track, { _tag: "PressedStageKey", ...pressOf("goIn") })
+			yield* page.mounted(TypeWords, { _tag: "TypedText", layer: "title", content: "Welcome" })
+			yield* TestClock.adjust("1 second")
+			yield* TestHost.settle
+			assert.strictEqual(title()?.content, "Welcome")
+			yield* page.mounted(TypeWords, { _tag: "TypedText", layer: "title", content: "\n" })
+			yield* TestClock.adjust("1 second")
+			yield* TestHost.settle
+			yield* page.mounted(TypeWords, { _tag: "ClosedText", layer: "title", content: "\n" })
+			assert.strictEqual(title()?.content, "Welcome")
+			assert.isTrue(title()?.locked)
+			yield* page.expect(canvasText("Welcome")).toExist()
+			yield* page.expect(Locator.text("Unlock this layer to delete it.")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
 	})
 
 	it("adds a frame in a frame that hugs what it holds, with no height of its own", async () => {
