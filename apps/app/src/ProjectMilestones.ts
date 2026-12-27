@@ -7,6 +7,7 @@ import { MilestoneName, placeBefore } from "@kira/board/Milestones"
 import { CreateMilestone, EditMilestone, MilestonesOf, settledAs } from "./Kira.ts"
 import type { MilestoneListed } from "./Kira.ts"
 import { dayFromIso, dayToIso } from "./Dates.ts"
+import { lostWordsToast } from "./LostWords.ts"
 import { projectIssuesHref } from "./routes.ts"
 import { NotLoaded } from "./NotLoaded.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
@@ -29,8 +30,9 @@ const MilestonesMessage = UiSchema.TaggedEnum({
 	SubmittedNew: {},
 	SettledNew: { reason: Schema.NullOr(Schema.String) },
 	/** a name typed over a milestone's: kept as typed until it is sent */
-	TypedName: { id: Schema.String, name: Schema.String },
+	TypedName: { id: Schema.String, name: Schema.String, was: Schema.String },
 	LeftName: { id: Schema.String },
+	Renamed: { id: Schema.String, name: Schema.String, reason: Schema.NullOr(Schema.String) },
 	ChangedTarget: { id: Schema.String, value: Schema.NullOr(Schema.String) },
 	/** put before another of them, or last (null): a drop, or an arrow key on its handle */
 	Moved: { id: Schema.String, before: Schema.NullOr(Schema.String) },
@@ -178,7 +180,7 @@ export const ProjectMilestones = Html.component({
 		/** the name of the new one on its way */
 		sending: Schema.NullOr(Schema.String),
 		/** names typed over milestones', by id, until they are sent */
-		names: Schema.Record(Schema.String, Schema.String),
+		names: Schema.Record(Schema.String, Schema.Struct({ was: Schema.String, name: Schema.String })),
 		error: Schema.NullOr(Schema.String),
 		/** where the last one moved now stands, said to a screen reader; "" before any is */
 		said: Schema.String,
@@ -222,21 +224,42 @@ export const ProjectMilestones = Html.component({
 				reason === null
 					? $.evolve({ sending: null, error: null })
 					: $.evolve({ ...backInField($.model), error: reason }),
-			TypedName: ({ id, name }) => $.evolve({ names: (names) => ({ ...names, [id]: name }) }),
+			TypedName: ({ id, name, was }) =>
+				$.evolve({
+					names: (names) => ({ ...names, [id]: { name, was: names[id]?.was ?? was } }),
+				}),
 			LeftName: ({ id }) => {
 				const milestone = milestones.find((each) => each.id === id)
-				const typed = $.model.names[id]?.trim()
+				const typed = $.model.names[id]
 				const { [id]: _, ...rest } = $.model.names
-				if (milestone === undefined || typed === undefined || typed === milestone.name) {
+				if (milestone === undefined || typed === undefined) {
 					return $.evolve({ names: rest })
 				}
-				if (!isName(typed)) {
+				const name = typed.name.trim()
+				if (name === typed.was || name === milestone.name) {
+					return $.evolve({ names: rest })
+				}
+				if (!isName(name)) {
 					return $.evolve({ names: rest, error: "A milestone's name is 1 to 80 characters." })
 				}
 				return $.evolve({ names: rest, error: null }).run(
-					EditMilestone.make({ id, field: "name", was: milestone.name, to: typed }).pipe(saved),
+					EditMilestone.make({ id, field: "name", was: typed.was, to: name }).pipe(
+						settledAs((reason) => MilestonesMessage.Renamed({ id, name, reason })),
+					),
 				)
 			},
+			Renamed: ({ id, name, reason }) =>
+				reason === null
+					? $.model
+					: $.send(
+							ToastProvider,
+							lostWordsToast({
+								id: `milestone:${id}:name`,
+								what: "the milestone name",
+								words: name,
+								reason,
+							}),
+						),
 			ChangedTarget: ({ id, value }) => {
 				const milestone = milestones.find((each) => each.id === id)
 				const to = value === null ? null : dayFromIso(value)
@@ -359,11 +382,15 @@ export const ProjectMilestones = Html.component({
 											h.span.attrs(sx(styles.name)).children(
 												Input(h, { size: "sm" })
 													.attrs({ "aria-label": `Rename ${milestone.name}`, maxlength: "80" })
-													.value(model.names[milestone.id] ?? milestone.name)
+													.value(model.names[milestone.id]?.name ?? milestone.name)
 													.on("input", ({ value }) =>
-														MilestonesMessage.TypedName({ id: milestone.id, name: value }),
+														MilestonesMessage.TypedName({
+															id: milestone.id,
+															name: value,
+															was: milestone.name,
+														}),
 													)
-													.on("change", () => MilestonesMessage.LeftName({ id: milestone.id })),
+													.on("blur", MilestonesMessage.LeftName({ id: milestone.id })),
 											),
 											// the count opens the project's issues that are in it
 											h.a
