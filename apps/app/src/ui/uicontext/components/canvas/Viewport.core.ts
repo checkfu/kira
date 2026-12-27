@@ -2346,7 +2346,7 @@ const step = (
 			bounds.w / bounds.h > size.w / size.h
 		// …but not below half size: a wide board fitted whole on a phone is too small to read
 		if (target === "all" && narrow) {
-			return fitWidth(bounds, size, { maxZoom: 1, minZoom: 0.5 })
+			return fitWidth(bounds, size, { maxZoom: 1, minZoom: 0.5, top: insets.top })
 		}
 		// a design's layer is gone close to; a whiteboard's shape keeps what is round it in view
 		return fitBounds(bounds, size, {
