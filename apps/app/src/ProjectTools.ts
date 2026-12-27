@@ -46,15 +46,15 @@ import { stillOpen } from "./StillOpen.ts"
 // reader's, by that machine, once its owner allowed it there.
 
 const Draft = Schema.Struct({
-	/** the entry being changed, by its place; null for a new one */
-	at: Schema.NullOr(Schema.Int),
+	/** the entry as it was when editing began; null for a new one */
+	original: Schema.NullOr(ProjectServer),
 	kind: Schema.Literals(["Connection", "Program"]),
 	connection: Schema.String,
 	...TypedProgram.fields,
 })
 type Draft = typeof Draft.Type
 const EMPTY: Draft = {
-	at: null,
+	original: null,
 	kind: "Program",
 	connection: "",
 	name: "",
@@ -66,12 +66,17 @@ const EMPTY: Draft = {
 /** What trying a server on a machine came to: which, where, and what it said. */
 const Trial = Schema.Union([
 	Schema.TaggedStruct("None", {}),
-	Schema.TaggedStruct("Trying", { at: Schema.Int }),
-	Schema.TaggedStruct("Tried", { at: Schema.Int, machine: Schema.String, result: ServerTried }),
-	Schema.TaggedStruct("NotTried", { at: Schema.Int, why: Schema.String }),
+	Schema.TaggedStruct("Trying", { original: ProjectServer }),
+	Schema.TaggedStruct("Tried", {
+		original: ProjectServer,
+		machine: Schema.String,
+		result: ServerTried,
+	}),
+	Schema.TaggedStruct("NotTried", { original: ProjectServer, why: Schema.String }),
 ])
 const NONE: typeof Trial.Type = { _tag: "None" }
 
+const sameServer = Schema.toEquivalence(ProjectServer)
 const isServer = Schema.is(ProjectServer)
 const isList = Schema.is(ProjectServers)
 
@@ -93,18 +98,18 @@ const serverFrom = (draft: Draft, on: boolean): ProjectServer | string => {
 	return typeof program === "string" ? program : { _tag: "Program", ...program, on }
 }
 
-const draftOf = (server: ProjectServer, at: number): Draft =>
+const draftOf = (server: ProjectServer): Draft =>
 	server._tag === "Connection"
 		? {
 				...EMPTY,
-				at,
+				original: server,
 				kind: "Connection",
 				connection: server.connection,
 				values: server.values.map(({ header, from }) => `${header}: ${from}`).join("\n"),
 			}
 		: {
 				...EMPTY,
-				at,
+				original: server,
 				name: server.name,
 				command: server.command,
 				args: server.args.join("\n"),
@@ -125,8 +130,8 @@ const Message = UiSchema.TaggedEnum({
 	ClickedAllow: { connection: Schema.String, digest: Schema.NullOr(Schema.String) },
 	Saved: { reason: Schema.NullOr(Schema.String) },
 	ClickedTry: { at: Schema.Int, machine: Schema.String, name: Schema.String },
-	Tried: { at: Schema.Int, machine: Schema.String, result: ServerTried },
-	NotTried: { at: Schema.Int, why: Schema.String },
+	Tried: { original: ProjectServer, machine: Schema.String, result: ServerTried },
+	NotTried: { original: ProjectServer, why: Schema.String },
 })
 
 const styles = stylex.create({
@@ -250,9 +255,7 @@ export const ProjectTools = Html.component({
 			ClickedAdd: ({ kind }) => $.evolve({ draft: { ...EMPTY, kind }, error: null }),
 			ClickedEdit: ({ at }) => {
 				const server = servers[at]
-				return server === undefined
-					? $.model
-					: $.evolve({ draft: draftOf(server, at), error: null })
+				return server === undefined ? $.model : $.evolve({ draft: draftOf(server), error: null })
 			},
 			ClickedRemove: ({ at }) => save(servers.filter((_, place) => place !== at)),
 			Switched: ({ at, on }) =>
@@ -263,13 +266,21 @@ export const ProjectTools = Html.component({
 				if (draft === null || saving) {
 					return $.model
 				}
-				const server = serverFrom(draft, draft.at === null || servers[draft.at]?.on !== false)
+				const { original } = draft
+				const before = original === null ? null : servers.find((each) => sameServer(each, original))
+				if (before === undefined) {
+					return $.evolve({
+						error:
+							"This tool server changed or was removed. Copy your edits before canceling and reopening the form.",
+					})
+				}
+				const server = serverFrom(draft, before?.on ?? true)
 				return typeof server === "string"
 					? $.evolve({ error: server })
 					: save(
-							draft.at === null
+							before === null
 								? [...servers, server]
-								: servers.map((each, place) => (place === draft.at ? server : each)),
+								: servers.map((each) => (each === before ? server : each)),
 						)
 			},
 			ClickedAllow: ({ connection, digest }) =>
@@ -293,10 +304,11 @@ export const ProjectTools = Html.component({
 				const place = servers
 					.slice(0, at)
 					.filter((server) => server.on && notOnMachines(server, connections) === null).length
+				const original = servers[at]
 				const server = machineServers(servers, connections)[place]
-				return server === undefined || $.model.trial._tag === "Trying"
+				return original === undefined || server === undefined || $.model.trial._tag === "Trying"
 					? $.model
-					: $.evolve({ trial: { _tag: "Trying", at } }).run(
+					: $.evolve({ trial: { _tag: "Trying", original } }).run(
 							ArrangeMachine.make({
 								id: machine,
 								change: { _tag: "TestServer", project: $.props.project, server },
@@ -304,21 +316,26 @@ export const ProjectTools = Html.component({
 								Command.match({
 									onSuccess: (reply) =>
 										reply._tag === "Tried"
-											? Message.Tried({ at, machine: name, result: reply.result })
+											? Message.Tried({ original, machine: name, result: reply.result })
 											: Message.NotTried({
-													at,
+													original,
 													why: "That machine gave no answer that can be read.",
 												}),
-									onFailure: (why: string) => Message.NotTried({ at, why }),
+									onFailure: (why: string) => Message.NotTried({ original, why }),
 								}),
 							),
 						)
 			},
 			Tried: (trial) =>
 				$.evolve({
-					trial: { _tag: "Tried", at: trial.at, machine: trial.machine, result: trial.result },
+					trial: {
+						_tag: "Tried",
+						original: trial.original,
+						machine: trial.machine,
+						result: trial.result,
+					},
 				}),
-			NotTried: ({ at, why }) => $.evolve({ trial: { _tag: "NotTried", at, why } }),
+			NotTried: ({ original, why }) => $.evolve({ trial: { _tag: "NotTried", original, why } }),
 		})
 	},
 	view: (h, { draft, saving, error, trial }) => {
@@ -346,14 +363,17 @@ export const ProjectTools = Html.component({
 				state !== "disconnected" &&
 				!servers.some((server) => server._tag === "Connection" && server.connection === id),
 		)
+		const locked = saving || draft !== null
 		const adds =
 			!archived && draft === null && servers.length < SERVERS_MOST
 				? h.div.attrs(sx(styles.line)).children(
 						Button(h, { size: "sm", emphasis: "ghost" })
+							.disabled(saving)
 							.on("click", Message.ClickedAdd({ kind: "Program" }))
 							.children("Add a program as a tool server"),
 						free.length > 0 &&
 							Button(h, { size: "sm", emphasis: "ghost" })
+								.disabled(saving)
 								.on("click", Message.ClickedAdd({ kind: "Connection" }))
 								.children("Add a connection as a tool server"),
 					)
@@ -404,7 +424,7 @@ export const ProjectTools = Html.component({
 												Message.ClickedTry({ at, machine: machine.id, name: machine.name }),
 											)
 											.children(
-												trial._tag === "Trying" && trial.at === at
+												trial._tag === "Trying" && sameServer(trial.original, server)
 													? "Testing…"
 													: online.length === 1
 														? "Test"
@@ -413,20 +433,21 @@ export const ProjectTools = Html.component({
 									),
 									!archived &&
 										Button(h, { size: "sm", emphasis: "ghost" })
+											.disabled(locked)
 											.attr("aria-label", `Edit ${name}`)
 											.on("click", Message.ClickedEdit({ at }))
 											.children("Edit"),
 									!archived &&
 										Button(h, { size: "sm", emphasis: "ghost" })
 											.attr("aria-label", `Remove ${name}`)
-											.disabled(saving)
+											.disabled(locked)
 											.on("click", Message.ClickedRemove({ at }))
 											.children("Remove"),
 									Switch(h, {
 										key: `on:${at}`,
 										checked: server.on,
 										ariaLabel: `Give sessions ${name}`,
-										disabled: archived || saving,
+										disabled: archived || locked,
 										onToggle: (on) => Message.Switched({ at, on }),
 									}),
 								),
@@ -459,7 +480,7 @@ export const ProjectTools = Html.component({
 														? `Stop giving ${name} to cloud sessions`
 														: `Allow ${name} in cloud sessions`,
 												)
-												.disabled(saving)
+												.disabled(locked)
 												.on(
 													"click",
 													Message.ClickedAllow({
@@ -480,17 +501,18 @@ export const ProjectTools = Html.component({
 											"Not given to sessions on a machine: its sign-in stays with the agent service. Edit it to name a header and the variable that holds its key on the machine.",
 										),
 								trial._tag === "Tried" &&
-									trial.at === at &&
+									sameServer(trial.original, server) &&
 									h.p
 										.attrs({ role: "status", ...sx(styles.note) })
 										.children(triedWords(trial.result, trial.machine)),
 								trial._tag === "NotTried" &&
-									trial.at === at &&
+									sameServer(trial.original, server) &&
 									InlineNotice(h, { tone: "danger", text: trial.why }),
 							)
 					}),
 				),
-			draft !== null &&
+			!archived &&
+				draft !== null &&
 				h.form
 					.attrs({ "aria-label": "Tool server", ...sx(styles.form) })
 					.on("submit", Message.Submitted(), { preventDefault: true })
@@ -499,7 +521,10 @@ export const ProjectTools = Html.component({
 							? [
 									FormField(h, { id: "tool-connection", label: "Connection" }, (attrs) =>
 										Select(h)
-											.attrs({ ...attrs, disabled: draft.at === null ? undefined : "" })
+											.attrs({
+												...attrs,
+												disabled: saving || draft.original !== null ? "" : undefined,
+											})
 											.on("change", ({ value }) =>
 												Message.Typed({ draft: { ...draft, connection: value } }),
 											)
@@ -536,6 +561,7 @@ export const ProjectTools = Html.component({
 													rows: "2",
 													spellcheck: "false",
 													placeholder: "Authorization: ERRORS_AUTH",
+													disabled: saving,
 												})
 												.value(draft.values)
 												.on("input", ({ value }) =>
@@ -543,7 +569,7 @@ export const ProjectTools = Html.component({
 												),
 									),
 								]
-							: programFields(h, draft, (typed) => Message.Typed({ draft: typed })),
+							: programFields(h, draft, (typed) => Message.Typed({ draft: typed }), saving),
 						h.div
 							.attrs(sx(styles.line))
 							.children(
@@ -551,6 +577,7 @@ export const ProjectTools = Html.component({
 									.disabled(saving)
 									.children("Save"),
 								Button(h, { size: "sm", emphasis: "ghost" })
+									.disabled(saving)
 									.on("click", Message.Canceled())
 									.children("Cancel"),
 							),

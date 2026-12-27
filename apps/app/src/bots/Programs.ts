@@ -74,6 +74,8 @@ const labelOf = (
 	return `${name}${changed ? " (changed since you confirmed it)" : ""}${description === "" ? "" : `: ${description}`}`
 }
 
+const keyOf = (tool: ServerTool) => JSON.stringify([tool.name, tool.description])
+
 const Message = UiSchema.TaggedEnum({
 	ClickedAdd: {},
 	Typed: { draft: TypedProgram },
@@ -195,7 +197,6 @@ export const BotPrograms = Html.component({
 				h.ul.attrs(sx(styles.list)).children(
 					programs.map((program) => {
 						const { id, name, command, args, values, found, tools } = program
-						const keyOf = (tool: ServerTool) => JSON.stringify([tool.name, tool.description])
 						const isTicked = (tool: ServerTool) =>
 							chosen[id]?.[keyOf(tool)] ?? tools.some((had) => isSameTool(had, tool))
 						const picked = (found ?? []).filter(isTicked)

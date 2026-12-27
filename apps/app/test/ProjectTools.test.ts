@@ -5,7 +5,10 @@ import { person } from "@kira/board/Values"
 import { Effect, Layer, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { Locator } from "effect/ui/testing"
+import { TestClock } from "effect/testing"
+import { EditProject } from "../src/Kira.ts"
+import { LiveIssues } from "../src/LiveIssues.ts"
+import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { ArrangeMachine } from "../src/MachineSetup.ts"
 import { ProjectTools } from "../src/ProjectTools.ts"
@@ -28,12 +31,16 @@ const Page = Html.component({
 	view: (h) =>
 		LocaleProvider(h, {
 			props: { locale: "en", labels: KIRA_WORDS },
-			view: () => ProjectTools(h, { key: "tools", props: { project: "p1", archived: false } }),
+			view: () =>
+				h.div.children(
+					LiveIssues(h, { key: "live" }),
+					ProjectTools(h, { key: "tools", props: { project: "p1", archived: false } }),
+				),
 		}),
 })
 
 const setUp = (result: ServerTried) => {
-	const { board, layer } = world(
+	const { board, layer, pulse } = world(
 		(made) => {
 			made.machines.connect({ id: STUDIO, name: "Studio" }, person(BEA, 2))
 			made.projects.create({ id: "p1", title: "Shop", code: true }, person(BEA, 3), "k1")
@@ -57,12 +64,69 @@ const setUp = (result: ServerTried) => {
 			}),
 		),
 	)
-	return { board, asked, layers: Layer.mergeAll(layer, machine) }
+	return { board, pulse, asked, layers: Layer.mergeAll(layer, machine) }
 }
 const button = (name: string) => HtmlLocator.role("button", { name })
 const textbox = (name: string) => HtmlLocator.role("textbox", { name })
 
 describe("a project's tool servers", () => {
+	it("never writes a draft over another server that took its place", async () => {
+		const { board, layers, pulse } = setUp({ _tag: "NotAllowed" })
+		const entries = ["notes", "calendar"].map((name) => ({
+			_tag: "Program",
+			name,
+			command: name,
+			args: [],
+			values: [],
+			on: true,
+		}))
+		const original = JSON.stringify(entries)
+		board.projects.edit("p1", "tool_servers", null, original, person(BEA, 5), "start")
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.click(button("Test notes on Studio"))
+			yield* page.click(button("Edit notes"))
+			yield* page.type(textbox("Program"), "notes-v2")
+			const kept = JSON.stringify(entries.slice(1))
+			board.projects.edit("p1", "tool_servers", original, kept, person(BEA, 6), "other")
+			yield* pulse
+			yield* TestHost.settle
+			yield* TestClock.adjust("2 seconds")
+			yield* TestHost.settle
+			yield* page.expect(button("Edit notes")).toBeAbsent()
+			yield* page.click(button("Save"))
+			assert.strictEqual(board.projects.get("p1")?.tool_servers, kept)
+			yield* page.expect(textbox("Program")).toHaveValue("notes-v2")
+			yield* page.expect(Locator.text("Not allowed on Studio yet.", { exact: false })).toBeAbsent()
+			yield* page.expect(Locator.text("changed or was removed", { exact: false })).toExist()
+		}).pipe(Effect.scoped, Effect.provide([layers, TestClock.layer()]), Effect.runPromise)
+	})
+	it("holds a new server while saving and leaves existing servers alone during editing", async () => {
+		const { board, layers } = setUp({ _tag: "NotAllowed" })
+		board.projects.edit(
+			"p1",
+			"tool_servers",
+			null,
+			JSON.stringify([
+				{ _tag: "Program", name: "notes", command: "notes", args: [], values: [], on: true },
+			]),
+			person(BEA, 5),
+			"start",
+		)
+		const pending = EditProject.toLayer(Effect.succeed(() => Effect.never))
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.click(button("Add a program as a tool server"))
+			yield* page.type(textbox("Name"), "calendar")
+			yield* page.type(textbox("Program"), "calendar")
+			yield* page.expect(button("Edit notes")).toBeDisabled()
+			yield* page.expect(button("Remove notes")).toBeDisabled()
+			yield* page.expect(HtmlLocator.role("switch", { name: "Give sessions notes" })).toBeDisabled()
+			yield* page.click(button("Save"))
+			yield* page.expect(textbox("Program")).toBeDisabled()
+			yield* page.expect(button("Cancel")).toBeDisabled()
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layers, pending)), Effect.runPromise)
+	})
 	it("take a program with the names of its variables, and never the secret itself", async () => {
 		const { board, layers } = setUp({ _tag: "NotAllowed" })
 		await Effect.gen(function* () {
