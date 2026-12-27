@@ -35,6 +35,13 @@ const named = (list: ReadonlyArray<string>, word: string) =>
 const day = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate())
 const plusDays = (d: Date, n: number) =>
 	new Date(d.getFullYear(), d.getMonth(), d.getDate() + n, d.getHours(), d.getMinutes())
+const plusMonths = (from: Date, count: number) => {
+	const year = from.getFullYear()
+	const month = from.getMonth() + count
+	const last = new Date(year, month + 1, 0).getDate()
+	return new Date(year, month, Math.min(from.getDate(), last))
+}
+
 /** The day, or null when it doesn't exist (Feb 30). */
 const dayIn = (year: number, month: number, date: number) => {
 	const d = new Date(year, month, date)
@@ -167,7 +174,7 @@ export const readWhen = (input: string, now: Date): When | null => {
 		}
 		const today = day(now)
 		const at = unit.startsWith("mo")
-			? new Date(today.getFullYear(), today.getMonth() + n, today.getDate())
+			? plusMonths(today, n)
 			: plusDays(today, unit.startsWith("w") ? n * 7 : n)
 		return { at: new Date(at.getFullYear(), at.getMonth(), at.getDate(), 9), hasTime: false }
 	}
@@ -243,9 +250,11 @@ const optionsFor = (
 	reminders: boolean,
 	locale?: string,
 ): ReadonlyArray<DateMention> => {
-	const remind = /^remind(?: me)?(?: (?:on|at|in)(?= ))? ?(.*)$/u.exec(phrase)
+	const remind = /^remind(?: me)?(?: (?:on|at)(?= ))? ?(.*)$/u.exec(phrase)
 	if (remind !== null) {
-		const when = readWhen(remind[1] ?? "", now)
+		const words = remind[1] ?? ""
+		const when =
+			readWhen(words, now) ?? (words.startsWith("in ") ? readWhen(words.slice(3), now) : null)
 		return reminders && when !== null && when.at > now
 			? [reminderOf(when, now, phrase, locale)]
 			: []
