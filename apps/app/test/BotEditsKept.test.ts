@@ -53,7 +53,7 @@ it.each(["skill", "shared note"])(
 		const editing = Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage, { skill })
 			yield* TestHost.settle
-			yield* page.click(button(skill ? "report" : /^rules\.md/u))
+			yield* page.click(button(skill ? `${report.name} ${report.when}` : /^rules\.md/u))
 			yield* TestHost.settle
 			yield* page.click(button("Change"))
 			yield* TestHost.settle
