@@ -185,6 +185,27 @@ describe("pasting in a known place", () => {
 })
 
 describe("the order keys", () => {
+	it("leave a locked layer in place until it is unlocked", async () => {
+		const { layer, read } = seeded()
+		const order = () => read().map((each) => each.id)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			const lock = press("L", "KeyL", { mod: true, shift: true })
+			yield* page.mounted(Track, { _tag: "PressedLayer", layer: "dot", shift: false })
+			yield* page.mounted(Track, lock)
+			yield* page.expect(row("Unlock Dot")).toExist()
+			for (const mod of [false, true]) {
+				yield* page.mounted(Track, press("]", "BracketRight", { mod }))
+				assert.deepStrictEqual(order(), ["title", "dot", "box"])
+				yield* page.mounted(Track, press("[", "BracketLeft", { mod }))
+				assert.deepStrictEqual(order(), ["title", "dot", "box"])
+			}
+			yield* page.mounted(Track, lock)
+			yield* page.mounted(Track, press("]", "BracketRight"))
+			assert.deepStrictEqual(order(), ["title", "box", "dot"])
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("go all the way alone, and one step with the command key", async () => {
 		const { layer, read } = seeded()
 		const order = () => read().map((each) => each.id)
