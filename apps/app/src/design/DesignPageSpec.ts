@@ -125,8 +125,6 @@ export const DesignPageSpec = Html.component({
 		themeMode: Schema.optional(Schema.NullOr(Schema.String)),
 		/** the token whose description is being written, though it has none yet */
 		describing: Schema.optional(Schema.NullOr(Schema.String)),
-		/** the row ↑ or ↓ last went to in the layers list: focus is on it */
-		stepped: Schema.optional(Schema.NullOr(Schema.String)),
 		/**
 		 * A color being dragged in the picker: shown on the canvas without being kept, for as
 		 * long as the layer still holds `was`. The release keeps it as one change.

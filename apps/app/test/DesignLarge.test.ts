@@ -1,3 +1,4 @@
+import { FIRST_PAGE } from "@kira/board/Designs"
 import { person } from "@kira/board/Values"
 import { Effect } from "effect"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
@@ -50,6 +51,38 @@ describe("the layers of a large design", () => {
 			yield* page.expect(HtmlLocator.role("button", { name: "Lock Row 3" })).toExist()
 			yield* page.click(HtmlLocator.role("button", { name: "Row 3" }))
 			yield* page.expect(HtmlLocator.label("Name")).toHaveValue("Row 3")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("moves keyboard focus to a frame outside the mounted rows and back again", async () => {
+		const { board, layer } = large()
+		board.designs.edit(
+			"f",
+			0,
+			[
+				{
+					id: "addFar",
+					_tag: "AddLayer",
+					layer: "far",
+					kind: "frame",
+					home: { page: FIRST_PAGE },
+					place: "a",
+					name: "Far",
+					styles: {},
+				},
+			],
+			person(BEA, 13),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.expect(button("Far")).toBeAbsent()
+			yield* page.click(button("Card"))
+			yield* page.focus(button("Card"))
+			yield* page.press("n", { code: "KeyN" })
+			yield* page.expect(canvas).toHaveAttribute("data-selected", "far")
+			yield* page.expect(button("Far")).toBeFocused()
+			yield* page.press("n", { code: "KeyN" })
+			yield* page.expect(button("Card")).toBeFocused()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 

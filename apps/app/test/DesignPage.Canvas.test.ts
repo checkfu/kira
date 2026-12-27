@@ -32,7 +32,6 @@ import {
 } from "../src/design/DesignPageRead.ts"
 import { PointTrack } from "../src/design/PathEdit.ts"
 import { PenTrack } from "../src/design/Pen.ts"
-import { FocusRow } from "../src/design/SidePanel.ts"
 import { Track } from "../src/design/StageTrack.ts"
 import { ariaShortcut } from "../src/ui/uicontext/components/Menu.ts"
 import { BEA } from "./world.ts"
@@ -455,8 +454,7 @@ describe("a design file's page", () => {
 			})
 			yield* page.press("g", { code: "KeyG", meta: true })
 			assert.notStrictEqual(parentOf("title"), "card")
-			// the new frame's row takes the caret; the test host leaves a row's own focus to the browser
-			yield* page.expectMount(layerRow("Frame"), FocusRow({ want: true }))
+			yield* page.expect(layerRow("Frame")).toBeFocused()
 			yield* page.keydown(layerRow("Frame"), "G", { code: "KeyG", meta: true, shift: true })
 			yield* page.expect(layerRow("Frame")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)

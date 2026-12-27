@@ -914,14 +914,14 @@ export const scopeOf = ($: PageUpdate) => {
 	/** Copies made by a carry, added in one edit and picked in place of the layers they are of. */
 	/** The frames folded in the list from now on, kept in this browser when they are others. */
 	const folds = $.model.folded ?? NONE_FOLDED
-	const fold = (folded: ReadonlyArray<string>) =>
+	const fold = (folded: ReadonlyArray<string>, step = $.evolve({})) =>
 		folded === folds
-			? $.evolve({})
-			: $.evolve({ folded: [...folded] }).run(
-					KeepFolds.make({ design: $.props.id, folded: [...folded] }).pipe(Command.asNoop),
-				)
-	const revealRow = (layer: string) =>
-		fold(openedTo(folds, layers, layer)).evolve({
+			? step
+			: step
+					.evolve({ folded: [...folded] })
+					.run(KeepFolds.make({ design: $.props.id, folded: [...folded] }).pipe(Command.asNoop))
+	const revealRow = (layer: string, step = $.evolve({})) =>
+		fold(openedTo(folds, layers, layer), step).evolve({
 			rowTo: { layer, count: ($.model.rowTo?.count ?? 0) + 1 },
 		})
 	const addCopies = (changes: ReadonlyArray<Change>, copies: ReadonlyArray<string>) => {
