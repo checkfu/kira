@@ -1,6 +1,6 @@
 import { Schema } from "effect"
 import { assert, describe, it } from "vitest"
-import { Choice, choiceColors, withColors } from "../src/DataTables.ts"
+import { Choice, choiceColors, coloredField } from "../src/DataTables.ts"
 import type { LabelColor } from "../src/Labels.ts"
 
 // A choice's colour is the one picked for it, or the one its place gives: so a table made before
@@ -47,7 +47,11 @@ describe("the colours of a field's choices", () => {
 
 	it("stay as they look when one is picked", () => {
 		const before = status("todo", "doing", "done")
-		const after = withColors(before, { "1": "purple" })
+		const changed = coloredField(
+			{ id: "state", name: "State", kind: "status", retired: false, choices: before },
+			{ choice: "1", color: "purple" },
+		)
+		const after = changed?.choices ?? assert.fail("the choice is present")
 		assert.deepStrictEqual(choiceColors(after), ["gray", "purple", "green"])
 		assert.deepStrictEqual(
 			after.map(({ group }) => group),

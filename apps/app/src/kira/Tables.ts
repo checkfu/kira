@@ -1,7 +1,14 @@
 import { Api, RowPage } from "@kira/board/Api"
 import { tableCsv } from "@kira/board/Csv"
 import type { DataRow } from "@kira/board/DataTables"
-import { GridPaste, PASTE_LIMIT, Cells, FieldChange, NewField } from "@kira/board/DataTables"
+import {
+	GridPaste,
+	PASTE_LIMIT,
+	Cells,
+	FieldChange,
+	NewField,
+	coloredField,
+} from "@kira/board/DataTables"
 import { Refused } from "@kira/board/Refused"
 import { changedViews, NewView, TableView, ViewChange } from "@kira/board/TableViews"
 import { Id, Title } from "@kira/board/Values"
@@ -242,11 +249,24 @@ export class AddField extends AppCommand.Service<AddField>()("kira/AddField", {
 	)
 }
 
-/** Renames a field, sets its choices, or retires or restores it. */
+/** A color is shown as soon as it is picked. The next read supplies the current choices. */
 export class EditField extends AppCommand.Service<EditField>()("kira/EditField", {
 	args: { table: Id, field: Schema.String, change: FieldChange },
+	mode: "queue",
+	group: ["table", "field"],
 	success: Schema.Void,
 	error: Failure,
+	optimistic: ({ table, field, change }) =>
+		"choice" in change
+			? [
+					TableOf.patch({ id: table }, (held) => ({
+						...held,
+						fields: held.fields.map((each) =>
+							each.id === field ? (coloredField(each, change) ?? each) : each,
+						),
+					})),
+				]
+			: [],
 	invalidates: ({ table }) => [TableOf.entry({ id: table })],
 }) {
 	static readonly layer = this.toLayer(
