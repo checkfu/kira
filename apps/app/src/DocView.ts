@@ -3,15 +3,19 @@ import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { filterOf } from "@kira/board/ChosenFilter"
+import { filterOf, viewFilter } from "@kira/board/ChosenFilter"
 import { Chosen } from "./FilterBar.ts"
 import { statusGlyph } from "./fields.ts"
-import { issueHref } from "./routes.ts"
+import { issueHref, MINE_TABS } from "./routes.ts"
+import type { MineTab } from "./routes.ts"
+import { mineFilter } from "./ListAddress.ts"
 import {
 	GetMe,
 	hasMoreIssues,
 	Issues,
 	loadedIssues,
+	meOf,
+	nothingRead,
 	prefixShown,
 	readFailed,
 	ViewsOf,
@@ -98,17 +102,10 @@ const savedOf = (
 	id: string,
 ): SavedView | undefined => viewsOf(views).find((each) => each.id === id)
 
-/** What a saved view asks for, as a list's address would. */
-const askedOf = (view: SavedView) => ({
-	list: view.home === "mine" ? ("mine" as const) : ("all" as const),
-	project: view.home === "all" || view.home === "mine" ? null : view.home,
-	chosen: view.chosen,
-})
-
-/** The board's filter for what a list's address asks: the reader's own issues, for "mine". */
+/** A filtered list's address, once the reader of a personal tab is known. */
 const askedFilter = (
 	asked: {
-		readonly list: "all" | "mine"
+		readonly list: "all" | MineTab
 		readonly project: string | null
 		readonly chosen: Chosen
 	},
@@ -118,7 +115,10 @@ const askedFilter = (
 		...filterOf(asked.chosen, new Date()),
 		...(asked.project === null ? {} : { project: asked.project }),
 	}
-	return asked.list === "mine" ? (me === undefined ? undefined : { ...base, assignee: me }) : base
+	if (asked.list === "all") {
+		return base
+	}
+	return me === undefined ? undefined : { ...base, ...mineFilter(asked.list, me) }
 }
 
 export const DocView = Html.component({
@@ -130,7 +130,7 @@ export const DocView = Html.component({
 		label: Schema.String,
 		/** the list's own address */
 		href: Schema.String,
-		list: Schema.Literals(["all", "mine"]),
+		list: Schema.Literals(["all", ...MINE_TABS]),
 		project: Schema.NullOr(Schema.String),
 		chosen: Chosen,
 		/** a saved view's id, whose own filter and ordering it reads */
@@ -147,16 +147,18 @@ export const DocView = Html.component({
 		issues: {
 			query: Issues,
 			args: ({ props, queries }) => {
-				const me = AsyncResult.isSuccess(queries.me) ? queries.me.value.email : undefined
+				const me = meOf(queries.me)?.email
 				if (props.saved === null) {
 					const filter = askedFilter(props, me)
 					return filter === undefined ? undefined : { filter, order: "board" as const }
 				}
 				const view = savedOf(queries.views, props.saved)
-				const filter = view === undefined ? undefined : askedFilter(askedOf(view), me)
-				return view === undefined || filter === undefined
+				return view === undefined || me === undefined
 					? undefined
-					: { filter, ...readOf(view.grouping ?? null, view.ordering ?? null) }
+					: {
+							filter: viewFilter(view, me, new Date()),
+							...readOf(view.grouping ?? null, view.ordering ?? null),
+						}
 			},
 		},
 	},
@@ -186,7 +188,8 @@ export const DocView = Html.component({
 					.children(FrameIcon(h, "board", 14), h.props.label),
 				missing
 					? h.p.attrs(sx(styles.note)).children("This view is gone, or not shared with you.")
-					: readFailed(h.queries.issues)
+					: readFailed(h.queries.issues) ||
+						  (h.props.saved !== null && nothingRead(h.queries.views, h.queries.me))
 						? InlineNotice(h, {
 								tone: "danger",
 								style: styles.unread,
