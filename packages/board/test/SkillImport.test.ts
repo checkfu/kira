@@ -46,6 +46,28 @@ describe("a repository's address", () => {
 })
 
 describe("an archive's folders", () => {
+	it("keeps files with the nearest skill when their entries come before the manifests", () => {
+		const paths = [
+			"repo/tools/sub/example.txt",
+			"repo/toolshed/example.txt",
+			"repo/.hidden",
+			"repo/tools/sub/SKILL.md",
+			"repo/tools/SKILL.md",
+			"repo/SKILL.md",
+		]
+		const listed = (within: string) =>
+			foldersIn(paths, within).map(({ folder, files }) => [folder, files.map(({ path }) => path)])
+		assert.deepStrictEqual(listed(""), [
+			["", ["toolshed/example.txt"]],
+			["tools", []],
+			["tools/sub", ["example.txt"]],
+		])
+		assert.deepStrictEqual(listed("tools"), [
+			["tools", []],
+			["tools/sub", ["example.txt"]],
+		])
+	})
+
 	it("are skills where a SKILL.md is, each with its own files and nothing hidden", () => {
 		const found = foldersIn([
 			"r-1/README.md",
