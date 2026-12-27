@@ -362,6 +362,64 @@ describe("dashboards", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("keeps the assignee column for unassigned issues in a table split by day", async () => {
+		const { layer } = world((board) => {
+			board.issues.file({ id: "a", title: "One" }, person(BEA, 2), "k1")
+			board.issues.file({ id: "b", title: "Two", assignee: BEA }, person(BEA, 3), "k2")
+			board.issues.file({ id: "c", title: "Three", assignee: BEA }, person(BEA, 4), "k3")
+			board.dashboards.create({ id: "dash_1", title: "Work" }, person(BEA, 5), "d1")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheDashboard, {})
+			const cells = HtmlLocator.role("cell")
+			const rows = () =>
+				page.root
+					.all(HtmlLocator.role("row"))
+					.map((row) => Locator.all(row, cells).map(Locator.textOf))
+			yield* page.click(HtmlLocator.role("button", { name: "Add chart" }))
+			yield* page.change(HtmlLocator.label("Split by"), "assignee")
+			yield* page.click(HtmlLocator.role("radio", { name: "Table" }))
+			assert.deepStrictEqual(rows(), [
+				["Bea", "2"],
+				["None", "1"],
+			])
+			yield* page.click(HtmlLocator.role("radio", { name: "By day" }))
+			const byDay = () => rows().map((row) => row.slice(1))
+			assert.deepStrictEqual(byDay(), [
+				["None", "1"],
+				["Bea", "2"],
+			])
+			yield* page.click(HtmlLocator.role("button", { name: "Save chart" }))
+			assert.deepStrictEqual(byDay(), [
+				["None", "1"],
+				["Bea", "2"],
+			])
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("explains an empty table in the preview and saved chart until the filter is cleared", async () => {
+		const { layer } = world((board) => {
+			board.issues.file({ id: "a", title: "Old issue" }, person(BEA, 2), "k1")
+			board.dashboards.create({ id: "dash_1", title: "Work" }, person(BEA, 3), "d1")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheDashboard, {})
+			const empty = Locator.text("Nothing to count yet.")
+			const since = HtmlLocator.label("Reaching back")
+			yield* page.click(HtmlLocator.role("button", { name: "Add chart" }))
+			yield* page.change(since, "7")
+			yield* page.click(HtmlLocator.role("radio", { name: "Table" }))
+			yield* page.expect(Locator.inside(HtmlLocator.label("Preview"), empty)).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Save chart" }))
+			yield* page.expect(Locator.inside(HtmlLocator.role("article"), empty)).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Change Issues by status" }))
+			yield* page.change(since, "")
+			yield* page.click(HtmlLocator.role("button", { name: "Save chart" }))
+			yield* page.expect(empty).toBeAbsent()
+			yield* page.expect(HtmlLocator.role("cell", { name: "Backlog" })).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("adds a chart from an example, shows its answer first, and takes it away again", async () => {
 		const { board, layer } = world((board) => {
 			board.issues.file({ id: "a", title: "One" }, person(BEA, 2), "k1")
