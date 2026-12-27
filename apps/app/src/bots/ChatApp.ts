@@ -16,7 +16,7 @@ import { Button } from "../ui/uicontext/components/Button.ts"
 import { FormField, Input, Select } from "../ui/uicontext/components/FormControls.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
-import { part } from "./parts.ts"
+import { notRead, part } from "./parts.ts"
 import { space } from "../ui/uicontext/components/tokens.stylex.ts"
 import { fullMoment } from "../Dates.ts"
 import { stillOpen } from "../StillOpen.ts"
@@ -282,13 +282,14 @@ export const ChatApp = Html.component({
 			onSome: (given) => given.apps,
 		})
 		const chosen = model.app
-		const noneListed = Option.isSome(stillOpen(h.queries.apps)) && apps.length === 0
+
 		const field = (id: string, label: string, secret: boolean, description?: string) =>
 			FormField(h, { id, label, ...(description === undefined ? {} : { description }) }, (attrs) =>
 				Input(h, { size: "sm" })
 					.attrs({
 						...attrs,
 						name: id,
+						disabled: busy ? "" : undefined,
 						...(secret ? { type: "password" } : {}),
 						autocomplete: "off",
 						autocapitalize: "off",
@@ -309,16 +310,16 @@ export const ChatApp = Html.component({
 						.attrs(sx(part.hint, styles.steps))
 						.children(state.steps.map((step, at) => h.li.key(String(at)).children(step))),
 				],
-			model.open && noneListed
-				? // the read answered and the agent service lists no chat app: nothing can be linked, and it is said where one is made
-					h.div
+			model.open && apps.length === 0
+				? h.div
 						.attrs(sx(styles.form))
 						.children(
-							h.p
-								.attrs({ role: "status", ...sx(part.hint) })
-								.children(
-									"The agent service lists no chat app yet. A chat app is added on the agent service, in its catalogue as a channel: someone on your team adds one there, and it is offered here once it is.",
-								),
+							notRead(h, h.queries.apps) ??
+								h.p
+									.attrs({ role: "status", ...sx(part.hint) })
+									.children(
+										"The agent service lists no chat app yet. A chat app is added on the agent service, in its catalogue as a channel: someone on your team adds one there, and it is offered here once it is.",
+									),
 							h.div
 								.attrs(sx(styles.row))
 								.children(
@@ -336,7 +337,7 @@ export const ChatApp = Html.component({
 							.children(
 								FormField(h, { id: "app-kind", label: "Chat app" }, (attrs) =>
 									Select(h, { size: "sm" })
-										.attrs(attrs)
+										.attrs({ ...attrs, disabled: busy ? "" : undefined })
 										.value(chosen)
 										.on("change", ({ value }) => ChatAppMessage.PickedApp({ value }))
 										.children(
