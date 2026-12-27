@@ -39,7 +39,6 @@ import {
 	settledAs,
 } from "./Kira.ts"
 import type { CycleListed } from "./Kira.ts"
-import { offsetHere } from "./kira/Dashboards.ts"
 import { lostWordsToast } from "./LostWords.ts"
 import { NoSuchPage } from "./NoSuchPage.ts"
 import { NotLoaded } from "./NotLoaded.ts"
@@ -159,6 +158,14 @@ const percentOf = ({ points, pointsDone, issues, done }: CycleListed) =>
 			? Math.round((done / issues) * 100)
 			: 0
 
+/** The offset that puts the end of the first day at the reader's next local midnight. */
+const firstDayOffset = (start: Day) => {
+	const year = Math.floor(start / 10_000)
+	const month = (Math.floor(start / 100) % 100) - 1
+	const next = (start % 100) + 1
+	return (Date.UTC(year, month, next) - new Date(year, month, next).getTime()) / 60_000
+}
+
 export const CyclePage = Html.component({
 	name: "CyclePage",
 	reads: { looking: lookingSource, locale: localeSource },
@@ -178,7 +185,17 @@ export const CyclePage = Html.component({
 	queries: {
 		preferences: ownKeysQuery,
 		cycles: { query: CyclesOf, args: () => ({}) },
-		added: { query: AddedLater, args: ({ props }) => ({ id: props.id, offset: offsetHere() }) },
+		added: {
+			query: AddedLater,
+			args: ({ props, queries }) => {
+				const cycle = Option.getOrUndefined(stillOpen(queries.cycles))?.find(
+					({ id }) => id === props.id,
+				)
+				return cycle === undefined
+					? undefined
+					: { id: cycle.id, offset: firstDayOffset(cycle.start) }
+			},
+		},
 		issues: {
 			query: Issues,
 			args: ({ props }) => ({ order: "board" as const, filter: { cycle: props.id } }),
