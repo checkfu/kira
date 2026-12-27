@@ -464,6 +464,9 @@ describe("the server's answers", () => {
 			const gone = `agent_${"d".repeat(32)}`
 			board.bots.connect(gone, "Codex", person("ada@example.com", 4))
 			board.bots.disconnect(gone, person("ada@example.com", 5))
+			board.botNotes.save(AGENT, "review.md", "Short PRs.", "", person("ada@example.com", 6))
+			const own = yield* api.Bots(undefined, ADA)
+			assert.isTrue(own.find((bot) => bot.id === AGENT)?.hasNoteHistory)
 			// Ben's own list holds none of Ada's; the names hold hers, by name and person only
 			assert.deepStrictEqual(yield* api.Bots(undefined, BEN), [])
 			assert.deepStrictEqual(yield* api.BotNames(undefined, BEN), [
