@@ -173,6 +173,7 @@ export const CyclePage = Html.component({
 		choice: Schema.String,
 		error: Schema.NullOr(Schema.String),
 	}),
+	restore: (model) => ({ ...model, moving: null }),
 	message: CycleMessage,
 	queries: {
 		preferences: ownKeysQuery,
@@ -191,7 +192,6 @@ export const CyclePage = Html.component({
 	},
 }).make({
 	init: () => ({ typed: null, days: null, moving: null, choice: UNSAID, error: null }),
-	restore: (model) => ({ ...model, moving: null }),
 	subscriptions: () => [
 		onToastAction(UNDO_DELETE, ([id]) =>
 			id === undefined || id === "" ? undefined : CycleMessage.UndoneDelete({ id }),
