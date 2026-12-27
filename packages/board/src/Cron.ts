@@ -237,15 +237,14 @@ const momentOf = ({ zone }: Clock, wall: number): number =>
 		}),
 	)
 
-/** When a calendar day kept as a number (20261211) starts in a zone; undefined for no such zone. */
-export const dayStart = (zone: string, day: number): number | undefined => {
+/** Count minutes from a calendar day's midnight on the local clock before resolving the time zone. */
+export const fromDayStart = (zone: string, day: number, minutes: number): number | undefined => {
 	const clock = clockOf(zone)
-	return clock === undefined
-		? undefined
-		: momentOf(
-				clock,
-				Date.UTC(Math.floor(day / 10_000), (Math.floor(day / 100) % 100) - 1, day % 100),
-			)
+	if (clock === undefined) {
+		return undefined
+	}
+	const midnight = Date.UTC(Math.floor(day / 10_000), (Math.floor(day / 100) % 100) - 1, day % 100)
+	return momentOf(clock, midnight + minutes * MINUTE)
 }
 
 const matchesDay = (cron: Cron, day: Date): boolean => {
