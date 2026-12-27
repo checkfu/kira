@@ -218,6 +218,37 @@ describe("an issue that repeats", () => {
 		assert.notStrictEqual(newest(made)?.id, second?.id)
 	})
 
+	it("keeps the next local day due when a scheduled issue crosses the spring clock change", () => {
+		const made = board()
+		const at = Date.parse("2027-03-13T23:30:00-05:00")
+		made.repeats.start(
+			{ issue: "i1", automation: "again", bot: BOT },
+			{
+				when: { _tag: "Scheduled", cron: "30 23 * * *", timezone: "America/New_York", apart: null },
+				whileOpen: "file",
+				dueIn: 1,
+			},
+			ada(at - 60_000),
+			"k1",
+		)
+		assert.match(slotAt(made, at), /Filed KIR-2/u)
+		assert.strictEqual(newest(made)?.due, 20_270_314)
+	})
+
+	it("keeps the next local day due when a completion crosses the autumn clock change", () => {
+		const made = board()
+		repeating(made, {
+			when: { _tag: "WhenDone", timezone: "Europe/Berlin" },
+			whileOpen: "skip",
+			dueIn: 1,
+		})
+		const at = Date.parse("2027-10-31T00:30:00+02:00")
+		made.issues.edit("i1", "status", "backlog", "done", person(BOB, at), "done")
+		const [run] = made.automations.runs("again")
+		assert.match(filedBy(made, run?.id ?? "", at + 1), /Filed KIR-2/u)
+		assert.strictEqual(newest(made)?.due, 20_271_101)
+	})
+
 	it("every other week leaves out the week between", () => {
 		const made = board()
 		const when = { ...WEEKLY.when, apart: 14 } as const
