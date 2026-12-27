@@ -1100,17 +1100,17 @@ export const TablePage = Html.component({
 					? $.run(HtmlCommand.blur(TitleField, () => Component.noop))
 					: $.evolve({ focus: first, focusAsks: (n) => n + 1, focusEdit: false }),
 			ClickedCsv: () =>
-				$.run(
-					DownloadTable.make({
-						id: $.props.id,
-						view: table === undefined ? "" : shownView(table, $.props.view).id,
-					}).pipe(
-						Command.match({
-							onSuccess: () => TablePageMessage.CsvSaved({ reason: null }),
-							onFailure: (failure) => TablePageMessage.CsvSaved({ reason: failureText(failure) }),
-						}),
-					),
-				),
+				table === undefined || view === undefined
+					? $.model
+					: $.run(
+							DownloadTable.make({ id: table.id, schema: table.schema, view }).pipe(
+								Command.match({
+									onSuccess: () => TablePageMessage.CsvSaved({ reason: null }),
+									onFailure: (failure) =>
+										TablePageMessage.CsvSaved({ reason: failureText(failure) }),
+								}),
+							),
+						),
 			CsvSaved: ({ reason }) => $.evolve({ error: reason }),
 			ClickedArchive: () => archive(true),
 			ClickedRestore: () => archive(false),

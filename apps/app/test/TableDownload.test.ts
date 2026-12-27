@@ -1,3 +1,5 @@
+import { FIRST_VIEW } from "@kira/board/TableViews"
+import { Locator } from "effect/ui/testing"
 import { person } from "@kira/board/Values"
 import { Effect, Layer, Schema } from "effect"
 import { Html } from "effect/ui/html"
@@ -35,6 +37,55 @@ const TheTable = Html.component({
 const bea = (at: number) => person(BEA, at)
 
 describe("a table downloaded as a sheet", () => {
+	for (const change of ["removed", "widened"] as const) {
+		it(`does not expose hidden columns if the view was ${change} after opening the menu`, async () => {
+			const { board, layer } = world((made) => {
+				made.tables.create({ id: "t1", title: "Roster" }, bea(1), "table")
+				for (const id of ["Name", "Address"]) {
+					made.tables.addField("t1", { id, name: id, kind: "text" }, bea(2), id)
+				}
+				const { id: _, ...plain } = FIRST_VIEW
+				made.tables.changeView(
+					"t1",
+					{ _tag: "Added", view: "all", as: { ...plain, name: "All" } },
+					bea(3),
+					"all",
+				)
+				made.tables.changeView(
+					"t1",
+					{ _tag: "Shown", view: "first", field: "Address", shown: false },
+					bea(4),
+					"hide",
+				)
+			})
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(TheTable, {})
+				yield* page.click(HtmlLocator.role("button", { name: "More" }))
+				board.tables.changeView(
+					"t1",
+					change === "removed"
+						? { _tag: "Removed", view: "first" }
+						: { _tag: "Shown", view: "first", field: "Address", shown: true },
+					bea(5),
+					"other",
+				)
+				yield* page.click(HtmlLocator.role("menuitem", { name: "Download as CSV" }))
+				assert.lengthOf(yield* TestFiles.downloads, 0)
+				yield* page
+					.expect(
+						Locator.text(
+							"The table or view changed. Check the columns and filters before downloading again.",
+						),
+					)
+					.toExist()
+			}).pipe(
+				Effect.scoped,
+				Effect.provide(Layer.merge(withOutside(layer), TestFiles.layer)),
+				Effect.runPromise,
+			)
+		})
+	}
+
 	it("has every row the view shows, past the page's own, in its order, without the hidden columns", async () => {
 		const { layer } = world((board) => {
 			board.issues.file({ id: "issue_1", title: "Ship it" }, bea(2), "k-i")
