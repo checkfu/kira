@@ -172,24 +172,44 @@ describe("a shared bot's keys", () => {
 		assert.strictEqual(started?.vault, "vlt_ben")
 	})
 
-	it("refuses to publish or discard without a matching draft, even from an older page", () => {
+	it("refuses to publish or discard a draft that was replaced or removed", () => {
 		const board = sharing()
-		const wasDraft = "Close duplicates."
-		board.hosted.edit(MAX, { instructions: wasDraft }, ben(6))
-		for (const action of [{ publish: true }, { discard: true }]) {
+		const first = "Close duplicates."
+		const next = "Ask before closing."
+		board.hosted.edit(MAX, { instructions: first }, ben(6))
+		board.hosted.edit(MAX, { instructions: next }, ben(7))
+		for (const action of [{ publish: first }, { discard: first }]) {
 			assert.strictEqual(
-				refusedAs(() => board.hosted.edit(MAX, action, ada(7))),
+				refusedAs(() => board.hosted.edit(MAX, action, ada(8))),
 				"Changed",
 			)
 		}
-		assert.strictEqual(board.hosted.get(MAX)?.draft, wasDraft)
-		board.hosted.edit(MAX, { discard: true, wasDraft }, ben(8))
-		for (const action of [{ publish: true }, { discard: true }]) {
+		assert.strictEqual(board.hosted.get(MAX)?.draft, next)
+		board.hosted.edit(MAX, { discard: next }, ben(9))
+		for (const action of [{ publish: next }, { discard: next }]) {
 			assert.strictEqual(
-				refusedAs(() => board.hosted.edit(MAX, { ...action, wasDraft }, ada(9))),
+				refusedAs(() => board.hosted.edit(MAX, action, ada(10))),
 				"Changed",
 			)
 		}
+		assert.strictEqual(board.hosted.get(MAX)?.instructions, "")
+	})
+
+	it("rejects conflicting draft actions without changing the shared bot", () => {
+		const board = sharing()
+		const draft = "Close duplicates."
+		const before = board.hosted.edit(MAX, { instructions: draft }, ben(6))
+		for (const edit of [
+			{ publish: draft, discard: draft },
+			{ publish: draft, instructions: "Keep them." },
+			{ discard: draft, instructions: "Keep them." },
+		]) {
+			assert.strictEqual(
+				refusedAs(() => board.hosted.edit(MAX, edit, ada(7))),
+				"BadInput",
+			)
+		}
+		assert.deepStrictEqual(board.hosted.get(MAX), before)
 	})
 
 	// KIR-475: no managers. Every member may change a shared bot; history and Undo keep it safe
@@ -203,11 +223,11 @@ describe("a shared bot's keys", () => {
 		board.hosted.edit(MAX, { instructions: "Close duplicates." }, ben(7))
 		assert.strictEqual(instructions(), "")
 		assert.strictEqual(board.hosted.get(MAX)?.draft, "Close duplicates.")
-		board.hosted.edit(MAX, { publish: true, wasDraft: "Close duplicates." }, ben(8))
+		board.hosted.edit(MAX, { publish: "Close duplicates." }, ben(8))
 		assert.strictEqual(instructions(), "Close duplicates.")
 		assert.isNull(board.hosted.get(MAX)?.draft)
 		board.hosted.edit(MAX, { instructions: "Something else." }, ben(9))
-		board.hosted.edit(MAX, { discard: true, wasDraft: "Something else." }, ben(10))
+		board.hosted.edit(MAX, { discard: "Something else." }, ben(10))
 		assert.strictEqual(instructions(), "Close duplicates.")
 		assert.isNull(board.hosted.get(MAX)?.draft)
 		// what only its person decides stays so

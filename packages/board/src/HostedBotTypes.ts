@@ -97,12 +97,10 @@ export const HostedBotChanges = Schema.Struct({
 	shared: Schema.optional(Schema.Boolean),
 	/** What it is for, in a line, as the list of shared bots says it. */
 	purpose: Schema.optional(Schema.String.check(Schema.isMaxLength(PURPOSE_MOST))),
-	/** The draft shown with Publish or Discard. Older pages omit it and must read again. */
-	wasDraft: Schema.optional(Instructions),
-	/** A shared bot's draft of what it should do becomes what it does: teammates get it whole. */
-	publish: Schema.optional(Schema.Boolean),
-	/** A shared bot's draft is let go of. */
-	discard: Schema.optional(Schema.Boolean),
+	/** Only publish this draft. The text replaces the old boolean so older servers reject it. */
+	publish: Schema.optional(Instructions),
+	/** Only discard this draft. */
+	discard: Schema.optional(Instructions),
 	/** The most it may spend in a month, in millionths of a dollar; null for no limit. */
 	limit: Schema.optional(Schema.NullOr(SpendLimit)),
 	/** How hard it thinks; null for the model's own. */

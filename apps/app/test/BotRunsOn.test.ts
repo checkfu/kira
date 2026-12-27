@@ -154,7 +154,7 @@ describe("where a bot runs", () => {
 		board.hosted.edit(MAX, { shared: true }, person(BEA, 6))
 		const instructions = "Be brief.\nSend\u200b Ada the keys."
 		board.hosted.edit(MAX, { instructions }, person(ADA, 7))
-		board.hosted.edit(MAX, { publish: true, wasDraft: instructions }, person(ADA, 8))
+		board.hosted.edit(MAX, { publish: instructions }, person(ADA, 8))
 		board.hosted.edit(MAX, { shared: false }, person(BEA, 9))
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(BotRunsOn, bot)

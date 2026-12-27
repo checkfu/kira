@@ -191,7 +191,7 @@ describe("a bot a person shares", () => {
 			yield* page.expect(Locator.text(DRAFT)).toExist()
 			yield* page.expect(Locator.text("Draft discarded.")).toBeAbsent()
 			// Published in another tab before Discard reaches the board.
-			board.hosted.edit(MAX, { publish: true, wasDraft: DRAFT }, person(BEA, 9))
+			board.hosted.edit(MAX, { publish: DRAFT }, person(BEA, 9))
 			yield* page.click(HtmlLocator.role("button", { name: "Discard draft" }))
 			yield* page.click(HtmlLocator.role("button", { name: "Read again" }))
 			yield* page.expect(Locator.text("This draft changed. Reload and review it again.")).toExist()

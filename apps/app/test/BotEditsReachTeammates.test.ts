@@ -9,12 +9,8 @@ const BOT = `agent_${"b".repeat(32)}`
 
 describe("a change to a bot", () => {
 	it("is read again by its person's page and by a teammate's", () => {
-		const wasDraft = "Be brief."
-		for (const edit of [
-			{ instructions: wasDraft },
-			{ publish: true, wasDraft },
-			{ discard: true, wasDraft },
-		]) {
+		const draft = "Be brief."
+		for (const edit of [{ instructions: draft }, { publish: draft }, { discard: draft }]) {
 			const read = EditHostedBot.make({ id: BOT, edit }).invalidates
 			assert.ok(read.includes(HostedBots), `${JSON.stringify(edit)} reads the bots again`)
 			assert.ok(

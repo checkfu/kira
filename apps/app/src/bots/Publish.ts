@@ -84,7 +84,7 @@ export const Publish = Html.component({
 					: $.evolve({ asked: BUSY, discarded: null }).run(
 							EditHostedBot.make({
 								id: $.props.bot,
-								edit: { [action]: true, wasDraft: draft },
+								edit: action === "publish" ? { publish: draft } : { discard: draft },
 							}).pipe(
 								settledAs((reason) =>
 									PublishMessage.DraftSettled({

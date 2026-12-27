@@ -3,6 +3,7 @@ import { Schema } from "effect"
 import { createHash } from "node:crypto"
 import { readFileSync, writeFileSync } from "node:fs"
 import { UndoGroup } from "../src/Sessions.ts"
+import { HostedBotEdit } from "../src/ApiPeople.ts"
 import { GoBack, GroupUndo } from "../src/ApiWork.ts"
 import { Api } from "../src/Api.ts"
 
@@ -42,6 +43,28 @@ const wire = () =>
 	)
 
 describe("the wire", () => {
+	it("rejects incompatible shared bot draft actions in both directions", () => {
+		const old = Schema.Struct({
+			id: Schema.String,
+			edit: Schema.Struct({
+				publish: Schema.optional(Schema.Boolean),
+				discard: Schema.optional(Schema.Boolean),
+			}),
+		})
+		const id = `agent_${"a".repeat(32)}`
+		const decode = Schema.decodeUnknownResult(HostedBotEdit.payloadSchema)
+		for (const action of ["publish", "discard"]) {
+			const legacy = { id, edit: { [action]: true } }
+			assert.strictEqual(Schema.decodeUnknownResult(old)(legacy)._tag, "Success")
+			assert.strictEqual(decode(legacy)._tag, "Failure")
+			for (const draft of ["Be brief.", ""]) {
+				const reviewed = { id, edit: { [action]: draft } }
+				assert.strictEqual(decode(reviewed)._tag, "Success")
+				assert.strictEqual(Schema.decodeUnknownResult(old)(reviewed)._tag, "Failure")
+			}
+		}
+	})
+
 	it("rejects unchecked group confirmations across versions in both directions", () => {
 		const old = Schema.Struct({ group: UndoGroup, key: Schema.String })
 		const group = { from: 1, until: 9 }

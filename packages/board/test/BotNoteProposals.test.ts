@@ -150,6 +150,17 @@ describe("a note a shared bot proposes from a teammate's conversation", () => {
 })
 
 describe("a shared bot's instructions and what it is for", () => {
+	it("can discard or publish a draft that clears the instructions", () => {
+		const { board } = world()
+		const clear = { instructions: "" }
+		assert.strictEqual(board.hosted.edit(MAX, clear, person(ADA, 5)).draft, "")
+		const kept = board.hosted.edit(MAX, { discard: "" }, person(ADA, 6))
+		assert.deepStrictEqual([kept.instructions, kept.draft], ["Be brief.", null])
+		board.hosted.edit(MAX, clear, person(ADA, 7))
+		const cleared = board.hosted.edit(MAX, { publish: "" }, person(ADA, 8))
+		assert.deepStrictEqual([cleared.instructions, cleared.draft], ["", null])
+	})
+
 	it("are a draft until published, and a bot that is not shared changes at once", () => {
 		const { board } = world()
 		const edit = (change: Parameters<typeof board.hosted.edit>[1], at: number) =>
@@ -161,11 +172,11 @@ describe("a shared bot's instructions and what it is for", () => {
 		)
 		// teammates still get what was published
 		assert.strictEqual(board.hosted.get(MAX)?.instructions, "Be brief.")
-		const published = edit({ publish: true, wasDraft: "Be brief, and kind." }, 6)
+		const published = edit({ publish: "Be brief, and kind." }, 6)
 		assert.deepStrictEqual([published.instructions, published.draft], ["Be brief, and kind.", null])
 		// a draft let go of changes nothing
 		edit({ instructions: "Something else." }, 7)
-		assert.strictEqual(edit({ discard: true, wasDraft: "Something else." }, 8).draft, null)
+		assert.strictEqual(edit({ discard: "Something else." }, 8).draft, null)
 		assert.strictEqual(board.hosted.get(MAX)?.instructions, "Be brief, and kind.")
 		// not shared: at once
 		edit({ shared: false }, 9)
