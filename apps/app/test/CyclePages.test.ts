@@ -18,6 +18,7 @@ import { chosenOf } from "../src/ListAddress.ts"
 import { LiveIssues } from "../src/LiveIssues.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
+import { UndoSchedule } from "../src/UndoSchedule.ts"
 import { Toaster } from "../src/ui/uicontext/components/Toast.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import { withOutside } from "./outside.ts"
@@ -51,6 +52,7 @@ const TheCycles = Html.component({
 					view: () =>
 						Toaster(h, {
 							children: [
+								UndoSchedule(h, { key: "undo-schedule" }),
 								h.props.live && LiveIssues(h, { key: "live" }),
 								h.props.shows === "list"
 									? CyclesPage(h, { key: "cycles" })
@@ -246,7 +248,7 @@ describe("a cycle's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 
-	it("is renamed, and deleted", async () => {
+	it("can be renamed, deleted and restored after leaving its page", async () => {
 		const { board, layer } = over()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheCycles, { shows: "one" })
@@ -258,6 +260,12 @@ describe("a cycle's page", () => {
 			yield* page.click(HtmlLocator.role("button", { name: "Delete January" }))
 			assert.isTrue(board.cycles.get("c1")?.archived)
 			yield* page.expect(HtmlLocator.role("link", { name: "Go to Cycles" })).toExist()
+			page.root.setProps({ shows: "list" })
+			yield* TestHost.settle
+			yield* page.click(HtmlLocator.role("button", { name: "Undo" }))
+			yield* TestHost.settle
+			assert.isFalse(board.cycles.get("c1")?.archived)
+			yield* page.expect(Locator.text("January")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 })
