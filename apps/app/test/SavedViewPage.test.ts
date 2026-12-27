@@ -1,11 +1,13 @@
+import { LiveIssues } from "../src/LiveIssues.ts"
 import { NARROW_QUERY } from "../src/Narrow.ts"
 import { person } from "@kira/board/Values"
 import type { NewView } from "@kira/board/Views"
-import { Effect, Schema } from "effect"
+import { Effect, Layer, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay, TestMediaQueries } from "effect/ui/html/testing"
-import { Locator } from "effect/ui/testing"
+import { TestClock } from "effect/testing"
+import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { SavedViewPage } from "../src/SavedViewPage.ts"
 import { NowProvider } from "../src/Now.ts"
@@ -35,7 +37,11 @@ const TheView = Html.component({
 					view: () =>
 						ToastProvider(h, {
 							props: {},
-							view: () => SavedViewPage(h, { key: "page", props: { id: "v1", layout: null } }),
+							view: () =>
+								h.div.children(
+									LiveIssues(h, { key: "live" }),
+									SavedViewPage(h, { key: "page", props: { id: "v1", layout: null } }),
+								),
 						}),
 				}),
 		}),
@@ -97,6 +103,33 @@ describe("a saved view's page", () => {
 			yield* page.click(Locator.inside(ask, HtmlLocator.role("button", { name: "Delete view" })))
 			assert.strictEqual(board.views.of(BEA).length, 0)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("keeps a teammate's new name and the local draft after a live refresh", async () => {
+		const { board, layer, pulse } = world((made) => {
+			made.people.invite(CY, person(BEA, 2))
+			made.people.join(CY, "Cy", person(CY, 3))
+			made.views.save(TODO, person(CY, 6))
+			made.views.share("v1", true, person(CY, 7))
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheView, {})
+			yield* page.click(HtmlLocator.role("button", { name: TODO.name }))
+			yield* page.click(HtmlLocator.role("menuitem", { name: "Rename…" }))
+			const dialog = HtmlLocator.role("dialog", { name: "Rename view" })
+			const field = Locator.inside(dialog, HtmlLocator.label("View name"))
+			yield* page.type(field, "Local")
+			board.views.change("v1", "name", TODO.name, "Remote", person(CY, 8), "rename")
+			yield* pulse
+			yield* TestHost.settle
+			yield* TestClock.adjust("2 seconds")
+			yield* TestHost.settle
+			yield* page.expect(HtmlLocator.role("heading", { name: "Remote" })).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Rename" }))
+			assert.strictEqual(board.views.of(CY)[0]?.name, "Remote")
+			yield* page.expect(field).toHaveValue("Local")
+			yield* page.expect(Locator.inside(dialog, HtmlLocator.role("alert"))).toExist()
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
 	})
 
 	it("opens a view another member shared, with its list as saved; a member may rename it, not share or delete it", async () => {
