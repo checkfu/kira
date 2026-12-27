@@ -42,6 +42,9 @@ const NotificationsMessage = UiSchema.TaggedEnum({
 	NotTurned: { reason: Schema.String },
 })
 
+const readDevice = () =>
+	ReadDevice.make({}).pipe(Command.map((device) => NotificationsMessage.Stood({ device })))
+
 /** What notices on this device do, or what stands in their way, in a sentence. */
 const deviceHint = (from: LabelSource, device: DeviceStands | null, canSend: boolean): string =>
 	!canSend
@@ -82,7 +85,7 @@ export const Notifications = Html.component({
 }).make({
 	init: ($) =>
 		$.set({ permission: notifyPermission(), error: null, device: null, turning: false }).run(
-			ReadDevice.make({}).pipe(Command.map((device) => NotificationsMessage.Stood({ device }))),
+			readDevice(),
 		),
 	update: ($, message) => {
 		const saved = settledAs((reason) => NotificationsMessage.NotifySaved({ reason }))
@@ -97,8 +100,9 @@ export const Notifications = Html.component({
 		const turnOff = (id: string) =>
 			$.evolve({ error: null, turning: true }).run(TurnOffDevice.make({ id }).pipe(turned))
 		return NotificationsMessage.match(message, {
-			Stood: ({ device }) => $.evolve({ device, turning: false }),
-			NotTurned: ({ reason }) => $.evolve({ error: reason, turning: false }),
+			// Both switches ask for the same permission. It can change even if subscribing fails.
+			Stood: ({ device }) => $.evolve({ device, permission: notifyPermission(), turning: false }),
+			NotTurned: ({ reason }) => $.evolve({ error: reason }).run(readDevice()),
 			ToggledDevice: ({ on, publicKey }) => {
 				const id = $.model.device?.id ?? null
 				return on ? turnOn(publicKey, false) : id === null ? $.model : turnOff(id)
@@ -108,7 +112,7 @@ export const Notifications = Html.component({
 			// turning it on asks the browser first: the switch says on only once it may show them
 			ToggledBrowserNotify: ({ on }) =>
 				on
-					? $.evolve({ error: null }).run(
+					? $.evolve({ error: null, turning: true }).run(
 							AskNotifyPermission.make({}).pipe(
 								Command.map((state) => NotificationsMessage.Permitted({ state })),
 							),
@@ -123,10 +127,8 @@ export const Notifications = Html.component({
 			},
 			Permitted: ({ state }) =>
 				state === "granted"
-					? $.evolve({ permission: state }).run(
-							SetNotifySettings.make({ browser: true }).pipe(saved),
-						)
-					: $.evolve({ permission: state }),
+					? $.run(readDevice(), SetNotifySettings.make({ browser: true }).pipe(saved))
+					: $.run(readDevice()),
 			NotifySaved: ({ reason }) => $.evolve({ error: reason }),
 		})
 	},
@@ -151,7 +153,7 @@ export const Notifications = Html.component({
 					Switch(h, {
 						key: "notify-browser",
 						checked: on,
-						disabled: notify === undefined || model.permission === "unsupported",
+						disabled: notify === undefined || model.permission === "unsupported" || model.turning,
 						ariaLabel: say(h, "settings.notifications.browser"),
 						onToggle: (to) => NotificationsMessage.ToggledBrowserNotify({ on: to }),
 					}),
