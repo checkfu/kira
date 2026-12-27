@@ -125,7 +125,11 @@ describe("a bot's watches on its page", () => {
 								runsIn: "conversation",
 							}).pipe(asked),
 						)
+						.expect(HtmlLocator.role("textbox", { name: "What to do" }))
+						.toBeAbsent()
 						.fail(AddBotWatch, new Refused({ tag: "BadInput", message: "A bot keeps at most 10." }))
+						.expect(HtmlLocator.role("textbox", { name: "What to do" }))
+						.toHaveValue("Look into it.")
 						.expect(Locator.text("A bot keeps at most 10."))
 						.toExist()
 				}),

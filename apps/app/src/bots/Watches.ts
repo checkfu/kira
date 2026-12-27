@@ -635,7 +635,11 @@ export const Watches = Html.component({
 								.children("Add a watch"),
 						)
 				: h.form
-						.attrs({ "aria-label": "Set a watch", ...sx(styles.form) })
+						.attrs({
+							"aria-label": "Set a watch",
+							inert: isBusy(model.asked) ? "" : undefined,
+							...sx(styles.form),
+						})
 						.on("submit", WatchesMessage.ClickedAdd())
 						.children(
 							FormField(h, { id: `watch-when-${h.props.bot}`, label: "Starts when" }, (attrs) =>

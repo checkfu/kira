@@ -187,7 +187,7 @@ const AboutYou = Html.component({
 		const failed = failureOf(model.asked)
 		const busy = isBusy(model.asked)
 		return h.form
-			.attrs({ "aria-label": "About you", ...sx(styles.column) })
+			.attrs({ "aria-label": "About you", inert: busy ? "" : undefined, ...sx(styles.column) })
 			.on("submit", AboutMessage.ClickedSave({ text, was: saved }))
 			.children(
 				FormField(
@@ -429,7 +429,7 @@ export const SharedNotes = Html.component({
 			![textOf(open.was), textOf(open.words)].includes(textOf(now))
 		const form = (words: Words, label: string) =>
 			h.form
-				.attrs({ "aria-label": label, ...sx(styles.open) })
+				.attrs({ "aria-label": label, inert: busy, ...sx(styles.open) })
 				.on("submit", NotesMessage.ClickedSave({ writes }))
 				.children(
 					FormField(h, { id: "shared-note-path", label: "Path" }, (attrs) =>

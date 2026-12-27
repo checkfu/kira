@@ -422,7 +422,7 @@ export const Skills = Html.component({
 			![textOf(open.was), textOf(open.words)].includes(textOf(now))
 		const form = (words: Words, label: string) =>
 			h.form
-				.attrs({ "aria-label": label, ...sx(styles.open) })
+				.attrs({ "aria-label": label, inert: busy, ...sx(styles.open) })
 				.on("submit", SkillsMessage.ClickedSave())
 				.children(
 					FormField(h, { id: "skill-name", label: "Name" }, (attrs) =>
