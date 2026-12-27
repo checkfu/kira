@@ -409,7 +409,6 @@ export const DocsPage = Html.component({
 											h.input
 												.attrs({
 													type: "file",
-													"aria-label": "Open a file",
 													title: "Open a design file saved from another app",
 													...sx(visuallyHidden),
 												})
@@ -417,7 +416,7 @@ export const DocsPage = Html.component({
 												.on("change", ({ files }) =>
 													files[0] ? DocsPageMessage.PickedFile({ file: files[0] }) : undefined,
 												),
-											h.span.attrs({ "aria-hidden": "true" }).children("Open file"),
+											"Open file",
 										),
 								!lookingOf(h) &&
 									Button(h, { size: "sm", emphasis: "ghost", style: styles.create })

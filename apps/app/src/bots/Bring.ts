@@ -27,7 +27,11 @@ import { everyWords } from "./Watches.ts"
 const styles = stylex.create({
 	section: { marginBlockStart: 24 },
 	title: { margin: 0, marginBlockEnd: 8, fontSize: font.base, fontWeight: 600 },
-	pick: { cursor: "pointer" },
+	pick: {
+		cursor: "pointer",
+		outline: { default: "none", ":focus-within": `2px solid ${color.focusRing}` },
+		outlineOffset: -1,
+	},
 	review: { display: "flex", flexDirection: "column", gap: space.lg },
 	bot: { display: "flex", flexDirection: "column", gap: space.sm },
 	name: {
