@@ -201,10 +201,11 @@ const clockOf = (zone: string): Clock | undefined => {
 /** Whether a time zone is one this can read. */
 export const isZone = (zone: string): boolean => clockOf(zone) !== undefined
 
-/** The calendar day a moment falls on in a zone, as a number (20261211); UTC's for no such zone. */
-export const dayIn = (zone: string, at: number): number => {
+/** A local calendar day (20261211), counting from the day of `at`. Unknown zones use UTC. */
+export const dayIn = (zone: string, at: number, daysAfter = 0): number => {
 	const clock = clockOf(zone)
-	const local = new Date(clock === undefined ? at : at + offsetAt(clock, at))
+	const wall = clock === undefined ? at : at + offsetAt(clock, at)
+	const local = new Date(wall + daysAfter * DAY)
 	return local.getUTCFullYear() * 10_000 + (local.getUTCMonth() + 1) * 100 + local.getUTCDate()
 }
 

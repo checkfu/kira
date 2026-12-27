@@ -301,7 +301,7 @@ export const makeRepeats = (
 				known === undefined
 					? undefined
 					: automations.version(known.automation, known.version)?.definition.trigger
-			return dayIn(trigger?.kind === "schedule" ? trigger.timezone : zone, at + days * DAY)
+			return dayIn(trigger?.kind === "schedule" ? trigger.timezone : zone, at, days)
 		},
 	}
 }
