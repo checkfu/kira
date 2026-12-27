@@ -1,10 +1,11 @@
 import { assert, describe, it } from "vitest"
 import { ASKS_A_DAY } from "../src/BotAsks.ts"
 import { makeBoard } from "../src/Board.ts"
-import { askedStands } from "../src/DoorAsked.ts"
+import { askedSettled, askedStands } from "../src/DoorAsked.ts"
 import type { AskedReading } from "../src/DoorAsked.ts"
 import { makeDoor } from "../src/Door.ts"
 import type { DoorCall } from "../src/DoorSchemas.ts"
+import { NEVER_BEGAN, WORDS_WAIT_MOST } from "../src/HostAway.ts"
 import { isRefused } from "../src/Refused.ts"
 import { person } from "../src/Values.ts"
 import { memory } from "./sqlite.ts"
@@ -191,18 +192,78 @@ describe("an app talking to a bot in kira", () => {
 		assert.deepStrictEqual(board.codeWaiting.chatsToSend(5), [{ chat, run: "run_1" }])
 	})
 
-	it("takes more for one that waits for the agent service, and none for one that will not begin", () => {
-		const { board, ask, say } = world()
+	it("keeps an app waiting on the same chat while the agent service is away", () => {
+		const { board, door, ask, callOf } = world()
+		const { chat = "" } = ask({ bot: "Max", message: "Go" }, "k1")
+		board.hosted.failChat(chat, "It isn't answering.", DAY + 1, true)
+		const call = callOf(CI, DAY + 2)
+		const life = board.botAsks.get(chat, call.actor).life
+		assert.strictEqual(life._tag, "Starting")
+		assert.isFalse(askedSettled(life, undefined))
+		const read = door.get({ chat }, call).chat
+		assert.strictEqual(read?.state, "starting")
+		assert.include(read?.why, "retry")
+		assert.include(read?.why, "get")
+		assert.include(read?.why, "same chat")
+
+		board.hosted.tryWaiting("all", DAY + 20_000)
+		assert.deepStrictEqual(
+			board.hosted.unstarted(5).map((each) => each.chat.id),
+			[chat],
+		)
+		board.hosted.attach(chat, "run_1", DAY + 20_001)
+		assert.deepInclude(
+			door.get({ chat }, callOf(CI, DAY + 20_002), undefined, undefined, undefined, READY).chat,
+			{ id: chat, state: "ready", said: [{ text: "All is well.", at: null }] },
+		)
+	})
+
+	it("takes more while waiting and reports failure only once kira stops retrying", () => {
+		const { board, door, ask, say, callOf } = world()
 		const { chat = "" } = ask({ bot: "Max", message: "Go" }, "k1")
 		board.hosted.failChat(chat, "It isn't answering.", DAY + 1, true)
 		say({ chat, message: "More" }, "k2", DAY + 2)
 		assert.strictEqual(board.codeWaiting.list(chat, person(ADA, DAY + 2)).length, 1)
-		// a day on it is given up on
-		board.hosted.tryWaiting("oldest", DAY + 25 * 3_600_000)
+		const deadline = DAY + WORDS_WAIT_MOST
+		board.hosted.tryWaiting("oldest", deadline)
+		assert.strictEqual(board.hosted.unstarted(1)[0]?.chat.id, chat)
+		board.hosted.failChat(chat, "Still away.", deadline, true)
+		assert.strictEqual(door.get({ chat }, callOf(CI, deadline)).chat?.state, "starting")
+		board.hosted.tryWaiting("oldest", deadline + 1)
+		const call = callOf(CI, deadline + 2)
+		assert.isTrue(askedSettled(board.botAsks.get(chat, call.actor).life, undefined))
+		assert.deepInclude(door.get({ chat }, call).chat, { state: "failed", why: NEVER_BEGAN })
 		assert.strictEqual(
-			refused(() => say({ chat, message: "Still there?" }, "k3", DAY + 25 * 3_600_000)),
+			refused(() => say({ chat, message: "Still there?" }, "k3", deadline + 2)),
 			"BadInput",
 		)
+	})
+
+	it("reports a permanent refusal immediately", () => {
+		const { board, door, ask, say, callOf } = world()
+		const { chat = "" } = ask({ bot: "Max", message: "Go" }, "k1")
+		board.hosted.failChat(chat, "Unknown model.", DAY + 1)
+		const call = callOf(CI, DAY + 2)
+		assert.deepStrictEqual(board.botAsks.get(chat, call.actor).life, {
+			_tag: "Failed",
+			why: "Unknown model.",
+		})
+		assert.deepInclude(door.get({ chat }, call).chat, { state: "failed", why: "Unknown model." })
+		assert.strictEqual(
+			refused(() => say({ chat, message: "More" }, "k2", DAY + 2)),
+			"BadInput",
+		)
+	})
+
+	it("does not promise a retry while its person has put the chat away", () => {
+		const { board, door, ask, callOf } = world()
+		const { chat = "" } = ask({ bot: "Max", message: "Go" }, "k1")
+		board.hosted.failChat(chat, "It isn't answering.", DAY + 1, true)
+		board.editChat(chat, "archived", false, true, person(ADA, DAY + 2), "archive")
+		assert.isNull(board.hosted.waitsOnHost())
+		assert.strictEqual(door.get({ chat }, callOf(CI, DAY + 3)).chat?.state, "failed")
+		board.editChat(chat, "archived", true, false, person(ADA, DAY + 4), "restore")
+		assert.strictEqual(door.get({ chat }, callOf(CI, DAY + 5)).chat?.state, "starting")
 	})
 
 	it("marks the bot before it reads an untrusted app's words, never for a trusted one's", () => {
