@@ -339,6 +339,20 @@ describe("a file changed by its person", () => {
 		return { sent, layer }
 	}
 
+	it("restores the original spaces when a selected line is indented and outdented", async () => {
+		const text = "hello\n  world\n"
+		const { layer } = saving(textOf(text, ONE), [])
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Changing, {})
+			yield* page.click(entry("a.txt"))
+			yield* page.click(button("Edit"))
+			yield* page.keydown(box, "Tab", { selectionStart: 6, selectionEnd: 14 })
+			yield* page.expect(box).toHaveValue("hello\n    world\n")
+			yield* page.keydown(box, "Tab", { shift: true, selectionStart: 8, selectionEnd: 16 })
+			yield* page.expect(box).toHaveValue(text)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("is saved over the version it was opened at, with its own line ends", async () => {
 		const { sent, layer } = saving(textOf("one\r\n", ONE), [
 			"Its agent is at work.",

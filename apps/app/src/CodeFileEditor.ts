@@ -5,7 +5,7 @@ import { Option, Schema } from "effect"
 import { Command, Component, Router, UiSchema } from "effect/ui"
 import { Html, HtmlCommand } from "effect/ui/html"
 import { Asked, BUSY, ended, failureOf, IDLE, isBusy, withoutFailure } from "./Asked.ts"
-import { FieldText, forField, forFile, indented } from "./CodeFileText.ts"
+import { FieldText, forField, forFile, indented, indentOf } from "./CodeFileText.ts"
 import { GetMe } from "./Kira.ts"
 import { SaveFile } from "./SavedFiles.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
@@ -133,6 +133,7 @@ const FileEditorShown = Html.component({
 	model: Schema.Struct({
 		/** the file as it was last read or saved */
 		file: FileText,
+		indent: Schema.String,
 		/** the version what is typed began from: older than `file` for words kept from before */
 		from: Schema.String,
 		text: Schema.String,
@@ -154,6 +155,7 @@ const FileEditorShown = Html.component({
 	init: ($) =>
 		$.set({
 			file: $.props.opened,
+			indent: indentOf($.props.opened.text),
 			from: $.props.opened.version,
 			text: $.props.opened.text,
 			theirs: null,
@@ -198,7 +200,7 @@ const FileEditorShown = Html.component({
 			Typed: ({ text }) =>
 				$.evolve({ text, tabLeaves: false, asked: (asked) => withoutFailure(asked) }),
 			PressedTab: ({ start, end, out }) => {
-				const next = indented(model.text, start, end, out)
+				const next = indented(model.text, start, end, out, model.indent)
 				return $.evolve({ text: next.text }).run(
 					HtmlCommand.select(FileBox, () => Component.noop, { start: next.start, end: next.end }),
 				)

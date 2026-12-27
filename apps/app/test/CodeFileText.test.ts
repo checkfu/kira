@@ -13,6 +13,14 @@ describe("a file's text in a field", () => {
 		}
 	})
 
+	it("keeps the first empty line selected when indenting the whole file", () => {
+		assert.deepStrictEqual(indented("\n  second\n", 0, 10, false), {
+			text: "\n    second\n",
+			start: 0,
+			end: 12,
+		})
+	})
+
 	it("is indented as the rest of it is, at the caret or a line at a time, and back out", () => {
 		assert.deepStrictEqual(indented("a\n\tb", 0, 0, false), { text: "\ta\n\tb", start: 1, end: 1 })
 		assert.deepStrictEqual(indented("a\n  b\n    c", 1, 1, false), {
