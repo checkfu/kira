@@ -145,5 +145,5 @@ export const UndoArchive = Html.component({
 					: finished.send(ToastProvider, failedToast(`restore:${batch}`, reason))
 			},
 		}),
-	view: (h) => h.span.attrs({ hidden: true }),
+	view: (h) => h.span.attrs({ hidden: "" }),
 })
