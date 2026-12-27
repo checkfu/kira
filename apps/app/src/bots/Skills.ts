@@ -479,7 +479,11 @@ export const Skills = Html.component({
 						(attrs) =>
 							Input(h, { size: "sm" })
 								.ref(AddressField)
-								.attrs({ ...attrs, placeholder: "https://git.example.com/team/skills" })
+								.attrs({
+									...attrs,
+									disabled: busy,
+									placeholder: "https://git.example.com/team/skills",
+								})
 								.value(address)
 								.on("input", ({ value }) => SkillsMessage.TypedAddress({ address: value })),
 					),
@@ -503,7 +507,7 @@ export const Skills = Html.component({
 							h.span.attrs({ "aria-hidden": "true" }).children("Choose a zip"),
 						),
 						Button(h, { size: "sm", emphasis: "ghost" })
-							.attrs({ type: "button" })
+							.attrs({ type: "button", disabled: busy })
 							.on("click", SkillsMessage.ClickedClose())
 							.children("Cancel"),
 					),
