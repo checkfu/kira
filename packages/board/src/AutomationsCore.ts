@@ -53,6 +53,7 @@ import { withMessageFacts, withNewMentions } from "./ChatEvents.ts"
 import { aboutChange, listOf } from "./Conditions.ts"
 import { fieldsOf } from "./DataTables.ts"
 import { digestOf } from "./Docs.ts"
+import { ISSUE_MEMBERSHIP } from "./Issues.ts"
 import { prefixHere } from "./Prefixes.ts"
 import { HomeType } from "./Messages.ts"
 import type { NewMessage } from "./Messages.ts"
@@ -69,7 +70,7 @@ import { refusal } from "./Refused.ts"
 import { cellFields, cellsMoved, cellsNamed, columnIn, columnsInWords } from "./RowEvents.ts"
 import type { SecretOf } from "./SecretRefs.ts"
 import { any, rows } from "./Sql.ts"
-import type { Sql } from "./Sql.ts"
+import type { Bind, Sql } from "./Sql.ts"
 import { dayOf, personFor } from "./Values.ts"
 import type { Actor } from "./Values.ts"
 import { firstSavedOutside } from "./VersionWords.ts"
@@ -101,6 +102,10 @@ import type {
 
 /** What a message is posted on, by the id of its place. */
 const HomeRow = Schema.Struct({ type: HomeType })
+const EventRecord = Schema.Record(
+	Schema.String,
+	Schema.Union([Schema.String, Schema.Finite, Schema.Null]),
+)
 
 /** Whether a trigger is taken in, by where its automation stands: a dry run goes while it is off. */
 const admits = (standing: Standing, dry: boolean): boolean => {
@@ -355,11 +360,28 @@ export const makeAutomationsCore = (
 			message,
 		).flatMap(({ was }) => (was === null ? [] : [was]))
 
-	/**
-	 * Records with what is worked out from each beside its own fields: a message's mentions, a row's
-	 * cells, each a field of its own.
-	 */
-	const withFacts = (on: EventOn, found: ReadonlyArray<EventRow>): ReadonlyArray<EventRow> => {
+	/** Records as both trigger conditions and run inputs see them, including a draft's samples. */
+	const eventRecords = (
+		on: EventOn,
+		clause: string,
+		...binds: ReadonlyArray<Bind>
+	): ReadonlyArray<EventRow> => {
+		const { table } = EVENT_RECORDS[on]
+		if (table === null) {
+			return []
+		}
+		const columns =
+			on === "issue"
+				? `*, ${ISSUE_MEMBERSHIP.cycle} AS currentCycle, ${ISSUE_MEMBERSHIP.milestone} AS currentMilestone`
+				: "*"
+		const found = rows(sql, EventRecord, `SELECT ${columns} FROM ${table} ${clause}`, ...binds)
+		if (on === "issue") {
+			return found.map(({ currentCycle, currentMilestone, ...record }) => ({
+				...record,
+				cycle: currentCycle ?? null,
+				milestone: currentMilestone ?? null,
+			}))
+		}
 		if (on === "row") {
 			const tables = new Map(
 				[...new Set(found.map((record) => record["table_id"]))].map(
@@ -378,21 +400,8 @@ export const makeAutomationsCore = (
 		return found.map((record) => withMessageFacts(record, members))
 	}
 
-	/** A record's whole row, as its conditions and its run's body read it. */
-	const rowOf = (on: EventOn, id: string): EventRow | undefined => {
-		const { table } = EVENT_RECORDS[on]
-		return table === null
-			? undefined
-			: withFacts(
-					on,
-					rows(
-						sql,
-						Schema.Record(Schema.String, Schema.Union([Schema.String, Schema.Finite, Schema.Null])),
-						`SELECT * FROM ${table} WHERE id = ?`,
-						id,
-					),
-				)[0]
-	}
+	const rowOf = (on: EventOn, id: string): EventRow | undefined =>
+		eventRecords(on, "WHERE id = ?", id)[0]
 
 	/** The project a record is part of: its own, its home's for a message, itself for a project. */
 	const projectOf = (type: string, id: string, depth = 0): string | null => {
@@ -1385,7 +1394,7 @@ export const makeAutomationsCore = (
 		}
 		const [session] = rows(
 			sql,
-			Schema.Record(Schema.String, Schema.Union([Schema.String, Schema.Finite, Schema.Null])),
+			EventRecord,
 			`SELECT id, ${columnsIn(view)
 				.map(([column]) => column)
 				.join(", ")} FROM code_sessions WHERE id = ?`,
@@ -1433,10 +1442,7 @@ export const makeAutomationsCore = (
 		if (trigger.kind !== "event" && trigger.kind !== "date") {
 			return null
 		}
-		const { table, type, came, about } = EVENT_RECORDS[trigger.on]
-		if (table === null) {
-			return null
-		}
+		const { type, came, about } = EVENT_RECORDS[trigger.on]
 		// a record in its table cannot say what it was, who changed it or what happened to it: those
 		// are left to a real run
 		const asked = ofRecordOnly(
@@ -1447,14 +1453,13 @@ export const makeAutomationsCore = (
 		const dateOf = trigger.kind === "date" ? trigger.field : null
 		// of the table it names, however many rows other tables were given since
 		const inTable = trigger.on === "row" ? tableAsked(trigger) : undefined
-		const found = rows(
-			sql,
-			Schema.Record(Schema.String, Schema.Union([Schema.String, Schema.Finite, Schema.Null])),
-			`SELECT * FROM ${table} ${inTable === undefined ? "" : "WHERE table_id = ?"}
+		const found = eventRecords(
+			trigger.on,
+			`${inTable === undefined ? "" : "WHERE table_id = ?"}
 			ORDER BY ${came ?? "created_at"} DESC, id LIMIT ${SAMPLES_READ}`,
 			...(inTable === undefined ? [] : [inTable]),
 		)
-		const record = withFacts(trigger.on, found).find(
+		const record = found.find(
 			(each) =>
 				isOn(trigger.on, each) &&
 				(dateOf === null || (each[dateOf] ?? null) !== null) &&
