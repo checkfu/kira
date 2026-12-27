@@ -400,6 +400,55 @@ describe("a connected agent and tables", () => {
 		)
 	})
 
+	it("keeps a withdrawn tag only while the row still holds it", () => {
+		const made = door()
+		const table = leads(made)
+		made.act("TableAddColumn", {
+			table,
+			name: "Tags",
+			kind: "multi",
+			choices: ["Red", "Blue", "Gold"],
+		})
+		const rows = [
+			{ Name: "One", Tags: ["Red", "Blue"] },
+			{ Name: "Two", Tags: ["Blue"] },
+		]
+		const [row, other] = made.act("RowAdd", { table, rows }).rows ?? []
+		withdraw(made, table, "Tags", "Red")
+		const tags = () => made.read(table).rows[0]?.cells["Tags"]
+		const was = { Tags: tags() }
+		const set = { Tags: ["Red", "Blue", "Gold"] }
+		made.act("RowSet", { row, was, set })
+		assert.deepStrictEqual(tags(), set.Tags)
+		const after = made.board.lastLine()
+		made.act("RowSet", { row, was: set, set })
+		const stale = { row, was, set: { Name: "Stale", Tags: ["Red", "Gold"] } }
+		assert.strictEqual(
+			tagOf(() => made.act("RowSet", stale)),
+			"Changed",
+		)
+		assert.strictEqual(
+			tagOf(() => made.act("RowSet", { row: other, set })),
+			"BadInput",
+		)
+		const batch = refusedBy(() => made.act("RowAdd", { table, rows: [...rows].reverse() }))
+		assert.include(batch.message, "Row 2: Tags")
+		for (const Tags of [["Red", "Unknown"], ["Red\nBlue"], [""]]) {
+			assert.strictEqual(
+				tagOf(() => made.act("RowSet", { row, set: { Tags } })),
+				"BadInput",
+			)
+		}
+		assert.strictEqual(made.board.lastLine(), after)
+		assert.deepStrictEqual(namesOf(made.read(table)), ["One", "Two"])
+		made.act("RowSet", { row, was: set, set: { Tags: ["Blue"] } })
+		assert.strictEqual(
+			tagOf(() => made.act("RowSet", { row, set })),
+			"BadInput",
+		)
+		assert.deepStrictEqual(tags(), ["Blue"])
+	})
+
 	it("keeps insertion order for a pasted batch, including filtered pages and archived boundaries", () => {
 		const made = door()
 		const table = leads(made)

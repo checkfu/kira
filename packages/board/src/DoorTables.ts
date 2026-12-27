@@ -312,7 +312,6 @@ export const makeDoorTables = (board: Board, finders: DoorFinders) => {
 		if (value === null) {
 			return null
 		}
-		const offers = (name: string) => field.choices.some((choice) => choice.name === name)
 		switch (field.kind) {
 			case "text": {
 				if (typeof value !== "string" || value.length > CELL_TEXT) {
@@ -344,13 +343,14 @@ export const makeDoorTables = (board: Board, finders: DoorFinders) => {
 			}
 			case "choice":
 			case "status": {
-				if (typeof value !== "string" || !offers(value)) {
+				if (typeof value !== "string" || !field.choices.some((choice) => choice.name === value)) {
 					throw wrong()
 				}
 				return value
 			}
 			case "multi": {
-				if (!isWords(value) || !value.every(offers)) {
+				// The board checks membership against both offered names and the row's existing tags.
+				if (!isWords(value) || value.some((name) => name === "" || name.includes("\n"))) {
 					throw wrong()
 				}
 				return choicesCell(value)
