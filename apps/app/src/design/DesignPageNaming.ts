@@ -4,6 +4,7 @@ import { DesignPageMessage } from "./DesignPageMessages.ts"
 import { ToastProvider, showToast } from "../ui/uicontext/components/Toast.ts"
 import { HtmlCommand } from "effect/ui/html"
 import { ThemeWordsRef } from "./Theme.ts"
+import { focusLayerName } from "./SidePanel.ts"
 import { Component } from "effect/ui"
 import { describedAs } from "@kira/board/ThemeCss"
 import { keyOf, recolorChanges, pickedWithin } from "./SelectionColors.ts"
@@ -21,7 +22,11 @@ import { TOO_MANY } from "./DesignPageParts.ts"
 /** What the design page does on each message of the naming group: one handler for each. */
 export const namingUpdates = {
 	RenamingLayer: DesignPageSpec.update("RenamingLayer", ($, { layer }) => {
-		return isLocked($) ? $.model : $.evolve({ renaming: layer })
+		if (isLocked($)) {
+			return $.model
+		}
+		const next = $.evolve({ renaming: layer })
+		return layer === null ? next : next.run(...focusLayerName())
 	}),
 	RenamedLayer: DesignPageSpec.update("RenamedLayer", ($, { layer, name }) => {
 		const { layers, edit } = scopeOf($)
