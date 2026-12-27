@@ -10,6 +10,7 @@ import type {
 	FieldChange,
 	TableField,
 } from "./DataTables.ts"
+import { tablesNamed } from "./DocLinks.ts"
 import type { DoorFinders } from "./DoorFinders.ts"
 import type {
 	Acts,
@@ -717,6 +718,7 @@ export const makeDoorTables = (board: Board, finders: DoorFinders) => {
 		read,
 		findRow,
 		found,
+		namedIn: (markdown: string) => tablesNamed(markdown, (id) => board.tables.get(id)?.title),
 		summaryOf: (id: string, call: DoorCall) => summaryOf(findTable(id), call),
 
 		create: (given: Given<"TableCreate">, call: DoorCall, key: string): Done => {

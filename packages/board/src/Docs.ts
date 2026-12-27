@@ -1,7 +1,7 @@
 import { Effect, Schema } from "effect"
 import { wordsFromOutside } from "./CopiedWords.ts"
 import { applyAll, editsToOps, revertOps, shown, toMarkdown } from "./Body.ts"
-import type { Body, Edit, Edits, Item, Op } from "./Body.ts"
+import type { AsRead, Body, Edit, Edits, Item, Op } from "./Body.ts"
 import { canvasOf, hasVersion, keepVersion, opened, show, versionOf } from "./CanvasStore.ts"
 import { undoneOver } from "./CanvasUndo.ts"
 import { attachedTo, SHOWN_PICTURES } from "./Files.ts"
@@ -1212,13 +1212,13 @@ export const makeDocs = (
 		},
 
 		/** What a batch of block edits would do to the doc as it is now, without doing it. */
-		tryEdits: (id: string, edits: ReadonlyArray<Edit>): Edits => {
+		tryEdits: (id: string, edits: ReadonlyArray<Edit>, asRead?: AsRead): Edits => {
 			const doc = existing(id)
 			if (doc.kind !== "doc") {
 				throw refusal("NotAllowedHere", NO_TEXT[doc.kind])
 			}
 			let count = 0
-			return editsToOps(body.read(id, doc.text), edits, () => `try:${(count += 1)}`)
+			return editsToOps(body.read(id, doc.text), edits, () => `try:${(count += 1)}`, asRead)
 		},
 
 		/**
@@ -1226,7 +1226,13 @@ export const makeDocs = (
 		 * names its block, and all of them apply or none does. Sent again with the same key
 		 * it does nothing. Answers the items it made, in the order they were asked for.
 		 */
-		editBlocks: (id: string, edits: ReadonlyArray<Edit>, actor: Actor, key: string) =>
+		editBlocks: (
+			id: string,
+			edits: ReadonlyArray<Edit>,
+			actor: Actor,
+			key: string,
+			asRead?: AsRead,
+		) =>
 			sql.atomically(() => {
 				const doc = existing(id)
 				if (doc.kind !== "doc") {
@@ -1243,7 +1249,7 @@ export const makeDocs = (
 					}
 				}
 				let count = 0
-				const made = editsToOps(now, edits, () => `${key}:${(count += 1)}`)
+				const made = editsToOps(now, edits, () => `${key}:${(count += 1)}`, asRead)
 				if (made.refused !== undefined) {
 					const { tag, edit, block } = made.refused
 					const which = `Edit ${edit + 1} of ${edits.length}`

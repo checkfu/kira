@@ -132,10 +132,11 @@ export const makeDocsActs = (core: DoorCore) => {
 						`The doc changed since you read it, so nothing was written. Its base is now ${doc.body}: read it again with get, then write.`,
 					)
 				}
+				const markdown = linksOwn(given.markdown, call.link)
 				const saved = board.docs.save(
 					doc.id,
 					given.base,
-					linksOwn(given.markdown, call.link),
+					markdown === tables.namedIn(doc.text) ? doc.text : markdown,
 					call.actor,
 					key,
 				)
@@ -165,6 +166,7 @@ export const makeDocsActs = (core: DoorCore) => {
 					),
 					call.actor,
 					key,
+					tables.namedIn,
 				)
 				return {
 					done:
@@ -202,6 +204,7 @@ export const makeDocsActs = (core: DoorCore) => {
 						}),
 					},
 					call.actor,
+					tables.namedIn,
 				)
 				const count = suggestion.hunks.length
 				return {
