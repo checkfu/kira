@@ -13,16 +13,41 @@ const wordsOf = (asked: string): ReadonlyArray<string> =>
 /** A line as it reads: without the marks markdown puts before it. */
 const readAs = (line: string): string => line.trim().replace(MARKS, "").trim()
 
+// Lowercase can be longer than the original, as in İ → i plus a combining dot.
+export const matchOffset = (line: string, asked: string): number => {
+	const held = line.toLowerCase()
+	const places = wordsOf(asked)
+		.map((word) => held.indexOf(word))
+		.filter((at) => at >= 0)
+	const offset = places.length === 0 ? 0 : Math.min(...places)
+	if (held.length === line.length) {
+		return offset
+	}
+	let original = 0
+	let lower = 0
+	for (const letter of line) {
+		lower += letter.toLowerCase().length
+		if (lower > offset) {
+			break
+		}
+		original += letter.length
+	}
+	return original
+}
+
+export const previewSlice = (line: string, from: number, to: number): string =>
+	`${from > 0 ? "…" : ""}${line
+		.slice(from, to)
+		.replace(/^[\uDC00-\uDFFF]|[\uD800-\uDBFF]$/gu, "")
+		.trim()}${to < line.length ? "…" : ""}`
+
 /** Keeps a long line to the stretch that holds its first word asked. */
-const keptTo = (line: string, words: ReadonlyArray<string>): string => {
+const keptTo = (line: string, asked: string): string => {
 	if (line.length <= SHOWN) {
 		return line
 	}
-	const held = line.toLowerCase()
-	const at = Math.min(...words.flatMap((word) => (held.includes(word) ? [held.indexOf(word)] : [])))
-	const from = Math.max(0, Math.min(at - 40, line.length - SHOWN))
-	const to = Math.min(line.length, from + SHOWN)
-	return `${from > 0 ? "…" : ""}${line.slice(from, to).trim()}${to < line.length ? "…" : ""}`
+	const from = Math.max(0, Math.min(matchOffset(line, asked) - 40, line.length - SHOWN))
+	return previewSlice(line, from, from + SHOWN)
 }
 
 /**
@@ -45,7 +70,7 @@ export const lineHolding = (text: string, asked: string): string | undefined => 
 			: words.some((word) => held.includes(word))
 	}
 	const line = lines.find((each) => holds(each, true)) ?? lines.find((each) => holds(each, false))
-	return line === undefined ? undefined : keptTo(line, words)
+	return line === undefined ? undefined : keptTo(line, asked)
 }
 
 /** A line cut into the parts that are the words asked and the parts that are not, in order. */
@@ -55,7 +80,7 @@ export const markedParts = (
 ): ReadonlyArray<{ readonly text: string; readonly marked: boolean }> => {
 	const words = wordsOf(asked)
 	const held = line.toLowerCase()
-	const marked = Array.from({ length: line.length }, () => false)
+	const marked = Array.from({ length: held.length }, () => false)
 	for (const word of words) {
 		for (let at = held.indexOf(word); at >= 0; at = held.indexOf(word, at + word.length)) {
 			for (let i = at; i < at + word.length; i++) {
@@ -64,12 +89,16 @@ export const markedParts = (
 		}
 	}
 	const parts: Array<{ text: string; marked: boolean }> = []
-	for (let i = 0; i < line.length; i++) {
+	let offset = 0
+	for (const letter of line) {
+		const end = offset + letter.toLowerCase().length
+		const match = marked[offset] === true || (end > offset + 1 && marked[end - 1] === true)
+		offset = end
 		const last = parts.at(-1)
-		if (last !== undefined && last.marked === marked[i]) {
-			last.text += line.charAt(i)
+		if (last !== undefined && last.marked === match) {
+			last.text += letter
 		} else {
-			parts.push({ text: line.charAt(i), marked: marked[i] === true })
+			parts.push({ text: letter, marked: match })
 		}
 	}
 	return parts
