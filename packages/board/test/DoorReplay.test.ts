@@ -140,6 +140,71 @@ describe("a command sent again under its key", () => {
 		assert.strictEqual(board.issues.get("i1")?.status, "todo")
 	})
 
+	it("keeps the later name, move and project of docs after reopening", () => {
+		const { sql, board, door, call } = world()
+		board.projects.create({ id: "p", title: "Launch" }, ada(6), "project")
+		board.docs.create({ id: "plan", title: "Plan" }, ada(7), "plan")
+		board.docs.create({ id: "notes", title: "Notes" }, ada(8), "notes")
+		const commands = [
+			{ command: "DocMove", input: { doc: "plan", top: true }, key: "move" },
+			{ command: "DocRename", input: { doc: "plan", title: "Plan" }, key: "rename" },
+			{ command: "DocSetProject", input: { doc: "notes", project: null }, key: "assign" },
+		] as const
+		const before = board.lastLine()
+		for (const command of commands) {
+			door.act(command, call)
+		}
+		assert.strictEqual(board.lastLine(), before)
+		const bea = person(BEA, NOW + 1)
+		board.docs.edit("plan", "home", null, "issue:i1", bea, "new-home")
+		board.docs.edit("plan", "title", "Plan", "New plan", bea, "new-title")
+		board.docs.edit("notes", "project", null, "p", bea, "new-project")
+		const after = board.lastLine()
+		const retried = makeDoor(makeBoard(sql), true).actMany({ commands }, call)
+		assert.strictEqual(board.docs.get("plan")?.home, "issue:i1")
+		assert.strictEqual(board.docs.get("plan")?.title, "New plan")
+		assert.strictEqual(board.docs.get("notes")?.project, "p")
+		assert.strictEqual(board.lastLine(), after)
+		assert.deepStrictEqual(
+			retried.map((line) => "doc" in line && line.doc),
+			["plan", "plan", "notes"],
+		)
+	})
+
+	it("keeps a teammate's project edits when unchanged values are retried by id", () => {
+		const { sql, board, door, call } = world()
+		const project = "project_launch"
+		board.projects.create({ id: project, title: "Launch", target: 20_270_131 }, ada(6), "p")
+		const commands = [
+			{ command: "ProjectRename", input: { project, name: "Launch" }, key: "name" },
+			{ command: "ProjectDescribe", input: { project, description: "" }, key: "description" },
+			{ command: "ProjectSetStatus", input: { project, status: "backlog" }, key: "status" },
+			{ command: "ProjectSetPriority", input: { project, priority: "none" }, key: "priority" },
+			{ command: "ProjectSetLead", input: { project, lead: null }, key: "lead" },
+			{ command: "ProjectSetTarget", input: { project, target: "2027-01-31" }, key: "target" },
+			{ command: "ProjectSetStart", input: { project, start: null }, key: "start" },
+		] as const
+		const before = board.lastLine()
+		for (const command of commands) {
+			door.act(command, call)
+		}
+		assert.strictEqual(board.lastLine(), before)
+		const bea = person(BEA, NOW + 1)
+		board.projects.edit(project, "title", "Launch", "Rollout", bea, "new-name")
+		board.projects.edit(project, "description", "", "Ship it", bea, "new-description")
+		board.projects.edit(project, "status", "backlog", "started", bea, "new-status")
+		board.projects.edit(project, "priority", "none", "high", bea, "new-priority")
+		board.projects.edit(project, "lead", null, BEA, bea, "new-lead")
+		const changed = board.projects.edit(project, "start", null, 20_270_210, bea, "new-start")
+		const after = board.lastLine()
+		const retried = makeDoor(makeBoard(sql), true).actMany({ commands }, call)
+		assert.deepStrictEqual(board.projects.get(project), changed)
+		assert.strictEqual(board.lastLine(), after)
+		for (const line of retried) {
+			assert.strictEqual("project" in line && line.project, "Rollout")
+		}
+	})
+
 	for (const command of ["IssueArchive", "IssueRestore"] as const) {
 		it(`keeps an accepted ${command} after reopening, with no history or cached answer`, () => {
 			const { sql, board, door, call } = world()

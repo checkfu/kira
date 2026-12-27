@@ -250,11 +250,21 @@ export const makeDoor = (board: Board, hosted = false) => {
 				const issue = findIssue(decode(Acts[command].input, input).issue)
 				return { id: issue.id, where: { issue: issue.number } }
 			}
+			case "DocRename":
+			case "DocMove":
+			case "DocSetProject":
 			case "DocArchive":
 			case "DocRestore": {
 				const doc = findDoc(decode(Acts[command].input, input).doc)
 				return { id: doc.id, where: { doc: doc.id } }
 			}
+			case "ProjectRename":
+			case "ProjectDescribe":
+			case "ProjectSetStatus":
+			case "ProjectSetPriority":
+			case "ProjectSetLead":
+			case "ProjectSetStart":
+			case "ProjectSetTarget":
 			case "ProjectArchive":
 			case "ProjectRestore": {
 				const project = findProject(decode(Acts[command].input, input).project)
