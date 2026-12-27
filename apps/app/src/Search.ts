@@ -7,7 +7,7 @@ import { Effect, Layer, Option, Schema, Stream } from "effect"
 import { SecureRandom } from "effect/crypto"
 import type { Found } from "@kira/board/Api"
 import { branchOf, PromptWords } from "@kira/board/CodeSessions"
-import { markedParts } from "@kira/board/DocLine"
+import { markedParts, matchOffset, previewSlice } from "@kira/board/DocLine"
 import type { CodeSessionListed, PromptMatches } from "@kira/board/CodeSessions"
 import type { SessionPull } from "@kira/board/PullRequests"
 import type { BotChat, HostedBot } from "@kira/board/HostedBots"
@@ -203,23 +203,14 @@ export const excerpt = (
 	around = 40,
 ): string => {
 	const body = saidIn(stored, people)
-	const words = query
-		.trim()
-		.toLowerCase()
-		.split(/\s+/u)
-		.filter((word) => word !== "")
-	const lower = body.toLowerCase()
-	const places = words.map((word) => lower.indexOf(word)).filter((place) => place >= 0)
-	// found by what the words don't show (a mention's address): the message from its start
-	const at = places.length === 0 ? 0 : Math.min(...places)
+	const at = matchOffset(body, query)
 	// cut at the edges of words: a cut inside one moves out to the space beside it
 	const start = Math.max(0, at - around)
 	const from = start === 0 ? 0 : body.indexOf(" ", start) + 1 || start
 	const end = Math.min(body.length, at + around * 2)
 	const space = end === body.length ? -1 : body.lastIndexOf(" ", end)
 	const to = end === body.length || space <= at ? end : space
-	const shown = body.slice(Math.min(from, at), to).trim()
-	return `${from > 0 ? "…" : ""}${shown}${to < body.length ? "…" : ""}`
+	return previewSlice(body, Math.min(from, at), to)
 }
 
 const statusGlyph = (issue: Issue) =>

@@ -44,6 +44,19 @@ describe("the line a search shows under a doc's title", () => {
 		])
 	})
 
+	it("marks the original word after a letter that grows in lowercase", () => {
+		assert.deepStrictEqual(markedParts("İzmir Atlas🚀", "atlas"), [
+			{ text: "İzmir ", marked: false },
+			{ text: "Atlas", marked: true },
+			{ text: "🚀", marked: false },
+		])
+	})
+
+	it("keeps the match and whole characters at both edges of a long preview", () => {
+		const text = `${"İ".repeat(150)}🚀${"a".repeat(39)}atlas${"b".repeat(74)}🚀${"c".repeat(90)}`
+		assert.strictEqual(lineHolding(text, "atlas"), `…${"a".repeat(39)}atlas${"b".repeat(74)}…`)
+	})
+
 	it("comes with a doc a search found by its text, and not with one found by its title only", () => {
 		const board = makeBoard(memory())
 		board.people.join(ADA, "Ada", ada)

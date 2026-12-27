@@ -31,6 +31,11 @@ describe("a found message's words", () => {
 		}
 	})
 
+	it("keeps the matching word after uppercase dotted letters", () => {
+		const body = `${"İ".repeat(90)} Atlas ${"x".repeat(150)}`
+		assert.include(excerpt(body, "atlas"), "Atlas")
+	})
+
 	it("found only in a mention's stored address, still show the message's start", () => {
 		assert.strictEqual(excerpt("Thanks @bea@example.com", "example", [BEA]), "Thanks @Bea")
 	})
