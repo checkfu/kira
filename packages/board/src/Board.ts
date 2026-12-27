@@ -2588,7 +2588,9 @@ export const makeBoard = (
 			records.since(after, take, of, { where: readable.change("changes"), binds: [reader] }),
 		/** What an issue, a project or a doc shows as its activity, whole (Activity.ts). */
 		activity: activity.whole,
-		/** The same a page at a time, as pages and agents read it. */
+		/** A page of full changes from a cursor, or the latest when none is given. */
+		activitySince: activity.since,
+		/** A page of changes for a list, with long text shortened. */
 		activityPage: activity.page,
 		/** The line that says who made a record; null for one from before lines were kept. */
 		madeLine: activity.made,

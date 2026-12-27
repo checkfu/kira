@@ -5,6 +5,8 @@ import { LINES_A_PAGE } from "../src/Activity.ts"
 import { Api } from "../src/Api.ts"
 import { makeBoard } from "../src/Board.ts"
 import type { Board } from "../src/Board.ts"
+import { makeDoor } from "../src/Door.ts"
+import type { DoorCall } from "../src/Door.ts"
 import { ACTOR_HEADER, handlers, PLAIN_HEADERS, served } from "../src/Handlers.ts"
 import { MESSAGES_A_PAGE } from "../src/Messages.ts"
 import type { Edge } from "../src/Messages.ts"
@@ -26,8 +28,8 @@ const clientOf = (board: Board) =>
 		Effect.provide(served(Effect.sync(() => handlers(board, PLAIN_HEADERS)))),
 	)
 
-const setUp = () => {
-	const board = makeBoard(memory())
+const setUp = (sql = memory()) => {
+	const board = makeBoard(sql)
 	board.people.join(ADA, "Ada", person(ADA, 1))
 	board.people.invite(BEN, person(ADA, 1))
 	board.people.join(BEN, "Ben", person(BEN, 1))
@@ -134,6 +136,82 @@ describe("what happened to an issue", () => {
 			history.flatMap((line) => (line.type === "milestone" ? [line.called] : [])),
 			["Beta", "Gold"],
 		)
+	})
+})
+
+describe("activity through the door", () => {
+	const call: DoorCall = {
+		actor: person(ADA, 10_000, "mcp"),
+		link: (path) => path,
+		newId: (type) => type,
+	}
+
+	it("reads at most one extra change in either direction and keeps long descriptions whole", () => {
+		const sql = memory()
+		let changes = 0
+		const board = setUp({
+			...sql,
+			all: (query, ...binds) => {
+				const rows = sql.all(query, ...binds)
+				changes += rows.filter(
+					(row) => typeof row === "object" && row !== null && "seq" in row && "was" in row,
+				).length
+				return rows
+			},
+		})
+		rewritten(board, 250)
+		const { activity } = makeDoor(board)
+		const read = (after?: number) => {
+			changes = 0
+			const page = activity({ issue: "KIR-1", after, take: 1 }, call)
+			assert.lengthOf(page.lines, 1)
+			assert.isAtMost(changes, 2)
+			return page
+		}
+		const latest = read()
+		assert.isFalse(latest.more)
+		assert.strictEqual(latest.lines[0]?.from, `${LONG}248`)
+		assert.strictEqual(latest.lines[0]?.to, `${LONG}249`)
+		const first = read(0)
+		assert.isTrue(first.more)
+		assert.strictEqual(first.lines[0]?.did, "filed the issue")
+		assert.strictEqual(read(first.position).lines[0]?.to, `${LONG}0`)
+	})
+
+	it("collapses imports across pages and keeps each link's name and outside flag at both ends", () => {
+		const board = setUp()
+		const brought = person(ADA, 3, "import")
+		board.issues.import({ id: "i", title: "Old", status: "todo", filedAt: 2 }, brought, "i")
+		board.issues.edit("i", "status", "todo", "done", brought, "done")
+		const link = {
+			sourceType: "issue",
+			source: "i",
+			kind: "refs",
+			targetType: "project",
+			target: "p",
+		} as const
+		board.links.link(link, { ...person(ADA, 4), outside: true }, "join")
+		board.links.unlink(link, person(ADA, 5), "leave")
+		const { activity } = makeDoor(board)
+		const first = activity({ issue: "KIR-2", after: 0, take: 1 }, call)
+		assert.isTrue(first.more)
+		assert.strictEqual(first.lines[0]?.did, "filed the issue")
+		const issue = activity({ issue: "KIR-2", after: first.position, take: 2 }, call)
+		const project = activity({ project: "Launch", take: 2 }, call)
+		for (const [page, name] of [
+			[issue, "Launch"],
+			[project, "KIR-2"],
+		] as const) {
+			assert.isFalse(page.more)
+			assert.deepStrictEqual(
+				page.lines.map((line) => [line.did, line.outside]),
+				[
+					[`linked: relates ${name}`, true],
+					[`unlinked: relates ${name}`, false],
+				],
+			)
+		}
+		assert.strictEqual(issue.position, project.position)
 	})
 })
 

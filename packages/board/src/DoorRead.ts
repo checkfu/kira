@@ -664,12 +664,7 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 	 * A record's lines of what changed. `words`: a description's old and new words, which only the
 	 * activity read asks for; get says that it changed, beside the description it already holds.
 	 */
-	const activityOf = (
-		type: "issue" | "project",
-		id: string,
-		words: "Said" | "Left" = "Left",
-		history: ReadonlyArray<Change> = board.activity(type, id),
-	): ReadonlyArray<ActivityLine> => {
+	const activityLine = (type: "issue" | "project", id: string, words: "Said" | "Left") => {
 		const who = actors()
 		const said = (line: Change): string =>
 			line.field === "created"
@@ -696,7 +691,7 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 				? `unlinked: ${what}`
 				: `linked: ${what}`
 		}
-		return history.map((line) => {
+		return (line: Change): ActivityLine => {
 			const did = line.type === "link" ? linkSaid(line) : said(line)
 			const bare = line.type === "link" || line.field === "created" || line.field === "archived"
 			return {
@@ -707,14 +702,14 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 				to: bare ? null : valueSaid(line.field, line.now, words),
 				at: new Date(line.at).toISOString(),
 			}
-		})
+		}
 	}
 
 	/** What get shows of what happened: the newest lines, and whether there were more. */
 	const newestOf = (type: "issue" | "project", id: string) => {
 		const { history, earlier } = board.activityPage(type, id, null)
 		return {
-			activity: activityOf(type, id, "Left", history),
+			activity: history.map(activityLine(type, id, "Left")),
 			...(earlier === null ? {} : { moreActivity: true as const }),
 		}
 	}
@@ -1438,7 +1433,7 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 		messagesWith,
 		shownOutside,
 		changeLine,
-		activityOf,
+		activityLine,
 		projectById,
 		docSummaryOf,
 		blocksOfDoc,

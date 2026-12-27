@@ -10,7 +10,7 @@ import { Change, ViaRun } from "./Values.ts"
 import type { Actor, ChangeOffered } from "./Values.ts"
 import type { Line } from "./Notices.ts"
 
-/** Some lines of history, oldest first, and whether there are more before them. */
+/** Some lines of history, oldest first, and whether more remain in the requested direction. */
 interface Lines {
 	readonly lines: ReadonlyArray<Change>
 	readonly more: boolean
@@ -1405,31 +1405,39 @@ export const makeRecords = (
 			),
 
 		/**
-		 * The newest lines of several records together, oldest first, or the newest before a line; and
-		 * whether there are more before them. Of what imports brought in, the first line stands for all.
+		 * The next lines after a position, or the latest before it. Of what imports brought in,
+		 * the first line across the whole history stands for all, even when it is off this page.
 		 */
-		newest: (
+		historyPage: (
 			of: ReadonlyArray<{ readonly type: string; readonly record: string }>,
-			before: number | null,
+			edge: { readonly before: number | null } | { readonly after: number },
 			take: number,
 		): Lines => {
+			const forward = "after" in edge
+			// For one record, changes_record already has the order. Joining json_each would sort its whole history.
+			const theirs =
+				of.length === 1
+					? `SELECT seq, door FROM changes
+						WHERE type = json_extract(?1, '$[0].type') AND record = json_extract(?1, '$[0].record')`
+					: `SELECT line.seq, line.door FROM json_each(?1) AS part JOIN changes AS line
+						ON line.type = json_extract(part.value, '$.type') AND line.record = json_extract(part.value, '$.record')`
 			const found = rows(
 				sql,
 				ChangeRow,
-				`WITH theirs AS (
-					SELECT line.seq, line.door FROM json_each(?1) AS part JOIN changes AS line
-						ON line.type = json_extract(part.value, '$.type') AND line.record = json_extract(part.value, '$.record')
-				)
+				`WITH theirs AS (${theirs})
 				SELECT ${CHANGE} WHERE seq IN (
-					SELECT seq FROM theirs WHERE (?2 IS NULL OR seq < ?2)
+					SELECT seq FROM theirs WHERE ${forward ? "seq > ?2" : "(?2 IS NULL OR seq < ?2)"}
 						AND (door != 'import' OR seq = (SELECT MIN(seq) FROM theirs WHERE door = 'import'))
-					ORDER BY seq DESC LIMIT ?3
+					ORDER BY seq ${forward ? "ASC" : "DESC"} LIMIT ?3
 				) ORDER BY seq`,
 				JSON.stringify(of),
-				before,
+				forward ? edge.after : edge.before,
 				take + 1,
 			)
-			return { lines: found.slice(-take), more: found.length > take }
+			return {
+				lines: forward ? found.slice(0, take) : found.slice(-take),
+				more: found.length > take,
+			}
 		},
 
 		/** The newest line before one that changed any of these fields of a record, if one did. */
