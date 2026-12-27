@@ -364,7 +364,9 @@ describe("a bot's skills on its page", () => {
 				made.skills.make({ id, ...REPORT, name: `skill-${id}` }, person(BEA, 5), `make-${id}`)
 			}
 			made.skills.give(MAX, [], ids, person(BEA, 6), "give")
-			for (const id of ids) made.skills.archive(id, true, person(BEA, 7), `hide-${id}`)
+			for (const id of ids) {
+				made.skills.archive(id, true, person(BEA, 7), `hide-${id}`)
+			}
 			made.skills.make({ id: "new", ...REPORT }, person(BEA, 8), "new")
 		})
 		const next = HtmlLocator.role("switch", { name: "weekly-report for Max" })
