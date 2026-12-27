@@ -33,6 +33,7 @@ export const threadsShown = <M extends Said>(
 	messages: ReadonlyArray<M>,
 	showing: Showing,
 	words: string,
+	linkedRoot?: string,
 ): ReadonlyArray<M> => {
 	const sought = words.trim().toLowerCase()
 	const says = (message: M) =>
@@ -46,7 +47,9 @@ export const threadsShown = <M extends Said>(
 		(first) =>
 			(first.parent === null || first.alsoInChannel === true) &&
 			(!first.archived || holdsReplies(first)) &&
-			(showing === "all" || first.resolved === (showing === "resolved")) &&
+			(first.id === linkedRoot ||
+				showing === "all" ||
+				first.resolved === (showing === "resolved")) &&
 			(sought === "" ||
 				says(first) ||
 				messages.some((reply) => reply.parent === first.id && says(reply))),

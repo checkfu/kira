@@ -1,6 +1,7 @@
 import { MESSAGES_A_PAGE } from "@kira/board/Messages"
 import { person } from "@kira/board/Values"
 import { Effect, Schema } from "effect"
+import { Router } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { ToastProvider } from "effect/ui/kit"
@@ -19,7 +20,7 @@ import { BEA, StageMessage, world } from "./world.ts"
 // in that toolbar too; once there are some, it follows their chips.
 
 /** A thread on its page: a channel's messages, or the comments on a doc, a design or a whiteboard. */
-const threadOn = (homeType: "channel" | "doc" | "issue", home: string) =>
+const threadOn = (homeType: "channel" | "doc" | "issue", home: string, finds = false) =>
 	Html.component({
 		name: "ThreadOn",
 		model: Schema.Struct({}),
@@ -39,7 +40,7 @@ const threadOn = (homeType: "channel" | "doc" | "issue", home: string) =>
 								view: () =>
 									ThreadPanel(h, {
 										key: "thread",
-										props: { homeType, home, archived: false },
+										props: { homeType, home, archived: false, finds },
 									}),
 							}),
 					}),
@@ -49,6 +50,82 @@ const threadOn = (homeType: "channel" | "doc" | "issue", home: string) =>
 const General = threadOn("channel", "c1")
 const Comments = threadOn("doc", "doc_a")
 const OnAnIssue = threadOn("issue", "issue_a")
+
+const withResolved = (homeType: "doc" | "issue") =>
+	world((board) => {
+		const home = homeType === "doc" ? "doc_a" : "issue_a"
+		const by = person(BEA, 2)
+		if (homeType === "doc") {
+			board.docs.create({ id: home, title: "Plan", text: "Plan" }, by, "doc")
+		} else {
+			board.issues.file({ id: home, title: "Plan" }, by, "issue")
+		}
+		for (const id of ["first", "second", "open"]) {
+			board.messages.post({ id, homeType, home, body: id }, by, id)
+			if (id === "first") {
+				board.messages.post(
+					{ id: "answer", homeType, home, body: "Reply", parent: id },
+					by,
+					"reply",
+				)
+			}
+			if (id !== "open") {
+				board.messages.edit(id, "resolved", false, true, by, `resolve-${id}`)
+			}
+		}
+	})
+
+const anchor = (id: string) => Locator.attr("id", `message-${id}`)
+
+describe("a link to a resolved conversation", () => {
+	it.each(["doc", "issue"] as const)(
+		"lands on a reply and then another root in the same %s",
+		async (kind) => {
+			const { layer } = withResolved(kind)
+			const path = kind === "doc" ? "/doc/doc_a" : "/issue/KIR-1"
+			await Effect.gen(function* () {
+				const router = yield* Router.Router
+				yield* router.navigate(`${path}#message-answer`)
+				const page = yield* HtmlPlay.make(kind === "doc" ? Comments : OnAnIssue, {})
+				yield* page.expect(anchor("answer")).toExist()
+				yield* page.expect(anchor("first")).toExist()
+				yield* page.expect(anchor("second")).toBeAbsent()
+				yield* page.expect(anchor("open")).toExist()
+				yield* page.click(HtmlLocator.role("button", { name: "Hide resolved" }))
+				yield* page.expect(anchor("answer")).toBeAbsent()
+				yield* router.navigate(`${path}#message-second`)
+				yield* TestHost.settle
+				yield* page.expect(anchor("second")).toExist()
+				yield* page.expect(anchor("answer")).toBeAbsent()
+				yield* router.navigate(`${path}#message-open`)
+				yield* TestHost.settle
+				yield* page.expect(anchor("open")).toExist()
+				yield* page.expect(anchor("second")).toBeAbsent()
+			}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		},
+	)
+
+	it("honors the reader's filter and search until a new link arrives", async () => {
+		const { layer } = withResolved("doc")
+		await Effect.gen(function* () {
+			const router = yield* Router.Router
+			yield* router.navigate("/doc/doc_a#message-first")
+			const page = yield* HtmlPlay.make(threadOn("doc", "doc_a", true), {})
+			yield* page.expect(anchor("first")).toExist()
+			yield* page.expect(anchor("open")).toBeAbsent()
+			yield* page.click(HtmlLocator.role("radio", { name: "Open" }))
+			yield* page.expect(anchor("first")).toBeAbsent()
+			yield* page.type(HtmlLocator.label("Search comments"), "absent")
+			yield* page.expect(anchor("open")).toBeAbsent()
+			yield* router.navigate("/doc/doc_a#message-answer")
+			yield* TestHost.settle
+			yield* page.expect(anchor("answer")).toExist()
+			yield* page.type(HtmlLocator.label("Search comments"), "second")
+			yield* page.expect(anchor("answer")).toBeAbsent()
+			yield* page.expect(anchor("second")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})
 
 const message = (author: string) => HtmlLocator.role("article", { name: `${author}'s message` })
 const toolbar = (author: string) =>
