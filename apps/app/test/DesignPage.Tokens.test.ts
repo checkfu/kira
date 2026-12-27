@@ -124,6 +124,15 @@ describe("a design file's page", () => {
 		assert.deepStrictEqual(ungrouped(layers.slice(0, 3), "g"), [])
 	})
 
+	it("only releases frames onto a page, or leaves the whole group alone", () => {
+		const frames = [plain("g", "frame", null, "i"), plain("a", "frame", "g", "a")]
+		const text = plain("t", "text", "g", "b")
+		assert.deepStrictEqual(ungrouped([...frames, text], "g"), [])
+		const changes = ungrouped([...frames, { ...text, deleted: true }], "g")
+		assert.strictEqual(changes.length, 2)
+		assert.strictEqual(changes[0]?._tag, "MoveLayer")
+	})
+
 	it("wraps in a frame by the keys, and takes the frame apart again", async () => {
 		const { board, layer } = seeded()
 		const canvas = HtmlLocator.role("application", { name: "Canvas" })

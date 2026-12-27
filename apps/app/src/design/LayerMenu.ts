@@ -2,6 +2,7 @@ import type { FlatEntry, MenuEntry, MenuEvents } from "../ui/uicontext/component
 import { DRAWN_APART } from "@kira/board/Canvas"
 import { DesignPageMessage } from "./DesignPageMessages.ts"
 import { laysOut } from "./Flow.ts"
+import { canUngroup } from "./Layers.ts"
 import { keysOf, pressOf } from "./Keys.ts"
 import type { DesignAction } from "./Keys.ts"
 import type { Layer } from "./StageTypes.ts"
@@ -201,7 +202,7 @@ const onLayer = (
 	laysOut(layer.styles) && count === 1 && layer.master === null
 		? keyed("Remove flex", "removeFlex", layer.locked)
 		: keyed("Add flex", "addFlex", layer.locked),
-	keyed("Ungroup", "ungroup", layer.kind !== "frame" || layer.master !== null),
+	keyed("Ungroup", "ungroup", !canUngroup(layer, layers ?? [])),
 	...(shapes === true && count >= 2
 		? [
 				{
