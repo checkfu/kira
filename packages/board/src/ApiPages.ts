@@ -51,7 +51,7 @@ import { MessageFound } from "./Messages.ts"
 import { Refused } from "./Refused.ts"
 import { Value } from "./Sql.ts"
 import { HUNKS_LIMIT, ProposedEdit, Suggestion } from "./Suggestions.ts"
-import { ViewChange } from "./TableViews.ts"
+import { ViewEdit } from "./TableViews.ts"
 import { Change, ChangeOffered, Id } from "./Values.ts"
 import { ItemName, NewWhiteboardItem, WhiteboardItem } from "./WhiteboardItems.ts"
 import { WhiteboardChange, WhiteboardRead } from "./Whiteboards.ts"
@@ -482,7 +482,7 @@ export class FieldEdit extends Rpc.make("FieldEdit", {
 
 /** Changes one part of how a table is shown: its views, or one's name, layout, columns, filters, sort or group. */
 export class TableViewChange extends Rpc.make("TableViewChange", {
-	payload: { table: Id, change: ViewChange, key: Key },
+	payload: { table: Id, change: ViewEdit, key: Key },
 	success: DataTable,
 	error: Refused,
 }) {}

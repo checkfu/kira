@@ -18,7 +18,8 @@ import {
 	checkChange,
 	FieldId,
 	FIELDS_A_TABLE,
-	ViewChange,
+	ViewEdit,
+	viewChangeOf,
 	ViewsAnswered,
 	partNow,
 	partText,
@@ -1272,10 +1273,10 @@ export const makeDataTables = (sql: Sql, records: Records) => {
 		},
 
 		/** Changes one part of one of a table's views. */
-		changeView: (id: string, change: ViewChange, actor: Actor, key: string): DataTable =>
+		changeView: (id: string, edit: ViewEdit, actor: Actor, key: string): DataTable =>
 			table(
 				records.once(key, () => {
-					if (!Schema.is(ViewChange)(change)) {
+					if (!Schema.is(ViewEdit)(edit)) {
 						throw refusal("BadInput", "That isn't a change to how a table is shown.")
 					}
 					const { fields } = table(id)
@@ -1292,8 +1293,17 @@ export const makeDataTables = (sql: Sql, records: Records) => {
 							"How this table is shown can't be read, so it was left as it is.",
 						)
 					}
+					const change = viewChangeOf(edit)
 					checkChange(views, fields, change)
 					const before = partNow(views, change)
+					if (
+						edit._tag === "Rename" &&
+						before?._tag === "Named" &&
+						before.name !== edit.was &&
+						before.name !== edit.name
+					) {
+						throw refusal("Changed", "This view changed. Reopen it to review its current name.")
+					}
 					if (before !== undefined && !samePart(before, change)) {
 						records.editParts(
 							"table",
