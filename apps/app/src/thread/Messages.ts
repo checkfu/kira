@@ -102,8 +102,6 @@ export const ThreadMessage = UiSchema.TaggedEnum({
 	Edited: { reason: Schema.NullOr(Schema.String) },
 	/** what came of a Retract or Restore, once the thread is read again */
 	Retracted: { reason: Schema.NullOr(Schema.String), deleted: Schema.NullOr(Schema.String) },
-	/** Undo on the notice of a message deleted here: it is brought back */
-	UndoneDelete: { id: Schema.String },
 	/** the write of a message's rewritten words has its answer: kept, or why not */
 	SavedWords: { reason: Schema.NullOr(Schema.String) },
 	/** the emoji picker under one message opened or closed */

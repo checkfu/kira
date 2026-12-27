@@ -5,6 +5,7 @@ import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { NowProvider } from "../src/Now.ts"
+import { UndoMessageDelete } from "../src/thread/DeletedToast.ts"
 import { ThreadPanel } from "../src/ThreadPanel.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { Toaster } from "../src/ui/uicontext/components/Toast.ts"
@@ -16,6 +17,7 @@ import { BEA, StageMessage, world } from "./world.ts"
 
 const General = Html.component({
 	name: "General",
+	props: Schema.Struct({ away: Schema.optional(Schema.Boolean) }),
 	model: Schema.Struct({}),
 	message: StageMessage,
 }).make({
@@ -30,10 +32,12 @@ const General = Html.component({
 					view: () =>
 						Toaster(h, {
 							children: [
-								ThreadPanel(h, {
-									key: "thread",
-									props: { homeType: "channel", home: "c1", archived: false },
-								}),
+								UndoMessageDelete(h, { key: "undo-message-delete" }),
+								!h.props.away &&
+									ThreadPanel(h, {
+										key: "thread",
+										props: { homeType: "channel", home: "c1", archived: false },
+									}),
 							],
 						}),
 				}),
@@ -51,7 +55,7 @@ const inNotice = (locator: Locator.Locator) =>
 	Locator.inside(Locator.attr("data-toast-viewport", ""), locator)
 
 describe("deleting a message", () => {
-	it("says so in a notice with Undo, and Undo brings the words back", async () => {
+	it.each([false, true])("restores the words with Undo (left the channel: %s)", async (away) => {
 		const { board, layer } = seeded()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(General, {})
@@ -67,7 +71,11 @@ describe("deleting a message", () => {
 			yield* page.expect(HtmlLocator.role("article", { name: "Bea's message" })).toBeAbsent()
 			yield* page.expect(Locator.text("This message was deleted.")).toBeAbsent()
 			yield* page.expect(inNotice(Locator.text("Message deleted"))).toExist()
+			page.root.setProps({ away })
+			yield* TestHost.settle
 			yield* page.click(inNotice(HtmlLocator.role("button", { name: "Undo" })))
+			yield* TestHost.settle
+			page.root.setProps({})
 			yield* TestHost.settle
 			yield* page.expect(Locator.text("Lunch?")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
