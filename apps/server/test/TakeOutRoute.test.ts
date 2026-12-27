@@ -155,6 +155,28 @@ describe("the docs taken out", () => {
 			}),
 	)
 
+	it.effect("keeps a link to a heading through download and reimport", () =>
+		Effect.gen(function* () {
+			const made = workspace()
+			doc(made, "target", "Plan #2", "## Details")
+			doc(
+				made,
+				"index",
+				"Index",
+				"[Plan](/doc/target#details) [Here](#here) [Away](https://example.org/x.md#away)",
+			)
+			const { bytes, read } = yield* made.files(ADA, "docs")
+			assert.include(read.get("Index.md") ?? "", "[Plan](Plan%20%232.md#details)")
+			const [pages] = yield* everyPage(workspaceSource(uploadOf(bytes).held)("up"), "documents")
+			const back = yield* Schema.decodeUnknownEffect(Schema.Array(TrackerDocument))(pages)
+			const target = back.find((item) => item.title === "Plan #2")
+			assert.strictEqual(
+				back.find((item) => item.title === "Index")?.content,
+				`[Plan](/doc/workspace:${target?.id}#details) [Here](#here) [Away](https://example.org/x.md#away)`,
+			)
+		}),
+	)
+
 	it.effect("have the files they name beside them, and say which could not be found", () =>
 		Effect.gen(function* () {
 			const made = workspace()
