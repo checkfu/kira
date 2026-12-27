@@ -415,7 +415,7 @@ export const RowPage = Html.component({
 							...(locked === undefined ? {} : { locked }),
 						},
 						fields: columns.map((field) =>
-							propertyOf(field, members, (each) => linksHeld(each, [row], prefix)),
+							propertyOf(field, [row], members, (each) => linksHeld(each, [row], prefix)),
 						),
 						titleEditable: titleField !== undefined,
 						titlePlaceholder: "Untitled row",

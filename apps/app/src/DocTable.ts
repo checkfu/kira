@@ -816,7 +816,7 @@ export const DocTable = Html.component({
 					records: shown.map((row) => itemOf(row, columns, title)),
 					sorted: true,
 					fields: columns.map((field) =>
-						propertyOf(field, people.filter(isMember), (each) =>
+						propertyOf(field, loaded.items, people.filter(isMember), (each) =>
 							linkOptions(
 								each,
 								loaded.items,

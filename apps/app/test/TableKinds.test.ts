@@ -167,6 +167,26 @@ describe("a column of several choices", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("keeps a withdrawn choice until it is unchecked, then stops offering it", async () => {
+		const { board, layer } = tagged()
+		board.tables.setCells("r1", {}, { f_tags: "Web" }, bea(8), "pick")
+		board.tables.editField("t1", "f_tags", { choices: [{ name: "Phone" }] }, bea(9), "withdraw")
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheTable, {})
+			yield* page.click(HtmlLocator.role("rowheader", { name: /Post/u }))
+			yield* page.press("ArrowRight")
+			yield* page.press("ArrowRight")
+			yield* page.press("Enter")
+			const web = HtmlLocator.role("menuitemcheckbox", { name: "Web" })
+			yield* page.expect(web).toHaveAttribute("aria-checked", "true")
+			yield* page.click(HtmlLocator.role("menuitemcheckbox", { name: "Phone" }))
+			assert.strictEqual(board.tables.row("r1")?.cells["f_tags"], "Web\nPhone")
+			yield* page.click(web)
+			assert.strictEqual(board.tables.row("r1")?.cells["f_tags"], "Phone")
+			yield* page.expect(web).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("is pasted as names with commas, and left empty when one is not a choice", () => {
 		const { board } = tagged()
 		const fields = board.tables.get("t1")?.fields ?? []

@@ -1612,7 +1612,7 @@ export const TablePage = Html.component({
 				: (Option.getOrUndefined(stillOpen(h.queries.archivedRows))?.items ?? []).filter(
 						(row) => !leaving(model.rowsArchiving, row.id),
 					)
-		const properties = columns.map((field) => propertyOf(field, people, linksFor))
+		const properties = columns.map((field) => propertyOf(field, rows, people, linksFor))
 		// the rows that pass the table's filters and hold the words, and those kept shown meanwhile
 		const words = wordsOf(model.filter)
 		const filtered = filteredOf(table, view.id)
