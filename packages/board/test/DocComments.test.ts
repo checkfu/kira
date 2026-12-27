@@ -247,6 +247,27 @@ describe("comments on a doc", () => {
 		assert.strictEqual(made.notices.inbox(ADA).entries.length, before)
 	})
 
+	it("freezes comments and marks search results while an ancestor is archived", () => {
+		const { docs, messages } = board()
+		docs.create({ id: "c", title: "Child", home: "doc:d" }, ada(1100), key())
+		const comment = { homeType: "doc", home: "c", body: "Review" } as const
+		messages.post({ ...comment, id: "m" }, ada(1200), key())
+		docs.edit("d", "archived", false, true, ada(1300), key())
+		assert.deepStrictEqual(
+			[
+				tagOf(() => messages.post({ ...comment, id: "new" }, ben(1400), key())),
+				tagOf(() => messages.post({ ...comment, id: "reply", parent: "m" }, ben(1500), key())),
+				tagOf(() => messages.edit("m", "resolved", false, true, ben(1600), key())),
+				tagOf(() => messages.edit("m", "body", "Review", "Changed", ada(1700), key())),
+				messages.find("Review", 5, ADA).map((hit) => hit.homeArchived),
+			],
+			["Archived", "Archived", "Archived", "Archived", [true]],
+		)
+		docs.edit("d", "archived", true, false, ada(1800), key())
+		messages.post({ ...comment, id: "reply", parent: "m" }, ben(1900), key())
+		assert.isFalse(messages.find("Review", 5, ADA)[0]?.homeArchived)
+	})
+
 	it("an archived doc's thread is frozen, and a purged doc takes its comments and notices with it", () => {
 		const made = board()
 		made.messages.post(
