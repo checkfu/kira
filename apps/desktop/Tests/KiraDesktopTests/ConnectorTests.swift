@@ -48,6 +48,24 @@ private let door = Address("https://kira-door.example.com")!
 		#expect(keptDoor(in: Data("not json".utf8)) == nil)
 	}
 
+	@Test func resolvesTheConnectorsProfileInItsOwnEnvironmentAndFolder() {
+		let root = URL.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+		let folder = root.appending(path: "work", directoryHint: .isDirectory)
+		let home = root.appending(path: "home", directoryHint: .isDirectory)
+		func profile(_ override: String?) -> String {
+			var environment = ["HOME": home.path]
+			environment["KIRA_CONFIG_DIR"] = override
+			return connectorConfig(in: environment, folder: folder).path
+		}
+		#expect(profile(nil) == home.appending(path: ".config/kira").path)
+		#expect(profile(root.path) == root.path)
+		#expect(profile("\(root.path)/missing/../home") == home.path)
+		#expect(profile("../home") == home.path)
+		#expect(profile("work profile") == folder.appending(path: "work profile").path)
+		#expect(profile("~/.config") == folder.appending(path: "~/.config").path)
+		#expect(profile("") == folder.path)
+	}
+
 	@Test func readsLinesHoweverTheyArrive() {
 		var lines = Lines()
 		#expect(lines.take(Data("one\ntw".utf8)) == ["one"])
