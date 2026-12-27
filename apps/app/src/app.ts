@@ -109,6 +109,7 @@ import { sidebar, sidebarHeading, sidebarLink } from "./Sidebar.ts"
 import { Settings, settingsTitle } from "./Settings.ts"
 import { ForMembers } from "./Welcome.ts"
 import { UndoKey, undoInside, workspaceUndoOn } from "./UndoKey.ts"
+import { UndoSchedule } from "./UndoSchedule.ts"
 import { UndoDocToast } from "./doc/Moving.ts"
 import { LinkMade } from "./LinkMade.ts"
 import { CyclesLink } from "./CyclesLink.ts"
@@ -1045,6 +1046,7 @@ export const app = createApp({
 			workspaceUndoOn(route._tag) &&
 				UndoKey(h, { key: "undo-key", props: { inside: undoInside(route) } }),
 			UndoDocToast(h, { key: "undo-doc-toast" }),
+			UndoSchedule(h, { key: "undo-schedule" }),
 			LinkMade(h, { key: "link-made" }),
 			Settings(h, {
 				key: "settings",

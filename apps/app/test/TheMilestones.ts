@@ -4,6 +4,7 @@ import { LiveIssues } from "../src/LiveIssues.ts"
 import { NowProvider } from "../src/Now.ts"
 import { ProjectMilestones } from "../src/ProjectMilestones.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
+import { UndoSchedule } from "../src/UndoSchedule.ts"
 import { Toaster } from "../src/ui/uicontext/components/Toast.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import { StageMessage } from "./world.ts"
@@ -14,6 +15,7 @@ export const TheMilestones = Html.component({
 	props: Schema.Struct({
 		project: Schema.String,
 		archived: Schema.Boolean,
+		away: Schema.optional(Schema.Boolean),
 		live: Schema.optional(Schema.Boolean),
 	}),
 	model: Schema.Struct({}),
@@ -30,11 +32,13 @@ export const TheMilestones = Html.component({
 					view: () =>
 						Toaster(h, {
 							children: [
+								UndoSchedule(h, { key: "undo-schedule" }),
 								h.props.live && LiveIssues(h, { key: "live" }),
-								ProjectMilestones(h, {
-									key: "milestones",
-									props: { project: h.props.project, archived: h.props.archived },
-								}),
+								!h.props.away &&
+									ProjectMilestones(h, {
+										key: "milestones",
+										props: { project: h.props.project, archived: h.props.archived },
+									}),
 							],
 						}),
 				}),
