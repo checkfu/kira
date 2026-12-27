@@ -7,6 +7,7 @@ import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { NowProvider } from "../src/Now.ts"
+import { UndoRows } from "../src/table/UndoRows.ts"
 import { TablePage } from "../src/TablePage.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { sx } from "../src/ui/uicontext/components/Sx.ts"
@@ -20,6 +21,7 @@ import { BEA, StageMessage, world } from "./world.ts"
 
 const TheTable = Html.component({
 	name: "TheTable",
+	props: Schema.Struct({ away: Schema.optional(Schema.Boolean) }),
 	model: Schema.Struct({}),
 	message: StageMessage,
 }).make({
@@ -35,10 +37,12 @@ const TheTable = Html.component({
 						// the app's toaster, so a toast's words are on the page
 						Toaster(h, {
 							children: [
-								TablePage(h, {
-									key: "page",
-									props: { id: "t1", layout: null },
-								}),
+								UndoRows(h, { key: "undo-rows" }),
+								!h.props.away &&
+									TablePage(h, {
+										key: "page",
+										props: { id: "t1", layout: null },
+									}),
 							],
 						}),
 				}),
@@ -105,7 +109,7 @@ describe("a table's rows, archived from the grid", () => {
 	})
 
 	// SEEN: "Archived 1 row" offered no way back but finding the archived rows and restoring them
-	it("the toast offers Undo, and pressing it brings the rows back on the board", async () => {
+	it.each([false, true])("undoes an archive and a restore (left the table: %s)", async (away) => {
 		const { board, layer } = launch()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheTable, {})
@@ -115,7 +119,12 @@ describe("a table's rows, archived from the grid", () => {
 			yield* page.click(Locator.inside(bar, HtmlLocator.role("button", { name: "Archive" })))
 			const toast = HtmlLocator.role("region", { name: "Notifications" })
 			yield* page.expect(Locator.inside(toast, Locator.text("Archived 2 rows"))).toExist()
+			page.root.setProps({ away })
+			yield* TestHost.settle
 			yield* page.click(Locator.inside(toast, HtmlLocator.role("button", { name: "Undo" })))
+			yield* TestHost.settle
+			page.root.setProps({})
+			yield* TestHost.settle
 			assert.deepStrictEqual(
 				["r1", "r2", "r3"].map((id) => board.tables.row(id)?.archived),
 				[false, false, false],
@@ -124,7 +133,12 @@ describe("a table's rows, archived from the grid", () => {
 			yield* page.expect(Locator.text("Record the demo")).toExist()
 			// the undo says so, and its own Undo archives them again
 			yield* page.expect(Locator.inside(toast, Locator.text("Restored 2 rows"))).toExist()
+			page.root.setProps({ away })
+			yield* TestHost.settle
 			yield* page.click(Locator.inside(toast, HtmlLocator.role("button", { name: "Undo" })))
+			yield* TestHost.settle
+			page.root.setProps({})
+			yield* TestHost.settle
 			assert.deepStrictEqual(
 				["r1", "r2", "r3"].map((id) => board.tables.row(id)?.archived),
 				[true, true, false],
