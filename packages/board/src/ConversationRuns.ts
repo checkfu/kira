@@ -2,7 +2,7 @@ import { Effect, Schema } from "effect"
 import { dayOf } from "./Values.ts"
 import { noteOf } from "./SentWith.ts"
 import type { KnownNote } from "./SentWith.ts"
-import { rows } from "./Sql.ts"
+import { Flag, rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
 
 // A task's time or a watch's match, run in its person's conversation with the bot: one history, the
@@ -144,6 +144,7 @@ const Row = Schema.Struct({
 	endedAt: Schema.NullOr(Schema.Int),
 })
 type ConversationRun = typeof Row.Type
+const Due = Schema.Struct({ ...Row.fields, passed: Flag, place: Schema.Int })
 const COLUMNS = `id, source, source_id AS sourceId, bot, person, slot, patience, title, text, kind, state, why,
 	chat, outside, sent_at AS sentAt, ended_at AS endedAt, answer`
 
@@ -298,15 +299,14 @@ export const makeConversationRuns = (sql: Sql, beat: () => void = () => undefine
 			).length > 0,
 
 		/**
-		 * The runs that wait, oldest first, each with where its person's conversation with the bot
-		 * stands: `chat` and `host` when it has a run on the host and is at rest, `busy` while it
-		 * works, waits for a yes or still awaits an earlier run's answer, `paused` while its bot is,
-		 * and none when there is no conversation yet.
+		 * A conversation awaits one answer. Consider one run per bot and person first, retrying an
+		 * unconfirmed send before a new one. The rest still need their deadlines checked. A later slot
+		 * of the same task supersedes an earlier one even if it falls outside the batch.
 		 */
 		due: (
 			take = 20,
 		): ReadonlyArray<{
-			readonly run: ConversationRun
+			readonly run: typeof Due.Type
 			readonly where:
 				| { readonly _tag: "Rests"; readonly chat: string; readonly host: string }
 				| { readonly _tag: "Busy" }
@@ -315,8 +315,14 @@ export const makeConversationRuns = (sql: Sql, beat: () => void = () => undefine
 		}> =>
 			rows(
 				sql,
-				Row,
-				`SELECT ${COLUMNS} FROM bot_conversation_runs WHERE state = 'due' ORDER BY slot, id LIMIT ?`,
+				Due,
+				`WITH waiting AS (
+					SELECT id, ROW_NUMBER() OVER (PARTITION BY bot, person ORDER BY sent_at IS NULL, slot, id) AS place,
+						source = 'task' AND slot < MAX(slot) OVER (PARTITION BY source, source_id) AS passed
+					FROM bot_conversation_runs WHERE state = 'due' ORDER BY place, slot, id LIMIT ?
+				)
+				SELECT ${COLUMNS}, passed, place FROM bot_conversation_runs JOIN waiting USING (id)
+				ORDER BY place, slot, id`,
 				take,
 			).map((run) => {
 				const [chat] = rows(
@@ -356,7 +362,7 @@ export const makeConversationRuns = (sql: Sql, beat: () => void = () => undefine
 				if (chat.paused === 1) {
 					return { run, where: { _tag: "Paused" } as const }
 				}
-				if (chat.host === null) {
+				if (chat.host === null || run.place > 1) {
 					return { run, where: { _tag: "Busy" } as const }
 				}
 				return chat.standing === "working" || chat.standing === "waiting" || chat.wokenAt !== null
