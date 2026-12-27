@@ -118,6 +118,7 @@ import { DeviceNotices } from "./DeviceNotices.ts"
 import { InboxDot } from "./InboxCount.ts"
 import { SessionsMark } from "./SessionsMark.ts"
 import { SHELL_FRAME } from "./ShellFrame.ts"
+import { UndoInboxDone } from "./InboxNotices.ts"
 import { InboxSidebar } from "./InboxSidebar.ts"
 import { StarredLinks } from "./Stars.ts"
 import { AppRoute, listViewOf, numberOfKey, projectTabOf } from "./routes.ts"
@@ -1004,6 +1005,7 @@ export const app = createApp({
 					acts: actsHere(route),
 				},
 			}),
+			section !== "inbox" && UndoInboxDone(h, { key: "undo-inbox-done" }),
 			// a record's automations, asked for from its menu or from Search
 			AutomationsOnRecord(h, { key: "automations-on-record" }),
 			// Repeat…, from an issue's menu or a new one's dialog
