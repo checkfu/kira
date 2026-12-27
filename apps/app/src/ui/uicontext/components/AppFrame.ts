@@ -103,6 +103,13 @@ export const frame = stylex.create({
 		borderBottomStyle: "solid",
 		borderBottomColor: color.line,
 	},
+	// Reserve a crumb and its buttons before fitting the list controls on the same line.
+	wrappingBar: { flexWrap: { default: "nowrap", [compact]: "wrap" }, rowGap: 0 },
+	wrappingStart: {
+		flexBasis: { default: "auto", [compact]: "9rem" },
+		flexGrow: { default: 0, [compact]: 1 },
+	},
+	wrappingEnd: { marginInlineStart: { default: 0, [compact]: "auto" } },
 	// the trail keeps room for the current page's name; the actions give way first, as far as they can
 	trail: {
 		display: "flex",
@@ -947,7 +954,7 @@ export const PageBar = <
 			}),
 		)
 	// the shell's hidden sidebar comes back from the row's start, when the shell puts its button here
-	return h.header.attrs(sx(frame.bar)).children(
+	return h.header.attrs(sx(frame.bar, options.titleBelow === true && frame.wrappingBar)).children(
 		options.back !== undefined
 			? h.div.attrs(sx(frame.lead)).children(
 					ShowSidebarButton(h),
@@ -964,7 +971,7 @@ export const PageBar = <
 				)
 			: options.sidebarId === undefined
 				? h.div
-						.attrs(sx(frame.start))
+						.attrs(sx(frame.start, options.titleBelow === true && frame.wrappingStart))
 						.children(
 							ShowSidebarButton(h),
 							BesideBack(h, { key: "beside-back" }),
@@ -980,7 +987,9 @@ export const PageBar = <
 						trail,
 						options.beside,
 					),
-		h.div.attrs(sx(frame.actions)).children(BesideOwn(h, { key: "beside-own" }), options.actions),
+		h.div
+			.attrs(sx(frame.actions, options.titleBelow === true && frame.wrappingEnd))
+			.children(BesideOwn(h, { key: "beside-own" }), options.actions),
 	)
 }
 
