@@ -102,7 +102,11 @@ describe("delegating an issue to a bot that lives in kira", () => {
 			link: (path) => path,
 			newId: (type) => `${type}_1`,
 		}
-		door.act({ command: "IssueDelegate", input: { issue: "KIR-1", agent: "Max" }, key: "k" }, call)
+		const result = door.act(
+			{ command: "IssueDelegate", input: { issue: "KIR-1", agent: "Max" }, key: "k" },
+			call,
+		)
+		assert.include(result.done, "No run was started")
 		assert.deepStrictEqual([made.issues.get("i1")?.delegate, sessionsOn(made).length], [MAX, 0])
 	})
 

@@ -297,7 +297,7 @@ export const Acts = {
 		input: Schema.Struct({ issue: Key, assignee: Assignee, was: Schema.optional(Assignee) }),
 	},
 	IssueDelegate: {
-		does: 'Have an agent do an issue while its assignee stays responsible: "me" (this agent), an agent\'s id, or its name among connected agents; null to stop. An issue nobody is assigned goes to the person the agent acts for.',
+		does: 'Set the delegate on an issue. When an agent does this, no run starts. The assignee stays responsible. Use "me" (this agent), an agent\'s id, or its name among connected agents. Use null to remove the delegate. An issue nobody is assigned goes to the person the agent acts for.',
 		input: Schema.Struct({ issue: Key, agent: DelegateName, was: Schema.optional(DelegateName) }),
 	},
 	IssueSetLabels: {
