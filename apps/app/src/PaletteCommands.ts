@@ -127,10 +127,9 @@ const ON_ISSUE: ReadonlyArray<ShellCommand> = [
 ]
 
 /** The section with acts of its own that is open, and whether a session or a bot is open in it. */
-export interface ActsHere {
-	readonly section: "Code" | "Bots"
-	readonly open: boolean
-}
+export type ActsHere =
+	| { readonly section: "Code"; readonly open: "mine" | "team" | null }
+	| { readonly section: "Bots"; readonly open: "chat" | "bot" | null }
 
 /** The open section's acts, first: those on what is open only where something is. */
 const actsOf = (here: ActsHere | null): ReadonlyArray<ShellCommand> => {
@@ -142,7 +141,11 @@ const actsOf = (here: ActsHere | null): ReadonlyArray<ShellCommand> => {
 			? CODE_ACTS.map((row) => ({ ...row, act: { _tag: "Code", act: row.id } as const }))
 			: BOT_ACTS.map((row) => ({ ...row, act: { _tag: "Bots", act: row.id } as const }))
 	return acts.flatMap(({ act, keys, shortcut, offered, onOpen }) =>
-		offered === undefined || (onOpen && !here.open)
+		offered === undefined ||
+		(onOpen && here.open === null) ||
+		(here.open === "team" &&
+			(act.act === "stop" || act.act === "reviewed" || act.act === "archive")) ||
+		(act.act === "stop" && here.open === "bot")
 			? []
 			: [
 					{

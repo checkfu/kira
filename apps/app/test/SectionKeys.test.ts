@@ -63,15 +63,15 @@ const pageAt = (at: At) =>
 							Search(h, {
 								key: "search",
 								props: {
-									acts: {
-										section: at.section,
-										open: at.section === "Code" ? at.session !== null : at.chat !== null,
-									},
+									acts: at,
 								},
 							}),
 							at.section === "Code"
 								? CodeKeys(h, { key: "keys", props: { session: at.session } })
-								: BotKeys(h, { key: "keys", props: { bot: at.bot, chat: at.chat } }),
+								: BotKeys(h, {
+										key: "keys",
+										props: { bot: at.bot, chat: at.chat, home: at.bot !== null },
+									}),
 						),
 					}),
 			}),
@@ -245,6 +245,48 @@ const botsAt = (chat: string | null) => {
 }
 
 describe("Bots' keys", () => {
+	it.each([
+		{ bot: `agent_${"9".repeat(32)}`, chat: null },
+		{ bot: null, chat: `chat_${"9".repeat(32)}` },
+	])("offers no conversation commands on an unavailable link %o", async (missing) => {
+		const { at, layer } = botsAt(null)
+		await Effect.gen(function* () {
+			const { page } = yield* opened({ ...at, ...missing })
+			yield* page.press("k", { meta: true })
+			yield* page.expect(option("Next bot that needs you")).toExist()
+			yield* page.expect(option("Write to the bot")).toBeAbsent()
+			yield* page.expect(option("Stop the bot")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("stops the open conversation from Search", async () => {
+		const { at, layer, sent } = botsAt(MAXS)
+		await Effect.gen(function* () {
+			const { page } = yield* opened(at)
+			yield* page.press("k", { meta: true })
+			yield* page.click(option("Stop the bot"))
+			assert.deepStrictEqual(sent, [MAXS])
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it.each(["M", "Search"])(
+		"opens the bot’s existing conversation to write from %s",
+		async (from) => {
+			const { at, layer } = botsAt(null)
+			await Effect.gen(function* () {
+				const { page, url } = yield* opened({ ...at, bot: OWL })
+				if (from === "M") {
+					yield* page.press("m")
+				} else {
+					yield* page.press("k", { meta: true })
+					yield* page.expect(option("Stop the bot")).toBeAbsent()
+					yield* page.click(option("Write to the bot"))
+				}
+				assert.strictEqual(url(), `/bots/chats/${OWLS}`)
+			}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		},
+	)
+
 	it("Command and a number opens the bot at that place, while typing too; U the one that needs you", async () => {
 		const { at, layer } = botsAt(null)
 		await Effect.gen(function* () {
@@ -296,6 +338,31 @@ describe("the acts elsewhere", () => {
 			}
 			assert.strictEqual(new Set(acts.map(({ keys }) => keys.join(" "))).size, acts.length)
 		}
+	})
+
+	it.each(["missing", "teammate"])("omits owner commands for a %s session", async (id) => {
+		const { layer, at, board } = codeAt(id)
+		if (id === "teammate") {
+			board.code.host(
+				{ id, title: "Ada's code", project: null, prompt: "Make it" },
+				person("ada@example.com", 20),
+				"a20",
+				null,
+			)
+		}
+		await Effect.gen(function* () {
+			const { page } = yield* opened(at)
+			yield* page.press("k", { meta: true })
+			yield* page.expect(option("Next session that needs you")).toExist()
+			yield* page.expect(option("Stop the agent")).toBeAbsent()
+			yield* page.expect(option("Mark session reviewed")).toBeAbsent()
+			const changes = page.expect(option("Open session changes"))
+			if (id === "teammate") {
+				yield* changes.toExist()
+			} else {
+				yield* changes.toBeAbsent()
+			}
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
 	it("are done from Search, and only offered on a session where one is open", async () => {

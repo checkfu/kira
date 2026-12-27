@@ -54,6 +54,7 @@ import {
 	DashboardsOf,
 	TablesOf,
 	ViewsOf,
+	CodeGet,
 	CodePromptSearch,
 	TeamCodeSessions,
 	UNTITLED,
@@ -805,6 +806,43 @@ const styles = stylex.create({
 	note: { margin: 0, paddingBlock: 14, paddingInline: 16, color: color.muted, fontSize: font.base },
 })
 
+const listed = <A>(read: Read<ReadonlyArray<A>>) =>
+	Option.getOrElse(stillOpen(read), (): ReadonlyArray<A> => [])
+
+const ActsAt = Schema.Union([
+	Schema.Struct({ section: Schema.Literal("Code"), session: Schema.NullOr(Schema.String) }),
+	Schema.Struct({
+		section: Schema.Literal("Bots"),
+		bot: Schema.NullOr(Schema.String),
+		chat: Schema.NullOr(Schema.String),
+	}),
+])
+
+const availableActs = (
+	at: typeof ActsAt.Type | null | undefined,
+	queries: {
+		readonly me: Read<{ readonly email: string }>
+		readonly session: Read<{ readonly session: { readonly id: string; readonly owner: string } }>
+		readonly bots: Read<ReadonlyArray<HostedBot>>
+		readonly shared: Read<ReadonlyArray<HostedBot>>
+		readonly chats: Read<ReadonlyArray<BotChat>>
+	},
+): ActsHere | null => {
+	if (at === undefined || at === null) {
+		return null
+	}
+	if (at.section === "Code") {
+		const session = Option.getOrUndefined(stillOpen(queries.session))?.session
+		const mine = session?.owner === Option.getOrUndefined(stillOpen(queries.me))?.email
+		return { section: "Code", open: session?.id === at.session ? (mine ? "mine" : "team") : null }
+	}
+	const chat = listed(queries.chats).some(({ id }) => id === at.chat)
+	const bot =
+		listed(queries.bots).some(({ id }) => id === at.bot) ||
+		listed(queries.shared).some(({ id }) => id === at.bot)
+	return { section: "Bots", open: chat ? "chat" : bot ? "bot" : null }
+}
+
 /** What is found by name, as far as it is read; none while a list is on its way or could not be read. */
 const namedOf = (queries: {
 	readonly tables: Read<Named["tables"]>
@@ -819,8 +857,6 @@ const namedOf = (queries: {
 	readonly shared: Read<ReadonlyArray<HostedBot>>
 	readonly chats: Read<ReadonlyArray<BotChat>>
 }): Named => {
-	const listed = <A>(read: Read<ReadonlyArray<A>>) =>
-		Option.getOrElse(stillOpen(read), (): ReadonlyArray<A> => [])
 	const open =
 		Option.getOrUndefined(stillOpen(queries.pulls))?.pulls ?? ([] as ReadonlyArray<SessionPull>)
 	const chats = listed(queries.chats)
@@ -1038,11 +1074,7 @@ const SearchShown = Html.component({
 		/** the record the page is of, where it is no issue */
 		record: Schema.optionalKey(Schema.NullOr(OnRecord)),
 		/** the section with acts of its own that is open, and whether one of its sessions or bots is */
-		acts: Schema.optionalKey(
-			Schema.NullOr(
-				Schema.Struct({ section: Schema.Literals(["Code", "Bots"]), open: Schema.Boolean }),
-			),
-		),
+		acts: Schema.optionalKey(Schema.NullOr(ActsAt)),
 	}),
 	message: SearchMessage,
 	queries: {
@@ -1068,6 +1100,13 @@ const SearchShown = Html.component({
 				return model.open && model.step === "commands" && promptWords(text) ? { text } : undefined
 			},
 			debounce: "150 millis",
+		},
+		session: {
+			query: CodeGet,
+			args: ({ model, props }) =>
+				model.open && props.acts?.section === "Code" && props.acts.session !== null
+					? { id: props.acts.session }
+					: undefined,
 		},
 		sessions: { query: TeamCodeSessions, args: ({ model }) => (model.open ? {} : undefined) },
 		// saved views and dashboards, found by name here: the board's search reads neither
@@ -1261,7 +1300,7 @@ const SearchShown = Html.component({
 					$.model.step,
 					$.model.query,
 					recordHere($.props, $.queries.issue),
-					$.props.acts ?? null,
+					availableActs($.props.acts, $.queries),
 					lookingOf($),
 				).find((each) => each.id === id)
 				return command === undefined ? $.model : runShell(command)
@@ -1285,7 +1324,7 @@ const SearchShown = Html.component({
 						$.model.step,
 						$.model.query,
 						recordHere($.props, $.queries.issue),
-						$.props.acts ?? null,
+						availableActs($.props.acts, $.queries),
 						lookingOf($),
 					),
 					$.model.step === "commands"
@@ -1365,7 +1404,7 @@ const SearchShown = Html.component({
 			model.step,
 			model.query,
 			recordHere(h.props, h.queries.issue),
-			h.props.acts ?? null,
+			availableActs(h.props.acts, h.queries),
 			lookingOf(h),
 		)
 		// every row by its place: the field names the active one, which Enter opens
