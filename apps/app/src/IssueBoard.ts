@@ -1,3 +1,4 @@
+import { lookingOf, lookingSource } from "./Looking.ts"
 import { ownKeysOf, ownKeysQuery } from "./OwnKeysHere.ts"
 import { IssueFilter, IssueOrder } from "@kira/board/Issues"
 import type { IssueListed } from "@kira/board/Issues"
@@ -173,7 +174,7 @@ const cardOf = (
 
 export const IssueBoard = Html.component({
 	name: "IssueBoard",
-	reads: { now: nowSource },
+	reads: { now: nowSource, looking: lookingSource },
 	props: Schema.Struct({
 		filter: IssueFilter,
 		statuses: Schema.Array(Status),
@@ -270,6 +271,7 @@ export const IssueBoard = Html.component({
 		})
 	},
 	view: (h, model) => {
+		const looking = lookingOf(h)
 		const prefix = prefixShown(h.queries.me)
 		const people = peopleOf(h.queries.people)
 		const projects = projectsOf(h.queries.projects)
@@ -281,15 +283,20 @@ export const IssueBoard = Html.component({
 			model.error !== null &&
 				InlineNotice(h, { tone: "danger", text: model.error, style: styles.error }),
 			RecordBoard(h, {
+				key: looking ? "read" : "edit",
 				props: {
 					ownKeys: ownKeysOf(h),
 					label: "Board",
 					// the list's keys: the page's main board hears the moves from anywhere, and a field's
 					// letter opens the list's picker on the focused card
 					pageKeys: true,
-					fields: listFields(people, projects, botsOf(h.queries.bots, h.queries.hosted)),
-					shortcuts: ISSUE_KEYS,
-					field: "status",
+					...(looking
+						? { fixed: true }
+						: {
+								fields: listFields(people, projects, botsOf(h.queries.bots, h.queries.hosted)),
+								shortcuts: ISSUE_KEYS,
+								field: "status",
+							}),
 					columns: COLUMNS.flatMap((status) => {
 						if (!h.props.statuses.includes(status)) {
 							return []
@@ -302,11 +309,15 @@ export const IssueBoard = Html.component({
 								label: statusLabel[status],
 								...(glyph === undefined ? {} : { glyph }),
 								...(count === undefined ? {} : { count }),
-								link: {
-									label: `Automate issues that come to ${statusLabel[status]}`,
-									href: automateHref(comesTo(status, h.props.filter.project)),
-									glyph: { _tag: "Text" as const, text: "", icon: "pulse" as const },
-								},
+								...(looking
+									? {}
+									: {
+											link: {
+												label: `Automate issues that come to ${statusLabel[status]}`,
+												href: automateHref(comesTo(status, h.props.filter.project)),
+												glyph: { _tag: "Text" as const, text: "", icon: "pulse" as const },
+											},
+										}),
 								// a card dropped elsewhere leaves at once: its status changed before the read
 								cards: loadedIssues(h.queries[status])
 									.filter((issue) => issue.status === status)

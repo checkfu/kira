@@ -1,6 +1,6 @@
 import { LoadingShape, PageLoading } from "./PageLoading.ts"
 import { ownKeysOf, ownKeysQuery } from "./OwnKeysHere.ts"
-import { lookingOf, lookingSource } from "./Looking.ts"
+import { accessOf, lookingOf, lookingSource } from "./Looking.ts"
 import { keptDrawn } from "./Drawn.ts"
 import { listToolbar, NewInHeader, newInHeaderLabel } from "./ListToolbar.ts"
 import { docsNamed, issuesNamed } from "./Naming.ts"
@@ -42,7 +42,7 @@ import { IssueCalendar } from "./IssueCalendar.ts"
 import { ViewLayout } from "@kira/board/IssueLayouts"
 import type { LAYOUTS_IN_ADDRESS } from "@kira/board/IssueLayouts"
 import { OpenRows } from "./OpenRows.ts"
-import { changeOf, listFields, LIST_FIELD_KEYS, toItem, today } from "./fields.ts"
+import { changeOf, listAccess, listFields, LIST_FIELD_KEYS, toItem, today } from "./fields.ts"
 import type { Status as StatusType } from "./Issue.ts"
 import { Day, Status, issueKey } from "./Issue.ts"
 import type { Writing } from "./NewIssue.ts"
@@ -741,6 +741,11 @@ const IssuesPageShown = Html.component({
 	},
 	subscriptions: ($) => [
 		onNarrow((narrow) => IssuesPageMessage.ChangedWidth({ narrow })),
+		$.model.palette !== null &&
+			accessOf($.queries.me, $.queries.people) !== "member" &&
+			Subscription.make("close-actions", "", () =>
+				Stream.succeed(IssuesPageMessage.ClosedPalette()),
+			),
 		// C starts a new issue in the list's own dialog, which marks the row it files; not where the
 		// list only stands behind another page (an issue, Settings), whose C is the shell's
 		...($.props.over === undefined &&
@@ -1321,6 +1326,7 @@ const IssuesPageShown = Html.component({
 		if (AsyncResult.isInitial(h.queries.preferences)) {
 			return PageLoading(h, "issues", LoadingShape.List())
 		}
+		const looking = lookingOf(h)
 		const inProject = h.props.project
 		const project = AsyncResult.isSuccess(h.queries.detail)
 			? h.queries.detail.value.project
@@ -1446,6 +1452,8 @@ const IssuesPageShown = Html.component({
 					}),
 			)
 		const empty = emptyOf(h.props.list, inProject, model.chosen)
+		const words = EMPTY[empty]
+		const offered = looking && "create" in words ? { title: words.title } : words
 		return Page(
 			h,
 			{
@@ -1480,7 +1488,7 @@ const IssuesPageShown = Html.component({
 								part: "end",
 							},
 						}),
-					!lookingOf(h) &&
+					!looking &&
 						NewIssueDialog(
 							h,
 							model.draft,
@@ -1608,7 +1616,9 @@ const IssuesPageShown = Html.component({
 								}),
 							bulkRefusal(model.outcomes) !== null &&
 								InlineNotice(h, { tone: "danger", text: bulkRefusal(model.outcomes) ?? "" }),
+							// A selection and its open editors belong to one level of access.
 							RecordList(h, {
+								key: looking ? "read" : "edit",
 								props: {
 									ownKeys: ownKeysOf(h),
 									pageKeys: true,
@@ -1626,14 +1636,17 @@ const IssuesPageShown = Html.component({
 										? {}
 										: { totals: countsOf(h.queries.counts) }),
 									loading: AsyncResult.isInitial(h.queries.issues),
-									fields: listFields(
-										peopleOf(h.queries.people),
-										projectsOf(h.queries.projects),
-										botsOf(h.queries.bots, h.queries.hosted),
-										AsyncResult.isSuccess(h.queries.labels) ? h.queries.labels.value : [],
-										issues,
-										AsyncResult.isSuccess(h.queries.milestones) ? h.queries.milestones.value : [],
-										cycles,
+									fields: listAccess(
+										listFields(
+											peopleOf(h.queries.people),
+											projectsOf(h.queries.projects),
+											botsOf(h.queries.bots, h.queries.hosted),
+											AsyncResult.isSuccess(h.queries.labels) ? h.queries.labels.value : [],
+											issues,
+											AsyncResult.isSuccess(h.queries.milestones) ? h.queries.milestones.value : [],
+											cycles,
+										),
+										looking,
 									),
 									view:
 										h.props.list === "triage"
@@ -1662,9 +1675,9 @@ const IssuesPageShown = Html.component({
 										// there is no due day
 										{ key: "created", trail: true, narrowYieldsTo: "due" },
 									]),
-									...(lookingOf(h) ? { selectable: false } : { shortcuts: LIST_FIELD_KEYS }),
+									...(looking ? { selectable: false } : { shortcuts: LIST_FIELD_KEYS }),
 									actions: [
-										...(lookingOf(h) ? [] : [{ id: "actions", label: "Actions" }]),
+										...(looking ? [] : [{ id: "actions", label: "Actions" }]),
 										// their keys act on the focused row; the Actions palette offers the same
 										...ISSUE_COPIES.map(({ id, shortcut, label, keys }) => ({
 											id,
@@ -1676,7 +1689,7 @@ const IssuesPageShown = Html.component({
 									menu: rowMenu(
 										issues.filter((issue) => model.menuFor.includes(issue.id)),
 										starredIssues(h.queries.stars),
-										lookingOf(h),
+										looking,
 									),
 									barFields: false,
 									prefixAt: 1,
@@ -1686,15 +1699,15 @@ const IssuesPageShown = Html.component({
 										? {}
 										: { sums: { key: "estimate", one: "pt", other: "pts" } }),
 									// by hand, a row is dragged to where it goes: one order for everyone
-									reorderable: model.ordering === "manual" && !lookingOf(h),
-									...(lookingOf(h) ? {} : { create: "New issue" }),
+									reorderable: model.ordering === "manual" && !looking,
+									...(looking ? {} : { create: "New issue" }),
 									noun: { one: "issue", other: "issues" },
 									empty: readFailed(h.queries.issues)
 										? { title: "Couldn't load the issues", hint: NOT_LOADED, art: "statuses" }
 										: {
-												...EMPTY[empty],
+												...offered,
 												art: "statuses",
-												...("create" in EMPTY[empty]
+												...("create" in offered
 													? { createKey: keyFor(ownKeysOf(h), NEW_ISSUE_KEY.id, NEW_ISSUE_KEY.key) }
 													: {}),
 											},
@@ -1735,7 +1748,7 @@ const IssuesPageShown = Html.component({
 			h.props.list === "mine" && h.props.project === null
 				? OpenRows(h, { key: "open-rows", props: {} })
 				: null,
-			model.palette === null
+			model.palette === null || looking
 				? null
 				: ActionsPalette(
 						h,
