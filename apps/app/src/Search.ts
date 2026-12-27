@@ -805,6 +805,34 @@ const styles = stylex.create({
 	note: { margin: 0, paddingBlock: 14, paddingInline: 16, color: color.muted, fontSize: font.base },
 })
 
+const listed = <A>(read: Read<ReadonlyArray<A>>) =>
+	Option.getOrElse(stillOpen(read), (): ReadonlyArray<A> => [])
+
+const ActsAt = Schema.Union([
+	Schema.Struct({ section: Schema.Literal("Code"), open: Schema.Boolean }),
+	Schema.Struct({
+		section: Schema.Literal("Bots"),
+		bot: Schema.NullOr(Schema.String),
+		chat: Schema.NullOr(Schema.String),
+	}),
+])
+
+const availableActs = (
+	at: typeof ActsAt.Type | null | undefined,
+	queries: {
+		readonly bots: Read<ReadonlyArray<HostedBot>>
+		readonly shared: Read<ReadonlyArray<HostedBot>>
+		readonly chats: Read<ReadonlyArray<BotChat>>
+	},
+): ActsHere | null => {
+	if (at === undefined || at === null || at.section === "Code") return at ?? null
+	const chat = listed(queries.chats).some(({ id }) => id === at.chat)
+	const bot =
+		listed(queries.bots).some(({ id }) => id === at.bot) ||
+		listed(queries.shared).some(({ id }) => id === at.bot)
+	return { section: "Bots", open: chat ? "chat" : bot ? "bot" : null }
+}
+
 /** What is found by name, as far as it is read; none while a list is on its way or could not be read. */
 const namedOf = (queries: {
 	readonly tables: Read<Named["tables"]>
@@ -819,8 +847,6 @@ const namedOf = (queries: {
 	readonly shared: Read<ReadonlyArray<HostedBot>>
 	readonly chats: Read<ReadonlyArray<BotChat>>
 }): Named => {
-	const listed = <A>(read: Read<ReadonlyArray<A>>) =>
-		Option.getOrElse(stillOpen(read), (): ReadonlyArray<A> => [])
 	const open =
 		Option.getOrUndefined(stillOpen(queries.pulls))?.pulls ?? ([] as ReadonlyArray<SessionPull>)
 	const chats = listed(queries.chats)
@@ -1038,11 +1064,7 @@ const SearchShown = Html.component({
 		/** the record the page is of, where it is no issue */
 		record: Schema.optionalKey(Schema.NullOr(OnRecord)),
 		/** the section with acts of its own that is open, and whether one of its sessions or bots is */
-		acts: Schema.optionalKey(
-			Schema.NullOr(
-				Schema.Struct({ section: Schema.Literals(["Code", "Bots"]), open: Schema.Boolean }),
-			),
-		),
+		acts: Schema.optionalKey(Schema.NullOr(ActsAt)),
 	}),
 	message: SearchMessage,
 	queries: {
@@ -1261,7 +1283,7 @@ const SearchShown = Html.component({
 					$.model.step,
 					$.model.query,
 					recordHere($.props, $.queries.issue),
-					$.props.acts ?? null,
+					availableActs($.props.acts, $.queries),
 					lookingOf($),
 				).find((each) => each.id === id)
 				return command === undefined ? $.model : runShell(command)
@@ -1285,7 +1307,7 @@ const SearchShown = Html.component({
 						$.model.step,
 						$.model.query,
 						recordHere($.props, $.queries.issue),
-						$.props.acts ?? null,
+						availableActs($.props.acts, $.queries),
 						lookingOf($),
 					),
 					$.model.step === "commands"
@@ -1365,7 +1387,7 @@ const SearchShown = Html.component({
 			model.step,
 			model.query,
 			recordHere(h.props, h.queries.issue),
-			h.props.acts ?? null,
+			availableActs(h.props.acts, h.queries),
 			lookingOf(h),
 		)
 		// every row by its place: the field names the active one, which Enter opens

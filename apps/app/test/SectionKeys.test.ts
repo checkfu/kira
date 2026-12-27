@@ -63,13 +63,7 @@ const pageAt = (at: At) =>
 							Search(h, {
 								key: "search",
 								props: {
-									acts: {
-										section: at.section,
-										open:
-											at.section === "Code"
-												? at.session !== null
-												: at.chat !== null || at.bot !== null,
-									},
+									acts: at.section === "Code" ? { section: "Code", open: at.session !== null } : at,
 								},
 							}),
 							at.section === "Code"
@@ -251,6 +245,30 @@ const botsAt = (chat: string | null) => {
 }
 
 describe("Bots' keys", () => {
+	it.each([
+		{ bot: `agent_${"9".repeat(32)}`, chat: null },
+		{ bot: null, chat: `chat_${"9".repeat(32)}` },
+	])("offers no conversation commands on an unavailable link %o", async (missing) => {
+		const { at, layer } = botsAt(null)
+		await Effect.gen(function* () {
+			const { page } = yield* opened({ ...at, ...missing })
+			yield* page.press("k", { meta: true })
+			yield* page.expect(option("Next bot that needs you")).toExist()
+			yield* page.expect(option("Write to the bot")).toBeAbsent()
+			yield* page.expect(option("Stop the bot")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("stops the open conversation from Search", async () => {
+		const { at, layer, sent } = botsAt(MAXS)
+		await Effect.gen(function* () {
+			const { page } = yield* opened(at)
+			yield* page.press("k", { meta: true })
+			yield* page.click(option("Stop the bot"))
+			assert.deepStrictEqual(sent, [MAXS])
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it.each(["M", "Search"])(
 		"opens the bot’s existing conversation to write from %s",
 		async (from) => {
@@ -261,6 +279,7 @@ describe("Bots' keys", () => {
 					yield* page.press("m")
 				} else {
 					yield* page.press("k", { meta: true })
+					yield* page.expect(option("Stop the bot")).toBeAbsent()
 					yield* page.click(option("Write to the bot"))
 				}
 				assert.strictEqual(url(), `/bots/chats/${OWLS}`)

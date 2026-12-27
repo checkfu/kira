@@ -274,7 +274,7 @@ const actsHere = (route: typeof AppRoute.Type) => {
 			return { section: "Code", open: sessionOpen(route) !== null } as const
 		case "bots": {
 			const { bot, chat } = botOpen(route)
-			return { section: "Bots", open: bot !== null || chat !== null } as const
+			return { section: "Bots", bot, chat } as const
 		}
 		default:
 			return null
