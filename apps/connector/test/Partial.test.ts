@@ -95,6 +95,14 @@ const everywhere = (cwd: string) => {
 	put(cwd, ".env", "KEY=mine\n")
 }
 
+const stagedOutside = (cwd: string) => {
+	put(cwd, "docs/a.txt", "staged a\n")
+	put(cwd, "docs/b.txt", "staged b\n")
+	sh(cwd, "add", "--sparse", "docs/a.txt", "docs/b.txt")
+	put(cwd, "docs/a.txt", WHOLE["docs/a.txt"])
+	rmSync(join(cwd, "docs/b.txt"))
+}
+
 describe("a session given some folders of its repository", () => {
 	it.effect("has those and the files above them, and leaves its person's folder whole", () =>
 		Effect.gen(function* () {
@@ -195,6 +203,29 @@ describe("a session given some folders of its repository", () => {
 		}),
 	)
 
+	it.effect("restores files staged outside the folders then reverted or deleted", () =>
+		Effect.gen(function* () {
+			const { places, cwd } = yield* started()
+			stagedOutside(cwd)
+			yield* places.settle("code_a")
+			const files = filesIn(cwd)
+			const index = sh(cwd, "write-tree")
+			const status = sh(cwd, "status", "--porcelain")
+			assert.strictEqual(status, "MM docs/a.txt\nMD docs/b.txt")
+			assert.deepInclude(yield* places.putAway("code_a"), { _tag: "Cleared", saved: true })
+			assert.deepInclude(yield* places.restore("code_a"), { _tag: "Back", whole: true })
+			assert.deepStrictEqual(filesIn(cwd), files)
+			assert.strictEqual(sh(cwd, "write-tree"), index)
+			assert.strictEqual(sh(cwd, "status", "--porcelain"), status)
+			assert.strictEqual(sh(cwd, "ls-files", "-t", "apps/api/a.txt"), "S apps/api/a.txt")
+			const work = yield* places.work("code_a")
+			assert.deepStrictEqual(
+				work?.files.map(({ path, kind }) => [path, kind]),
+				[["docs/b.txt", "removed"]],
+			)
+		}),
+	)
+
 	it.effect("stays where it is with a part its person chose by patterns", () =>
 		Effect.gen(function* () {
 			const { cwd, places } = yield* started()
@@ -210,7 +241,14 @@ describe("a session given some folders of its repository", () => {
 		"comes back whole after this program was cut off at any step of making it again",
 		() =>
 			Effect.gen(function* () {
-				for (const step of ["worktree add", "sparse-checkout set", "checkout -q", "read-tree -m"]) {
+				for (const step of [
+					"worktree add",
+					"sparse-checkout set",
+					"checkout -q",
+					"read-tree -m",
+					"checkout-index",
+					"reset -q",
+				]) {
 					let cut = false
 					// dies right after this step
 					const dying: Git = (cwd, args, env) =>
@@ -219,6 +257,9 @@ describe("a session given some folders of its repository", () => {
 						)
 					const { places, cwd } = yield* started(dying)
 					everywhere(cwd)
+					stagedOutside(cwd)
+					const index = sh(cwd, "write-tree")
+					const status = sh(cwd, "status", "--porcelain")
 					yield* places.settle("code_a")
 					const files = filesIn(cwd)
 					yield* places.putAway("code_a")
@@ -226,6 +267,8 @@ describe("a session given some folders of its repository", () => {
 					assert.strictEqual((yield* Effect.exit(places.restore("code_a")))._tag, "Failure", step)
 					assert.deepInclude(yield* makePlaces(here).restore("code_a"), { whole: true }, step)
 					assert.deepStrictEqual(filesIn(cwd), files, step)
+					assert.strictEqual(sh(cwd, "write-tree"), index, step)
+					assert.strictEqual(sh(cwd, "status", "--porcelain"), status, step)
 				}
 			}),
 		240_000,
