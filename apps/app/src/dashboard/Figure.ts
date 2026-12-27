@@ -160,7 +160,7 @@ export const figuresOf = (read: NamesRead) => {
 				type: question.shape === "line" ? "line" : "bar",
 				label: title,
 				series: chart.series,
-				x: { kind: question.bucket === "day" ? "time" : "category" },
+				x: question.bucket === "day" ? { kind: "time", unit: "day" } : { kind: "category" },
 				...format,
 				horizontal: question.shape === "bar" && question.bucket === undefined,
 				height: 220,
