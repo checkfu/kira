@@ -246,11 +246,14 @@ export const standingOf = (shown: Shown): Standing => {
 		const isSilent = said === null || (said === undefined && machine !== null)
 		return isSilent && !archived ? "failed" : "ended"
 	}
-	if (unread !== undefined) {
-		return unread === "held" ? "held" : "going"
+	if (unread === "held") {
+		return "held"
 	}
 	if (state === "waiting") {
 		return "asks"
+	}
+	if (unread !== undefined) {
+		return "going"
 	}
 	return state === "idle" || turn === "ready" ? "rests" : "going"
 }

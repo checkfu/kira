@@ -140,18 +140,22 @@ describe("coding sessions from a script", () => {
 		assert.deepStrictEqual([code, out], [0, ["Earlier.", "Looking", ". Done."]])
 	}, 30_000)
 
-	it("stops following one that asks its person, or ended with nothing said", async () => {
+	it("stops following when its person must answer or send a message, or it ended silently", async () => {
 		for (const [how, words] of [
-			[{ state: "waiting" }, "waits for you"],
+			[{ state: "waiting" }, "waits for you to answer"],
+			[{ state: "waiting", unread: "waits" }, "waits for you to answer"],
+			[{ state: "waiting", unread: "held" }, "waits for you to send"],
 			[{ state: "ended" }, "ended before"],
 		] as const) {
-			const { door } = await doorSaying(() => stands(how))
+			const looks = [stands(how)]
+			const { asked, door } = await doorSaying(() => looks.shift() ?? stands({ state: "ended" }))
 			const { code, errors, out } = await run(
 				["session", "show", "code_1", "--follow"],
 				[],
 				withKey(door),
 			)
 			assert.strictEqual(code, 1)
+			assert.lengthOf(asked, 1)
 			assert.include(errors + out.join(""), words)
 			assert.include(errors + out.join(""), URL_OF)
 		}
