@@ -37,7 +37,7 @@ const styles = stylex.create({
 	mention: {
 		paddingInline: 3,
 		borderRadius: 4,
-		color: color.accent,
+		color: color.fg,
 		backgroundColor: `color-mix(in srgb, ${color.accent} 12%, transparent)`,
 		fontWeight: 500,
 	},
