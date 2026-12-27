@@ -1,6 +1,6 @@
 import { hasRole, LOOKS_ONLY } from "@kira/board/People"
 import { Option, Schema } from "effect"
-import type { AsyncResult } from "effect/reactivity"
+import { AsyncResult } from "effect/reactivity"
 import { Component, UiSchema } from "effect/ui"
 import type { View } from "effect/ui"
 import { Html } from "effect/ui/html"
@@ -40,7 +40,7 @@ export interface Looks {
 	readonly reads: { readonly looking?: boolean | undefined }
 }
 
-/** Whether the reader may only look; no before their role is read, or outside a provider. */
+/** Whether the reader may only look; no outside a provider. */
 export const lookingOf = (from: Looks): boolean => from.reads.looking === true
 
 /** Why a composer takes nothing from a viewer, in its one line: the shell's says the rest. Null for anyone else. */
@@ -90,7 +90,10 @@ const LookingRole = Html.component({
 }).make({
 	init: () => ({}),
 	update: ($) => $.model,
-	parts: (h) => looksOnly(h.queries.me, h.queries.people),
+	parts: (h) =>
+		AsyncResult.isInitial(h.queries.me) || AsyncResult.isInitial(h.queries.people)
+			? null
+			: looksOnly(h.queries.me, h.queries.people),
 })
 
 /** Reads the reader's role, and shares with everything inside it whether they may only look. */
@@ -102,7 +105,9 @@ export const LookingProvider = <M, R>(
 		key: options.key,
 		props: {},
 		view: (looking) =>
-			LookingOwner(h, { key: "looking", props: { looking }, view: () => options.view() }),
+			looking === null
+				? h.div.attrs({ role: "status" }).children("Loading workspace…")
+				: LookingOwner(h, { key: "looking", props: { looking }, view: () => options.view() }),
 	})
 
 /** The line a viewer reads above every page; nothing for anyone else. */
