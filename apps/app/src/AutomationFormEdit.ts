@@ -27,7 +27,7 @@ import {
 	withoutStep,
 } from "./AutomationFormPaths.ts"
 import { QueueEdit, editedQueue } from "./AutomationQueueForm.ts"
-import { pickTable } from "./AutomationRowPick.ts"
+import { pickTable, tablePicked } from "./AutomationRowPick.ts"
 import { actionGives, outputFields } from "./AutomationSample.ts"
 import { AT_ONCE, FAILED } from "./AutomationTree.ts"
 import { WaitUnit, waitSeconds } from "./AutomationWait.ts"
@@ -397,15 +397,22 @@ const inGroup = (
 const replaced = <A>(list: ReadonlyArray<A>, index: number, change: (each: A) => A) =>
 	list.map((each, at) => (at === index ? change(each) : each))
 
-const setStep = (step: FormStep, field: (typeof STEP_FIELDS)[number], value: string): FormStep => {
+const setStep = (
+	step: FormStep,
+	field: (typeof STEP_FIELDS)[number],
+	value: string,
+	trigger: FormTrigger,
+): FormStep => {
 	switch (field) {
-		// another command keeps the fields it shares with the one before
-		case "command":
+		case "command": {
+			const table =
+				trigger.kind === "event" || trigger.kind === "date" ? tablePicked(trigger) : null
 			return {
 				...step,
 				command: value,
-				input: inputForCommand(step.input, value),
+				input: inputForCommand(step.input, value, table ?? ""),
 			}
+		}
 		case "kind": {
 			const kind = oneOf(FORM_KINDS, value)
 			return kind === undefined ? step : { ...step, kind }
@@ -778,9 +785,8 @@ const applied = (form: Form, edit: FormEdit): Form => {
 			const step =
 				edit.kind === "act" && action !== undefined
 					? {
-							...made,
+							...setStep(made, "command", action.command, form.trigger),
 							id: idFrom(action.name, allSteps(form), "act"),
-							command: action.command,
 						}
 					: made
 			const at =
@@ -809,7 +815,9 @@ const applied = (form: Form, edit: FormEdit): Form => {
 		}
 		case "SetStep": {
 			const list = stepsIn(form, edit.within)
-			const steps = replaced(list, edit.index, (step) => setStep(step, edit.field, edit.value))
+			const steps = replaced(list, edit.index, (step) =>
+				setStep(step, edit.field, edit.value, form.trigger),
+			)
 			const was = list[edit.index]
 			const now = steps[edit.index]
 			const changed = withSteps(form, edit.within, steps)
