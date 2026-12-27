@@ -50,6 +50,27 @@ interface Sides {
 	readonly bottom: number
 }
 
+/** Client coordinates stay unrounded for comparison with each layer's bounding rectangle. */
+export const sweepBounds = (
+	start: { readonly x: number; readonly y: number },
+	end: Pick<PointerEvent, "clientX" | "clientY">,
+): Sides => ({
+	left: Math.min(start.x, end.clientX),
+	top: Math.min(start.y, end.clientY),
+	right: Math.max(start.x, end.clientX),
+	bottom: Math.max(start.y, end.clientY),
+})
+
+export const marqueeBox = (
+	{ left, top, right, bottom }: Sides,
+	stage: Pick<Sides, "left" | "top">,
+) => ({
+	x: Math.round(left - stage.left),
+	y: Math.round(top - stage.top),
+	width: Math.round(right - left),
+	height: Math.round(bottom - top),
+})
+
 /** Whether a box holds all of what is drawn there. */
 export const encloses = (box: Sides, drawn: Sides): boolean =>
 	box.left <= drawn.left &&

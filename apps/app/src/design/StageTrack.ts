@@ -15,7 +15,7 @@ import {
 	spotOf,
 } from "./Flow.ts"
 import type { Slot } from "./Flow.ts"
-import { encloses, holdsLayers, sweepable, sweepHome } from "./Sweep.ts"
+import { encloses, holdsLayers, marqueeBox, sweepable, sweepBounds, sweepHome } from "./Sweep.ts"
 import type { SweepHome } from "./Sweep.ts"
 import { computedOf } from "./Computed.ts"
 import { heldKeys } from "./HeldKeys.ts"
@@ -678,30 +678,6 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 					/** what was pressed, picked if the pointer is let go in place; none when it already is */
 					tap?: { readonly layer: string | null }
 				} | null = null
-				const swept = (
-					event: PointerEvent,
-					held: { readonly x: number; readonly y: number; readonly home: SweepHome },
-				) => {
-					const stage = node.getBoundingClientRect()
-					const left = Math.min(held.x, event.clientX)
-					const top = Math.min(held.y, event.clientY)
-					const right = Math.max(held.x, event.clientX)
-					const bottom = Math.max(held.y, event.clientY)
-					const layers = sweepable(node, held.home).flatMap((each) =>
-						encloses({ left, top, right, bottom }, each.getBoundingClientRect())
-							? (each.getAttribute("data-layer") ?? [])
-							: [],
-					)
-					return {
-						box: {
-							x: Math.round(left - stage.left),
-							y: Math.round(top - stage.top),
-							width: Math.round(right - left),
-							height: Math.round(bottom - top),
-						},
-						layers,
-					}
-				}
 				const aim = (event: PointerEvent, carried: string) => {
 					const hit = document
 						.elementFromPoint(event.clientX, event.clientY)
@@ -776,7 +752,8 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 							return
 						}
 						sweep.far = true
-						offer(StageMessage.Marquee({ box: swept(event, sweep).box }))
+						const box = marqueeBox(sweepBounds(sweep, event), node.getBoundingClientRect())
+						offer(StageMessage.Marquee({ box }))
 						// a shape dragged out in a frame that lays its layers out: where it will go
 						if (node.hasAttribute("data-armed")) {
 							const frame =
@@ -869,7 +846,7 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 						offer(
 							StageMessage.Drew({
 								box: sweeping.far
-									? swept(event, sweeping).box
+									? marqueeBox(sweepBounds(sweeping, event), stage)
 									: {
 											x: Math.round(sweeping.x - stage.left),
 											y: Math.round(sweeping.y - stage.top),
@@ -894,12 +871,13 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 					}
 					if (sweeping?.far === true) {
 						offer(StageMessage.Marquee({ box: null }))
-						offer(
-							StageMessage.Marqueed({
-								layers: [...swept(event, sweeping).layers],
-								adds: event.shiftKey,
-							}),
+						const bounds = sweepBounds(sweeping, event)
+						const layers = sweepable(node, sweeping.home).flatMap((each) =>
+							encloses(bounds, each.getBoundingClientRect())
+								? (each.getAttribute("data-layer") ?? [])
+								: [],
 						)
+						offer(StageMessage.Marqueed({ layers, adds: event.shiftKey }))
 						return
 					}
 					if (sweeping?.tap !== undefined) {
