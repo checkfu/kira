@@ -4,6 +4,7 @@ import { person } from "@kira/board/Values"
 import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
+import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { eventPicked } from "../src/AutomationEventPick.ts"
 import { definitionOf, edited, formOf, startedFields } from "../src/AutomationForm.ts"
@@ -13,7 +14,7 @@ import { pickTable } from "../src/AutomationRowPick.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
-import { inStep } from "./stepPanel.ts"
+import { inStep, pickStep } from "./stepPanel.ts"
 import { BEA, StageMessage, world } from "./world.ts"
 import { chooseIn, startsOnEventId } from "./automationStarts.ts"
 
@@ -124,6 +125,22 @@ describe("a table and its column as what starts an automation", () => {
 		)
 	})
 
+	it("keeps the destination independent of later changes to the trigger", () => {
+		const read = formOf(definition(WON))
+		const form = "form" in read ? read.form : assert.fail(read.why)
+		const set = edited(form, { _tag: "AddStep", kind: "act", command: "RowSet" })
+		const add = edited(set, { _tag: "SetStep", index: 1, field: "command", value: "RowAdd" })
+		const changed = edited(add, { _tag: "SetTrigger", field: "table", value: "t2" })
+		const written = definitionOf(changed)
+		const saved = "definition" in written ? written.definition : assert.fail(written.why)
+		assert.deepStrictEqual(saved.steps["set_cells"], {
+			kind: "act",
+			command: "RowAdd",
+			input: { table: "t1", rows: [{}] },
+			next: null,
+		})
+	})
+
 	it("is kept by a start at a row's date, in its picker there too", () => {
 		const dated: Trigger = {
 			kind: "date",
@@ -139,15 +156,51 @@ describe("a table and its column as what starts an automation", () => {
 		assert.deepStrictEqual("definition" in again ? again.definition.trigger : again, dated)
 	})
 
-	it("is picked in the builder and saved as its trigger", async () => {
-		const { board, layer } = world((made) => {
+	const withLeads = () =>
+		world((made) => {
 			const bea = person(BEA, 2)
 			made.bots.connect(BOT, "Claude", bea)
 			made.tables.create({ id: "t1", title: "Leads" }, bea, "t1")
 			const { retired: _, ...stage } = STAGE
 			made.tables.addField("t1", stage, bea, "f1")
+			made.tables.addField("t1", { id: "f_company", name: "Company", kind: "text" }, bea, "f2")
 			made.automations.create({ id: "a1", title: "Won" }, person(BEA, 3), "a1")
 		})
+
+	it("saves the table already selected for Add a row along with the cells typed", async () => {
+		const { board, layer } = withLeads()
+		board.automations.saveDraft("a1", 0, definition(WON), person(BEA, 4), "draft")
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheAutomation, {})
+			yield* page.click(HtmlLocator.role("button", { name: "More" }))
+			yield* page.click(HtmlLocator.role("menuitem", { name: "Edit as a new draft" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Add a step at the end" }))
+			yield* pickStep(page, "Tables", "Add a row")
+			yield* inStep(
+				page,
+				"Add a row",
+				Effect.gen(function* () {
+					const leads = HtmlLocator.role("option", { name: "Leads" })
+					yield* page
+						.expect(Locator.inside(HtmlLocator.label("Table"), leads))
+						.toHaveAttribute("selected", "")
+					yield* page.type(HtmlLocator.label("Company"), "Acme")
+				}),
+			)
+			yield* page.click(HtmlLocator.role("button", { name: "Save draft" }))
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		const saved = board.automations.version("a1", 2)
+		assert.deepStrictEqual(saved?.problems, [])
+		assert.deepStrictEqual(saved?.definition.steps["add_a_row"], {
+			kind: "act",
+			command: "RowAdd",
+			input: { table: "t1", rows: [{ f_company: "Acme" }] },
+			next: null,
+		})
+	})
+
+	it("is picked in the builder and saved as its trigger", async () => {
+		const { board, layer } = withLeads()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheAutomation, {})
 			yield* page.click(HtmlLocator.role("button", { name: "Write a draft" }))

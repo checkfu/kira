@@ -1520,6 +1520,7 @@ const actFields = <M>(
 		const { table: tables = [], columns } = options_.names
 		const table = rowTable(
 			step.input,
+			part,
 			options_.form.places?.[step.id],
 			columns,
 			tablePicked(options_.form.trigger) ?? undefined,
