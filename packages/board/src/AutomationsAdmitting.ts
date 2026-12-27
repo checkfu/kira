@@ -1,6 +1,7 @@
 import { nextWaited, waitedBetween } from "./ApprovalsWaiting.ts"
 import { DATES_EVERY, DATES_FROM, comeBetween, dateKey, nextCome } from "./AutomationDates.ts"
 import { Definition, conditionsOf, holdsAll } from "./AutomationDefinition.ts"
+import type { Trigger } from "./AutomationDefinition.ts"
 import { EVENT_RECORDS, heardOn, isOn } from "./AutomationEvents.ts"
 import { couldHold, watchesInside } from "./AutomationHere.ts"
 import type { AutomationsOnRecord, RunOn } from "./AutomationHere.ts"
@@ -49,6 +50,22 @@ export const automationsAdmitting = (core: AutomationsCore) => {
 		records,
 		whose,
 	} = core
+	/** A queue is asked again at most once a minute, however many matching changes it hears. */
+	const askQueues = (
+		at: number,
+		listens: (queue: Extract<Trigger, { readonly kind: "queue" }>) => boolean,
+	) => {
+		for (const { id, due, queue } of queues()) {
+			if (due === null && listens(queue)) {
+				sql.run(
+					"UPDATE automations SET queue_due = MAX(?, COALESCE(queue_asked, 0) + ?) WHERE id = ?",
+					at,
+					QUEUE_EVERY,
+					id,
+				)
+			}
+		}
+	}
 	return {
 		admit,
 
@@ -191,23 +208,24 @@ export const automationsAdmitting = (core: AutomationsCore) => {
 			if (line.actor.by === AUTOMATIONS) {
 				return []
 			}
+			// Removing or restoring either changes the issues' membership without editing the issues.
+			if (line.field === "archived" && (line.type === "cycle" || line.type === "milestone")) {
+				askQueues(
+					line.actor.at,
+					(queue) =>
+						queue.view === "lake_issues" &&
+						queue.on.includes("issue") &&
+						queue.filters.some(({ column }) => column === line.type),
+				)
+				return []
+			}
 			// what is said in a direct conversation is its members' alone: no automation hears it,
 			// nor is asked to look again because of it. No event is on a coding session yet, but a
 			// queue of them is asked again as they change.
 			if (line.type !== "code_session" && !heardOf(line.type, line.record)) {
 				return []
 			}
-			// a queue naming this type is asked again, at most once a minute
-			for (const each of queues()) {
-				if (each.due === null && each.queue.on.some((type) => type === line.type)) {
-					sql.run(
-						"UPDATE automations SET queue_due = MAX(?, COALESCE(queue_asked, 0) + ?) WHERE id = ?",
-						line.actor.at,
-						QUEUE_EVERY,
-						each.id,
-					)
-				}
-			}
+			askQueues(line.actor.at, (queue) => queue.on.some((type) => type === line.type))
 			if (heardAs === undefined) {
 				return []
 			}

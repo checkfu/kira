@@ -2267,6 +2267,68 @@ describe("a queue", () => {
 		)
 	})
 
+	for (const column of ["cycle", "milestone"] as const) {
+		it.each(["removed", "restored"])(`rechecks issues when their ${column} is %s`, (change) => {
+			const made = board()
+			made.projects.create({ id: "p1", title: "Launch" }, ada(4), "p1")
+			made.milestones.create({ id: "m1", project: "p1", name: "Alpha" }, ada(5), "m1")
+			made.cycles.create(
+				{ id: "c1", name: "One", start: 20_270_104, end: 20_270_117 },
+				ada(6),
+				"c1",
+			)
+			made.issues.file(
+				{ id: "i1", title: "Ship", project: "p1", milestone: "m1", cycle: "c1" },
+				ada(7),
+				"i1",
+			)
+			const id = column === "cycle" ? "c1" : "m1"
+			const remove = (at: number) => {
+				const target = column === "cycle" ? made.cycles : made.milestones
+				target.edit(id, "archived", false, true, ada(at), "remove")
+				return made.lastLine()
+			}
+			const removed = change === "restored" ? remove(8) : undefined
+			const saved = made.automations.saveDraft(
+				"a1",
+				0,
+				{
+					...morning,
+					trigger: {
+						kind: "queue",
+						view: "lake_issues",
+						filters: [{ column, op: "eq", value: change === "restored" ? id : null }],
+						on: ["issue"],
+					},
+				},
+				ada(9),
+				"d1",
+			)
+			made.automations.turnOn("a1", 1, saved.digest, {}, ada(10), "on")
+			assert.isEmpty(made.automations.tendQueues(1000))
+			if (column === "cycle") {
+				made.milestones.edit("m1", "archived", false, true, ada(2000), "other")
+			} else {
+				made.cycles.edit("c1", "archived", false, true, ada(2000), "other")
+			}
+			assert.isNull(made.automations.nextQueue())
+			if (removed === undefined) {
+				remove(3000)
+			} else {
+				made.undo(removed, ada(3000), "restore")
+			}
+			assert.strictEqual(made.automations.queueMatching("a1", 1, 3000), 1)
+			assert.strictEqual(made.automations.nextQueue(), 61_000)
+			assert.isEmpty(made.automations.tendQueues(60_999))
+			made.automations.tendQueues(61_000)
+			assert.deepStrictEqual(
+				made.automations.runs("a1").map((run) => run.triggerKey),
+				["queue:i1"],
+			)
+			assert.isNull(made.automations.nextQueue())
+		})
+	}
+
 	it("counts and starts only issues due in the last day in UTC", () => {
 		const made = board()
 		const midnight = Date.UTC(2026, 0, 15)
