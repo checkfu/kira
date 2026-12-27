@@ -1,3 +1,4 @@
+import { NoteLine } from "@kira/board/BotNotes"
 import { WatchKind } from "@kira/board/BotWatches"
 import {
 	ABOUT_RUNS_AS,
@@ -140,19 +141,11 @@ const Whoami = Tool.make("whoami", {
 		notes: Schema.NullOr(
 			Schema.Struct({
 				all: Schema.Int,
-				latest: Schema.Array(
-					Schema.Struct({
-						path: Schema.String,
-						first: Schema.String,
-						size: Schema.Int,
-						at: Schema.Int,
-						by: Schema.String,
-					}),
-				),
+				latest: Schema.Array(NoteLine),
 			}),
 		).annotate({
 			description:
-				"This agent's notes, newest first (the latest 100 of all): path, first line and size. Recall reads one whole. Private to this agent and its person; null in a teammate's chat of a shared bot, which has none.",
+				"This agent's 100 newest notes show the path, first line, size and last day in UTC (until, null for permanent notes). Recall reads one whole. Only the agent and its person see these notes. In a teammate's chat with a shared bot this is null.",
 		}),
 		shared: Schema.Struct({
 			rules: Schema.NullOr(
