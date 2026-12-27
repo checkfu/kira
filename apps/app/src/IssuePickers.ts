@@ -221,7 +221,7 @@ export const labelSettled = (picker: PickerState, making: NewLabel, kept: boolea
 })
 
 /** An issue a picker offers: its id, and its key and title as shown. */
-export interface IssueChoice {
+interface IssueChoice {
 	readonly id: string
 	readonly label: string
 }
