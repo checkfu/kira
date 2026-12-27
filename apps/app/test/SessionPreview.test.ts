@@ -282,12 +282,12 @@ describe("pointing at an element of the app", () => {
 			yield* play.expect(frame).toHaveAttribute("src", "http://localhost:50001/")
 			yield* says({ _tag: "Picked", picked: SAVE })
 			yield* play.expect(frame).toHaveAttribute("src", "http://localhost:39400/")
-			yield* play
-				.expect(Locator.text("In the message box: button “Save”", { exact: false }))
-				.toExist()
+			yield* play.expect(Locator.text("Last pick · button “Save”", { exact: false })).toExist()
 			assert.deepStrictEqual(asked, [39_400])
 			assert.deepStrictEqual(given, [pickedWords(SAVE, 39_400)])
-		}).pipe(Effect.scoped, Effect.provide([layerOf([39_400]), picks]), Effect.runPromise)
+			yield* play.click(HtmlLocator.role("radio", { name: "39401" }))
+			yield* play.expect(Locator.text("button “Save”", { exact: false })).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide([layerOf([39_400, 39_401]), picks]), Effect.runPromise)
 	})
 
 	it("frames it through kira where it is shown so, still at the app's own address", async () => {
