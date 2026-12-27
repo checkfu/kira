@@ -890,7 +890,7 @@ export const handlers = (
 				}),
 			),
 		IssueCounts: ({ filter }) => acting(() => board.issues.counts(filter)),
-		IssueDelegation: ({ id }) => acting(() => board.delegations.stateOf(id)),
+		IssueDelegation: ({ id }) => acting((actor) => board.delegations.stateOf(id, actor.at)),
 		IssueGet: ({ number }) =>
 			acting(() => {
 				const issue = found(board.issues.byNumber(number))

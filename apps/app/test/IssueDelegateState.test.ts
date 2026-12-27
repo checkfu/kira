@@ -52,6 +52,18 @@ describe("an issue given to a bot", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("shows that a refused start has stopped and keeps the link to the run", async () => {
+		const { layer } = setUp((made) => {
+			const [chat = ""] = made.delegations.wake(11)
+			made.hosted.failChat(chat, "Refused", 12)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, {})
+			yield* page.expect(Locator.text("Max did not start")).toExist()
+			yield* page.expect(HtmlLocator.role("link", { name: "Open the run" })).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("says nothing when no bot works on it in a chat", async () => {
 		const { layer } = world((made) => {
 			made.issues.file({ id: "i1", title: "Alone", status: "todo" }, person(BEA, 2), "i1")
@@ -65,7 +77,7 @@ describe("an issue given to a bot", () => {
 	it("is worded for each state", () => {
 		const base = { bot: "Max", chat: null, said: null } as const
 		assert.strictEqual(delegationWords({ ...base, state: "paused" }), "Paused: Max will not start")
-		assert.strictEqual(delegationWords({ ...base, state: "queued" }), "Max will start shortly")
+		assert.strictEqual(delegationWords({ ...base, state: "queued" }), "Max is queued")
 		assert.strictEqual(
 			delegationWords({ ...base, state: "waiting" }),
 			"Waiting for you: Max needs an answer",
