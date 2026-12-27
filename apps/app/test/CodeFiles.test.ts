@@ -1,7 +1,7 @@
 import { CodeHostFailed } from "@kira/wire/CodeApi"
 import { OLDER_HOST } from "@kira/board/MachineWords"
 import type { FileRead, FileSaved, FilesFound, FolderRead } from "@kira/board/MachineWords"
-import { Effect, Layer, Schema } from "effect"
+import { Deferred, Effect, Layer, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
@@ -321,7 +321,10 @@ describe("a file changed by its person", () => {
 	const button = (name: string) => HtmlLocator.role("button", { name })
 
 	/** The panel with one file, and what each save of it answers. */
-	const saving = (read: FileRead, answers: ReadonlyArray<FileSaved | string>) => {
+	const saving = (
+		read: FileRead,
+		answers: ReadonlyArray<FileSaved | string | Effect.Effect<FileSaved>>,
+	) => {
 		const sent: Array<readonly [string, string]> = []
 		const files = host({ "/": folder([{ name: "a.txt" }]) }, { "/a.txt": read })
 		const layer = Layer.merge(
@@ -330,6 +333,9 @@ describe("a file changed by its person", () => {
 				Effect.suspend(() => {
 					sent.push([was, text])
 					const answer = answers[sent.length - 1]
+					if (Effect.isEffect(answer)) {
+						return answer
+					}
 					return answer === undefined || typeof answer === "string"
 						? Effect.fail(answer ?? "asked too often")
 						: Effect.succeed(answer)
@@ -438,6 +444,56 @@ describe("a file changed by its person", () => {
 			[THREE, "four"],
 			[THREE, "four"],
 		])
+	})
+
+	it("retries only the submitted text and leaves later typing for the next Save", async () => {
+		const held = Deferred.makeUnsafe<FileSaved>()
+		const { sent, layer } = saving(textOf("one\r\n", ONE), [
+			"Couldn't reach the server.",
+			Deferred.await(held),
+			{ _tag: "Saved", version: THREE },
+			{ _tag: "Saved", version: ONE },
+		])
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Changing, {})
+			yield* page.click(entry("a.txt"))
+			yield* page.click(button("Edit"))
+			yield* page.type(box, "two")
+			yield* page.click(button("Save"))
+			yield* page.type(box, "three\n")
+			yield* page.click(button("Save"))
+			yield* page.type(box, "unfinished\n")
+			yield* Deferred.succeed(held, { _tag: "Changed", read: textOf("two", TWO) })
+			yield* TestHost.settle
+			assert.deepStrictEqual(sent, [
+				[ONE, "two"],
+				[ONE, "three\r\n"],
+				[TWO, "three\r\n"],
+			])
+			yield* page.expect(box).toHaveValue("unfinished\n")
+			yield* page.expect(button("Discard")).toExist()
+			yield* page.click(button("Save"))
+			assert.deepStrictEqual(sent[3], [THREE, "unfinished\r\n"])
+			yield* page.expect(button("Close")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("asks before retrying over a file with different line endings from the lost save", async () => {
+		const { sent, layer } = saving(textOf("one\r\n", ONE), [
+			"Couldn't reach the server.",
+			{ _tag: "Changed", read: textOf("two\n", TWO) },
+		])
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Changing, {})
+			yield* page.click(entry("a.txt"))
+			yield* page.click(button("Edit"))
+			yield* page.type(box, "two\n")
+			yield* page.click(button("Save"))
+			yield* page.type(box, "three\n")
+			yield* page.click(button("Save"))
+			assert.strictEqual(sent.length, 2)
+			yield* page.expect(HtmlLocator.role("group", { name: "Two versions" })).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
 	it("is offered only where it can be saved whole", async () => {

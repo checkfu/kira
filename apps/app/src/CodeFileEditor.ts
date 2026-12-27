@@ -182,17 +182,17 @@ const FileEditorShown = Html.component({
 			HtmlCommand.focus(FileBox, () => Component.noop),
 		] as const
 		/** Sends the words to be written over this version of the file. */
-		const save = (was: string, ends: FieldText["ends"]) => {
-			const sent: FieldText = { text: model.text, ends }
+		const save = (was: string, sent: FieldText) => {
+			const text = forFile(sent)
 			return SaveFile.make({
 				id: props.session,
 				path: props.path,
 				was,
-				text: forFile(sent),
+				text,
 			}).pipe(
 				Command.match({
 					onSuccess: (saved) => EditorMessage.Answered({ sent, saved }),
-					onFailure: (reason) => EditorMessage.NotSaved({ sent: sent.text, reason }),
+					onFailure: (reason) => EditorMessage.NotSaved({ sent: text, reason }),
 				}),
 			)
 		}
@@ -209,7 +209,9 @@ const FileEditorShown = Html.component({
 			ClickedSave: () =>
 				isBusy(model.asked) || model.theirs !== null || model.text === model.file.text
 					? model
-					: $.evolve({ asked: BUSY }).run(save(model.from, model.file.ends)),
+					: $.evolve({ asked: BUSY }).run(
+							save(model.from, { text: model.text, ends: model.file.ends }),
+						),
 			Answered: ({ sent, saved }) => {
 				if (saved._tag === "Saved") {
 					return $.evolve({
@@ -225,9 +227,9 @@ const FileEditorShown = Html.component({
 				if (theirs !== null && theirs.text === sent.text) {
 					return $.evolve({ file: theirs, from: theirs.version, tried: null, asked: IDLE })
 				}
-				if (theirs !== null && theirs.text === model.tried) {
+				if (theirs !== null && forFile(theirs) === model.tried) {
 					return $.evolve({ file: theirs, from: theirs.version, tried: null }).run(
-						save(theirs.version, theirs.ends),
+						save(theirs.version, sent),
 					)
 				}
 				return $.evolve({ theirs, asked: theirs === null ? ended(GONE_WORDS) : IDLE })
@@ -241,7 +243,10 @@ const FileEditorShown = Html.component({
 							from: model.theirs.version,
 							theirs: null,
 							asked: BUSY,
-						}).run(save(model.theirs.version, model.theirs.ends), ...atStart),
+						}).run(
+							save(model.theirs.version, { text: model.text, ends: model.theirs.ends }),
+							...atStart,
+						),
 			ClickedTheirs: () =>
 				model.theirs === null
 					? model
