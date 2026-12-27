@@ -115,7 +115,7 @@ import { OpenTab } from "./OpenTab.ts"
 import { starredOf } from "./Stars.ts"
 import { rowMenu, rowPick } from "./issue/RowMenu.ts"
 import { arrivingInside, lazyPage } from "./LazyPage.ts"
-import { sameFilter, searchOf } from "./ListAddress.ts"
+import { mineFilter, sameFilter, searchOf } from "./ListAddress.ts"
 import { DisplayPanel, ISSUE_PROPERTIES } from "./DisplayPanel.ts"
 import { DisplayKept, KeepDisplay, ReadDisplay } from "./DisplayKept.ts"
 import {
@@ -479,15 +479,7 @@ const listFilter = (
 			if (!AsyncResult.isSuccess(me)) {
 				return undefined
 			}
-			// what is mine, four ways: given to me, filed by me, followed by me, touched by me
-			const mine = props.mine ?? "assigned"
-			return mine === "assigned"
-				? { ...base, assignee: me.value.email }
-				: mine === "created"
-					? { ...base, createdBy: me.value.email }
-					: mine === "subscribed"
-						? { ...base, followedBy: me.value.email }
-						: { ...base, touchedBy: me.value.email }
+			return { ...base, ...mineFilter(props.mine ?? "assigned", me.value.email) }
 		}
 	}
 }

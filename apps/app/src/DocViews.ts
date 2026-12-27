@@ -5,6 +5,7 @@ import { soleLink } from "./DocCards.ts"
 import type { Chosen } from "./FilterBar.ts"
 import { chosenOf, narrows } from "./ListAddress.ts"
 import { AppRoute } from "./routes.ts"
+import type { MineTab } from "./routes.ts"
 import { CARD } from "./ui/uicontext/components/Blocks.ts"
 import type { Block } from "./ui/uicontext/components/Blocks.ts"
 
@@ -16,7 +17,7 @@ import type { Block } from "./ui/uicontext/components/Blocks.ts"
 
 /** What a list's address asks for: which list, whose project, and what is chosen. */
 interface ListAsked {
-	readonly list: "all" | "mine"
+	readonly list: "all" | MineTab
 	readonly project: string | null
 	readonly chosen: Chosen
 	/** a saved view's id: then what it asks for is the view's, read when drawn */
@@ -74,7 +75,7 @@ export const listOf = (href: string, origin: string): ListAsked | undefined => {
 				}
 			: route._tag === "MyIssues"
 				? {
-						list: "mine",
+						list: route.search.tab ?? "assigned",
 						project: null,
 						chosen: chosenOf(route.search),
 						saved: null,

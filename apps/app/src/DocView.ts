@@ -6,7 +6,9 @@ import { AsyncResult } from "effect/reactivity"
 import { filterOf, viewFilter } from "@kira/board/ChosenFilter"
 import { Chosen } from "./FilterBar.ts"
 import { statusGlyph } from "./fields.ts"
-import { issueHref } from "./routes.ts"
+import { issueHref, MINE_TABS } from "./routes.ts"
+import type { MineTab } from "./routes.ts"
+import { mineFilter } from "./ListAddress.ts"
 import {
 	GetMe,
 	hasMoreIssues,
@@ -100,10 +102,10 @@ const savedOf = (
 	id: string,
 ): SavedView | undefined => viewsOf(views).find((each) => each.id === id)
 
-/** The board's filter for what a list's address asks: the reader's own issues, for "mine". */
+/** A filtered list's address, once the reader of a personal tab is known. */
 const askedFilter = (
 	asked: {
-		readonly list: "all" | "mine"
+		readonly list: "all" | MineTab
 		readonly project: string | null
 		readonly chosen: Chosen
 	},
@@ -113,7 +115,10 @@ const askedFilter = (
 		...filterOf(asked.chosen, new Date()),
 		...(asked.project === null ? {} : { project: asked.project }),
 	}
-	return asked.list === "mine" ? (me === undefined ? undefined : { ...base, assignee: me }) : base
+	if (asked.list === "all") {
+		return base
+	}
+	return me === undefined ? undefined : { ...base, ...mineFilter(asked.list, me) }
 }
 
 export const DocView = Html.component({
@@ -125,7 +130,7 @@ export const DocView = Html.component({
 		label: Schema.String,
 		/** the list's own address */
 		href: Schema.String,
-		list: Schema.Literals(["all", "mine"]),
+		list: Schema.Literals(["all", ...MINE_TABS]),
 		project: Schema.NullOr(Schema.String),
 		chosen: Chosen,
 		/** a saved view's id, whose own filter and ordering it reads */
