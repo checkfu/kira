@@ -17,6 +17,9 @@ export const numberIn = (text: string): number | undefined => {
 	return Number.isFinite(number) ? number : undefined
 }
 
+/** Adjacent integers outside this range can become the same numeric cell. */
+export const tooLargeForCell = (value: number) => Math.abs(value) > Number.MAX_SAFE_INTEGER
+
 /** Whether a text says a checkbox is checked; undefined when it says neither. */
 export const checkIn = (text: string): boolean | undefined => {
 	const said = text.trim().toLowerCase()
@@ -54,8 +57,10 @@ export const cellGiven = (field: TableField, value: Schema.Json): Schema.Json =>
 		return null
 	}
 	switch (field.kind) {
-		case "number":
-			return numberIn(value) ?? value
+		case "number": {
+			const number = numberIn(value)
+			return number === undefined || tooLargeForCell(number) ? value : number
+		}
 		case "checkbox":
 			return checkIn(value) ?? value
 		case "multi":

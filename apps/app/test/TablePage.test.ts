@@ -664,6 +664,29 @@ describe("a table's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("keeps the original rows available to correct before any cells are lost or rounded", async () => {
+		const { layer } = launch()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheTable, {})
+			const rows = HtmlLocator.label("Rows")
+			const bring = HtmlLocator.role("button", { name: "Bring them in" })
+			yield* page.click(HtmlLocator.role("button", { name: "Paste rows" }))
+			const extra = "Name\tSize\nDraw\t2\tHigh"
+			yield* page.type(rows, extra)
+			yield* page.expect(Locator.text("Row 1, column 3", { exact: false })).toExist()
+			yield* page.expect(bring).toBeDisabled()
+			yield* page.expect(rows).toHaveValue(extra)
+			const large = "Name\tSize\nDraw\t9007199254740993"
+			yield* page.type(rows, large)
+			yield* page.expect(Locator.text("text column", { exact: false })).toExist()
+			yield* page.expect(bring).toBeDisabled()
+			yield* page.expect(rows).toHaveValue(large)
+			yield* page.type(rows, "Name\tSize\n9007199254740993\t2")
+			yield* page.expect(bring).toBeDisabled(false)
+			yield* page.expect(Locator.text("1 row into Name, Size.")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("pastes rows from a spreadsheet, saying how many and into which fields", async () => {
 		const { layer } = launch()
 		await Effect.gen(function* () {

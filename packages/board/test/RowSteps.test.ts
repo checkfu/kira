@@ -137,6 +137,17 @@ describe("an automation's row steps", () => {
 		assert.deepStrictEqual(cells(made), { f_name: "Desk", f_size: 7 })
 	})
 
+	it("leaves the row untouched when a numeric placeholder would lose digits", () => {
+		const made = board()
+		made.tables.addRow({ id: "row_1", table: "t1", cells: { f_size: 7 } }, ada(5), "r1")
+		const input = { row: "{{trigger.body.id}}", set: { Amount: "{{trigger.body.n}}" } }
+		for (const words of ["9,007,199,254,740,993", "-9007199254740993"]) {
+			const refused = ran(made, "RowSet", input, ["row_1", words])
+			assert.include(JSON.stringify(refused), "Amount takes a number")
+			assert.deepStrictEqual(cells(made), { f_size: 7 })
+		}
+	})
+
 	it("name a column taken away since the step was saved", () => {
 		const made = board()
 		const door = makeDoor(made)
