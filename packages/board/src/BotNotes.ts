@@ -403,6 +403,7 @@ export const makeBotNotes = (
 		return { hits: matches.slice(0, HITS), truncated: matches.length > HITS }
 	}
 	return {
+		ownerFor: (actor: Actor) => botFor(actor).person,
 		search: (bot: string, person: string, query: string) =>
 			search({ bot, person: ownerOnly(bot, person) }, query),
 		searchForBot: (query: string, actor: Actor) => search(botFor(actor), query, actor.at),
