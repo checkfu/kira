@@ -7,6 +7,7 @@ import { Asked, askedAtRest, BUSY, ended, failureOf, IDLE, isBusy } from "../Ask
 import { failureText, TakeBotFile } from "../Kira.ts"
 import type { Failure } from "../kira/Client.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
+import { Switch } from "../ui/uicontext/components/Switch.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { exportName } from "./Export.ts"
 import { part } from "./parts.ts"
@@ -16,6 +17,7 @@ import { part } from "./parts.ts"
 
 const SaveFileMessage = UiSchema.TaggedEnum({
 	Clicked: {},
+	ToggledPaused: { includePaused: Schema.Boolean },
 	Saved: { left: Schema.Array(Schema.String) },
 	Failed: { reason: Schema.String },
 })
@@ -29,21 +31,23 @@ export const SaveFile = Html.component({
 	}),
 	model: Schema.Struct({
 		asked: Asked,
+		includePaused: Schema.Boolean,
 		/** what the file just saved does not hold; null before one is */
 		left: Schema.NullOr(Schema.Array(Schema.String)),
 	}),
 	message: SaveFileMessage,
 	restore: (model) => ({ ...model, asked: askedAtRest(model.asked) }),
 }).make({
-	init: () => ({ asked: IDLE, left: null }),
+	init: () => ({ asked: IDLE, includePaused: false, left: null }),
 	update: ($, message) =>
 		SaveFileMessage.match(message, {
+			ToggledPaused: ({ includePaused }) => $.evolve({ includePaused, left: null }),
 			Clicked: () =>
 				isBusy($.model.asked)
 					? $.model
 					: $.evolve({ asked: BUSY, left: null }).run(
 							TakeBotFile.make({
-								of: $.props.of,
+								of: $.model.includePaused ? { ...$.props.of, includePaused: true } : $.props.of,
 								name: exportName($.props.name, "bots.json"),
 							}).pipe(
 								Command.match({
@@ -56,7 +60,7 @@ export const SaveFile = Html.component({
 			Saved: ({ left }) => $.evolve({ asked: IDLE, left }),
 			Failed: ({ reason }) => $.evolve({ asked: ended(reason) }),
 		}),
-	view: (h, { asked, left }) => {
+	view: (h, { asked, includePaused, left }) => {
 		const failed = failureOf(asked)
 		return h.div.children(
 			h.p
@@ -64,6 +68,13 @@ export const SaveFile = Html.component({
 				.children(
 					`${h.props.of._tag === "Bot" ? "The bot" : "Every bot here"} as it is told, with its skills, tasks and watches, to bring into another workspace. ${NEVER_IN_A_FILE}`,
 				),
+			Switch(h, {
+				key: "include-paused",
+				label: "Include paused tasks and watches",
+				checked: includePaused,
+				disabled: isBusy(asked),
+				onToggle: (includePaused) => SaveFileMessage.ToggledPaused({ includePaused }),
+			}),
 			Button(h, { size: "sm", emphasis: "outline" })
 				.disabled(isBusy(asked))
 				.on("click", SaveFileMessage.Clicked())
