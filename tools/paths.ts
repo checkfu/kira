@@ -626,7 +626,7 @@ const PATHS: ReadonlyArray<Path> = [
 	{
 		name: "a design file saved from another app is read, and opens as a new design that says what came",
 		walk: async ({ page, open }) => {
-			const picks = page.getByLabel("Open a file")
+			const picks = page.getByLabel("Open file", { exact: true })
 			await open("/designs", page.getByRole("button", { name: "New design" }).last())
 			await picks.setInputFiles({
 				name: "Shop.abc",
