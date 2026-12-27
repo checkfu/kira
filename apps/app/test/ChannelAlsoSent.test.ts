@@ -5,6 +5,7 @@ import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
+import { LookingProvider } from "../src/Looking.ts"
 import { NowProvider } from "../src/Now.ts"
 import { startOf } from "../src/thread/ChannelRead.ts"
 import { ThreadPanel } from "../src/ThreadPanel.ts"
@@ -66,16 +67,20 @@ const stage = (thread: string | null) =>
 							ToastProvider(h, {
 								props: {},
 								view: () =>
-									ThreadPanel(h, {
-										key: "thread",
-										props: {
-											homeType: "channel",
-											home: "c1",
-											archived: false,
-											since: null,
-											start: startOf({ thread, seenAt: null, unread: 0 }),
-											thread: model.thread,
-										},
+									LookingProvider(h, {
+										key: "looking",
+										view: () =>
+											ThreadPanel(h, {
+												key: "thread",
+												props: {
+													homeType: "channel",
+													home: "c1",
+													archived: false,
+													since: null,
+													start: startOf({ thread, seenAt: null, unread: 0 }),
+													thread: model.thread,
+												},
+											}),
 									}),
 							}),
 					}),
@@ -86,6 +91,20 @@ const LIST = HtmlLocator.role("region", { name: "Messages in the channel" })
 const replied = Locator.text("Replied to a thread", { exact: true })
 
 describe("a reply sent also to the channel", () => {
+	it("lets viewers read the thread without offering to reply or broadcast", async () => {
+		const { layer, board } = seeded()
+		board.people.setRole(ADA, "owner", person(BEA, 5))
+		board.people.setRole(BEA, "viewer", person(ADA, 6))
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(stage("m1"), {})
+			yield* page.expect(Locator.text("Only in the thread", { exact: true })).toExist()
+			yield* page
+				.expect(HtmlLocator.role("checkbox", { name: "Also send to the channel" }))
+				.toBeAbsent()
+			yield* page.expect(HtmlLocator.role("button", { name: "Reply" })).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("is among the channel's messages under a line saying it replied to a thread", async () => {
 		const { layer } = seeded()
 		await Effect.gen(function* () {
