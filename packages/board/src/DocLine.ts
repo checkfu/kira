@@ -38,7 +38,7 @@ export const matchOffset = (line: string, asked: string): number => {
 export const previewSlice = (line: string, from: number, to: number): string =>
 	`${from > 0 ? "…" : ""}${line
 		.slice(from, to)
-		.replace(/^[\uDC00-\uDFFF]|[\uD800-\uDBFF]$/gu, "")
+		.replaceAll(/^[\uDC00-\uDFFF]|[\uD800-\uDBFF]$/gu, "")
 		.trim()}${to < line.length ? "…" : ""}`
 
 /** Keeps a long line to the stretch that holds its first word asked. */
