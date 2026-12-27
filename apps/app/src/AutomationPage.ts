@@ -2211,12 +2211,12 @@ export const AutomationPage = Html.component({
 							.children(label),
 					),
 				)
-			/** The draft being written, in the builder, with its save and its letting go. */
+			const inert = busy && written._tag === "Building" ? "" : undefined
 			const editing =
 				written._tag === "Building"
 					? [
 							h.section
-								.attrs({ "aria-labelledby": "automation-builder", ...sx(styles.section) })
+								.attrs({ "aria-labelledby": "automation-builder", inert, ...sx(styles.section) })
 								.children(
 									h.h2
 										.attrs({ id: "automation-builder", ...sx(quietList.heading) })
@@ -2701,7 +2701,7 @@ export const AutomationPage = Html.component({
 			]
 			/** Each run's settings, its secrets, and whose it is. */
 			const settingsTab = [
-				h.section.attrs(sx(styles.section)).children(
+				h.section.attrs({ inert, ...sx(styles.section) }).children(
 					h.h2.attrs(sx(quietList.heading)).children("Each run"),
 					written._tag === "Building"
 						? [

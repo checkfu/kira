@@ -28,7 +28,7 @@ import {
 	triggerWords,
 } from "../src/AutomationPageWords.ts"
 import { cronWords } from "../src/ScheduleWords.ts"
-import { hookAddress, MakeAutomationHook } from "../src/kira/Automations.ts"
+import { hookAddress, MakeAutomationHook, SaveAutomationDraft } from "../src/kira/Automations.ts"
 import { KeepWebhookSecret } from "../src/kira/AutomationSecrets.ts"
 import { GetDoor } from "../src/settings/Door.ts"
 import { AutomationsPage, lastWords } from "../src/AutomationsPage.ts"
@@ -929,6 +929,44 @@ describe("a new automation", () => {
 			["ask_a_bot_2"],
 		)
 	})
+
+	for (const tab of ["Build", "Settings"]) {
+		it(`holds the ${tab} draft while saving and returns it for editing on failure`, async () => {
+			const { layer } = world((made) => {
+				made.bots.connect(BOT, "Claude", person(BEA, 2))
+				made.automations.create({ id: "a1", title: "Morning summary" }, person(BEA, 3), "a1")
+				made.automations.saveDraft("a1", 0, morning, person(BEA, 4), "d1")
+			})
+			const answer = Deferred.makeUnsafe<never, Refused>()
+			const save = SaveAutomationDraft.toLayer(Effect.succeed(() => Deferred.await(answer)))
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(tab === "Build" ? TheAutomation : TheSettings, {})
+				const button = (name: string) => HtmlLocator.role("button", { name })
+				if (tab === "Build") {
+					yield* page.click(button("More"))
+					yield* page.click(HtmlLocator.role("menuitem", { name: "Edit as a new draft" }))
+					yield* inStep(page, "Summarize", page.type(HtmlLocator.label("Step 1's name"), "Read up"))
+				} else {
+					yield* page.click(button("Change in a new draft"))
+					yield* page.type(HtmlLocator.label("Spends at most, in dollars"), "0.50")
+				}
+				yield* page.click(button("Save draft"))
+				yield* page.expect(button("Discard")).toBeAbsent()
+				const field =
+					tab === "Build"
+						? button("Edit Read up")
+						: HtmlLocator.role("textbox", { name: "Spends at most, in dollars" })
+				yield* page.expect(field).toBeAbsent()
+				yield* Deferred.fail(answer, new Refused({ tag: "Unavailable", message: "Offline" }))
+				yield* TestHost.settle
+				yield* page.expect(button("Discard")).toExist()
+				yield* page.expect(field).toExist()
+				if (tab === "Settings") {
+					yield* page.expect(field).toHaveValue("0.50")
+				}
+			}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, save)), Effect.runPromise)
+		})
+	}
 
 	it("saves each run's settings from the Settings tab of a draft", async () => {
 		const { board, layer } = world((made) => {
