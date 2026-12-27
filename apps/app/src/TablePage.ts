@@ -146,7 +146,7 @@ import {
 	RenamingField,
 } from "./table/ColumnForm.ts"
 import { arranged, columnChanges, propertiesMenu, shownView } from "./table/Columns.ts"
-import { archiveRows, rowsArchivedToast, rowArchiveFields } from "./table/UndoRows.ts"
+import { archiveRows, rowsArchivedToast, rowArchiveFields } from "./table/UndoTable.ts"
 import { stillOpen } from "./StillOpen.ts"
 
 // A table's page, /table/:id: its rows as a grid, a column per live field, the first text field

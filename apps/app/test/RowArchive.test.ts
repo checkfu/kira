@@ -7,7 +7,7 @@ import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { NowProvider } from "../src/Now.ts"
-import { UndoRows } from "../src/table/UndoRows.ts"
+import { UndoTable } from "../src/table/UndoTable.ts"
 import { TablePage } from "../src/TablePage.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { sx } from "../src/ui/uicontext/components/Sx.ts"
@@ -37,7 +37,7 @@ const TheTable = Html.component({
 						// the app's toaster, so a toast's words are on the page
 						Toaster(h, {
 							children: [
-								UndoRows(h, { key: "undo-rows" }),
+								UndoTable(h, { key: "undo-table", props: { current: h.props.away ? null : "t1" } }),
 								!h.props.away &&
 									TablePage(h, {
 										key: "page",

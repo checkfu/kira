@@ -110,7 +110,7 @@ import { Settings, settingsTitle } from "./Settings.ts"
 import { ForMembers } from "./Welcome.ts"
 import { UndoKey, undoInside, workspaceUndoOn } from "./UndoKey.ts"
 import { UndoDocToast } from "./doc/Moving.ts"
-import { UndoRows } from "./table/UndoRows.ts"
+import { UndoTable } from "./table/UndoTable.ts"
 import { LinkMade } from "./LinkMade.ts"
 import { CyclesLink } from "./CyclesLink.ts"
 import { TriageCount } from "./TriageCount.ts"
@@ -1047,7 +1047,10 @@ export const app = createApp({
 				UndoKey(h, { key: "undo-key", props: { inside: undoInside(route) } }),
 			UndoDocToast(h, { key: "undo-doc-toast" }),
 			LinkMade(h, { key: "link-made" }),
-			UndoRows(h, { key: "undo-rows" }),
+			UndoTable(h, {
+				key: "undo-table",
+				props: { current: route._tag === "Table" ? route.params.id : null },
+			}),
 			Settings(h, {
 				key: "settings",
 				props: {
