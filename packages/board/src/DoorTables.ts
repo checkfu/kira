@@ -33,7 +33,7 @@ import { passesFilters, rowOrdering } from "./RowsAsked.ts"
 import { isCalendarDay, onOneLineText } from "./Values.ts"
 import { asksEmpty, FILTER_OPS, FILTER_TAKES, filterFits } from "./TableFilters.ts"
 import type { ViewFilter } from "./TableFilters.ts"
-import { columnsInView, FIRST_VIEW, titleFieldOf } from "./TableViews.ts"
+import { columnsInView, FIRST_VIEW, titleFieldOf, viewName } from "./TableViews.ts"
 import type { SortBy, TableView, ViewChange } from "./TableViews.ts"
 
 // Tables as an agent connected over MCP reads and writes them: a table and a row by its id, a column
@@ -186,9 +186,6 @@ const calledRow = (table: DataTable, row: DataRow): string => {
 			: value
 }
 
-/** What its page calls a view nobody has named. */
-const viewName = (view: TableView): string => (view.name === "" ? "All rows" : view.name)
-
 /** The choices a column would have, one it has already keeping its colour and its group. */
 const choicesAfter = (field: TableField, choices: NonNullable<ColumnAsked["choices"]>) =>
 	choicesFor({ name: field.name, kind: field.kind, choices }).map((choice, at) => {
@@ -238,7 +235,11 @@ const together = (
 const cells = (count: number) => `${count} ${count === 1 ? "cell" : "cells"}`
 
 /** A view with its columns by name, as an agent would send it. */
-const shownView = (columns: ReadonlyArray<TableField>, view: TableView): TableViewShown => {
+const shownView = (
+	columns: ReadonlyArray<TableField>,
+	view: TableView,
+	views: ReadonlyArray<TableView>,
+): TableViewShown => {
 	const nameOf = (id: string) => columns.find((field) => field.id === id)?.name
 	const names = (ids: ReadonlyArray<string>) => ids.flatMap((id) => nameOf(id) ?? [])
 	const filter = view.filters.flatMap(({ field, op, value }) => {
@@ -252,7 +253,7 @@ const shownView = (columns: ReadonlyArray<TableField>, view: TableView): TableVi
 	const group = view.group === null ? undefined : nameOf(view.group)
 	const { shown, hidden } = columnsInView(columns, view)
 	return {
-		name: viewName(view),
+		name: viewName(view, views),
 		layout: view.layout,
 		columns: shown.map((field) => field.name),
 		...(hidden.length === 0 ? {} : { hidden: names(hidden) }),
@@ -269,14 +270,15 @@ const findView = (table: DataTable, name: string | undefined): TableView => {
 	}
 	const wanted = onOneLineText(name).toLowerCase()
 	const found = table.views.filter(
-		(view) => onOneLineText(viewName(view)).toLowerCase() === wanted || view.id === name,
+		(view) =>
+			onOneLineText(viewName(view, table.views)).toLowerCase() === wanted || view.id === name,
 	)
 	const [one] = found
 	if (one === undefined || found.length > 1) {
 		throw refusal(
 			one === undefined ? "NotFound" : "BadInput",
 			one === undefined
-				? `${table.title} has no view "${name}". Its views: ${named(table.views.map(viewName))}.`
+				? `${table.title} has no view "${name}". Its views: ${named(table.views.map((view) => viewName(view, table.views)))}.`
 				: `${table.title} has ${found.length} views named ${name}. Name one by its id: ${named(found.map((view) => view.id))}.`,
 		)
 	}
@@ -651,7 +653,7 @@ export const makeDoorTables = (board: Board, finders: DoorFinders) => {
 				? sheet()
 				: { rows: shown.map((row) => shownRow(columns, row, outside, call)) }),
 			total,
-			views: table.views.map((view) => shownView(columns, view)),
+			views: table.views.map((view) => shownView(columns, view, table.views)),
 			cursor:
 				more && last !== undefined
 					? placeText({
@@ -934,13 +936,13 @@ export const makeDoorTables = (board: Board, finders: DoorFinders) => {
 				...(group === undefined ? [] : [{ _tag: "Grouped" as const, view, group }]),
 				...(layout === undefined ? [] : [{ _tag: "LaidOut" as const, view, layout }]),
 			]
-			const done = `Changed the view ${viewName(found)} of ${table.title}`
+			const done = `Changed the view ${viewName(found, table.views)} of ${table.title}`
 			const asked = Object.entries(given).some(
 				([part, value]) => part !== "table" && part !== "view" && value !== undefined,
 			)
 			// a list that is as it was asks for no change
 			if (asked && changes.length === 0) {
-				return { done: `The view ${viewName(found)} is already so`, table: table.id }
+				return { done: `The view ${viewName(found, table.views)} is already so`, table: table.id }
 			}
 			together(
 				board,
@@ -959,7 +961,10 @@ export const makeDoorTables = (board: Board, finders: DoorFinders) => {
 				throw refusal("NotAllowedHere", "A table keeps at least one view.")
 			}
 			board.tables.changeView(table.id, { _tag: "Removed", view: view.id }, call.actor, key)
-			return { done: `Took the view ${viewName(view)} off ${table.title}`, table: table.id }
+			return {
+				done: `Took the view ${viewName(view, table.views)} off ${table.title}`,
+				table: table.id,
+			}
 		},
 		archiveTable: (id: string, archive: boolean, call: DoorCall, key: string): Done => {
 			const table = findTable(id)

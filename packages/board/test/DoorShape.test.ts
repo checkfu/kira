@@ -57,6 +57,23 @@ const door = () => {
 }
 
 describe("an agent shapes a table", () => {
+	it("addresses an unnamed board by the tab shown after moving it right", () => {
+		const { table, board, act, views } = door()
+		act("TableSetView", { table, layout: "board" })
+		act("TableAddView", { table, name: "Backlog" })
+		const added = board.tables.get(table)?.views[1] ?? assert.fail("no backlog")
+		board.tables.changeView(
+			table,
+			{ _tag: "Placed", view: added.id, after: null },
+			person(ADA, 1_800_000_000_010),
+			"move",
+		)
+		const tabs = () => views().map(({ name }) => name)
+		assert.deepStrictEqual(tabs(), ["Backlog", "Board"])
+		act("TableSetView", { table, view: "Board", name: "Review" })
+		assert.deepStrictEqual(tabs(), ["Backlog", "Review"])
+	})
+
 	it("puts a new column first after the title, saves a filtered view and undoes each", () => {
 		const made = door()
 		const { table, act, undo } = made

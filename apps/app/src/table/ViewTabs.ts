@@ -1,4 +1,10 @@
-import { changedViews, TableView, TableViews, VIEWS_A_TABLE } from "@kira/board/TableViews"
+import {
+	changedViews,
+	TableView,
+	TableViews,
+	viewName,
+	VIEWS_A_TABLE,
+} from "@kira/board/TableViews"
 import type { NewView, ViewChange, ViewLayout } from "@kira/board/TableViews"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
@@ -8,7 +14,7 @@ import { SortableList } from "effect/ui/kit"
 import { READ_BACK } from "../Archiving.ts"
 import { AddTableView, ChangeTableView, failureText } from "../Kira.ts"
 import { AppRoute } from "../routes.ts"
-import { viewName, viewRoute } from "./ViewAddress.ts"
+import { viewRoute } from "./ViewAddress.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { Dialog, DialogBody } from "../ui/uicontext/components/Dialog.ts"
 import { only } from "../ui/uicontext/components/Emit.ts"
