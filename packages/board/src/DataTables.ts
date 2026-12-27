@@ -1,3 +1,4 @@
+import { openDoc } from "./DocOpen.ts"
 import { termsWithin } from "./SearchTerms.ts"
 import { Effect, Schema, SchemaTransformation } from "effect"
 import type { Records, RecordType, Row as StoredRow } from "./Records.ts"
@@ -1098,11 +1099,8 @@ export const makeDataTables = (sql: Sql, records: Records) => {
 					if (readTable(made.id) !== undefined) {
 						throw refusal("IdTaken")
 					}
-					if (
-						made.doc !== undefined &&
-						!any(sql, "SELECT 1 FROM docs WHERE id = ? AND archived = 0", made.doc)
-					) {
-						throw refusal("NotFound", "There is no doc like that to put a table in.")
+					if (made.doc !== undefined) {
+						openDoc(sql, made.doc, "There is no doc like that to put a table in.")
 					}
 					const project = made.doc === undefined ? (made.project ?? null) : null
 					if (project !== null) {
