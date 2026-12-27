@@ -98,6 +98,7 @@ import { duplicatesOf } from "./Copies.ts"
 import { detached, pushed, removed, resetInstance, variantEdited } from "@kira/board/InstanceEdits"
 import type { VariantEdit } from "@kira/board/InstanceEdits"
 import { refitted, standing } from "./Drawing.ts"
+import { boxAround } from "./Resize.ts"
 import type { Found, Began } from "./Resize.ts"
 import { KeepFolds, openedTo } from "./Folds.ts"
 import { ownerOf } from "@kira/board/Instances"
@@ -1378,10 +1379,19 @@ export const scopeOf = ($: PageUpdate) => {
 		)
 		return { ...framed, ...(framed.framing === $.model.framing ? {} : { fitted: framed.camera }) }
 	}
-	// The selected layer, or everything on the page, brought to fill the stage.
+	const zoomBoxes = () => {
+		const { box, alsoBoxes } = $.model
+		if (selected === undefined || box === null) {
+			return []
+		}
+		const also = new Set(alsoOf($.model))
+		return [box, ...alsoBoxes.flatMap((each) => (also.has(each.layer) ? [each.box] : []))]
+	}
+	// The selection, or everything on the page, brought to fill the stage.
 	const fit = (whole: boolean) => {
 		const { view, camera, box } = $.model
-		const fitted = whole || selected === undefined ? view?.all : box
+		const fitted =
+			whole || selected === undefined ? view?.all : box === null ? null : boxAround(zoomBoxes())
 		if (view === null || fitted === null || fitted === undefined) {
 			return $.evolve({})
 		}
@@ -1400,13 +1410,8 @@ export const scopeOf = ($: PageUpdate) => {
 	}
 	// to a level, about the middle of what is picked or of the stage: your place is kept
 	const zoomTo = (level: number) => {
-		const { view, box, camera, alsoBoxes } = $.model
-		const also = new Set(alsoOf($.model))
-		const picked =
-			selected === undefined || box === null
-				? []
-				: [box, ...alsoBoxes.flatMap((each) => (also.has(each.layer) ? [each.box] : []))]
-		return $.evolve({ camera: zoomAt(camera, zoomPivot(view, picked), level) })
+		const { view, camera } = $.model
+		return $.evolve({ camera: zoomAt(camera, zoomPivot(view, zoomBoxes()), level) })
 	}
 	// one step in or out, or to 100%
 	const zoom = (direction: 1 | -1 | 0) =>

@@ -833,7 +833,7 @@ const BINDINGS: ReadonlyArray<Binding> = [
 	},
 	{
 		keys: "shift+2",
-		label: "Fit the selected layer",
+		label: "Fit the selected layers",
 		action: "fitSelected",
 		matches: (pressed) => held(false, true, false)(pressed) && pressed.code === "Digit2",
 	},
