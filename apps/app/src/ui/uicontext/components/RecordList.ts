@@ -461,6 +461,19 @@ const crossGroups = (props: RecordListProps, layout: Layout) =>
 const visibleSelection = (model: RecordListModel, layout: Layout) =>
 	model.selected.filter((id) => layout.byId.has(id))
 
+const hasVisibleSelection = (model: RecordListModel, props: RecordListProps) => {
+	if (model.selected.length === 0) {
+		return false
+	}
+	const layout = layoutOf(props, model.collapsed)
+	return model.selected.some((id) => layout.byId.has(id))
+}
+
+const hasSelectionActions = (model: RecordListModel, props: RecordListProps) =>
+	model.selecting === "picked" &&
+	(props.actions ?? []).length > 0 &&
+	hasVisibleSelection(model, props)
+
 /** Whether a menu choice is the value a record holds now. */
 const holds = (value: Value, choice: string) =>
 	Array.isArray(value) ? value.includes(choice) : value !== null && String(value) === choice
@@ -638,7 +651,7 @@ const ListAgent = Agent.contract({
 		ClickedAction: {
 			description:
 				"Run one of the list's actions on the selected rows; destructive ones name the selection as the target",
-			enabled: (model, props) => model.selected.length > 0 && (props.actions ?? []).length > 0,
+			enabled: (model, props) => hasSelectionActions(model, props),
 			check: (_model, props, message: { readonly action: string }) =>
 				(props.actions ?? []).some((a) => a.id === message.action)
 					? undefined
@@ -1679,7 +1692,7 @@ export const RecordList = /* @__PURE__ */ Html.component({
 						...PAGE_KEYS,
 						// a selection is cleared from anywhere on the page, as the rule lets a key through: not
 						// while a field, menu or dialog has the key; no selection, no claim on Escape
-						...($.model.selected.length > 0 || $.model.peek !== null ? ["Escape"] : []),
+						...(hasVisibleSelection($.model, $.props) || $.model.peek !== null ? ["Escape"] : []),
 						// with the mouse on a row: Enter and the field keys act on it, as on a row focused by keys
 						...(pointedFree($.model) === null
 							? []
@@ -1700,8 +1713,7 @@ export const RecordList = /* @__PURE__ */ Html.component({
 		// ⌘K with rows selected asks for the actions on them, as the bar's first action does. It is heard
 		// ahead of the shell's Search (capture, and it keeps the press): with none selected it is Search's
 		$.props.pageKeys === true &&
-			$.model.selected.length > 0 &&
-			($.props.actions ?? []).length > 0 &&
+			hasSelectionActions($.model, $.props) &&
 			HtmlSubscription.keySequences(
 				ownPresses($.props.ownKeys, [
 					{
