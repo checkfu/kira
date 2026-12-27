@@ -170,7 +170,8 @@ export const NewCodeProject = Html.component({
 				: Option.getOrUndefined(stillOpen(h.queries.projects))?.find(
 						(each) => each.repo !== null && each.repo.toLowerCase() === repo.toLowerCase(),
 					)
-		const busy = h.isRunning(CreateProject) || model.check._tag === "Looking"
+		const creating = h.isRunning(CreateProject)
+		const busy = creating || model.check._tag === "Looking"
 		return Page(
 			h,
 			{ trail: [{ label: "Code" }, { label: "New project" }] },
@@ -183,6 +184,7 @@ export const NewCodeProject = Html.component({
 						h.div.attrs(sx(styles.row)).children(
 							h.input
 								.onMount(TakesCaret())
+								.disabled(creating)
 								.attrs({
 									type: "text",
 									name: "repo",
