@@ -471,6 +471,35 @@ describe("going through the layers by the keyboard", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("steps past locked frames on the way out, leaving nothing picked if there is no other frame", async () => {
+		const { board, layer } = twoFrames()
+		board.designs.edit(
+			"f",
+			0,
+			[{ id: "nest", _tag: "MoveLayer", layer: "card", home: { parent: "other" }, place: "i" }],
+			person(BEA, 5),
+		)
+		const canvas = HtmlLocator.role("application", { name: "Canvas" })
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Framed, {})
+			const leave = (key: Pressed) =>
+				Effect.gen(function* () {
+					yield* page.mounted(Track, { _tag: "PressedLayer", layer: "one", shift: false })
+					yield* page.mounted(Track, { _tag: "PressedStageKey", ...key })
+				})
+			yield* page.click(inLayers("Lock card"))
+			yield* leave(press("Enter", "Enter", { shift: true }))
+			yield* page.expect(canvas).toHaveAttribute("data-selected", "other")
+			yield* leave(press("\\", "Backslash"))
+			yield* page.expect(canvas).toHaveAttribute("data-selected", "other")
+			yield* page.click(inLayers("Lock other"))
+			yield* leave(press("Escape", "Escape"))
+			yield* page.expect(canvas).toHaveAttribute("data-selected", false)
+			yield* page.click(inLayers("card"))
+			yield* page.expect(canvas).toHaveAttribute("data-selected", "card")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("opens a text to be written in on Enter", async () => {
 		const { layer } = twoFrames()
 		await Effect.gen(function* () {
