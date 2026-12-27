@@ -1,4 +1,4 @@
-import { ADDRESS, bareAddress } from "@kira/board/LinkAddress"
+import { ADDRESS, bareAddress, escapeMarkdown } from "@kira/board/LinkAddress"
 import {
 	Block as WrittenBlock,
 	inlineLength,
@@ -1777,8 +1777,6 @@ export const inlineShortcut = (
 // ---------------------------------------------------------------------------
 // Markdown
 // ---------------------------------------------------------------------------
-
-const escapeMarkdown = (text: string) => text.replaceAll(/([\\`*_[\]~<>#|])/gu, String.raw`\$1`)
 
 /**
  * A line's words as Markdown, where their start would read as another block's sign: `- `, `+ `,

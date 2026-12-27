@@ -1,3 +1,4 @@
+import { escapeMarkdown } from "./LinkAddress.ts"
 import { codeRuns } from "./CodeRuns.ts"
 import { nextAt } from "./NextAt.ts"
 
@@ -132,7 +133,7 @@ export const tablesNamed = (
 			const address = words.slice(named, stop)
 			const title = titleOf(/^[^?#/]+/u.exec(address)?.[0] ?? address)
 			if (title !== undefined) {
-				const shown = title.replaceAll(/[[\]\\]/gu, String.raw`\$&`)
+				const shown = escapeMarkdown(title)
 				changed += `${words.slice(at, open)}[${shown}](/table/${address})`
 				at = passed
 			}

@@ -1,3 +1,4 @@
+import { escapeMarkdown } from "./LinkAddress.ts"
 import { digestOf } from "./TextDigest.ts"
 import { Schema } from "effect"
 import type { Board } from "./Board.ts"
@@ -747,7 +748,7 @@ export const makeDoorTables = (board: Board, finders: DoorFinders) => {
 				done: `Made the table ${made.title}${
 					doc === undefined
 						? ""
-						: `. It shows in ${doc.title} once a line there links it: [${made.title}](${call.link(`/table/${made.id}`)})`
+						: `. It shows in ${doc.title} once a line there links it: [${escapeMarkdown(made.title)}](${call.link(`/table/${made.id}`)})`
 				}`,
 				table: made.id,
 			}

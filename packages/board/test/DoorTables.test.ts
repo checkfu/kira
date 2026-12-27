@@ -1,3 +1,4 @@
+import { parseInline } from "../src/Blocks.ts"
 import { Result, Schema } from "effect"
 import { assert, describe, it } from "vitest"
 import { makeBoard } from "../src/Board.ts"
@@ -879,6 +880,18 @@ describe("a table a doc links", () => {
 		assert.include(got?.markdown, `[Leads](https://app.example/table/${table})`)
 		assert.notInclude(got?.markdown, "Untitled table")
 		assert.isTrue(got?.blocks.some((block) => block.markdown.startsWith("[Leads](")))
+	})
+	it("gives a pasteable link for table titles with Markdown punctuation", () => {
+		const made = door()
+		const doc = made.act("DocCreate", { title: "Report" }).doc ?? assert.fail("no doc")
+		const title = "Q1 ] **actuals** [USD `net` \\ costs"
+		const answer = made.act("TableCreate", { title, under: doc.id })
+		const link = answer.done.split("links it: ")[1] ?? assert.fail("no link")
+		const href = `https://app.example/table/${answer.table?.id}`
+		assert.deepStrictEqual(parseInline(link), [{ text: title, href }])
+		made.act("DocWrite", { doc: doc.id, base: doc.base, markdown: link })
+		const read = makeDoor(made.board).get({ doc: doc.id }, made.call()).doc
+		assert.strictEqual(read?.markdown.trim(), link)
 	})
 })
 
