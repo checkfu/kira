@@ -627,7 +627,11 @@ export const makeWhiteboards = (sql: Sql, records: Records, docs: Docs) => {
 				const dids = withoutTurnsBack(whiteboards.read(id).shapes, parseDids(undone.was), later)
 				const now = placed(id)
 				const here = new Map(now.map((row) => [row.id, row]))
-				const madeThen = new Set(dids.filter((each) => each.did === "made").map((each) => each.id))
+				const going = new Set(
+					dids.flatMap((did) =>
+						did.did === "made" && !since.has(did.id) && here.has(did.id) ? [did.id] : [],
+					),
+				)
 				// the order as the undo's changes leave it so far, parent by parent
 				const lists = new Map<string, Array<string>>()
 				const listOf = (parent: string | null) => {
@@ -637,18 +641,14 @@ export const makeWhiteboards = (sql: Sql, records: Records, docs: Docs) => {
 				}
 				for (const row of now) {
 					listOf(row.parent).push(row.id)
+					// Removing a frame takes its contents too. Keep every ancestor of a shape that stays.
+					if (!going.has(row.id)) {
+						let parent = row.parent
+						while (parent !== null && going.delete(parent)) {
+							parent = here.get(parent)?.parent ?? null
+						}
+					}
 				}
-				// a shape the step made and nothing was drawn in since: taken off at the end
-				const takeOff = dids
-					.filter(
-						(did) =>
-							did.did === "made" &&
-							!since.has(did.id) &&
-							here.has(did.id) &&
-							whiteboards.inside(id, did.id).every((each) => madeThen.has(each)),
-					)
-					.map((did) => did.id)
-				const going = new Set(takeOff)
 				/**
 				 * Puts a shape at a place among those inside a parent, counting none that are
 				 * about to be taken off: answers the shape it goes under, or null for on top.
@@ -734,7 +734,6 @@ export const makeWhiteboards = (sql: Sql, records: Records, docs: Docs) => {
 					} else if (going.has(did.id)) {
 						back.add(did.id)
 					} else {
-						// a shape made then, holding one drawn in it since: taking it off would take that too
 						left.add(did.id)
 					}
 				}
@@ -752,7 +751,7 @@ export const makeWhiteboards = (sql: Sql, records: Records, docs: Docs) => {
 				const next = step(
 					id,
 					found,
-					takeOff.length > 0 ? [...changes, { _tag: "Remove", ids: takeOff }] : changes,
+					going.size > 0 ? [...changes, { _tag: "Remove", ids: [...going] }] : changes,
 					actor,
 					"refuses",
 				)
