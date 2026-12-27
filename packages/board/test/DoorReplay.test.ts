@@ -205,6 +205,83 @@ describe("a command sent again under its key", () => {
 		}
 	})
 
+	const withMessage = () => {
+		const made = world()
+		made.board.channels.create({ id: "c1", title: "launch" }, ada(6), "channel")
+		const posted = made.door.act(
+			{ command: "MessagePost", input: { channel: "launch", body: "Wait" }, key: "post" },
+			made.call,
+		)
+		return { ...made, message: posted.message ?? "" }
+	}
+
+	it("keeps a later message edit when the original words are retried after reopening", () => {
+		const { sql, board, door, call, message } = withMessage()
+		const same = { command: "MessageEdit", input: { message, body: "Wait" }, key: "edit" } as const
+		const before = board.lastLine()
+		door.act(same, call)
+		assert.strictEqual(board.lastLine(), before)
+		door.act({ ...same, input: { message, body: "Ship it" }, key: "later" }, call)
+		const after = board.lastLine()
+		const reopened = makeDoor(makeBoard(sql), true)
+		const [retried] = reopened.actMany({ commands: [same] }, call)
+		assert.strictEqual(board.messages.get(message)?.body, "Ship it")
+		assert.strictEqual(board.lastLine(), after)
+		assert.strictEqual(retried !== undefined && "message" in retried && retried.message, message)
+		assert.throws(
+			() => reopened.act({ ...same, input: { message: "other", body: "Wait" } }, call),
+			"Something else already has that id.",
+		)
+	})
+
+	for (const pinned of [true, false]) {
+		it(`keeps a teammate's change after retrying MessagePin pinned=${pinned}`, () => {
+			const { sql, board, door, call, message } = withMessage()
+			if (pinned) {
+				board.pins.set(message, true, ada(NOW), "first")
+			}
+			const same = {
+				command: "MessagePin",
+				input: { message: ` ${message} `, pinned },
+				key: "pin",
+			} as const
+			const before = board.lastLine()
+			door.act(same, call)
+			assert.strictEqual(board.lastLine(), before)
+			board.pins.set(message, !pinned, person(BEA, NOW + 1), "later")
+			const after = board.lastLine()
+			const reopened = makeDoor(makeBoard(sql), true)
+			const retry = reopened.act({ ...same, input: { message, pinned } }, call)
+			assert.strictEqual(board.pins.pinned(message), !pinned)
+			assert.strictEqual(board.lastLine(), after)
+			assert.strictEqual(retry.message, message)
+			assert.include(retry.done, "nothing new ran")
+		})
+	}
+
+	it("keeps the keys of refused edits and pins available for corrected calls", () => {
+		const { board, door, call, message } = withMessage()
+		board.messages.post(
+			{ id: "other", homeType: "issue", home: "i1", body: "Bea" },
+			person(BEA, 7),
+			"other",
+		)
+		const edit = { command: "MessageEdit", key: "edit" } as const
+		const pin = { command: "MessagePin", key: "pin" } as const
+		assert.throws(
+			() => door.act({ ...edit, input: { message: "other", body: "Bea" } }, call),
+			"Only who wrote a message can change it.",
+		)
+		assert.throws(
+			() => door.act({ ...pin, input: { message: "other", pinned: true } }, call),
+			"There's no such message in a channel.",
+		)
+		door.act({ ...edit, input: { message, body: "Ship it" } }, call)
+		door.act({ ...pin, input: { message, pinned: true } }, call)
+		assert.strictEqual(board.messages.get(message)?.body, "Ship it")
+		assert.isTrue(board.pins.pinned(message))
+	})
+
 	for (const command of ["IssueArchive", "IssueRestore"] as const) {
 		it(`keeps an accepted ${command} after reopening, with no history or cached answer`, () => {
 			const { sql, board, door, call } = world()

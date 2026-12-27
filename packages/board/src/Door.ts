@@ -229,6 +229,12 @@ export const makeDoor = (board: Board, hosted = false) => {
 			case "Handoff":
 				// one to a bot outside a group is named by its key (BotHandoffs.ts)
 				return decode(Acts.Handoff.input, input).group === undefined ? undefined : { id: command }
+			case "MessageEdit":
+			case "MessagePin": {
+				const { message } = decode(Acts[command].input, input)
+				const id = command === "MessagePin" ? message.trim() : message
+				return { id, where: { message: id } }
+			}
 			case "IssueRename":
 			case "IssueDescribe":
 			case "IssueSetStatus":
