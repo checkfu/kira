@@ -1,4 +1,11 @@
-import { changedViews, TableView, TableViews, VIEWS_A_TABLE } from "@kira/board/TableViews"
+import {
+	changedViews,
+	TableView,
+	TableViews,
+	viewName,
+	viewTitle,
+	VIEWS_A_TABLE,
+} from "@kira/board/TableViews"
 import type { NewView, ViewChange, ViewEdit, ViewLayout } from "@kira/board/TableViews"
 import * as stylex from "@stylexjs/stylex"
 import { Schema } from "effect"
@@ -9,7 +16,7 @@ import { READ_BACK } from "../Archiving.ts"
 import { AddTableView, ChangeTableView, failureText } from "../Kira.ts"
 import { AppRoute } from "../routes.ts"
 import { undoViewAction } from "./UndoTable.ts"
-import { viewName, viewRoute } from "./ViewAddress.ts"
+import { viewRoute } from "./ViewAddress.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { Dialog, DialogBody } from "../ui/uicontext/components/Dialog.ts"
 import { only } from "../ui/uicontext/components/Emit.ts"
@@ -158,7 +165,7 @@ export const ViewTabs = Html.component({
 							naming: Naming.Open({
 								view: current.id,
 								was: current.name,
-								name: viewName(current, views),
+								name: viewTitle(current, views),
 							}),
 							error: null,
 						})
