@@ -834,6 +834,9 @@ const BotSkillsMessage = UiSchema.TaggedEnum({
 	Settled: { reason: Schema.NullOr(Schema.String) },
 })
 
+const unavailableSkills = (assigned: ReadonlyArray<string>, skills: ReadonlyArray<SkillLine>) =>
+	assigned.filter((id) => !skills.some((skill) => skill.id === id && skill.saved !== null))
+
 /** A bot's skills, on its page: a switch for each the workspace has, heard before its next chat. */
 export const BotSkills = Html.component({
 	name: "BotSkills",
@@ -845,7 +848,19 @@ export const BotSkills = Html.component({
 	model: Schema.Struct({ asked: Asked }),
 	message: BotSkillsMessage,
 	restore: (model) => ({ asked: askedAtRest(model.asked) }),
-	queries: { skills: { query: SkillsOf, args: () => ({ archived: false }) } },
+	queries: {
+		skills: { query: SkillsOf, args: () => ({ archived: false }) },
+		away: {
+			query: SkillsOf,
+			args: ({ props, queries }) =>
+				Option.exists(
+					stillOpen(queries.skills),
+					(skills) => unavailableSkills(props.has, skills).length > 0,
+				)
+					? { archived: true }
+					: undefined,
+		},
+	},
 }).make({
 	init: () => ({ asked: IDLE }),
 	update: ($, message) =>
@@ -868,6 +883,36 @@ export const BotSkills = Html.component({
 		const listed = Option.getOrElse(stillOpen(h.queries.skills), () => []).filter(
 			(skill) => skill.saved !== null,
 		)
+		const unavailable = unavailableSkills(h.props.has, listed)
+		const away = Option.getOrUndefined(stillOpen(h.queries.away))
+		const busy = isBusy(model.asked)
+		const unavailableRows =
+			away === undefined
+				? notRead(h, h.queries.away)
+				: unavailable.map((id, index) => {
+						const name = away.find((skill) => skill.id === id && skill.saved !== null)?.name
+						const number = unavailable.length > 1 ? ` ${index + 1}` : ""
+						return h.div.key(id).children(
+							row(
+								h,
+								name ?? `Unavailable skill${number}`,
+								h.span
+									.attrs(sx(settings.hint, settings.hintWrap))
+									.children(
+										name === undefined
+											? "This still counts toward the skill limit."
+											: "Put away. Remove it here to keep it off this bot if restored.",
+									),
+								Button(h, { size: "sm" })
+									.attrs({
+										disabled: busy ? "" : undefined,
+										"aria-label": `Remove ${name ?? `unavailable skill${number}`} from ${h.props.name}`,
+									})
+									.on("click", BotSkillsMessage.Toggled({ id, on: false }))
+									.children("Remove"),
+							),
+						)
+					})
 		const unread = notRead(h, h.queries.skills)
 		const failed = failureOf(model.asked)
 		const full = h.props.has.length >= A_BOT_MOST
@@ -876,15 +921,16 @@ export const BotSkills = Html.component({
 				.attrs(sx(part.hint))
 				.children(
 					full
-						? `${h.props.name} has ${A_BOT_MOST} skills, the most a bot takes: turn one off to give it another. `
+						? `${h.props.name} has reached the limit of ${A_BOT_MOST} skills. ${unavailable.length > 0 ? "Remove an unavailable skill" : "Turn one off"} to give it another. `
 						: `What ${h.props.name} reads when the job comes up. A change reaches a conversation begun after it: one already going says so, and can be started afresh. `,
 					h.a.attrs({ href: AppRoute.BotsSkills.href() }).children("All skills"),
 				),
 			failed !== null && InlineNotice(h, { tone: "danger", text: failed }),
 			unread ??
-				(listed.length === 0
+				(listed.length === 0 && unavailable.length === 0
 					? h.p.attrs(sx(part.hint)).children("No skills are saved yet.")
 					: h.div.attrs(sx(settings.card)).children(
+							unavailable.length > 0 && unavailableRows,
 							listed.map((skill) => {
 								const on = h.props.has.includes(skill.id)
 								return h.div.key(skill.id).children(
@@ -895,7 +941,7 @@ export const BotSkills = Html.component({
 										Switch(h, {
 											key: `skill:${skill.id}`,
 											checked: on,
-											disabled: isBusy(model.asked) || (full && !on),
+											disabled: busy || (full && !on),
 											ariaLabel: `${skill.name} for ${h.props.name}`,
 											onToggle: (to) => BotSkillsMessage.Toggled({ id: skill.id, on: to }),
 										}),

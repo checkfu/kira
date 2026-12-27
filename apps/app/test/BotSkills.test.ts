@@ -1,15 +1,17 @@
 import type { Board } from "@kira/board/Board"
 import { Refused } from "@kira/board/Refused"
+import { A_BOT_MOST } from "@kira/board/Skills"
 import { person } from "@kira/board/Values"
-import { Deferred, Effect, Layer, Schema } from "effect"
+import { Deferred, Effect, Layer, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
-import { ImportSkills, MakeSkill } from "../src/Kira.ts"
+import { HostedBots, ImportSkills, MakeSkill } from "../src/Kira.ts"
 import { skillCommands } from "../src/bots/SkillCommands.ts"
 import { BotSkills, draftWords, Skills } from "../src/bots/Skills.ts"
+import { stillOpen } from "../src/StillOpen.ts"
 import { BEA, StageMessage, world } from "./world.ts"
 
 // Skills: written on their page, a bot's draft saved only once a person read it, each change
@@ -33,12 +35,20 @@ const SkillsStage = Html.component({
 })
 const SwitchStage = Html.component({
 	name: "SwitchStage",
+	queries: { bots: { query: HostedBots, args: () => ({}) } },
 	model: Schema.Struct({}),
 	message: StageMessage,
 }).make({
 	init: () => ({}),
 	update: ($) => $.model,
-	view: (h) => BotSkills(h, { key: "has", props: { bot: MAX, name: "Max", has: [] } }),
+	view: (h) => {
+		const bot = Option.getOrElse(stillOpen(h.queries.bots), () => []).find(
+			(each) => each.id === MAX,
+		)
+		return bot === undefined
+			? h.div.children()
+			: BotSkills(h, { key: "has", props: { bot: bot.id, name: bot.name, has: bot.skills } })
+	},
 })
 
 const seeded = (seed: (made: Board) => void) => {
@@ -348,6 +358,82 @@ describe("the Skills page", () => {
 })
 
 describe("a bot's skills on its page", () => {
+	it("can make room for another skill by removing just one put away", async () => {
+		const ids = Array.from({ length: A_BOT_MOST }, (_, i) => `s${i}`)
+		const { layer, board } = seeded((made) => {
+			for (const id of ids) {
+				made.skills.make({ id, ...REPORT, name: `skill-${id}` }, person(BEA, 5), `make-${id}`)
+			}
+			made.skills.give(MAX, [], ids, person(BEA, 6), "give")
+			for (const id of ids) {
+				made.skills.archive(id, true, person(BEA, 7), `hide-${id}`)
+			}
+			made.skills.make({ id: "new", ...REPORT }, person(BEA, 8), "new")
+		})
+		const next = HtmlLocator.role("switch", { name: "weekly-report for Max" })
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(SwitchStage, {})
+			yield* TestHost.settle
+			yield* page.expect(next).toBeDisabled()
+			yield* page.click(button("Remove skill-s0 from Max"))
+			yield* TestHost.settle
+			yield* page.expect(button("Remove skill-s0 from Max")).toBeAbsent()
+			yield* page.click(next)
+			yield* TestHost.settle
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		const assigned = board.hosted.get(MAX)?.skills ?? []
+		assert.deepStrictEqual(assigned, ["new", ...ids.slice(1)].sort())
+		board.skills.archive("s0", false, person(BEA, 9), "restore-removed")
+		board.skills.archive("s1", false, person(BEA, 10), "restore-kept")
+		assert.deepStrictEqual(
+			board.skills.given(assigned).map((skill) => skill.id),
+			["s1", "new"],
+		)
+	})
+
+	it("can remove a skill returned to draft without naming the draft", async () => {
+		const { layer, board } = seeded((made) => {
+			made.skills.propose(
+				{ id: "s1", ...REPORT },
+				undefined,
+				{ by: MAX, kind: "agent", for: BEA, door: "mcp", at: 5 },
+				"draft",
+			)
+			made.skills.save({ id: "s1", was: REPORT, to: REPORT }, person(BEA, 6), "save")
+			made.skills.give(MAX, [], ["s1"], person(BEA, 7), "give")
+			const saved = made.history("skill", "s1").find((line) => line.field === "saved")
+			assert.isDefined(saved)
+			made.undo(saved.seq, person(BEA, 8), "withdraw")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(SwitchStage, {})
+			yield* TestHost.settle
+			yield* page.expect(Locator.text(REPORT.name)).toBeAbsent()
+			yield* page.click(button("Remove unavailable skill from Max"))
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("No skills are saved yet.")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.deepStrictEqual(board.hosted.get(MAX)?.skills, [])
+	})
+
+	it("keeps another assignment made while a removal was open", async () => {
+		const { layer, board } = seeded((made) => {
+			made.skills.make({ id: "s1", ...REPORT }, person(BEA, 5), "k1")
+			made.skills.make({ id: "s2", ...REPORT, name: "triage" }, person(BEA, 6), "k2")
+			made.skills.give(MAX, [], ["s1"], person(BEA, 7), "give")
+			made.skills.archive("s1", true, person(BEA, 8), "hide")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(SwitchStage, {})
+			yield* TestHost.settle
+			board.skills.give(MAX, ["s1"], ["s1", "s2"], person(BEA, 9), "other")
+			yield* page.click(button("Remove weekly-report from Max"))
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("Someone changed this since", { exact: false })).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.deepStrictEqual(board.hosted.get(MAX)?.skills, ["s1", "s2"])
+	})
+
 	it("are a switch for each saved skill, and no draft is offered", async () => {
 		const { layer, board } = seeded((made) => {
 			made.skills.make({ id: "s1", ...REPORT }, person(BEA, 5), "k1")
