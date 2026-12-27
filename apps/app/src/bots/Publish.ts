@@ -17,8 +17,8 @@ import { part } from "./parts.ts"
 const PublishMessage = UiSchema.TaggedEnum({
 	TypedPurpose: { value: Schema.String },
 	ClickedSavePurpose: {},
-	ClickedPublish: {},
-	ClickedDiscard: {},
+	ClickedDraft: { action: Schema.Literals(["publish", "discard"]), draft: Schema.String },
+	DraftSettled: { reason: Schema.NullOr(Schema.String), discarded: Schema.NullOr(Schema.String) },
 	UndidDiscard: {},
 	PutBack: { reason: Schema.NullOr(Schema.String) },
 	Settled: { reason: Schema.NullOr(Schema.String) },
@@ -78,18 +78,23 @@ export const Publish = Html.component({
 								edit: { purpose: $.model.purpose.trim() },
 							}).pipe(settled),
 						),
-			ClickedPublish: () =>
+			ClickedDraft: ({ action, draft }) =>
 				isBusy($.model.asked)
 					? $.model
 					: $.evolve({ asked: BUSY, discarded: null }).run(
-							EditHostedBot.make({ id: $.props.bot, edit: { publish: true } }).pipe(settled),
+							EditHostedBot.make({
+								id: $.props.bot,
+								edit: action === "publish" ? { publish: draft } : { discard: draft },
+							}).pipe(
+								settledAs((reason) =>
+									PublishMessage.DraftSettled({
+										reason,
+										discarded: action === "discard" && reason === null ? draft : null,
+									}),
+								),
+							),
 						),
-			ClickedDiscard: () =>
-				isBusy($.model.asked)
-					? $.model
-					: $.evolve({ asked: BUSY, discarded: $.props.draft }).run(
-							EditHostedBot.make({ id: $.props.bot, edit: { discard: true } }).pipe(settled),
-						),
+			DraftSettled: ({ reason, discarded }) => $.evolve({ asked: ended(reason), discarded }),
 			UndidDiscard: () =>
 				isBusy($.model.asked) || $.model.discarded === null
 					? $.model
@@ -134,26 +139,22 @@ export const Publish = Html.component({
 							.children("Save"),
 				),
 			h.props.draft !== null &&
-				h.div
-					.attrs({ "aria-label": "A draft, not published", ...sx(styles.box) })
-					.children(
-						h.p
-							.attrs(sx(part.hint))
-							.children(
-								`A draft of what ${h.props.name} should do. A teammate may have written it: read it before you publish it. Until then teammates get the published words.`,
-							),
-						h.p.attrs(sx(styles.draft)).children(h.props.draft),
-						h.div
-							.attrs(sx(styles.buttons))
-							.children(
-								Button(h, { size: "sm" })
-									.on("click", PublishMessage.ClickedPublish())
-									.children("Publish"),
-								Button(h, { size: "sm", emphasis: "ghost" })
-									.on("click", PublishMessage.ClickedDiscard())
-									.children("Discard draft"),
-							),
+				h.div.attrs({ "aria-label": "A draft, not published", ...sx(styles.box) }).children(
+					h.p
+						.attrs(sx(part.hint))
+						.children(
+							`A draft of what ${h.props.name} should do. A teammate may have written it: read it before you publish it. Until then teammates get the published words.`,
+						),
+					h.p.attrs(sx(styles.draft)).children(h.props.draft),
+					h.div.attrs(sx(styles.buttons)).children(
+						Button(h, { size: "sm" })
+							.on("click", PublishMessage.ClickedDraft({ action: "publish", draft: h.props.draft }))
+							.children("Publish"),
+						Button(h, { size: "sm", emphasis: "ghost" })
+							.on("click", PublishMessage.ClickedDraft({ action: "discard", draft: h.props.draft }))
+							.children("Discard draft"),
 					),
+				),
 			h.props.draft === null &&
 				model.discarded !== null &&
 				h.div.attrs(sx(styles.buttons)).children(

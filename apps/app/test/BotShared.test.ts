@@ -132,11 +132,31 @@ describe("a bot a person shares", () => {
 		)
 	})
 
+	for (const action of ["Publish", "Discard draft"]) {
+		it(`keeps a teammate's newer draft when someone clicks ${action} on an older one`, async () => {
+			const { board, layer } = world((made) => {
+				made.people.invite(ADA, person(BEA, 1))
+				made.people.join(ADA, "Ada", person(ADA, 2))
+				seed(made, BEA)
+				made.hosted.edit(MAX, { instructions: DRAFT }, person(BEA, 6))
+			})
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(PublishStage, {})
+				yield* page.expect(Locator.text(DRAFT)).toExist()
+				board.hosted.edit(MAX, { instructions: "Something newer." }, person(ADA, 7))
+				yield* page.click(HtmlLocator.role("button", { name: action }))
+				const bot = board.hosted.get(MAX)
+				assert.deepStrictEqual([bot?.instructions, bot?.draft], ["Be brief.", "Something newer."])
+				yield* page
+					.expect(Locator.text("This draft changed. Reload and review it again."))
+					.toExist()
+			}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		})
+	}
+
 	it("says a teammate may have written the draft, and puts back one discarded", async () => {
-		let held: Board | undefined
-		const { layer } = world(
+		const { board, layer } = world(
 			(made) => {
-				held = made
 				seed(made, BEA)
 				made.hosted.edit(MAX, { instructions: DRAFT }, person(BEA, 6))
 			},
@@ -148,7 +168,7 @@ describe("a bot a person shares", () => {
 			message: DraftMessage,
 		}).make({
 			init: () => ({ draft: DRAFT }),
-			update: ($) => $.evolve({ draft: held?.hosted.get(MAX)?.draft ?? null }),
+			update: ($) => $.evolve({ draft: board.hosted.get(MAX)?.draft ?? null }),
 			view: (h, model) =>
 				h.div.children(
 					Publish(h, {
@@ -162,14 +182,20 @@ describe("a bot a person shares", () => {
 			const page = yield* HtmlPlay.make(DraftStage, {})
 			yield* page.expect(Locator.text("A teammate may have written it", { exact: false })).toExist()
 			yield* page.click(HtmlLocator.role("button", { name: "Discard draft" }))
-			assert.isNull(held?.hosted.get(MAX)?.draft)
+			assert.isNull(board.hosted.get(MAX)?.draft)
 			yield* page.click(HtmlLocator.role("button", { name: "Read again" }))
 			yield* page.expect(Locator.text("Draft discarded.")).toExist()
 			yield* page.click(HtmlLocator.role("button", { name: "Undo" }))
-			assert.strictEqual(held?.hosted.get(MAX)?.draft, DRAFT)
+			assert.strictEqual(board.hosted.get(MAX)?.draft, DRAFT)
 			yield* page.click(HtmlLocator.role("button", { name: "Read again" }))
 			yield* page.expect(Locator.text(DRAFT)).toExist()
 			yield* page.expect(Locator.text("Draft discarded.")).toBeAbsent()
+			// Published in another tab before Discard reaches the board.
+			board.hosted.edit(MAX, { publish: DRAFT }, person(BEA, 9))
+			yield* page.click(HtmlLocator.role("button", { name: "Discard draft" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Read again" }))
+			yield* page.expect(Locator.text("This draft changed. Reload and review it again.")).toExist()
+			yield* page.expect(HtmlLocator.role("button", { name: "Undo" })).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 

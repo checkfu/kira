@@ -676,6 +676,18 @@ export const makeHostedBots = (
 				}
 				// its person changes all of it; any other member, what a shared bot is and is told
 				const before = mayEdit(id, actor, edit)
+				const reviewed = edit.publish ?? edit.discard
+				if (reviewed !== undefined) {
+					if (
+						edit.instructions !== undefined ||
+						(edit.publish !== undefined && edit.discard !== undefined)
+					) {
+						throw refusal("BadInput")
+					}
+					if (reviewed !== before.draft) {
+						throw refusal("Changed", "This draft changed. Reload and review it again.")
+					}
+				}
 				const set = (
 					field: "name" | "emoji" | "model" | "effort" | "mode" | "backups" | "engine",
 					was: string | null,
@@ -766,20 +778,17 @@ export const makeHostedBots = (
 				if (edit.instructions !== undefined) {
 					tell(before, edit.instructions.trim(), actor, named("instructions", id, actor))
 				}
-				if (edit.publish === true && before.draft !== null) {
-					if (before.draft !== before.instructions) {
-						changed(
-							id,
-							"instructions",
-							before.instructions,
-							before.draft,
-							actor,
-							named("publish", id, actor),
-						)
-					}
-					sql.run("UPDATE hosted_bots SET draft = NULL WHERE bot = ?", id)
+				if (edit.publish !== undefined && edit.publish !== before.instructions) {
+					changed(
+						id,
+						"instructions",
+						before.instructions,
+						edit.publish,
+						actor,
+						named("publish", id, actor),
+					)
 				}
-				if (edit.discard === true) {
+				if (reviewed !== undefined) {
 					sql.run("UPDATE hosted_bots SET draft = NULL WHERE bot = ?", id)
 				}
 				if (edit.limit !== undefined && edit.limit !== before.limit) {
