@@ -66,7 +66,10 @@ export const archiveOf = (address: string): Archive | undefined => {
 	if (url.pathname.toLowerCase().endsWith(".zip")) {
 		return { url: url.href, folder: "" }
 	}
-	const [path = "", inside = ""] = unslashed(url.pathname).split(/\/(?:-\/)?tree\//u)
+	const full = unslashed(url.pathname)
+	const tree = /^([^/]+\/.+?)\/(?:-\/)?tree\/(.*)$/u.exec(full)
+	const path = tree?.[1] ?? full
+	const inside = tree?.[2] ?? ""
 	const repository = path.replace(/\/-$/u, "").replace(/\.git$/u, "")
 	if (!repository.includes("/")) {
 		return undefined

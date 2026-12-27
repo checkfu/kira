@@ -12,6 +12,13 @@ const ADA = "ada@example.com"
 const BEN = "ben@example.com"
 
 describe("a repository's address", () => {
+	it("reads a repository named tree", () => {
+		assert.deepStrictEqual(archiveOf("https://git.example.com/team/tree/tree/main/tools"), {
+			url: "https://git.example.com/team/tree/archive/main.zip",
+			folder: "tools",
+		})
+	})
+
 	it("names the archive of its newest, or of the branch and folder it says", () => {
 		const at = (address: string) => {
 			const found = archiveOf(address)
