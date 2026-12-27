@@ -252,9 +252,13 @@ export const layersUpdates = {
 		const heard = cameraUpdates.PressedStageKey($, { ...pressed, _tag: "PressedStageKey" })
 		const step = "evolve" in heard ? heard : $.set(heard)
 		const selected = step.model.selected
-		return selected === null || selected === $.model.selected
-			? step
-			: scopeOf($).revealRow(selected, step).run(focusRow(selected))
+		if (selected === null || selected === $.model.selected) {
+			return step
+		}
+		const reveal = scopeOf($).revealRow(selected)
+		return step
+			.evolve({ folded: reveal.model.folded, rowTo: reveal.model.rowTo })
+			.run(...reveal.commands, focusRow(selected))
 	}),
 	TogglePicker: DesignPageSpec.update("TogglePicker", ($, { prop }) => {
 		const { untold } = scopeOf($)
