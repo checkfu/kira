@@ -115,7 +115,7 @@ describe("a design file's page", () => {
 			[
 				["MoveLayer", "b"],
 				["MoveLayer", "d"],
-				["SetLayer", "g"],
+				["Ungroup", "g"],
 			],
 		)
 		const places = changes.flatMap((change) => (change._tag === "MoveLayer" ? [change.place] : []))
@@ -131,6 +131,41 @@ describe("a design file's page", () => {
 		const changes = ungrouped([...frames, { ...text, deleted: true }], "g")
 		assert.strictEqual(changes.length, 2)
 		assert.strictEqual(changes[0]?._tag, "MoveLayer")
+	})
+
+	it("keeps every layer when another arrives while Ungroup is on its way", async () => {
+		const { state, wait, letGo } = holding()
+		const { board, layer } = seeded(wait)
+		const canvas = HtmlLocator.role("application", { name: "Canvas" })
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(layerRow("Hello there"))
+			yield* page.keydown(canvas, "A", { shift: true, code: "KeyA" })
+			const frame = read(board).find((each) => each.id === "title")?.parent ?? ""
+			assert.notStrictEqual(frame, "card")
+			state.on = true
+			yield* page.keydown(canvas, "G", { meta: true, shift: true, code: "KeyG" })
+			board.designs.edit(
+				"f",
+				0,
+				[
+					{
+						id: "arrival",
+						_tag: "AddLayer",
+						layer: "note",
+						kind: "text",
+						home: { parent: frame },
+						place: "v",
+						content: "New note",
+					},
+				],
+				person(BEA, 45),
+			)
+			const before = read(board)
+			yield* letGo
+			yield* page.expect(layerRow("New note")).toExist()
+			assert.deepStrictEqual(read(board), before)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
 	it("wraps in a frame by the keys, and takes the frame apart again", async () => {

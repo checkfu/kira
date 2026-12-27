@@ -395,6 +395,13 @@ export type Op =
 			readonly home: Home
 			readonly place: string
 	  } & Strict<{ readonly home: Home; readonly place: string }>)
+	| {
+			readonly id: string
+			readonly _tag: "Ungroup"
+			readonly layer: string
+			readonly home: Home
+			readonly place: string
+	  }
 	| ({
 			readonly id: string
 			readonly _tag: "SetLayer"
@@ -1578,6 +1585,28 @@ export const apply = (canvas: Canvas, op: Op, mayLoad: MayLoad = loadsNothing): 
 			})
 			// an instance carried into what its component draws would draw itself
 			return anyDrawsItself(moved, layer.id) ? refuse("InsideItself") : applied(moved)
+		}
+		case "Ungroup": {
+			const frame = canvas.layers.get(op.layer)
+			if (
+				frame === undefined ||
+				frame.kind !== "frame" ||
+				frame.deleted ||
+				frame.locked ||
+				frame.master !== null ||
+				!sameHome(homeOf(frame), op.home) ||
+				frame.place !== op.place ||
+				layersIn(canvas, { parent: op.layer }).length > 0
+			) {
+				return refuse("Changed")
+			}
+			return apply(canvas, {
+				id: op.id,
+				_tag: "SetLayer",
+				layer: op.layer,
+				slot: "deleted",
+				value: "1",
+			})
 		}
 		case "SetLayer": {
 			const layer = canvas.layers.get(op.layer)

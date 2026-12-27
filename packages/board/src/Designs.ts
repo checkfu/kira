@@ -122,6 +122,7 @@ const CHANGES = {
 		before: Schema.optional(Schema.Struct({ home: CanvasHome, place: Place })),
 		...strict,
 	},
+	Ungroup: { layer: Part, home: CanvasHome, place: Place },
 	SetLayer: {
 		layer: Part,
 		slot: Schema.Literals([
@@ -227,6 +228,7 @@ export const CanvasChange = Schema.Union([
 	Schema.TaggedStruct("SetPage", CHANGES.SetPage),
 	Schema.TaggedStruct("AddLayer", CHANGES.AddLayer),
 	Schema.TaggedStruct("MoveLayer", CHANGES.MoveLayer),
+	Schema.TaggedStruct("Ungroup", CHANGES.Ungroup),
 	Schema.TaggedStruct("SetLayer", CHANGES.SetLayer),
 	Schema.TaggedStruct("SetStyle", CHANGES.SetStyle),
 	Schema.TaggedStruct("SetPartStyle", CHANGES.SetPartStyle),
@@ -243,6 +245,7 @@ export const CanvasOp = Schema.Union([
 	Schema.TaggedStruct("SetPage", { id: Part, ...CHANGES.SetPage }),
 	Schema.TaggedStruct("AddLayer", { id: Part, ...CHANGES.AddLayer }),
 	Schema.TaggedStruct("MoveLayer", { id: Part, ...CHANGES.MoveLayer }),
+	Schema.TaggedStruct("Ungroup", { id: Part, ...CHANGES.Ungroup }),
 	Schema.TaggedStruct("SetLayer", { id: Part, ...CHANGES.SetLayer }),
 	Schema.TaggedStruct("SetStyle", { id: Part, ...CHANGES.SetStyle }),
 	Schema.TaggedStruct("SetPartStyle", { id: Part, ...CHANGES.SetPartStyle }),
@@ -965,10 +968,19 @@ export const makeDesigns = (
 									? (op.value ?? undefined)
 									: undefined
 				const done: Array<string> = []
+				const ungroup = ops.some((op) => op._tag === "Ungroup")
 				let structural = false
 				const outcomes = ops.map((op) => {
 					// its id would be known if it had been applied since: older than that, nobody can say
 					if (since < head.kept && !canvas.seen.has(op.id)) {
+						return "Changed" as const
+					}
+					if (
+						ungroup &&
+						op._tag === "MoveLayer" &&
+						!canvas.seen.has(op.id) &&
+						before.layers.get(op.layer)?.deleted
+					) {
 						return "Changed" as const
 					}
 					const shown = shows(op)
@@ -984,6 +996,10 @@ export const makeDesigns = (
 					}
 					return result.outcome
 				})
+				// Releasing the children, removing the frame and adjusting positions are one edit.
+				if (ungroup && done.length > 0 && done.length !== ops.length) {
+					return { outcomes: ops.map(() => "Changed" as const), ...told(id, since, head.seq) }
+				}
 				if (structural && drawnCount(canvas) >= DRAWN_MOST) {
 					throw refusal(
 						"BadInput",

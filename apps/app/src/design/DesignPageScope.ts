@@ -569,7 +569,21 @@ export const scopeOf = ($: PageUpdate) => {
 				(change) =>
 					change._tag === "SetStyle" && change.layer === trying.frame && change.prop === "width",
 			)
-		const step = edited(changes)
+		// An absolute position adjusted by Ungroup must still be the one we measured.
+		const step = edited(
+			changes.some((change) => change._tag === "Ungroup")
+				? changes.map((change) =>
+						change._tag === "SetStyle"
+							? {
+									...change,
+									strict: true,
+									before:
+										stored.find((each) => each.id === change.layer)?.styles[change.prop] ?? null,
+								}
+							: change,
+					)
+				: changes,
+		)
 		return sized ? step.evolve({ widths: null }) : step
 	}
 	const edited = (changes: ReadonlyArray<Change>) => {

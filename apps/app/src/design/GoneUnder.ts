@@ -67,7 +67,10 @@ export const goneUnder = (
 	changes: ReadonlyArray<Change>,
 	before: ReadonlyArray<Layer>,
 	there: ReadonlyArray<string>,
-): ReadonlyArray<Gone> => goneOf(changes.map(madeOn), before, there)
+): ReadonlyArray<Gone> => {
+	const released = changes.flatMap((change) => (change._tag === "Ungroup" ? [change.layer] : []))
+	return goneOf(changes.map(madeOn), before, [...there, ...released])
+}
 
 /** Says what was deleted under someone's work in a design, and offers it back. */
 export const goneToast = (design: string, gone: ReadonlyArray<Gone>) => {
