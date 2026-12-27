@@ -83,6 +83,8 @@ interface Carry {
 /** What the canvas is in the middle of while a double click opens nothing in it. */
 const WAITS = ["data-panning", "data-commenting", "data-playing"]
 
+const isMarquee = (node: Node) => isElement(node) && node.hasAttribute("data-marquee")
+
 export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElement) =>
 	Stream.callback<StageMessage>((queue) => {
 		const offer = (message: StageMessage) => Queue.offerUnsafe(queue, message)
@@ -988,7 +990,7 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 				window.addEventListener("pointercancel", onLift)
 				window.addEventListener("keydown", onEscape, true)
 				// Where the selected layer is: read again whenever the plane is drawn again, the
-				// stage changes size or a picture arrives, and said only when it moved.
+				// stage changes size or a picture or font arrives, and said only when it moved.
 				let last = ""
 				let lastComputed = "{}"
 				let lastView = ""
@@ -1173,7 +1175,16 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 				if (document.activeElement === null || document.activeElement === document.body) {
 					node.focus({ preventScroll: true })
 				}
-				const drawn = new MutationObserver(soon)
+				// The marquee floats above the plane. Moving it cannot change the bounds of a layer.
+				const marqueeOnly = ({ type, target, addedNodes, removedNodes }: MutationRecord) =>
+					type === "childList" && target === node
+						? [...addedNodes, ...removedNodes].every(isMarquee)
+						: type === "attributes" && target.parentElement === node && isMarquee(target)
+				const drawn = new MutationObserver((changes) => {
+					if (!changes.every(marqueeOnly)) {
+						soon()
+					}
+				})
 				drawn.observe(node, {
 					attributes: true,
 					childList: true,
@@ -1304,6 +1315,8 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 				window.addEventListener("keyup", onAltUp)
 				node.addEventListener("pointerleave", onLeave)
 				node.addEventListener("load", soon, true)
+				const fonts = node.ownerDocument.fonts
+				fonts.addEventListener("loadingdone", soon)
 				node.addEventListener("wheel", onWheel, { passive: false })
 				node.addEventListener("paste", onPaste)
 				node.addEventListener("contextmenu", onContext)
@@ -1337,6 +1350,7 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 					window.removeEventListener("keyup", onAltUp)
 					node.removeEventListener("pointerleave", onLeave)
 					node.removeEventListener("load", soon, true)
+					fonts.removeEventListener("loadingdone", soon)
 					node.removeEventListener("wheel", onWheel)
 					node.removeEventListener("paste", onPaste)
 					node.removeEventListener("contextmenu", onContext)
