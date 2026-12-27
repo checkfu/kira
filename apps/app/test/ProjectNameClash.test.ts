@@ -67,6 +67,68 @@ const heard = (pulse: Effect.Effect<unknown>) =>
 	})
 
 describe("a project's name two people write", () => {
+	it.each([
+		["base_branch", "Set base branch", "Base branch", "main", "dev"],
+		[
+			"more_repos",
+			"Add other repositories",
+			"Other repositories",
+			"https://github.com/acme/docs",
+			"https://github.com/acme/api",
+		],
+		["setup_script", "Set up session folders", "Setup script", "echo first", "echo second"],
+	] as const)(
+		"holds a draft of %s if another editor saved first",
+		async (field, opener, label, remote, local) => {
+			const { board, layer, pulse } = world((made) => {
+				made.projects.create(
+					{ id: "p1", title: "Launch", repo: "https://github.com/acme/ui", code: true },
+					person(BEA, 2),
+					"k1",
+				)
+			})
+			const button = (name: string) => HtmlLocator.role("button", { name })
+			const box = HtmlLocator.role("textbox", { name: label })
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(TheProject, {})
+				yield* page.click(button("Coding sessions"))
+				yield* page.click(button(opener))
+				yield* page.type(box, local)
+				board.projects.edit("p1", field, null, remote, person(BEA, 4), "k3")
+				yield* heard(pulse)
+				yield* page.click(button("Save"))
+				assert.strictEqual(board.projects.get("p1")?.[field], remote)
+				yield* page.expect(box).toHaveValue(local)
+			}).pipe(
+				Effect.scoped,
+				Effect.provide([layer, sampleFilePicker(), TestClock.layer()]),
+				Effect.runPromise,
+			)
+		},
+		30000,
+	)
+
+	it("keeps a new spending limit when only effort was edited", async () => {
+		const { board, layer, pulse } = world((made) => {
+			made.projects.create({ id: "p1", title: "Launch", code: true }, person(BEA, 2), "k1")
+		})
+		const button = (name: string) => HtmlLocator.role("button", { name })
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheProject, {})
+			yield* page.click(button("Coding sessions"))
+			yield* page.click(button("Limit what each session may spend"))
+			yield* page.change(HtmlLocator.label("Effort"), "high")
+			board.projects.edit("p1", "spend_limit", null, 5000000, person(BEA, 4), "k3")
+			yield* heard(pulse)
+			yield* page.click(button("Save"))
+			assert.strictEqual(board.projects.get("p1")?.effort, "high")
+			assert.strictEqual(board.projects.get("p1")?.spend_limit, 5000000)
+		}).pipe(
+			Effect.scoped,
+			Effect.provide([layer, sampleFilePicker(), TestClock.layer()]),
+			Effect.runPromise,
+		)
+	}, 30000)
 	it("keeps both the live prompt and the local draft after a teammate edits it", async () => {
 		const { board, layer, pulse } = world((made) => {
 			made.projects.create({ id: "p1", title: "Launch", code: true }, person(BEA, 2), "k1")
