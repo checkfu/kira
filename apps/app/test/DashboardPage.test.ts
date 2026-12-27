@@ -270,6 +270,29 @@ describe("dashboards", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("keeps the selected example when the chart is named after another", async () => {
+		const { layer } = world((board) => {
+			board.dashboards.create({ id: "dash_1", title: "Work" }, person(BEA, 2), "d1")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheDashboard, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Add chart" }))
+			const example = HtmlLocator.label("Start from")
+			const title = Locator.inside(
+				HtmlLocator.role("dialog"),
+				HtmlLocator.role("textbox", { name: "Title" }),
+			)
+			yield* page.change(example, "4")
+			yield* page.type(title, "Issues by status")
+			yield* page
+				.expect(HtmlLocator.role("option", { name: "Coding sessions a day, by agent" }))
+				.toHaveAttribute("selected", "")
+			yield* page.expect(HtmlLocator.label("Counts")).toHaveValue("lake_sessions")
+			yield* page.change(example, "0")
+			yield* page.expect(HtmlLocator.label("Counts")).toHaveValue("lake_issues")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("returns to the preset counts in both the preview and reopened chart", async () => {
 		const { board, layer } = world((board) => {
 			board.dashboards.create({ id: "dash_1", title: "Work" }, person(BEA, 2), "d1")
