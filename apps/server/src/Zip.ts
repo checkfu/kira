@@ -264,7 +264,7 @@ const inPlace = <E>(from: KeptBytes<E>, file: Listed) =>
  * Whether a file of a zip is asked for: to be read, or only to be passed on as it is ("carried"),
  * which may weigh more and is not counted against what may be read.
  */
-export type Wanted = (path: string, comment: string) => boolean | "carried"
+export type Wanted = (path: string, comment?: string) => boolean | "carried"
 
 /**
  * The files in a zip that are `wanted`, in the order its directory lists them, those of a zip
