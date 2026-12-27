@@ -193,7 +193,7 @@ describe("saved questions", () => {
 			Date.UTC(2026, 6, 13, 5, 30),
 			Date.UTC(2026, 11, 13, 4, 30),
 		].entries()) {
-			made.issues.file({ id: `i${i}`, title: "One", due: 20260713 }, ada(at), `f${i}`)
+			made.issues.file({ id: `i${i}`, title: "One", due: 20_260_713 }, ada(at), `f${i}`)
 		}
 		const zone = "America/New_York"
 		const day = question({ bucket: "day", order: "label" })

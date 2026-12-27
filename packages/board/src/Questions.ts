@@ -344,7 +344,7 @@ const localShift = (
 	)
 	const offset = (at: number) => minutesIn(zone, at) ?? fallback
 	let current = offset(spans[0]?.start ?? 0)
-	const cases: string[] = []
+	const cases: Array<string> = []
 	const change = (at: number, next: number) => {
 		if (next !== current) {
 			cases.push(`WHEN ${time} < ${at} THEN ${shiftOf(current)}`)
