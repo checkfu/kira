@@ -355,6 +355,24 @@ describe("what Layers calls a nameless layer", () => {
 			["Frame", "Hero", "Frame 2", "Image", "Frame 3"],
 		)
 	})
+
+	it("numbers a large sibling list without reading every name again for every label", () => {
+		let reads = 0
+		const frames = Array.from({ length: 300 }, (_, index) => ({
+			...layer(`f${index}`, null),
+			get name() {
+				reads++
+				return ""
+			},
+		}))
+		const listed = frames.map((frame) => labelOf(frame, frames))
+		assert.strictEqual(listed.at(-1), "Frame 300")
+		// One read per sibling to number them and one per requested label.
+		assert.isAtMost(reads, 2 * frames.length)
+		const reversed = frames.toReversed()
+		assert.strictEqual(labelOf(frames[0]!, reversed), "Frame 300")
+		assert.strictEqual(labelOf(frames[0]!, frames), "Frame")
+	})
 })
 
 it("puts an instance below a CTA when the right edge of its phone would clip it", () => {
