@@ -71,6 +71,40 @@ const setUp = () => {
 }
 
 describe("a public link an agent asks for", () => {
+	it("keeps a later version label when a keyed request is retried", () => {
+		const { sql, board, door, call } = setUp()
+		const original = {
+			command: "DesignNameVersion",
+			key: "label",
+			input: { design: "home", label: "Draft" },
+		} as const
+		door.act(original, call())
+		board.designs.nameVersion("home", { label: "Approved" }, person(ADA, 5))
+		const reopened = makeDoor(makeBoard(sql))
+		const result = reopened.act(original, call())
+		assert.strictEqual(board.designs.history("home")[0]?.label, "Approved")
+		assert.include(result.done, "ran before")
+		const changed = answering(() =>
+			reopened.act({ ...original, input: { design: "home", label: "" } }, call()),
+		)
+		assert.strictEqual(changed._tag === "Failure" && changed.failure.refused, "IdTaken")
+	})
+
+	it.live("does not turn off a newer public link when an earlier revocation is retried", () =>
+		Effect.gen(function* () {
+			const { sql, door, call, why, answered, links } = setUp()
+			const revoke = { command: "DesignUnshare", key: "revoke", input: { design: "home" } } as const
+			door.act(revoke, call())
+			assert.strictEqual(why("DesignShare"), "NeedsApproval")
+			assert.strictEqual((yield* answered(true)).state, "used")
+			const replay = makeDoor(makeBoard(sql)).act(revoke, call())
+			assert.lengthOf(links(), 1)
+			assert.include(replay.done, "ran before")
+			door.act({ ...revoke, key: "fresh" }, call())
+			assert.deepStrictEqual(links(), [])
+		}),
+	)
+
 	it("says on what a person is asked that a key in the design is hidden from guests", () => {
 		const { board, why, waiting } = setUp()
 		const key = "sk_test_madeup0123456789"

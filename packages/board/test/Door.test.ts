@@ -2740,6 +2740,18 @@ describe("the door", () => {
 			board.toShow().map((each) => each.done),
 			[true],
 		)
+		const done = { command: "DesignDone", input: { design: id }, key: "finished" } as const
+		act(done, call)
+		assert.deepStrictEqual(
+			board.toShow().map((each) => each.done),
+			[true],
+		)
+		draw('<div style="width: 90px"><p>More</p></div>', "later")
+		act(done, call)
+		assert.deepStrictEqual(
+			board.toShow().map((each) => each.done),
+			[false],
+		)
 	})
 
 	it("designs: what an untrusted agent drew is marked as from outside", () => {
