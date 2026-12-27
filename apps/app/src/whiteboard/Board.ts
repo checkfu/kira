@@ -32,6 +32,7 @@ import {
 	storeImages,
 } from "../ui/uicontext/components/canvas/History.ts"
 import { PasteAsk } from "../ui/uicontext/components/canvas/PasteAsk.ts"
+import type { CanvasCommand } from "../ui/uicontext/components/canvas/Scene.ts"
 import {
 	AlignEdge,
 	alignChanges,
@@ -494,8 +495,12 @@ export const Board = Html.component({
 		// an archived board, and one in view mode, is looked at and not changed
 		const still = $.props.locked || m.viewing
 		// a step taken: kept here, and said as what changed
-		const stepped = (canvas: CanvasState, more: Partial<typeof m> = {}) => {
-			const changes = changesBetween(settled(m.canvas.shapes), settled(canvas.shapes))
+		const stepped = (
+			canvas: CanvasState,
+			more: Partial<typeof m> = {},
+			command?: CanvasCommand,
+		) => {
+			const changes = changesBetween(settled(m.canvas.shapes), settled(canvas.shapes), command)
 			const moved =
 				canvas.selection.length !== m.canvas.selection.length ||
 				canvas.selection.some((id, at) => id !== m.canvas.selection[at])
@@ -765,7 +770,7 @@ export const Board = Html.component({
 							? m
 							: event.command === "duplicate"
 								? stepped(aside(m.canvas, answerCanvas(m.canvas, event, prefix)))
-								: stepped(answerCanvas(m.canvas, event, prefix))
+								: stepped(answerCanvas(m.canvas, event, prefix), {}, event.command)
 					case "RequestedUndo":
 					case "RequestedRedo":
 						return still ? m : stepped(answerCanvas(m.canvas, event, prefix))
@@ -913,7 +918,7 @@ export const Board = Html.component({
 				}
 				const command = COMMANDS[action]
 				if (command !== undefined) {
-					return stepped(commandCanvas(m.canvas, command, prefix))
+					return stepped(commandCanvas(m.canvas, command, prefix), {}, command)
 				}
 				if (action === "distribute-x" || action === "distribute-y") {
 					return stepped(

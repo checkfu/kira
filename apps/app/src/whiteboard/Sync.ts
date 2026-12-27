@@ -2,10 +2,10 @@
 // step (a drag, a command, an undo) with a whole new scene, so the page sends the board the
 // difference: shapes gone, shapes new, fields set or dropped, and each parent whose children are
 // in a new order. Applied to the first scene on the board, they give the second.
-import { turnedGroupOver } from "@kira/board/SketchPlace"
+import { keptOnMove, turnedGroupOver } from "@kira/board/SketchPlace"
 import type { Schema } from "effect"
 import { indexScene, withoutTurns } from "../ui/uicontext/components/canvas/Scene.ts"
-import type { CanvasChange, Shape } from "../ui/uicontext/components/canvas/Scene.ts"
+import type { CanvasChange, CanvasCommand, Shape } from "../ui/uicontext/components/canvas/Scene.ts"
 
 /** Anything a shape's field holds, as it goes to the board. */
 type Json =
@@ -29,6 +29,7 @@ interface Fields {
 /** A change as the board takes it: the kit's own, but a patch may drop a field by naming it null. */
 type BoardChange =
 	| Exclude<CanvasChange, { readonly _tag: "Patch" }>
+	| { readonly _tag: "Ungroup"; readonly id: string }
 	| {
 			readonly _tag: "Patch"
 			readonly patches: ReadonlyArray<{ readonly id: string; readonly patch: Patched }>
@@ -83,12 +84,13 @@ const isTurnedGroup = (shape: Shape | undefined) =>
 export const changesBetween = (
 	before: ReadonlyArray<Shape>,
 	after: ReadonlyArray<Shape>,
+	command?: CanvasCommand,
 ): ReadonlyArray<BoardChange> => {
 	if (before === after) {
 		return []
 	}
 	if (!before.some(isTurnedGroup)) {
-		return differences(before, after)
+		return differences(before, after, command)
 	}
 	const { byId } = indexScene(before)
 	const left = new Map(after.map((shape) => [shape.id, shape]))
@@ -110,12 +112,34 @@ export const changesBetween = (
 		scene = next
 		return [{ _tag: "Patch", patches, whileTurned: group }]
 	})
-	return [...first, ...differences(scene, after)]
+	return [...first, ...differences(scene, after, command)]
+}
+
+/** What the board's Ungroup does, so no stale list of siblings is sent over it. */
+const released = (shapes: ReadonlyArray<Shape>, id: string): ReadonlyArray<Shape> => {
+	const { byId, children } = indexScene(shapes)
+	const kids = children.get(id) ?? []
+	const parent = byId.get(id)?.parent ?? null
+	const places = keptOnMove(
+		byId,
+		kids.map((child) => child.id),
+		parent,
+	)
+	const placed = (shape: Shape) =>
+		places.has(shape.id) ? { ...shape, ...places.get(shape.id) } : shape
+	return shapes.flatMap((shape) =>
+		shape.id === id
+			? kids.map((child) => ({ ...placed(child), parent }))
+			: shape.parent === id
+				? []
+				: [placed(shape)],
+	)
 }
 
 const differences = (
 	before: ReadonlyArray<Shape>,
 	after: ReadonlyArray<Shape>,
+	command?: CanvasCommand,
 ): ReadonlyArray<BoardChange> => {
 	const was = new Map(before.map((shape) => [shape.id, shape]))
 	const now = new Map(after.map((shape) => [shape.id, shape]))
@@ -123,6 +147,24 @@ const differences = (
 	const gone = new Set(
 		before.flatMap((shape) => (now.get(shape.id)?.kind === shape.kind ? [] : [shape.id])),
 	)
+	// Undoing a group also frees its children. An empty frame needs the command to tell
+	// Ungroup from Delete: someone may have drawn in it while this page was offline.
+	if (gone.size > 0) {
+		const freed = new Set(before.flatMap((shape) => (gone.has(shape.id) ? [] : [shape.parent])))
+		const groups = before.filter(
+			(shape) =>
+				!now.has(shape.id) &&
+				(shape.kind === "frame" || shape.kind === "group") &&
+				(command === "ungroup" || freed.has(shape.id)),
+		)
+		if (groups.length > 0) {
+			const scene = groups.reduce((shapes, group) => released(shapes, group.id), before)
+			return [
+				...groups.map(({ id }) => ({ _tag: "Ungroup" as const, id })),
+				...differences(scene, after),
+			]
+		}
+	}
 	// only the topmost of what is gone is named: the board takes what is inside with it
 	const removed = [...gone].filter((id) => !gone.has(was.get(id)?.parent ?? ""))
 	const fresh = after.filter((shape) => !was.has(shape.id) || gone.has(shape.id))

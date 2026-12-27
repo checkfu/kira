@@ -1,9 +1,11 @@
 import { makeBoard } from "@kira/board/Board"
 import { person } from "@kira/board/Values"
+import { shapesForDoor } from "@kira/board/WhiteboardDoor"
 import { WhiteboardChange } from "@kira/board/Whiteboards"
 import { Schema } from "effect"
 import { assert, describe, it } from "vitest"
 import { memory } from "../../../packages/board/test/sqlite.ts"
+import { canvasState, commandCanvas } from "../src/ui/uicontext/components/canvas/Editor.ts"
 import type { Shape } from "../src/ui/uicontext/components/canvas/Scene.ts"
 import { changesBetween, forBoard } from "../src/whiteboard/Sync.ts"
 
@@ -109,6 +111,62 @@ describe("the screen's steps, applied by the board", () => {
 			// ungrouped: the group goes, and what was inside stays on the board
 			[shape("a"), shape("b"), shape("c")],
 		])
+	})
+
+	it("ungroups what is in the frame when the save arrives, in place and in order", () => {
+		const start = [
+			shape("outer", null, { kind: "frame", rotation: 90 }),
+			shape("under", "outer"),
+			shape("frame", "outer", { kind: "frame", rotation: 90, w: 200, h: 100 }),
+			shape("a", "frame"),
+			shape("over", "outer"),
+		]
+		const board = walked([start])
+		const mine = commandCanvas({ ...canvasState(start), selection: ["frame"] }, "ungroup", "n")
+		const theirs = [
+			...start,
+			shape("added", "frame", { kind: "frame", x: 60, y: 20, w: 80, h: 60 }),
+			shape("note", "added", { kind: "sticky", x: 80, y: 30, text: "Keep this" }),
+		]
+		const send = (after: ReadonlyArray<Shape>, key: string) =>
+			board.whiteboards.change(
+				"w",
+				decode(forBoard(changesBetween(start, after))),
+				person(ADA, 20),
+				key,
+				"passes",
+			)
+		const read = () => board.whiteboards.read("w").shapes
+		const places = () =>
+			shapesForDoor(read()).shapes.map(({ id, x, y, rotation }) => [id, x, y, rotation])
+		send(theirs, "add")
+		const before = places()
+		send(mine.shapes, "ungroup")
+		assert.deepStrictEqual(shown(read()).order, {
+			"": ["outer"],
+			outer: ["under", "a", "added", "over"],
+			added: ["note"],
+		})
+		assert.deepStrictEqual(
+			places(),
+			before.filter(([id]) => id !== "frame"),
+		)
+		assert.strictEqual(board.whiteboards.shape("w", "note")?.["text"], "Keep this")
+	})
+
+	it("distinguishes Ungroup from Delete even when the frame looked empty", () => {
+		const start = [shape("f", null, { kind: "frame" })]
+		for (const command of ["ungroup", "delete"] as const) {
+			const board = walked([start, [...start, shape("late", "f")]])
+			const mine = commandCanvas({ ...canvasState(start), selection: ["f"] }, command, "n")
+			const changes = decode(forBoard(changesBetween(start, mine.shapes, command)))
+			board.whiteboards.change("w", changes, person(ADA, 20), command, "passes")
+			assert.deepStrictEqual(
+				shown(board.whiteboards.read("w").shapes).order,
+				command === "ungroup" ? { "": ["late"] } : {},
+				command,
+			)
+		}
 	})
 
 	it("give the scene after a shape moves out of a frame that is then removed in the same step", () => {
