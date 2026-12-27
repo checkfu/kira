@@ -1222,8 +1222,8 @@ const ThreadPanelShown = Html.component({
 					return $.model
 				}
 				const to = editedWords(editing)
-				return to === "" || to === editing.was
-					? $.evolve({ editing: null })
+				return to === "" || to === editing.was || to === shown(editing.id)?.body
+					? $.evolve({ editing: null, error: null })
 					: $.evolve({ editing: { ...editing, sending: true }, error: null }).run(
 							EditMessage.make({
 								id: editing.id,
