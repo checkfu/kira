@@ -17,7 +17,7 @@ export const chatNotes = (board: Board, chat: string, words: string, at: number)
 	const text = board.hosted.instructionsToTell(chat)
 	const tools = board.hosted.toolsToTell(chat)
 	const marks = board.botReactions.toTell(chat)
-	const changed = board.botRecall.changedFor(chat)
+	const changed = board.botRecall.changedFor(chat, at)
 	const corrected = changed?.notes ?? []
 	const recalled = board.botRecall
 		.toTell(chat, words, at)

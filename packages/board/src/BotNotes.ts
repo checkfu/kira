@@ -308,8 +308,8 @@ export const makeBotNotes = (
 			)
 		}
 		sql.run(
-			`INSERT INTO bot_note_history (bot, person, path, was, now, by, kind, at, undoes)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			`INSERT INTO bot_note_history (bot, person, path, was, now, by, kind, at, undoes, was_until)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			bot,
 			person,
 			path,
@@ -319,6 +319,7 @@ export const makeBotNotes = (
 			kind,
 			at,
 			undoes,
+			had?.until ?? null,
 		)
 		beat()
 	}
@@ -651,8 +652,12 @@ export const makeBotNotes = (
 			sql.atomically(() => {
 				const line = rows(
 					sql,
-					ChangeRow,
-					`SELECT seq, path, was, now, by, kind, at, undoes FROM bot_note_history
+					Schema.Struct({
+						path: Schema.String,
+						was: Schema.NullOr(Schema.String),
+						wasUntil: Schema.NullOr(Schema.String),
+					}),
+					`SELECT path, was, was_until AS wasUntil FROM bot_note_history
 					WHERE seq = ? AND bot = ? AND person = ?`,
 					seq,
 					bot,
@@ -667,7 +672,7 @@ export const makeBotNotes = (
 				if (line.was !== null) {
 					kept(bot, person, line.path, line.was)
 				}
-				set(bot, person, line.path, line.was, person, "undo", actor.at, seq)
+				set(bot, person, line.path, line.was, person, "undo", actor.at, seq, line.wasUntil)
 			})
 		},
 

@@ -742,7 +742,7 @@ describe("a bot named in kira's chat", () => {
 			JSON.stringify(b.botRecall.toTell(chat, "When is the dentist?", MONDAY_8)),
 			"dentist",
 		)
-		assert.isNull(b.botRecall.changedFor(chat))
+		assert.isNull(b.botRecall.changedFor(chat, MONDAY_8))
 		assert.notInclude(JSON.stringify(door.whoami(call)), "dentist")
 		refused("NotYours", () => recall(call))
 		// nor does it hand the work to a chat that has them

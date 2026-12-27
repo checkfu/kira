@@ -125,11 +125,37 @@ describe("the notes a message is about", () => {
 		assert.lengthOf(board.botNotes.history(MAX, "trip.md", person(ADA, 1)), 1)
 	})
 
+	it("restores a temporary note only through its original last day after undo", () => {
+		const { board, told } = start()
+		const bot = (at: number) => ({ by: MAX, kind: "agent", for: ADA, door: "mcp", at }) as const
+		const undo = (at: number) => {
+			const owner = person(ADA, at)
+			const [line] = board.botNotes.history(MAX, "trip.md", owner)
+			board.botNotes.undo(MAX, line?.seq ?? assert.fail("no history"), owner)
+		}
+		board.botNotes.remember("trip.md", "Ada is in Lisbon.", bot(10), "1970-01-02")
+		board.botNotes.forget("trip.md", bot(11))
+		undo(12)
+		assert.strictEqual(board.botNotes.recall("trip.md", bot(2 * DAY - 1))?.until, "1970-01-02")
+		undo(13)
+		assert.isUndefined(board.botNotes.recall("trip.md", bot(14)))
+		undo(2 * DAY)
+		const late = bot(2 * DAY + 1)
+		assert.isUndefined(board.botNotes.recall("trip.md", late))
+		assert.deepStrictEqual(board.botNotes.searchForBot("Lisbon", late).hits, [])
+		assert.deepStrictEqual(board.botNotes.forBot(late).notes, [])
+		assert.deepStrictEqual(told("Lisbon?", HERS, late.at), [])
+		assert.deepStrictEqual(
+			board.botRecall.changedFor(HERS, late.at)?.notes.map(({ path, text }) => [path, text]),
+			[["trip.md", null]],
+		)
+	})
+
 	it("are told as changed once their person changes or drops them, to that person's conversations", () => {
 		const { board, note } = start()
 		const max = { by: MAX, kind: "agent", for: ADA, door: "mcp", at: 10 } as const
 		const changed = (chat = HERS) => {
-			const found = board.botRecall.changedFor(chat)
+			const found = board.botRecall.changedFor(chat, 100)
 			if (found !== null) {
 				board.botRecall.changedTold(chat, found)
 			}
