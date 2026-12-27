@@ -78,6 +78,7 @@ import {
 	ASLEEP_AFTER,
 	COLUMNS,
 	DUE_SQL,
+	HOLDS_SEAT,
 	HOSTED_SLOTS,
 	ListedRow,
 	RUNS_ON_THE_HOST,
@@ -315,8 +316,7 @@ export const makeCodeSessions = (
 			sql,
 			Schema.Struct({ id: Schema.String }),
 			`SELECT id FROM code_sessions
-			WHERE thread = ? AND asked_by = ? AND owner = ? AND bot IS NULL AND archived = 0
-				AND state IS NOT 'ended' AND failure IS NULL AND start_failed IS NULL
+			WHERE thread = ? AND asked_by = ? AND owner = ? AND ${HOLDS_SEAT}
 			ORDER BY created_at DESC, id DESC LIMIT 1`,
 			seat.thread,
 			seat.askedBy,
