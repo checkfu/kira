@@ -216,6 +216,12 @@ function observeViewport(viewport: HTMLElement, options: Options) {
 		options.report(Message.UnreadAboveChanged({ above }))
 	}
 
+	// An inline editor can stay focused while new rows arrive below it.
+	const editor = () => {
+		const active = viewport.ownerDocument.activeElement
+		return active?.tagName === "TEXTAREA" && viewport.contains(active) ? active : null
+	}
+
 	// The row to keep in place: the first in view, but not the list's first while another shows. That
 	// one stops being the first when older rows are read in, and what it carried as the first (its
 	// day, its writer's name) goes, so the rows under it would move.
@@ -224,7 +230,9 @@ function observeViewport(viewport: HTMLElement, options: Options) {
 		const rows = viewport.querySelectorAll("[data-anchor]")
 		const at = [...rows].findIndex((row) => row.getBoundingClientRect().bottom > top)
 		const next = at === 0 ? rows[1] : undefined
-		const node = next !== undefined && next.getBoundingClientRect().top < bottom ? next : rows[at]
+		const node =
+			editor() ??
+			(next !== undefined && next.getBoundingClientRect().top < bottom ? next : rows[at])
 		anchor =
 			node === undefined
 				? null
@@ -239,7 +247,7 @@ function observeViewport(viewport: HTMLElement, options: Options) {
 	// may arrive between a scroll and its event, so the row is looked for where the scroll took it,
 	// before anything else is made of the new rows.
 	const keepPlace = () => {
-		if (following || anchor === null || !anchor.node.isConnected) {
+		if (anchor === null || !anchor.node.isConnected || (following && anchor.node !== editor())) {
 			return
 		}
 		const offset = anchor.node.getBoundingClientRect().top - viewport.getBoundingClientRect().top
@@ -262,9 +270,9 @@ function observeViewport(viewport: HTMLElement, options: Options) {
 			}
 			previousTop = bottom
 		} else {
-			// Growth alone leaves the previous scroll position in place. Only actual upward
-			// movement pauses following, even when a scroll and a resize arrive in one frame.
-			if (previousTop - top > bottomTolerance) {
+			// Growth alone leaves the previous scroll position in place. An upward scroll or
+			// writing in an inline editor pauses following.
+			if (previousTop - top > bottomTolerance || editor() !== null) {
 				follow(false)
 				opening = false
 			}
