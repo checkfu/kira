@@ -205,6 +205,99 @@ describe("a command sent again under its key", () => {
 		}
 	})
 
+	const withDates = () => {
+		const made = world()
+		made.board.projects.create({ id: "p", title: "Launch" }, ada(6), "p")
+		made.board.milestones.create({ id: "m", project: "p", name: "Beta" }, ada(7), "m")
+		made.board.cycles.create(
+			{ id: "c", name: "One", start: 20_270_101, end: 20_270_107 },
+			ada(8),
+			"c",
+		)
+		return made
+	}
+
+	it("replays renames before looking up the old cycle and milestone names, even if reused", () => {
+		const { sql, board, door, call } = withDates()
+		const cycle = {
+			command: "CycleEdit",
+			input: { cycle: "One", name: "Two", end: "2027-01-07" },
+			key: "cycle",
+		} as const
+		const milestone = {
+			command: "MilestoneEdit",
+			input: { project: "Launch", milestone: "Beta", name: "Release", target: null },
+			key: "milestone",
+		} as const
+		assert.throws(
+			() => door.act({ ...cycle, input: { ...cycle.input, end: "2026-12-31" } }, call),
+			"A cycle's last day",
+		)
+		door.act(cycle, call)
+		door.act(milestone, call)
+		assert.strictEqual(board.cycles.named("Two")?.id, "c")
+		assert.strictEqual(board.milestones.named("p", "Release")?.id, "m")
+		const retry = () =>
+			makeDoor(makeBoard(sql), true).actMany({ commands: [cycle, milestone] }, call)
+		const immediate = retry()
+		const bea = person(BEA, NOW + 1)
+		board.cycles.edit("c", "days", "20270101-20270107", "20270111-20270117", bea, "move")
+		const other = board.cycles.create(
+			{ id: "c2", name: "One", start: 20_270_101, end: 20_270_109 },
+			bea,
+			"new-cycle",
+		)
+		const beta = board.milestones.create(
+			{ id: "m2", project: "p", name: "Beta", target: 20_270_315 },
+			bea,
+			"new-beta",
+		)
+		const after = board.lastLine()
+		const later = retry()
+		assert.deepStrictEqual(board.cycles.named("One"), other)
+		assert.deepStrictEqual(board.milestones.named("p", "Beta"), beta)
+		assert.strictEqual(board.lastLine(), after)
+		for (const line of [...immediate, ...later]) {
+			assert.include("done" in line ? line.done : "", "nothing new ran")
+		}
+	})
+
+	it("keeps later dates on a retry of unchanged dates and refuses other targets", () => {
+		const { sql, board, door, call } = withDates()
+		const cycle = {
+			command: "CycleEdit",
+			input: { cycle: "One", end: "2027-01-07" },
+			key: "cycle",
+		} as const
+		const milestone = {
+			command: "MilestoneEdit",
+			input: { project: "Launch", milestone: "Beta", target: null },
+			key: "milestone",
+		} as const
+		const before = board.lastLine()
+		door.act(cycle, call)
+		door.act(milestone, call)
+		assert.strictEqual(board.lastLine(), before)
+		const bea = person(BEA, NOW + 1)
+		board.cycles.edit("c", "days", "20270101-20270107", "20270101-20270109", bea, "extend")
+		board.milestones.edit("m", "target", null, 20_270_315, bea, "due")
+		const after = board.lastLine()
+		const reopened = makeDoor(makeBoard(sql), true)
+		reopened.act(cycle, call)
+		reopened.act(milestone, call)
+		assert.strictEqual(board.cycles.named("One")?.end, 20_270_109)
+		assert.strictEqual(board.milestones.named("p", "Beta")?.target, 20_270_315)
+		assert.strictEqual(board.lastLine(), after)
+		assert.throws(
+			() => reopened.act({ ...cycle, input: { ...cycle.input, cycle: "Two" } }, call),
+			"Something else already has that id.",
+		)
+		assert.throws(
+			() => reopened.act({ ...milestone, input: { ...milestone.input, project: "Other" } }, call),
+			"Something else already has that id.",
+		)
+	})
+
 	const withMessage = () => {
 		const made = world()
 		made.board.channels.create({ id: "c1", title: "launch" }, ada(6), "channel")
