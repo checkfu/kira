@@ -7,9 +7,9 @@ import {
 	undo,
 } from "../src/ui/uicontext/components/canvas/History.ts"
 import type { Edit } from "../src/ui/uicontext/components/canvas/History.ts"
-import { create, patch } from "../src/ui/uicontext/components/canvas/Scene.ts"
+import { create, patch, reparent } from "../src/ui/uicontext/components/canvas/Scene.ts"
 import type { Shape } from "../src/ui/uicontext/components/canvas/Scene.ts"
-import { alike } from "../src/whiteboard/Sync.ts"
+import { alike, changesBetween } from "../src/whiteboard/Sync.ts"
 
 // Undo and redo on a board someone else changes too: what they changed is carried into every
 // step, so going back or on keeps their work.
@@ -46,6 +46,53 @@ describe("a change that changes nothing", () => {
 })
 
 describe("undo and redo, while someone else changes the board", () => {
+	it("undoes a move without reversing another person's stacking order", () => {
+		const a = box("a", 10)
+		const b = box("b", 20)
+		const c = box("c", 30)
+		const shifted = commit({ ...start, shapes: [a, b, c] }, [
+			patch([{ id: "a", patch: { x: 75 } }]),
+		])
+		const both = told(shifted, [box("a", 75), c, b])
+		const back = undo(both)
+		assert.deepStrictEqual(back.shapes, [a, c, b])
+		assert.deepStrictEqual(
+			changesBetween(both.shapes, back.shapes).map((change) => change._tag),
+			["Patch"],
+		)
+		const after = redo(told(undo(shifted), [a, c, b]))
+		assert.deepStrictEqual(after.shapes, [box("a", 75), c, b])
+	})
+
+	it("keeps a new sibling between its neighbors while undoing a change", () => {
+		const a = box("a", 10)
+		const b = box("b", 20)
+		const c = box("c", 30)
+		const shifted = commit({ ...start, shapes: [a, c] }, [patch([{ id: "a", patch: { x: 75 } }])])
+		const back = undo(told(shifted, [box("a", 75), b, c]))
+		assert.deepStrictEqual(back.shapes, [a, b, c])
+	})
+
+	it("keeps the frame around a child edited after both were pasted", () => {
+		const frame: Shape = { ...box("frame", 0), kind: "frame" }
+		const child = { ...box("a", 20), parent: frame.id }
+		const sibling = { ...box("b", 40), parent: frame.id }
+		const pasted = commit(start, [create([frame, child, sibling])])
+		const edited = { ...child, x: 25 }
+		const back = undo(told(pasted, [frame, edited, sibling]))
+		assert.deepStrictEqual(back.shapes, [frame, edited])
+		assert.deepStrictEqual(redo(back).shapes, [frame, edited, sibling])
+	})
+
+	it("can still undo a separate reorder when a new sibling arrives", () => {
+		const a = box("a", 10)
+		const b = box("b", 20)
+		const c = box("c", 30)
+		const moved = commit({ ...start, shapes: [a, b] }, [reparent(["a"], null)])
+		assert.deepStrictEqual(moved.shapes, [b, a])
+		assert.deepStrictEqual(undo(told(moved, [b, a, c])).shapes, [a, b, c])
+	})
+
 	it("keeps their shape through undo and redo of one's own", () => {
 		const mine = commit(start, [create([box("mine", 100)])])
 		const both = told(mine, [...mine.shapes, box("theirs", 400)])
