@@ -3,6 +3,7 @@ import {
 	TableView,
 	TableViews,
 	viewName,
+	viewTitle,
 	VIEWS_A_TABLE,
 } from "@kira/board/TableViews"
 import type { NewView, ViewChange, ViewLayout } from "@kira/board/TableViews"
@@ -174,7 +175,7 @@ export const ViewTabs = Html.component({
 				switch (value) {
 					case "rename": {
 						return $.evolve({
-							naming: Naming.Open({ view: current.id, name: viewName(current, views) }),
+							naming: Naming.Open({ view: current.id, name: viewTitle(current, views) }),
 							error: null,
 						})
 					}

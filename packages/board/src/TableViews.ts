@@ -1,5 +1,6 @@
 import { Effect, Option, Schema } from "effect"
 import type { TableField } from "./DataTables.ts"
+import { onOneLineText } from "./Values.ts"
 import { refusal } from "./Refused.ts"
 import { filterFits, FILTERS_A_VIEW, KeptFilter } from "./TableFilters.ts"
 
@@ -116,19 +117,38 @@ export type TableViews = typeof TableViews.Type
 const called = (view: TableView, first: boolean) =>
 	view.name !== "" ? view.name : first || view.layout !== "board" ? "All rows" : "Board"
 
-/**
- * What a view's tab says, among the table's views: its name, or for an unnamed one what it is,
- * counted ("Board 2") where a view before it is called the same, so no two tabs read alike.
- */
-export const viewName = (view: TableView, views: ReadonlyArray<TableView>): string => {
+/** The saved name or the numbered default for an unnamed tab. */
+export const viewTitle = (view: TableView, views: ReadonlyArray<TableView>): string => {
+	if (view.name !== "") {
+		return view.name
+	}
 	const at = views.findIndex((each) => each.id === view.id)
 	const name = called(view, at === 0)
-	if (view.name !== "" || at < 0) {
-		return name
-	}
 	const before = views.slice(0, at).filter((each, index) => called(each, index === 0) === name)
-	return before.length === 0 ? name : `${name} ${before.length + 1}`
+	return at < 0 || before.length === 0 ? name : `${name} ${before.length + 1}`
 }
+
+/** Number every colliding tab so a bare name stays ambiguous. Skip labels already in use. */
+export const viewName = (view: TableView, views: ReadonlyArray<TableView>): string => {
+	const title = viewTitle(view, views)
+	const key = onOneLineText(title).toLowerCase()
+	const names = views.map((each) => onOneLineText(viewTitle(each, views)).toLowerCase())
+	const same = views.filter((_, index) => names[index] === key)
+	if (same.length < 2) {
+		return title
+	}
+	let number = 0
+	for (const each of same) {
+		do {
+			number += 1
+		} while (names.includes(`${key} (${number})`))
+		if (each.id === view.id) {
+			break
+		}
+	}
+	return `${title} (${number})`
+}
+
 const FIRST: TableViews = [FIRST_VIEW]
 
 /**

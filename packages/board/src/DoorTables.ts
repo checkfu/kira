@@ -33,7 +33,7 @@ import { passesFilters, rowOrdering } from "./RowsAsked.ts"
 import { isCalendarDay, onOneLineText } from "./Values.ts"
 import { asksEmpty, FILTER_OPS, FILTER_TAKES, filterFits } from "./TableFilters.ts"
 import type { ViewFilter } from "./TableFilters.ts"
-import { columnsInView, FIRST_VIEW, titleFieldOf, viewName } from "./TableViews.ts"
+import { columnsInView, FIRST_VIEW, titleFieldOf, viewName, viewTitle } from "./TableViews.ts"
 import type { SortBy, TableView, ViewChange } from "./TableViews.ts"
 
 // Tables as an agent connected over MCP reads and writes them: a table and a row by its id, a column
@@ -271,7 +271,9 @@ const findView = (table: DataTable, name: string | undefined): TableView => {
 	const wanted = onOneLineText(name).toLowerCase()
 	const found = table.views.filter(
 		(view) =>
-			onOneLineText(viewName(view, table.views)).toLowerCase() === wanted || view.id === name,
+			view.id === name ||
+			onOneLineText(viewTitle(view, table.views)).toLowerCase() === wanted ||
+			onOneLineText(viewName(view, table.views)).toLowerCase() === wanted,
 	)
 	const [one] = found
 	if (one === undefined || found.length > 1) {
@@ -279,7 +281,7 @@ const findView = (table: DataTable, name: string | undefined): TableView => {
 			one === undefined ? "NotFound" : "BadInput",
 			one === undefined
 				? `${table.title} has no view "${name}". Its views: ${named(table.views.map((view) => viewName(view, table.views)))}.`
-				: `${table.title} has ${found.length} views named ${name}. Name one by its id: ${named(found.map((view) => view.id))}.`,
+				: `${table.title} has ${found.length} views named ${name}. Choose a tab: ${named(found.map((view) => viewName(view, table.views)))}.`,
 		)
 	}
 	return one

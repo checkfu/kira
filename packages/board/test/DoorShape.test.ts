@@ -57,6 +57,31 @@ const door = () => {
 }
 
 describe("an agent shapes a table", () => {
+	it("lets me target either duplicate tab without guessing which one a bare name means", () => {
+		const { table, act, views, why } = door()
+		for (const name of ["Launch", "launch", "Launch (1)", "All rows"]) {
+			act("TableAddView", { table, name })
+		}
+		const tabs = () => views().map(({ name }) => name)
+		assert.deepStrictEqual(tabs(), [
+			"All rows (1)",
+			"Launch (2)",
+			"launch (3)",
+			"Launch (1)",
+			"All rows (2)",
+		])
+		assert.include(why("TableSetView", { table, view: "Launch", name: "Wrong" }), "2 views")
+		assert.include(why("TableSetView", { table, view: "All rows", name: "Wrong" }), "2 views")
+		act("TableSetView", { table, view: "Launch (3)", name: "Review" })
+		assert.deepStrictEqual(tabs(), [
+			"All rows (1)",
+			"Launch",
+			"Review",
+			"Launch (1)",
+			"All rows (2)",
+		])
+	})
+
 	it("addresses an unnamed board by the tab shown after moving it right", () => {
 		const { table, board, act, views } = door()
 		act("TableSetView", { table, layout: "board" })
