@@ -211,7 +211,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 	const targetOf = (
 		command: Command,
 		input: unknown,
-	): { readonly id: string; readonly where?: WhereItIs } | undefined => {
+	): { readonly id: string; readonly where?: WhereItIs | null } | undefined => {
 		switch (command) {
 			case "TaskChange":
 				return { id: decode(Acts.TaskChange.input, input).task }
@@ -255,6 +255,15 @@ export const makeDoor = (board: Board, hosted = false) => {
 			case "IssueRestore": {
 				const issue = findIssue(decode(Acts[command].input, input).issue)
 				return { id: issue.id, where: { issue: issue.number } }
+			}
+			case "IssueLink": {
+				const { issue, kind, to, project } = decode(Acts.IssueLink.input, input)
+				// A project name may point elsewhere by the time an existing link is retried.
+				const id = digestOf(JSON.stringify([issue, kind, to, project]))
+				const from = finders.issueByKey(issue)
+				const erased =
+					from === undefined || (to !== undefined && finders.issueByKey(to) === undefined)
+				return { id, where: erased ? null : { issue: from.number } }
 			}
 			case "DocRename":
 			case "DocMove":

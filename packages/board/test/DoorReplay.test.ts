@@ -109,6 +109,92 @@ describe("a command sent again under its key", () => {
 		assert.strictEqual(board.issues.get("i1")?.title, "Fix the crash")
 	})
 
+	for (const [kind, inverse] of [
+		["blocks", "blocked_by"],
+		["blocked_by", "blocks"],
+		["relates", "relates"],
+	] as const) {
+		it(`keeps a removed ${kind} link off when a duplicate from the other end is retried`, () => {
+			const { sql, board, door, call } = world()
+			const bea = { ...call, actor: person(BEA, NOW + 1) }
+			const input = { issue: "KIR-1", kind, to: "KIR-2" }
+			const duplicate = {
+				command: "IssueLink",
+				input: { issue: "KIR-2", kind: inverse, to: "KIR-1" },
+				key: "duplicate",
+			} as const
+			const remove = { command: "IssueUnlink", input, key: "remove" } as const
+			door.act({ command: "IssueLink", input, key: "link" }, call)
+			const linked = board.lastLine()
+			door.act(duplicate, call)
+			assert.strictEqual(board.lastLine(), linked)
+			door.act(remove, bea)
+			const removed = board.lastLine()
+			const reopened = makeDoor(makeBoard(sql), true)
+			const [retry] = reopened.actMany({ commands: [duplicate] }, call)
+			assert.deepStrictEqual(reopened.get({ key: "KIR-1" }, call).issue?.links, [])
+			assert.deepStrictEqual(reopened.get({ key: "KIR-2" }, call).issue?.links, [])
+			assert.strictEqual(board.lastLine(), removed)
+			assert.strictEqual(retry !== undefined && "issue" in retry && retry.issue, "KIR-2")
+
+			reopened.act({ ...duplicate, key: "relink" }, call)
+			const relinked = board.lastLine()
+			reopened.act(remove, bea)
+			assert.strictEqual(board.lastLine(), relinked)
+			assert.deepStrictEqual(reopened.get({ key: "KIR-1" }, call).issue?.links, [
+				{ kind, to: "KIR-2", archived: false },
+			])
+		})
+	}
+
+	it.each([1, 2])(
+		"replays a duplicate link after KIR-%i is erased and refuses a different target",
+		(number) => {
+			const { sql, board, door, call } = world()
+			const input = { issue: "KIR-1", kind: "blocks", to: "KIR-2" }
+			const duplicate = { command: "IssueLink", input, key: "duplicate" } as const
+			door.act({ ...duplicate, key: "first" }, call)
+			door.act(duplicate, call)
+			door.act({ command: "IssueArchive", input: { issue: `KIR-${number}` }, key: "archive" }, call)
+			board.issues.purge(`i${number}`, person(BEA, NOW + 1), "purge")
+			const reopened = makeDoor(makeBoard(sql), true)
+			assert.include(reopened.act(duplicate, call).done, "has since been erased")
+			assert.throws(
+				() => reopened.act({ ...duplicate, input: { ...input, to: "KIR-3" } }, call),
+				"Something else already has that id.",
+			)
+		},
+	)
+
+	it("does not link a different project that takes the old name after an accepted duplicate", () => {
+		const { sql, board, door, call } = world()
+		board.projects.create({ id: "p", title: "Launch" }, ada(6), "project")
+		const input = { issue: "KIR-1", kind: "relates", project: "Launch" }
+		const duplicate = { command: "IssueLink", input, key: "duplicate" } as const
+		door.act({ ...duplicate, key: "first" }, call)
+		assert.throws(
+			() => door.act({ ...duplicate, input: { ...input, kind: "blocks" } }, call),
+			"Only relates",
+		)
+		door.act(duplicate, call)
+		const bea = person(BEA, NOW + 1)
+		door.act({ command: "IssueUnlink", input, key: "remove" }, { ...call, actor: bea })
+		board.projects.edit("p", "title", "Launch", "Rollout", bea, "rename")
+		board.projects.create({ id: "p2", title: "Launch" }, bea, "replacement")
+		const after = board.lastLine()
+		const reopened = makeDoor(makeBoard(sql), true)
+		reopened.act(duplicate, call)
+		assert.deepStrictEqual(reopened.get({ project: "Launch" }, call).project?.links, [])
+		assert.deepStrictEqual(reopened.get({ key: "KIR-1" }, call).issue?.links, [])
+		assert.strictEqual(board.lastLine(), after)
+		for (const other of [{ project: "Rollout" }, { issue: "KIR-2" }, { kind: "blocks" }]) {
+			assert.throws(
+				() => reopened.act({ ...duplicate, input: { ...input, ...other } }, call),
+				"Something else already has that id.",
+			)
+		}
+	})
+
 	it("leaves the new manual order alone on a retried move", () => {
 		const { sql, board, door, call } = world()
 		const order = () =>

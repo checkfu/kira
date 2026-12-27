@@ -30,12 +30,14 @@ export const makeDoorFinders = (board: Board, hosted = false) => {
 	 * finds every issue whose title or description holds that number. A key's letters are a
 	 * prefix the workspace has or had; any other is no issue here.
 	 */
-	const findIssue = (key: string): IssueListed => {
+	const issueByKey = (key: string): IssueListed | undefined => {
 		const [, letters, digits] = /^(?:([A-Za-z]+)-)?(\d{1,9})$/u.exec(key.trim()) ?? []
-		const [issue] =
-			digits === undefined || (letters !== undefined && !board.prefixes.has(letters))
-				? []
-				: board.issues.list({ numbers: [Number(digits)], archived: true }, { take: 1 }).entries
+		return digits === undefined || (letters !== undefined && !board.prefixes.has(letters))
+			? undefined
+			: board.issues.list({ numbers: [Number(digits)], archived: true }, { take: 1 }).entries[0]
+	}
+	const findIssue = (key: string): IssueListed => {
+		const issue = issueByKey(key)
 		if (issue === undefined) {
 			throw refusal(
 				"NotFound",
@@ -305,6 +307,7 @@ export const makeDoorFinders = (board: Board, hosted = false) => {
 	return {
 		keyOf,
 		keyOfIssue,
+		issueByKey,
 		findIssue,
 		findProject,
 		findChannel,
