@@ -116,8 +116,9 @@ describe("an agent shapes a table", () => {
 			person: (email) => email,
 			prefix: "KIR",
 		})
-		assert.deepStrictEqual(head, ["Name", "Stage", "Size"])
-		assert.deepStrictEqual(views(), [{ name: "All rows", layout: "grid", columns: head }])
+		const columns = ["Name", "Stage", "Size"]
+		assert.deepStrictEqual(head, columns)
+		assert.deepStrictEqual(views(), [{ name: "All rows", layout: "grid", columns }])
 		act("TableRemoveColumn", { table, column: "Name" })
 		act("TableSetView", { table, hidden: ["Size"] })
 		assert.deepStrictEqual(views()[0]?.columns, ["Stage"])

@@ -71,9 +71,9 @@ describe("a table's columns", () => {
 		const view = get({ table: "t1" }, call).table?.views[0]
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheTable, {})
-			const shown = headers(page.root.container)
-			assert.deepStrictEqual(shown, ["Name", "Due", "Size"])
-			assert.deepStrictEqual(view?.columns, shown)
+			const expected = ["Name", "Due", "Size"]
+			assert.deepStrictEqual(headers(page.root.container), expected)
+			assert.deepStrictEqual(view?.columns, expected)
 			assert.isUndefined(view?.hidden)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
