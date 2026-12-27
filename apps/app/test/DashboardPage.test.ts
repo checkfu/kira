@@ -123,6 +123,46 @@ describe("saved views", () => {
 })
 
 describe("dashboards", () => {
+	it("distinguishes days within a month in a sparse daily chart", async () => {
+		const { layer } = world((board) => {
+			for (const [i, date] of [
+				new Date(2026, 0, 1, 12),
+				new Date(2026, 11, 10, 12),
+				new Date(2026, 11, 11, 12),
+			].entries()) {
+				board.issues.file({ id: `i${i}`, title: "Issue" }, person(BEA, date.getTime()), `f${i}`)
+			}
+			board.dashboards.create(
+				{
+					id: "dash_1",
+					title: "Daily",
+					charts: [
+						{
+							title: "Activity",
+							question: {
+								view: "lake_issues",
+								filters: [],
+								bucket: "day",
+								shape: "line",
+								measure: { count: true },
+								limit: 100,
+								order: "label",
+							},
+						},
+					],
+				},
+				person(BEA, 6),
+				"dashboard",
+			)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheDashboard, {})
+			yield* page.click(HtmlLocator.role("button", { name: "View as table" }))
+			yield* page.expect(Locator.text("Thu, Dec 10, 2026")).toExist()
+			yield* page.expect(Locator.text("Fri, Dec 11, 2026")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("offers one new dashboard at a time while creation is pending", async () => {
 		const { layer } = world()
 		const pending = CreateDashboard.toLayer(Effect.succeed(() => Effect.never))
