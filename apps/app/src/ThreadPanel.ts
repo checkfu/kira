@@ -807,7 +807,9 @@ const ThreadPanelShown = Html.component({
 					// Undo on the notice of a message deleted in this thread
 					onUndoDelete($.props.homeType, home, (id) => ThreadMessage.UndoneDelete({ id })),
 					editing !== null &&
-						read.messages.some((m) => m.id === editing.id && m.archived) &&
+						saidHere($.props.homeType, read.messages, $.queries).some(
+							(m) => m.id === editing.id && m.archived,
+						) &&
 						Subscription.make("edit-retracted", editing.id, (id) =>
 							Stream.succeed(ThreadMessage.EditRetracted({ id })),
 						),
