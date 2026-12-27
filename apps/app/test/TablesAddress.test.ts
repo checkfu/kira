@@ -33,6 +33,17 @@ describe("the address a person would guess for tables", () => {
 		assert.deepStrictEqual(alias.route.search, direct.route.search)
 	})
 
+	it.each([
+		["/code/reviews?show=review", "/code/pulls?show=review"],
+		["/views?show=dashboards", "/dashboards?show=dashboards"],
+		["/code/reviews?show=unknown", "/code/pulls"],
+		["/views?show=unknown", "/dashboards"],
+	])("keeps the selected tab at %s", (alias, expected) => {
+		const found = Option.getOrThrow(AppRoute.resolve(alias))
+		assert.isTrue(found.redirected)
+		assert.strictEqual(AppRoute.print(found.route), expected)
+	})
+
 	// SEEN in a walk (KIR-1254): /views went to /dashboards and drew nothing. Its redirect gave the
 	// Dashboards route no search once the route had one (KIR-1152), so it was a value no page reads.
 	// Each old address lands on a route that is the same as opening the address it prints.

@@ -263,7 +263,10 @@ export const AppRoute = Route.union(
 	// tables are listed with the docs: the address a person would guess goes there
 	Route.redirect("/tables", () => ({ _tag: "Docs" })),
 	// from when the open pull requests were a page of reviews
-	Route.redirect("/code/reviews", () => ({ _tag: "CodePulls", search: {} })),
+	Route.redirect("/code/reviews", (_, { show }) => ({
+		_tag: "CodePulls",
+		search: Schema.is(PullsShown)(show) ? { show } : {},
+	})),
 	// from when Code's projects were called workspaces
 	Route.redirect("/code/w/:project", ({ project }) => ({
 		_tag: "CodeProject",
@@ -275,7 +278,10 @@ export const AppRoute = Route.union(
 	Route.redirect("/error/:id", () => ({ _tag: "Code" })),
 	// saved views of issues are listed as dashboards: the address a person would guess goes there
 	// with the search its route declares, as every redirect to a route with one gives (KIR-1254)
-	Route.redirect("/views", () => ({ _tag: "Dashboards", search: {} })),
+	Route.redirect("/views", (_, { show }) => ({
+		_tag: "Dashboards",
+		search: show === "dashboards" ? { show } : {},
+	})),
 	// the list of issues is the first page: the address a person would guess goes to it
 	Route.redirect("/issues", (_, search) => ({
 		_tag: "Issues",
