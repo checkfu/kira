@@ -3978,6 +3978,32 @@ describe("the door", () => {
 		assert.strictEqual(board.messages.get(onIssue.message ?? "")?.body, "On it")
 	})
 
+	it("tells apart authors with matching names in threads and search", () => {
+		const { board, call, get, search } = door()
+		const other = "other@example.com"
+		board.people.invite(other, person(ADA, 2))
+		board.people.join(other, "ADA", person(other, 3))
+		board.channels.create({ id: "c1", title: "general" }, person(ADA, 4), "c")
+		for (const [id, author, at] of [
+			["m1", ADA, 5],
+			["m2", other, 6],
+		] as const) {
+			board.messages.post(
+				{ id, homeType: "channel", home: "c1", body: "Handoff" },
+				person(author, at),
+				id,
+			)
+		}
+		assert.deepStrictEqual(
+			get({ channel: "general" }, call).channel?.thread.map((m) => m.by),
+			[ADA, other],
+		)
+		assert.deepStrictEqual(
+			search({ text: "Handoff" }, call).messages.map((m) => m.by),
+			[other, ADA],
+		)
+	})
+
 	it("posts in a channel by its name, reads it, and finds what was said there", () => {
 		const { act, get, search, board, call } = door()
 		board.channels.create(
