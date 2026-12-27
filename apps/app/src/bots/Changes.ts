@@ -1,9 +1,8 @@
-import { lookingOf, lookingSource, looksOnly } from "../Looking.ts"
+import { accessOf, lookingOf, lookingSource } from "../Looking.ts"
 import { an } from "@kira/board/Automations"
 import { GroupPreview, UndoRun } from "@kira/board/Sessions"
 import type { SessionLine, UndoGroup } from "@kira/board/Sessions"
 import { Option, Schema } from "effect"
-import { AsyncResult } from "effect/reactivity"
 import { Command, Head, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { archiveSaid, saidOf } from "../ActivityFeed.ts"
@@ -433,9 +432,7 @@ export const Changes = Html.component({
 			query: GroupChangesOf,
 			// the board answers it to a member alone, so it waits for who is reading
 			args: ({ props, queries }) =>
-				AsyncResult.isInitial(queries.me) ||
-				AsyncResult.isInitial(queries.people) ||
-				looksOnly(queries.me, queries.people)
+				accessOf(queries.me, queries.people) !== "member"
 					? undefined
 					: { group: groupOf(props.shows) },
 		},

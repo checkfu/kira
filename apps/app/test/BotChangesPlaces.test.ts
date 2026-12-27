@@ -29,11 +29,11 @@ import { BEA } from "./world.ts"
 const GROUP: UndoGroup = { by: BEA, from: 0, until: Number.MAX_SAFE_INTEGER }
 
 /** The page on what the board answers of Bea's changes. */
-const page = (lines: ReadonlyArray<SessionLine>) =>
+const page = (board: Board, lines: ReadonlyArray<SessionLine>) =>
 	Effect.map(HtmlScene.make(Changes, { shows: { _tag: "Changes", by: BEA, from: 0 } }), (s) =>
 		s
 			.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
-			.loaded("people", [])
+			.loaded("people", board.people.list())
 			.loaded("bots", [])
 			.loaded("projects", [])
 			.loaded("group", lines)
@@ -48,7 +48,7 @@ const scene = (
 	board.people.join(BEA, "Bea", person(BEA, 1))
 	seed(board)
 	const lines = board.undoGroups.changes(GROUP, person(BEA, 100))
-	Effect.runSync(Effect.scoped(Effect.map(page(lines), work)))
+	Effect.runSync(Effect.scoped(Effect.map(page(board, lines), work)))
 }
 
 const heading = (name: string) => HtmlLocator.role("link", { name })
