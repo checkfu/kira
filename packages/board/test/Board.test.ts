@@ -2424,6 +2424,28 @@ describe("an import", () => {
 		const ran = undoGroups.run(undoGroups.plan({ import: "i1" }, ada(301)), ada(301), "undo-import")
 		assert.deepStrictEqual([ran.undone, ran.left], [3, 0])
 		assert.deepStrictEqual(undoGroups.changes({ import: "i1" }, ada(302)), [])
+		const restored = undoGroups.run({ undo: "undo-import" }, ada(303), "restore-import")
+		assert.deepStrictEqual(restored.left, 0, JSON.stringify(restored.lines))
+		assert.strictEqual(messages.get("tracker:c1")?.archived, false)
+	})
+
+	it("restores a member's imported post without giving the importer control of it", () => {
+		const { channels, imports, messages, undoGroups } = started()
+		imports.confirm("i1", { u1: BEN }, [], ada(12))
+		channels.create({ id: "c1", title: "handoff" }, door(100), "import:i1:channel")
+		messages.import(
+			{ id: "m1", homeType: "channel", home: "c1", body: "From Ben", author: BEN, postedAt: 101 },
+			door(101),
+			"import:i1:m1",
+		)
+		imports.finish("i1", { counts: { channels: 1, messages: 1 } }, 200)
+		const preview = undoGroups.plan({ import: "i1" }, ada(300))
+		undoGroups.run(preview, ada(301), "back")
+		assert.strictEqual(messages.get("m1")?.archived, true)
+		const restored = undoGroups.run({ undo: "back" }, ada(302), "restore")
+		assert.strictEqual(restored.undone, 2, JSON.stringify(restored.lines))
+		assert.strictEqual(messages.get("m1")?.archived, false)
+		refused("NotYours", () => messages.edit("m1", "archived", false, true, ada(303), "hide"))
 	})
 
 	it("is taken back by one group undo, read as its own key range", () => {
