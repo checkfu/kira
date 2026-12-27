@@ -86,6 +86,43 @@ const noticeOf = (board: ReturnType<typeof seeded>, subject: string) =>
 const at = Effect.map(Effect.service(Router.Router), (router) => router.location().url)
 
 describe("the inbox beside the record", () => {
+	for (const away of [true, false]) {
+		it(`restores Done from the toast ${away ? "outside Inbox" : "after returning to a different notice"}`, async () => {
+			const board = seeded()
+			const dismissed = noticeOf(board, "issue_a")
+			const other = noticeOf(board, "issue_b")
+			assert.isDefined(dismissed)
+			assert.isDefined(other)
+			if (!away) {
+				board.notices.mark(dismissed.id, "read", person(BEA, 9))
+			}
+			const start = away ? "/inbox" : `/inbox/notice/${dismissed.id}`
+			await Effect.gen(function* () {
+				const app = yield* wholeApp
+				const router = yield* Router.Router
+				yield* TestHost.settle
+				if (!away) {
+					yield* app.expect(rowOf(/Ship it/u)).toHaveAttribute("aria-current", "page")
+				}
+				yield* app.click(HtmlLocator.role("button", { name: "Done: Ship it", hidden: true }))
+				assert.isUndefined(noticeOf(board, "issue_a"))
+				yield* router.push(AppRoute.Docs())
+				yield* TestHost.settle
+				yield* app.expect(rowOf(/Fix login/u)).toBeAbsent()
+				if (!away) {
+					yield* router.push(AppRoute.InboxNotice({ params: { notice: String(other.id) } }))
+					yield* TestHost.settle
+					yield* app.expect(rowOf(/Fix login/u)).toHaveAttribute("aria-current", "page")
+				}
+				const current = yield* at
+				yield* app.click(HtmlLocator.role("button", { name: "Undo" }))
+				yield* TestHost.settle
+				assert.strictEqual(noticeOf(board, "issue_a")?.state, away ? "unread" : "read")
+				assert.strictEqual(yield* at, current)
+			}).pipe(Effect.scoped, Effect.provide(layerAt(start, board)), Effect.runPromise)
+		})
+	}
+
 	it("lists the notices in the side column, and says how many are unread while none is open", async () => {
 		const board = seeded()
 		await Effect.gen(function* () {
