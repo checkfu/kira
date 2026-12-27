@@ -302,6 +302,28 @@ describe("the files of a session on its person's machine", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("can retry the failed folder after the machine reconnects", async () => {
+		let connected = false
+		const layer = Layer.merge(
+			host({}).layer,
+			FolderOf.toLayer(
+				Effect.succeed(() =>
+					connected
+						? Effect.succeed(folder([{ name: "back.txt" }]))
+						: Effect.fail(new CodeHostFailed({ error: "Offline" })),
+				),
+			),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(OnMachine, {})
+			yield* page.expect(Locator.text("Couldn't read this folder just now. Offline")).toExist()
+			connected = true
+			yield* page.click(HtmlLocator.role("button", { name: "Try again" }))
+			yield* page.expect(entry("back.txt")).toExist()
+			yield* page.expect(HtmlLocator.label("Search for text in the files")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("offers no search while the machine can't be read, and says why", async () => {
 		const why = "Its machine is not connected right now."
 		await Effect.gen(function* () {

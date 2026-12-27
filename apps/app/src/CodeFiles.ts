@@ -1,7 +1,8 @@
 import { FILE_READ_MOST, OLDER_HOST } from "@kira/board/MachineWords"
 import type { FileRead, FolderEntry } from "@kira/board/MachineWords"
 import { Option, Schema } from "effect"
-import { UiSchema } from "effect/ui"
+import { AppCommand } from "./AppCommand.ts"
+import { Command, UiSchema } from "effect/ui"
 import { changeable, FileEditor, FileText } from "./CodeFileEditor.ts"
 import type { CodeRefused } from "@kira/wire/CodeApi"
 import type { HttpApiClientError } from "effect/http-api"
@@ -95,15 +96,25 @@ const OLD_CONNECTOR = "Update the connector on your machine to change files here
 const TWO_LINE_ENDS =
 	"Its lines end in more than one way, so changing it here would change every line. Open it on your machine."
 
-/** Why a read of the saved files failed: what could not be read, then the server's words for it. */
-const unread = (
+const unread = <M>(
+	h: Html.H<M>,
 	what: string,
 	read: AsyncResult.AsyncResult<unknown, CodeRefused | HttpApiClientError.HttpApiClientError>,
-): string =>
-	[
-		`Couldn't read ${what} just now.`,
-		...Option.toArray(Option.map(AsyncResult.error(read), refusalWords)),
-	].join(" ")
+	retry: M,
+) =>
+	h.div.children(
+		InlineNotice(h, {
+			tone: "danger",
+			text: [
+				`Couldn't read ${what} just now.`,
+				...Option.toArray(Option.map(AsyncResult.error(read), refusalWords)),
+			].join(" "),
+		}),
+		Button(h, { size: "sm" })
+			.attrs({ type: "button", ...(read.waiting ? { disabled: "" } : {}) })
+			.on("click", retry)
+			.children("Try again"),
+	)
 
 const styles = stylex.create({
 	panel: { display: "flex", flexDirection: "column", gap: space.md, minWidth: 0 },
@@ -173,9 +184,21 @@ const FilesEvents = UiSchema.TaggedEnum({
 })
 type FilesEvents = typeof FilesEvents.Type
 
-const FolderPageMessage = UiSchema.TaggedEnum({
-	Pressed: { event: FilesEvents },
+const Source = Schema.Struct({
+	kind: SavedKind,
+	session: Schema.String,
+	rests: Schema.optional(Schema.Int),
 })
+const readFrom = ({ kind, session, rests }: typeof Source.Type) => ({ kind, id: session, rests })
+
+const retryFolderPage = AppCommand.make("RetryFolderPage", { args: FolderOf.args }, (args) =>
+	FolderOf.invalidate(args),
+)
+const readFolderPage = (
+	props: typeof Source.Type & Pick<typeof FolderOf.args.Type, "path" | "page">,
+) => ({ ...readFrom(props), path: props.path, page: props.page })
+
+const FolderPageMessage = UiSchema.TaggedEnum({ Retry: {}, Pressed: { event: FilesEvents } })
 
 const entryWords = (entry: FolderEntry): string =>
 	entry.kind === "folder"
@@ -183,13 +206,6 @@ const entryWords = (entry: FolderEntry): string =>
 		: entry.size === null
 			? entry.name
 			: `${entry.name}, ${bytesWords(entry.size)}`
-
-const Source = Schema.Struct({
-	kind: SavedKind,
-	session: Schema.String,
-	rests: Schema.optional(Schema.Int),
-})
-const readFrom = ({ kind, session, rests }: typeof Source.Type) => ({ kind, id: session, rests })
 
 /** One page of one folder: its entries, which open or read, and Show more where another page follows. */
 const FolderPage = Html.component({
@@ -208,24 +224,22 @@ const FolderPage = Html.component({
 	queries: {
 		folder: {
 			query: FolderOf,
-			args: ({ props }) => ({
-				...readFrom(props),
-				path: props.path,
-				page: props.page,
-			}),
+			args: ({ props }) => readFolderPage(props),
 		},
 	},
 }).make({
 	init: () => ({}),
 	update: ($, message) =>
 		FolderPageMessage.match(message, {
+			Retry: () =>
+				$.set($.model).run(retryFolderPage.make(readFolderPage($.props)).pipe(Command.asNoop)),
 			Pressed: ({ event }) => $.set($.model).emit(event),
 		}),
 	view: (h) => {
 		const read = Option.getOrUndefined(stillOpen(h.queries.folder))
 		if (read === undefined) {
 			return AsyncResult.isFailure(h.queries.folder)
-				? InlineNotice(h, { tone: "danger", text: unread("this folder", h.queries.folder) })
+				? unread(h, "this folder", h.queries.folder, FolderPageMessage.Retry())
 				: SkeletonList(h, { label: "Loading the files", shape: "rows", count: 3 })
 		}
 		if (!read.saved) {
@@ -295,7 +309,15 @@ const FolderPage = Html.component({
 	},
 })
 
-const FileViewMessage = UiSchema.TaggedEnum({ ClickedEdit: { file: FileText } })
+const retryFileView = AppCommand.make("RetryFileView", { args: FileOf.args }, (args) =>
+	FileOf.invalidate(args),
+)
+const readFileView = (props: typeof Source.Type & Pick<typeof FileOf.args.Type, "path">) => ({
+	...readFrom(props),
+	path: props.path,
+})
+
+const FileViewMessage = UiSchema.TaggedEnum({ Retry: {}, ClickedEdit: { file: FileText } })
 /** What a file read tells the panel: its person wants to change this version of it. */
 const FileViewEvents = UiSchema.TaggedEnum({ Edited: { file: FileText } })
 
@@ -314,20 +336,22 @@ const FileView = Html.component({
 	queries: {
 		file: {
 			query: FileOf,
-			args: ({ props }) => ({ ...readFrom(props), path: props.path }),
+			args: ({ props }) => readFileView(props),
 		},
 	},
 }).make({
 	init: () => ({}),
 	update: ($, message) =>
 		FileViewMessage.match(message, {
+			Retry: () =>
+				$.set($.model).run(retryFileView.make(readFileView($.props)).pipe(Command.asNoop)),
 			ClickedEdit: ({ file }) => $.emit(FileViewEvents.Edited({ file })),
 		}),
 	view: (h) => {
 		const read = Option.getOrUndefined(stillOpen(h.queries.file))
 		if (read === undefined) {
 			return AsyncResult.isFailure(h.queries.file)
-				? InlineNotice(h, { tone: "danger", text: unread("this file", h.queries.file) })
+				? unread(h, "this file", h.queries.file, FileViewMessage.Retry())
 				: SkeletonList(h, { label: "Reading the file", count: 5 })
 		}
 		if (read._tag !== "Text") {
@@ -359,7 +383,14 @@ const FileView = Html.component({
 	},
 })
 
-const SearchResultsMessage = UiSchema.TaggedEnum({ Pressed: { path: Schema.String } })
+const retrySearchResults = AppCommand.make("RetrySearchResults", { args: FoundIn.args }, (args) =>
+	FoundIn.invalidate(args),
+)
+const readSearchResults = (
+	props: typeof Source.Type & Pick<typeof FoundIn.args.Type, "query">,
+) => ({ ...readFrom(props), query: props.query })
+
+const SearchResultsMessage = UiSchema.TaggedEnum({ Retry: {}, Pressed: { path: Schema.String } })
 /** What a search's results tell the panel: which file was pressed. */
 const SearchEvents = UiSchema.TaggedEnum({ Opened: { path: Schema.String } })
 
@@ -373,23 +404,24 @@ const SearchResults = Html.component({
 	queries: {
 		found: {
 			query: FoundIn,
-			args: ({ props }) => ({ ...readFrom(props), query: props.query }),
+			args: ({ props }) => readSearchResults(props),
 		},
 	},
 }).make({
 	init: () => ({}),
 	update: ($, message) =>
 		SearchResultsMessage.match(message, {
+			Retry: () =>
+				$.set($.model).run(
+					retrySearchResults.make(readSearchResults($.props)).pipe(Command.asNoop),
+				),
 			Pressed: ({ path }) => $.set($.model).emit(SearchEvents.Opened({ path })),
 		}),
 	view: (h) => {
 		const found = Option.getOrUndefined(stillOpen(h.queries.found))
 		if (found === undefined) {
 			return AsyncResult.isFailure(h.queries.found)
-				? InlineNotice(h, {
-						tone: "danger",
-						text: unread("the files to search them", h.queries.found),
-					})
+				? unread(h, "the files to search them", h.queries.found, SearchResultsMessage.Retry())
 				: SkeletonList(h, { label: "Searching the files", count: 3 })
 		}
 		return found.matches.length === 0
