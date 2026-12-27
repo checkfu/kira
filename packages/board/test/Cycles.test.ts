@@ -175,6 +175,23 @@ describe("an issue in a cycle", () => {
 		made.issues.edit("later", "cycle", "c1", null, ada(at(10)), "out")
 		assert.deepStrictEqual(added(0), ["late"])
 	})
+
+	it("dates a real return to a cycle by that move, until it is undone", () => {
+		const made = board()
+		twoCycles(made)
+		made.issues.file({ id: "a", title: "A", cycle: "c1" }, ada(at(3)), "a")
+		made.issues.edit("a", "cycle", "c1", "c2", ada(at(6)), "out")
+		made.issues.edit("a", "cycle", "c2", "c1", ada(at(7)), "back")
+		const added = () => made.cycles.added("c1", 0).map((each) => each.at)
+		assert.deepStrictEqual(added(), [at(7)])
+		const back = made.undoLast(ada(at(8)), at(5), "undo-back")
+		const out = made.undoLast(ada(at(9)), at(5), "undo-out")
+		assert.strictEqual(made.issues.get("a")?.cycle, "c1")
+		assert.deepStrictEqual(added(), [])
+		made.undo(out.line ?? 0, ada(at(10)), "redo-out")
+		made.undo(back.line ?? 0, ada(at(11)), "redo-back")
+		assert.deepStrictEqual(added(), [at(7)])
+	})
 })
 
 describe("a cycle that is over", () => {
@@ -208,6 +225,17 @@ describe("a cycle that is over", () => {
 		)
 		assert.deepStrictEqual(cycles(), ["c1", "c1", "c1", "c1"])
 		assert.isFalse(made.cycles.get("c1")?.closed)
+	})
+
+	it("keeps the original late work on undo and the closing day's moves on redo", () => {
+		const { made } = setUp()
+		made.issues.file({ id: "late", title: "Late", cycle: "c1", estimate: 2 }, ada(at(5)), "late")
+		made.cycles.close("c1", { _tag: "To", cycle: "c2" }, ada(at(18)), "close")
+		const closed = made.undoLast(ada(at(19)), at(17), "undo")
+		assert.deepStrictEqual(made.cycles.added("c1", 0), [{ issue: "late", at: at(5), estimate: 2 }])
+		made.undo(closed.line ?? 0, ada(at(20)), "redo")
+		assert.strictEqual(made.issues.get("late")?.cycle, "c2")
+		assert.deepStrictEqual(made.cycles.added("c2", 0), [])
 	})
 
 	it("takes them out of any cycle, or leaves them, as asked", () => {
