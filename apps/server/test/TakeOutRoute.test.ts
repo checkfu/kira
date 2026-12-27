@@ -92,6 +92,39 @@ const doc = ({ board }: Made, id: string, title: string, text: string, home?: st
 	)
 
 describe("the docs taken out", () => {
+	it.effect("keeps sibling files and folders distinct on a normalizing filesystem", () =>
+		Effect.gen(function* () {
+			const made = workspace()
+			const titles = ["Budget", "Budget.md", "Café", "Cafe\u0301", "🚀".repeat(74)]
+			for (const [i, title] of titles.entries()) {
+				doc(made, `parent${i}`, title, "Details")
+				doc(made, `child${i}`, "Line item", `Item ${i}`, `parent${i}`)
+			}
+			for (const kind of ["docs", "everything"] as const) {
+				const { bytes, read } = yield* made.files(ADA, kind)
+				const paths = [...read.keys()].map((path) => path.toLowerCase().normalize())
+				const files = new Set(paths)
+				assert.strictEqual(files.size, paths.length)
+				for (const path of paths) {
+					const parts = path.split("/")
+					for (const part of parts) {
+						assert.isAtMost(new TextEncoder().encode(part).length, 255)
+					}
+					assert.isFalse(files.has(parts.slice(0, -1).join("/")))
+				}
+				if (kind === "docs") {
+					const [pages] = yield* everyPage(workspaceSource(uploadOf(bytes).held)("up"), "documents")
+					const back = yield* Schema.decodeUnknownEffect(Schema.Array(TrackerDocument))(pages)
+					assert.lengthOf(back, titles.length * 2)
+					for (const [i, title] of titles.entries()) {
+						const child = back.find((page) => page.content === `Item ${i}`)
+						assert.strictEqual(back.find((page) => page.id === child?.parentId)?.title, title)
+					}
+				}
+			}
+		}),
+	)
+
 	it.effect(
 		"come back in as they were: their words, their nesting, their links to each other",
 		() =>

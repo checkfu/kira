@@ -63,7 +63,7 @@ export function* takeOut(board: Board, actor: Actor, asked: Asked): Generator<Ta
 	const pages: Array<{ readonly id: string; readonly path: string; readonly at: number }> = []
 	const place = (above: string, folder: string) => {
 		for (const doc of under.get(above) ?? []) {
-			const name = pathFor(folder, doc.title, ".md")
+			const name = pathFor(folder, doc.title, ".md", true)
 			places.set(`/doc/${doc.id}`, `${name}.md`)
 			pages.push({ id: doc.id, path: `${name}.md`, at: doc.updatedAt })
 			place(doc.id, `${name}/`)
@@ -78,7 +78,7 @@ export function* takeOut(board: Board, actor: Actor, asked: Asked): Generator<Ta
 	const tables = board.tables.list(undefined, false, true).flatMap((table) => {
 		const rowDocs = onRows.get(table.id) ?? []
 		return all || rowDocs.length > 0
-			? [{ table, rowDocs, stem: pathFor("Tables/", table.title, ".csv") }]
+			? [{ table, rowDocs, stem: pathFor("Tables/", table.title, ".csv", true) }]
 			: []
 	})
 	for (const { table, rowDocs, stem } of tables) {
@@ -113,7 +113,13 @@ export function* takeOut(board: Board, actor: Actor, asked: Asked): Generator<Ta
 			}
 			const { file, blob } = read.success
 			const dot = file.name.lastIndexOf(".")
-			const ending = dot > 0 ? file.name.slice(dot).replaceAll(/[^.\w-]/gu, "") : ""
+			const ending =
+				dot > 0
+					? file.name
+							.slice(dot)
+							.replaceAll(/[^.\w-]/gu, "")
+							.slice(0, 20)
+					: ""
 			const name = dot > 0 ? file.name.slice(0, dot) : file.name
 			const path = `${pathFor("Files/", name, ending)}${ending}`
 			places.set(address, path)
