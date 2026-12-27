@@ -1083,7 +1083,8 @@ describe("a session's runner", () => {
 			500,
 			"",
 		)
-		await run(Effect.flatMap(back.make, runAcpSession))
+		const error = await run(back.make.pipe(Effect.flatMap(runAcpSession), Effect.flip))
+		assert.strictEqual(error._tag, "AcpRefused")
 		assert.deepStrictEqual(
 			back.events.map(({ type, text }) => (type === "agent.message" ? text : type)),
 			["Half of it", "session.status_terminated"],

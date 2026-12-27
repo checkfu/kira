@@ -528,38 +528,22 @@ export const runAcpSession = (
 					},
 				)
 			}).pipe(Effect.catch((error) => log(error.message)))
-		// a session that may not start, or no command for the agent it names: it ends with why
-		if ((options.refusal ?? null) !== null || options.command === null || options.command === "") {
-			const words =
-				options.refusal ??
-				`The agent '${options.agentName ?? "chosen"}' isn't set up on this machine. Add it on the machine's page, then start a new session.`
-			yield* startupFailure(words)
-			yield* options.told("ended")
-			yield* log(words)
-			const none: AcpRunner = {
-				session: options.session,
-				say: () => Effect.succeed(false),
-				pick: () => Effect.succeed(false),
-				stop: Effect.void,
-				atRest: (work) => Effect.asSome(work),
-				setMode: () => Effect.succeed("not_running"),
-				setOption: () => Effect.succeed("not_running"),
-				options: Effect.succeed({ modes: null, options: [], commands: [] }),
-				end: Effect.void,
-				exited: Effect.succeed("ended" as const),
-			}
-			return none
-		}
 		/** the agent could not do what was asked: its person is told in words with one thing to do, and the runner fails */
-		const failed = (error: AcpError) =>
+		const failed = (error: AcpError, words = wordsOf(error, agent)) =>
 			Effect.gen(function* () {
-				const words = wordsOf(error, agent)
 				yield* markEnded()
 				yield* startupFailure(words)
 				yield* options.told("ended")
 				yield* log(`${error._tag}: ${error.message}`)
 				return yield* error
 			})
+		// a session that may not start, or no command for the agent it names: it ends with why
+		if ((options.refusal ?? null) !== null || options.command === null || options.command === "") {
+			const words =
+				options.refusal ??
+				`The agent '${options.agentName ?? "chosen"}' isn't set up on this machine. Add it on the machine's page, then start a new session.`
+			return yield* failed(new AcpRefused({ message: words, tail: "" }), words)
+		}
 		// one whose folder is gone, say, is over, or kira would have it started again at each look
 		const connection = yield* options.run
 			.run({
