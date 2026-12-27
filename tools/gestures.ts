@@ -697,6 +697,16 @@ const run = async (kits: {
 			active !== null && active.tagName === "TEXTAREA" && active.closest("[data-canvas]") !== null
 		)
 	}, scenario.app)
+	let altDistances: ReadonlyArray<number> = []
+	if (scenario.expect.altDistances !== undefined) {
+		await page.keyboard.down("Alt")
+		try {
+			await page.waitForTimeout(SETTLE)
+			altDistances = (await page.locator("[data-plane] ~ svg text").allTextContents()).map(Number)
+		} finally {
+			await page.keyboard.up("Alt")
+		}
+	}
 	const wrong = judge(scenario, {
 		zoom: pressedAt,
 		// a design's layers have ids made when the scene is read in; the scenario names them as
@@ -709,6 +719,7 @@ const run = async (kits: {
 		excused: Object.keys(named),
 		menuOpen,
 		typing,
+		altDistances,
 		zoomAfter: after.plane.s,
 		cursorAt: (at) => cursors.get(placeKey(at)) ?? null,
 		handleAt: (at) => {

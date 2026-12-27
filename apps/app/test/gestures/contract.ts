@@ -176,6 +176,8 @@ export interface Expect {
 	readonly arrowEnds?: { readonly from: string | null; readonly to: string | null }
 	/** words are being typed in place on the canvas */
 	readonly typing?: boolean
+	/** distances shown while Alt is held over the last place hovered, in canvas pixels */
+	readonly altDistances?: ReadonlyArray<number>
 	/** the cursor the page shows at a place once the acts are done */
 	readonly cursors?: ReadonlyArray<{ readonly at: Place; readonly cursor: string }>
 	/** the zoom the page stands at once the acts are done is not the one it began at */
@@ -209,6 +211,7 @@ export interface Seen {
 	readonly arrowEnds?: { readonly from: string | null; readonly to: string | null } | undefined
 	/** whether words are being typed in place; a runner that cannot say leaves it out */
 	readonly typing?: boolean | undefined
+	readonly altDistances?: ReadonlyArray<number>
 	/** the cursor at a place, as the page computes it; a runner that cannot see leaves it out */
 	readonly cursorAt?: ((at: Place) => string | null) | undefined
 	/** the zoom the page stands at once the acts are done; a runner that cannot see leaves it out */
@@ -312,6 +315,13 @@ export const judge = (scenario: Scenario, seen: Seen): Array<string> => {
 		wrong.push(
 			expect.typing ? "no words are being typed in place" : "words are being typed in place",
 		)
+	}
+	if (expect.altDistances !== undefined) {
+		const got = [...(seen.altDistances ?? [])].sort((a, b) => a - b).join(", ")
+		const want = [...expect.altDistances].sort((a, b) => a - b).join(", ")
+		if (got !== want) {
+			wrong.push(`Alt showed ${got || "no distances"}, wanted ${want}`)
+		}
 	}
 	if (seen.cursorAt !== undefined) {
 		for (const each of expect.cursors ?? []) {
@@ -918,6 +928,18 @@ scenarios.push(
 		],
 		expect: { picked: ["divider"], moved: [{ shape: "divider", by: [40, 0] }] },
 	},
+	...(["Page", "divider"] as const).map((picked): Scenario => ({
+		id: "D21",
+		name: `Alt measures the divider's insets with ${picked} selected`,
+		app: "design",
+		scene: "design-divider",
+		pointer: "mouse",
+		acts: [
+			{ act: "click", at: { shape: picked, part: "middle" } },
+			{ act: "hover", at: { shape: picked === "Page" ? "divider" : "Page", part: "middle" } },
+		],
+		expect: { picked: [picked], altDistances: [40, 240, 150, 168] },
+	})),
 	{
 		id: "KIR-1100",
 		name: "a double-click opens the words of an unlocked text",
