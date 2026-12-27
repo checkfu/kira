@@ -1,3 +1,4 @@
+import { CodeConflict, CodeNotAllowed } from "@kira/wire/CodeApi"
 import type { BotFolder } from "@kira/board/MachineArranging"
 import { settingsIn } from "@kira/board/SettingChanged"
 import { makeBoard } from "@kira/board/Board"
@@ -1353,6 +1354,36 @@ describe("one changed file, read from its machine for its person", () => {
 		}
 		return { board, gate, asked, read }
 	}
+	it.effect("answers machine file reads with the refusals the Code client decodes", () =>
+		Effect.gen(function* () {
+			const { board, gate } = worked(() => SHOWN)
+			const read = (path: string, as = ADA) =>
+				Effect.gen(function* () {
+					const url = new URL(`http://kira/api/code/sessions/s1/${path}`)
+					const response = yield* Effect.provideService(
+						Option.getOrThrow(gate.act(url.pathname, "GET")),
+						HttpServerRequest.HttpServerRequest,
+						HttpServerRequest.fromWeb(new Request(url, { headers: { [ACTOR_HEADER]: as } })),
+					)
+					const web = HttpServerResponse.toWeb(response)
+					const body = yield* Effect.promise(() => web.json())
+					return { status: web.status, body }
+				})
+			const conflict = Schema.decodeUnknownEffect(CodeConflict)
+			const starting = yield* read("files")
+			assert.strictEqual(starting.status, 409)
+			assert.include((yield* conflict(starting.body)).error, "has not started yet")
+			board.code.placed("s1", "t1", person(ADA, 9), "placed")
+			for (const path of ["files", "files/content?path=/a.txt", "files/search?query=word"]) {
+				const offline = yield* read(path)
+				assert.strictEqual(offline.status, 409)
+				assert.include((yield* conflict(offline.body)).error, "not connected")
+				const other = yield* read(path, BEN)
+				assert.strictEqual(other.status, 403)
+				yield* Schema.decodeUnknownEffect(CodeNotAllowed)(other.body)
+			}
+		}).pipe(Effect.provide(SecureRandom.layerWebCrypto)),
+	)
 	it.effect(
 		"asks only the worktree owner’s machine for matching tracked names and grants no additional patch access",
 		() =>
