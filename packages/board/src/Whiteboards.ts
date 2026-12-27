@@ -4,7 +4,7 @@ import type { Docs } from "./Docs.ts"
 import { docType } from "./Docs.ts"
 import type { Records } from "./Records.ts"
 import { refusal } from "./Refused.ts"
-import { takenOffAtDoor } from "./WhiteboardDoorTurn.ts"
+import { keptAtDoor, takenOffAtDoor } from "./WhiteboardDoorTurn.ts"
 import { rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
 import type { Actor } from "./Values.ts"
@@ -71,6 +71,8 @@ export const WhiteboardChange = Schema.Union([
 	}),
 	/** shapes taken off, with everything inside them */
 	Schema.TaggedStruct("Remove", { ids: Schema.Array(Schema.String) }),
+	/** a frame or group taken off, leaving all its current children in its place */
+	Schema.TaggedStruct("Ungroup", { id: Schema.String }),
 	/** shapes moved into a parent (null: the board itself), under `before` or on top */
 	Schema.TaggedStruct("Reparent", {
 		ids: Schema.Array(Schema.String),
@@ -297,6 +299,7 @@ const standing = (held: Held, change: WhiteboardChange): WhiteboardChange => {
 				before: isUnder ? change.before : null,
 			}
 		}
+		case "Ungroup":
 		case "Remove":
 		case "Background":
 			return change
@@ -363,6 +366,26 @@ const apply = (held: Held, change: WhiteboardChange): void => {
 					]),
 				)
 			}
+			return
+		}
+		case "Ungroup": {
+			const { id } = change
+			const parent = held.parents.get(id)
+			if (parent === undefined) {
+				return
+			}
+			const holder = shapeOf(held, id)
+			if (holder["kind"] !== "frame" && holder["kind"] !== "group") {
+				throw refusal("BadInput", "Only a frame or group can be ungrouped.")
+			}
+			// A child may have arrived or left since the page saw the container.
+			const ids = [...within(held, id)]
+			if (isTurned(holder)) {
+				const shapes = withInside(held, id).map((each) => shapeOf(held, each))
+				apply(held, { _tag: "Patch", patches: keptAtDoor(shapes, ids, parent) })
+			}
+			apply(held, { _tag: "Reparent", ids, parent, before: id })
+			apply(held, { _tag: "Remove", ids: [id] })
 			return
 		}
 		case "Remove": {
