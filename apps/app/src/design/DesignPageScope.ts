@@ -1058,7 +1058,7 @@ export const scopeOf = ($: PageUpdate) => {
 		)
 	}
 	const order = (direction: 1 | -1, end = false) => {
-		if (selected === undefined) {
+		if (selected === undefined || selected.locked) {
 			return $.model
 		}
 		const { tops, inside } = arranged(layers, selected.page ?? undefined)
