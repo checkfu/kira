@@ -408,6 +408,7 @@ export const Settings = Html.component({
 										h.button
 											.attrs({
 												type: "button",
+												id: `settings-section-${item.id}`,
 												"aria-current": item.id === model.section ? "page" : undefined,
 												// the dialog's first focus is the section it opened on, not the list's first
 												autofocus: item.id === model.section ? "" : undefined,
@@ -421,12 +422,19 @@ export const Settings = Html.component({
 									),
 								]),
 							),
-						h.div.attrs(sx(styles.content)).children(
-							h.div
-								.attrs(sx(styles.column))
-								// drawn only while open: a section reads, and starts over, each time it is opened
-								.children(model.open ? sectionOf(h, model.section) : null),
-						),
+						h.section
+							.key(model.section)
+							.attrs({
+								tabindex: "0",
+								"aria-labelledby": `settings-section-${model.section}`,
+								...sx(styles.content),
+							})
+							.children(
+								h.div
+									.attrs(sx(styles.column))
+									// drawn only while open: a section reads, and starts over, each time it is opened
+									.children(model.open ? sectionOf(h, model.section) : null),
+							),
 					),
 					Button(h, { size: "sm", emphasis: "ghost", iconOnly: true, style: styles.close })
 						.attrs({
