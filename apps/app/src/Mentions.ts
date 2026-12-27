@@ -199,7 +199,7 @@ export const shownMentions = (
 		.map((run) => (run._tag === "Mention" ? `@${run.name}` : run.text))
 		.join("")
 
-/** Only editable text has to tell two recipients apart when it is sent again. */
+/** Only replace an address if the composer can turn the label back into that same address. */
 export const typedMentions = (
 	body: string,
 	people: ReadonlyArray<Person>,
@@ -208,7 +208,7 @@ export const typedMentions = (
 	const offered = mentionablesOf(people, broadcasts)
 	return shownMentions(
 		body,
-		[...offered.map(({ id, name }) => ({ email: id, name })), ...people],
+		offered.map(({ id, name }) => ({ email: id, name })),
 		broadcasts,
 	)
 }

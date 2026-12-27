@@ -4,6 +4,7 @@ import {
 	mentionedBotsOf,
 	mentionRuns,
 	saidIn,
+	shownMentions,
 	storedMentions,
 	typedMentions,
 } from "../src/Mentions.ts"
@@ -55,6 +56,17 @@ describe("mentions", () => {
 		assert.strictEqual(saidIn("Check with @ada@example.com", actors), "Check with @Ada")
 	})
 
+	it("does not move a former member's mention to the active member of that name on edit", () => {
+		const people = [
+			...dees,
+			{ email: "former@example.com", name: "Bob", state: "removed" as const },
+			BOB,
+		]
+		const stored = "Originally @former@example.com"
+		const edited = typedMentions(stored, people) + " helped"
+		assert.strictEqual(storedMentions(edited, mentionablesOf(people)), stored + " helped")
+	})
+
 	it("stands each bot under Bots and each person under People", () => {
 		const groups = mentionablesOf(named).map((actor) => personOffered(actor).group)
 		assert.deepStrictEqual(groups, ["People", "People", "Bots"])
@@ -99,8 +111,10 @@ describe("mentions", () => {
 			],
 		)
 		assert.strictEqual(storedMentions("@Claude · Ada's", mentionablesOf(twice)), `@${AGAIN}`)
+		const edited = typedMentions(`@${CLAUDE} hi`, twice) + " there"
+		assert.strictEqual(storedMentions(edited, mentionablesOf(twice)), `@${CLAUDE} hi there`)
 		// a mention stored of the earlier connection still reads by the name
-		assert.strictEqual(typedMentions(`@${CLAUDE} hi`, twice), "@Claude · Ada's hi")
+		assert.strictEqual(shownMentions(`@${CLAUDE} hi`, twice), "@Claude · Ada's hi")
 	})
 
 	it("leaves a bot that is no longer connected as the text it was stored as", () => {
