@@ -350,6 +350,27 @@ describe("a table left as it was made", () => {
 })
 
 describe("a table's fields", () => {
+	it("checks only the renamed column and never reapplies a replayed rename", () => {
+		const { tables } = tasks()
+		const rename = () =>
+			tables.editField("t1", "f_size", { rename: "Points", was: "Size" }, person(ADA, 31), "rename")
+		tables.editField("t1", "f_name", { name: "Title" }, person(BOB, 30), "independent")
+		rename()
+		assert.strictEqual(tables.get("t1")?.fields[1]?.name, "Points")
+		tables.editField("t1", "f_size", { name: "Hours" }, person(BOB, 32), "hours")
+		rename()
+		refused("Changed", () =>
+			tables.editField("t1", "f_size", { rename: "Weight", was: "Size" }, person(ADA, 33), "stale"),
+		)
+		assert.deepStrictEqual(
+			tables
+				.get("t1")
+				?.fields.slice(0, 2)
+				.map((field) => field.name),
+			["Title", "Hours"],
+		)
+	})
+
 	it("keeps each color pick as one change, including on retry and Undo", () => {
 		const { tables, records } = tasks()
 		const colors = () => tables.get("t1")?.fields[2]?.choices.map((choice) => choice.color)

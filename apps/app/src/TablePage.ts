@@ -141,6 +141,7 @@ import {
 	formDroppedToast,
 	formUndoEvent,
 	newFieldOf,
+	renameField,
 	OpenForm,
 	readForm,
 	RenamingField,
@@ -1109,7 +1110,7 @@ export const TablePage = Html.component({
 				if (action === "rename") {
 					return pasteText($.model.paste) === null
 						? $.evolve({
-								form: { _tag: "Renaming", field: field.id, name: field.name },
+								form: { _tag: "Renaming", field: field.id, was: field.name, name: field.name },
 								error: null,
 							})
 								.send(ToastProvider, closeToast(FORM_DROPPED))
@@ -1163,14 +1164,9 @@ export const TablePage = Html.component({
 				if (form._tag === "Shut" || form._tag === "Sending" || form.name.trim() === "") {
 					return $.model
 				}
-				const name = form.name.trim()
 				const sending = $.evolve({ form: { _tag: "Sending" as const, sent: form } })
 				if (form._tag === "Renaming") {
-					return sending.run(
-						EditField.make({ table: $.props.id, field: form.field, change: { name } }).pipe(
-							fieldDone,
-						),
-					)
+					return sending.run(EditField.make(renameField($.props.id, form)).pipe(fieldDone))
 				}
 				return sending.run(
 					AddField.make({
@@ -1186,7 +1182,7 @@ export const TablePage = Html.component({
 				return form._tag === "Shut" ||
 					form._tag === "Sending" ||
 					form._tag === "Coloring" ||
-					!formChanged(form, table?.fields ?? [])
+					!formChanged(form)
 					? $.evolve({ form: SHUT })
 					: $.evolve({ form: SHUT }).send(
 							ToastProvider,

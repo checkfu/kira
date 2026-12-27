@@ -61,6 +61,7 @@ import {
 	formDroppedToast,
 	formUndoEvent,
 	newFieldOf,
+	renameField,
 	OpenForm,
 	readForm,
 	RenamingField,
@@ -557,7 +558,7 @@ export const DocTable = Html.component({
 				}
 				return action === "rename"
 					? $.evolve({
-							column: { _tag: "Renaming", field: field.id, name: field.name },
+							column: { _tag: "Renaming", field: field.id, was: field.name, name: field.name },
 							error: null,
 						})
 							.send(ToastProvider, closeToast(FORM_DROPPED))
@@ -597,13 +598,7 @@ export const DocTable = Html.component({
 				}
 				const sending = $.evolve({ column: { _tag: "Sending", sent: form } })
 				return form._tag === "Renaming"
-					? sending.run(
-							EditField.make({
-								table: $.props.table,
-								field: form.field,
-								change: { name: form.name.trim() },
-							}).pipe(columnDone),
-						)
+					? sending.run(EditField.make(renameField($.props.table, form)).pipe(columnDone))
 					: sending.run(
 							AddField.make({ table: $.props.table, field: newFieldOf(form) }).pipe(columnDone),
 						)
@@ -611,9 +606,7 @@ export const DocTable = Html.component({
 			ClosedColumn: () => {
 				const form = $.model.column
 				const shut = $.evolve({ column: SHUT })
-				return form._tag === "Shut" ||
-					form._tag === "Sending" ||
-					!formChanged(form, table?.fields ?? [])
+				return form._tag === "Shut" || form._tag === "Sending" || !formChanged(form)
 					? shut
 					: shut.send(ToastProvider, showToast(formDroppedToast($.props.table, form)))
 			},

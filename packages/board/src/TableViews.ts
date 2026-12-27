@@ -226,6 +226,16 @@ export const ViewChange = Schema.Union([
 ])
 export type ViewChange = typeof ViewChange.Type
 
+/** A rename checks the original stored name. History records only the resulting change. */
+export const ViewEdit = Schema.Union([
+	ViewChange,
+	Schema.TaggedStruct("Rename", { view: Schema.String, name: Name, was: Name }),
+])
+export type ViewEdit = typeof ViewEdit.Type
+
+export const viewChangeOf = (edit: ViewEdit): ViewChange =>
+	edit._tag === "Rename" ? { _tag: "Named", view: edit.view, name: edit.name } : edit
+
 /** A change of a view that is there, and not of which there are. */
 type PartChange = Exclude<ViewChange, { readonly _tag: "Added" | "Removed" | "Placed" }>
 

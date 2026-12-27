@@ -79,12 +79,15 @@ describe("writing a description", () => {
 
 	it("puts a picture in at the caret, on a line of its own, changing nothing else", () => {
 		const picture = pictureMarkdown({ id: A, name: "shot.png" })
-		assert.deepStrictEqual(withPictures("", 0, [picture]), { text: picture, caret: picture.length })
+		assert.deepStrictEqual(withPictures("", 0, [picture]), {
+			text: picture + "\n",
+			caret: picture.length + 1,
+		})
 		const middle = withPictures("one two", 3, [picture])
 		assert.strictEqual(middle.text, `one\n\n${picture}\n\n two`)
 		assert.strictEqual(middle.text.slice(middle.caret), " two")
-		assert.strictEqual(withPictures("one\n", 4, [picture]).text, `one\n${picture}`)
-		assert.strictEqual(withPictures(KEPT, 999, [picture]).text, `${KEPT}\n\n${picture}`)
+		assert.strictEqual(withPictures("one\n", 4, [picture]).text, `one\n${picture}\n`)
+		assert.strictEqual(withPictures(KEPT, 999, [picture]).text, `${KEPT}\n\n${picture}\n`)
 		assert.deepStrictEqual(withPictures(KEPT, 3, []), { text: KEPT, caret: 3 })
 	})
 })

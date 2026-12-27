@@ -560,6 +560,8 @@ const DesignPageMade = DesignPageSpec.make({
 		// and the picked layer in the state it is shown in
 		const looking = drawnIn(drawnAll, model.showing)
 		const stage = arranged(looking, page?.id)
+		const labelOnStage = (layer: Layer) =>
+			labelOf(layer, layer.parent === null ? stage.tops : stage.inside(layer.parent))
 		const state = stateOf(model.showing, model.selected)
 		// what the list shows dimmed: a part of an instance, where the frame it is drawn at is
 		// no slot of its component
@@ -841,10 +843,7 @@ const DesignPageMade = DesignPageSpec.make({
 							layer: layer.id,
 							comment: said[0].id,
 							count: said.length,
-							label: labelOf(
-								layer,
-								layer.parent === null ? stage.tops : stage.inside(layer.parent),
-							),
+							label: labelOnStage(layer),
 						},
 					]
 		})
@@ -1284,7 +1283,7 @@ const DesignPageMade = DesignPageSpec.make({
 					menuPage !== null
 						? pageEntries(pages.length)
 						: under.length > 0
-							? choices(layers, under)
+							? choices(looking, under, labelOnStage)
 							: layerEntries(menuOn),
 				onSelect: (event) => {
 					if (menuPage !== null) {

@@ -76,6 +76,28 @@ const setUp = (web: Record<string, () => Response>) => {
 const found = Schema.decodeUnknownSync(Schema.fromJsonString(SkillsImported))
 
 describe("importing skills", () => {
+	it.effect("imports only the chosen folder even when its path contains tree", () =>
+		Effect.gen(function* () {
+			const zip = yield* Effect.promise(() =>
+				archive({
+					"repo/docs/daily/SKILL.md": skill("daily"),
+					"repo/docs/tree/weekly/SKILL.md": skill("weekly"),
+				}),
+			)
+			const { board, from } = setUp({
+				"https://git.example.com/team/skills/archive/main.zip": () => new Response(zip),
+			})
+			const { status } = yield* from(
+				"https://git.example.com/team/skills/tree/main/docs/tree/weekly",
+			)
+			assert.strictEqual(status, 200)
+			assert.deepStrictEqual(
+				board.skills.list(false, ADA).map(({ name }) => name),
+				["weekly"],
+			)
+		}),
+	)
+
 	it.effect("makes a draft of each folder with a SKILL.md, with its files and its commit", () =>
 		Effect.gen(function* () {
 			const zip = yield* Effect.promise(() => archive(THREE))

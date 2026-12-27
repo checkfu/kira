@@ -200,6 +200,30 @@ describe("a table's views", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("keeps my draft when a teammate renamed the open view", async () => {
+		const { board, layer } = tasks()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(tableAt(), {})
+			yield* TestHost.settle
+			yield* page.click(button("All rows view menu"))
+			yield* page.click(item("Rename…"))
+			const name = HtmlLocator.role("textbox", { name: "View name" })
+			yield* page.type(name, "Everything")
+			board.tables.changeView(
+				"t1",
+				{ _tag: "Named", view: FIRST_VIEW.id, name: "Planning" },
+				bea(400),
+				"renamed",
+			)
+			yield* page.submit(name)
+			assert.strictEqual(board.tables.get("t1")?.views[0]?.name, "Planning")
+			yield* page.expect(name).toHaveValue("Everything")
+			yield* page
+				.expect(Locator.text("This view changed. Reopen it to review its current name."))
+				.toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("a view is made, renamed, copied, deleted, and brought back by Undo", async () => {
 		const { board, layer } = tasks()
 		const names = () => board.tables.get("t1")?.views.map((view) => view.name)
