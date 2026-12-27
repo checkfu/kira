@@ -118,7 +118,26 @@ describe("a file's menu and its name", () => {
 			yield* page.expect(HtmlLocator.label("Name")).toBeAbsent()
 			// and they are told: the board's own words for a change it did not take
 			yield* page.expect(Locator.text("Someone changed this since", { exact: false })).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Launch map" }))
+			yield* page.expect(HtmlLocator.label("Name")).toHaveValue("Launch plan")
+			yield* page.keydown(HtmlLocator.label("Name"), "Escape")
+			yield* page.expect(HtmlLocator.role("button", { name: "Launch map" })).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.strictEqual(board.docs.get("w")?.title, "Launch map")
+	})
+
+	it("retries a refused name only when the recovered draft is confirmed", async () => {
+		const { board, layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Launch sketch" }))
+			board.docs.edit("w", "title", "Launch sketch", "Launch map", person(BEA, 20), "theirs")
+			yield* page.press("F5")
+			yield* page.change(HtmlLocator.label("Name"), "Launch plan")
+			yield* page.click(HtmlLocator.role("button", { name: "Launch map" }))
+			assert.strictEqual(board.docs.get("w")?.title, "Launch map")
+			yield* page.keydown(HtmlLocator.label("Name"), "Enter")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.strictEqual(board.docs.get("w")?.title, "Launch plan")
 	})
 })
