@@ -105,7 +105,9 @@ export const withPictures = (text: string, caret: number, pictures: ReadonlyArra
 	const before = text.slice(0, at)
 	const after = text.slice(at)
 	const lead = before === "" || before.endsWith("\n") ? "" : "\n\n"
-	const tail = after === "" || after.startsWith("\n") ? "" : "\n\n"
+	const tail = after !== "" && !after.startsWith("\n") ? "\n\n" : "\n"
 	const added = `${lead}${pictures.join("\n\n")}${tail}`
-	return { text: `${before}${added}${after}`, caret: at + added.length }
+	// Reuse a blank line so typing leaves both the picture and the following words on their own lines.
+	const rest = after.startsWith("\n\n") ? after.slice(1) : after
+	return { text: `${before}${added}${rest}`, caret: at + added.length }
 }

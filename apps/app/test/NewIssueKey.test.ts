@@ -412,7 +412,7 @@ describe("pictures pasted into a new issue's description", () => {
 				yield* page
 					.expect(description)
 					.toHaveValue(
-						"Look:\n\n![Uploading one.png…](uploading:paste1.0)\n\nCouldn't send two.png.",
+						"Look:\n\n![Uploading one.png…](uploading:paste1.0)\n\nCouldn't send two.png.\n",
 					)
 				// filed now, its text would hold a line that never becomes a picture
 				yield* page.expect(create).toHaveAttribute("disabled", "")
@@ -420,13 +420,13 @@ describe("pictures pasted into a new issue's description", () => {
 				yield* TestHost.settle
 				yield* page
 					.expect(description)
-					.toHaveValue(`Look:\n\n![one.png](/api/files/${stored})\n\nCouldn't send two.png.`)
+					.toHaveValue(`Look:\n\n![one.png](/api/files/${stored})\n\nCouldn't send two.png.\n`)
 				yield* page.click(create)
 			}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, uploads)))
 		}).pipe(Effect.runPromise)
 		assert.strictEqual(
 			board.issues.byNumber(1)?.description,
-			`Look:\n\n![one.png](/api/files/${stored})\n\nCouldn't send two.png.`,
+			`Look:\n\n![one.png](/api/files/${stored})\n\nCouldn't send two.png.\n`,
 		)
 	})
 

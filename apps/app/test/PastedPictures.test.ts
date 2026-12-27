@@ -1,5 +1,5 @@
 import { assert, describe, it } from "vitest"
-import { pictureMarkdown } from "../src/DescriptionBlocks.ts"
+import { descriptionBlocks, pictureMarkdown } from "../src/DescriptionBlocks.ts"
 import {
 	stillUploading,
 	uploaded,
@@ -63,5 +63,43 @@ describe("a picture pasted into a description", () => {
 			"Before\n\nCouldn't send shot.png.\n\nCouldn't send two.png.",
 		)
 		assert.strictEqual(uploadsAtRest("![shot.png](/file/x)"), "![shot.png](/file/x)")
+	})
+
+	it.each(["", "Before", "Before\nAfter", "Before\n\nAfter"])(
+		"keeps the image visible when typing after a paste in %j",
+		(text) => {
+			const next = withUploading(text, Math.min(6, text.length), "r", [
+				{ index: 0, name: FILE.name },
+			])
+			const written = next.text.slice(0, next.caret) + "Review" + next.text.slice(next.caret)
+			const blocks = descriptionBlocks(uploaded(written, "r", 0, FILE), new Set([FILE.id]))
+			assert.deepStrictEqual(
+				blocks.filter((block) => block.type === "image").map((block) => block.image?.src),
+				[`/api/files/${FILE.id}`],
+			)
+			assert.deepStrictEqual(
+				blocks
+					.filter((block) => block.type === "paragraph")
+					.flatMap((block) =>
+						block.content
+							.map((part) => part.text)
+							.join("")
+							.split("\n"),
+					),
+				[
+					...(text === "" ? [] : ["Before"]),
+					"Review",
+					...(text.includes("After") ? ["After"] : []),
+				],
+			)
+		},
+	)
+
+	it("removes the typing line when a batch at the end fails", () => {
+		const text = withUploading("Before", 6, "r", [
+			{ index: 0, name: "one.png" },
+			{ index: 1, name: "two.png" },
+		]).text
+		assert.strictEqual(withoutUploading(text, "r"), "Before")
 	})
 })
