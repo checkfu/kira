@@ -34,7 +34,7 @@ export const SavedViewPage = Html.component({
 		if (view === undefined) {
 			return AsyncResult.isFailure(h.queries.views)
 				? NotLoaded(h, { key: "not-loaded", props: { what: "this view", page: true } })
-				: AsyncResult.isSuccess(h.queries.views)
+				: AsyncResult.isSuccess(h.queries.views) && !h.queries.views.waiting
 					? NoSuchPage(h, { key: "no-such-view", props: { what: "view" } })
 					: h.span.attrs({ hidden: "" })
 		}
