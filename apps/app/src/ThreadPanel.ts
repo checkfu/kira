@@ -30,7 +30,7 @@ import { MarkUnseen } from "./Chat.ts"
 import { CopyText, linkCopied } from "./Clipboard.ts"
 import { AppRoute, atMessage, messageAnchor, messageAt, messageLinkPath } from "./routes.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
-import { deletedToast, onUndoDelete } from "./thread/DeletedToast.ts"
+import { deletedToast } from "./thread/DeletedToast.ts"
 import { touch } from "./ui/uicontext/components/Touch.ts"
 import { Html, HtmlCommand } from "effect/ui/html"
 import { AsyncResult } from "effect/reactivity"
@@ -802,8 +802,6 @@ const ThreadPanelShown = Html.component({
 			? [landing]
 			: [
 					landing,
-					// Undo on the notice of a message deleted in this thread
-					onUndoDelete($.props.homeType, home, (id) => ThreadMessage.UndoneDelete({ id })),
 					// on a channel's or a project's page this page sits on its thread, so the workspace
 					// nudges it when anyone saves a message there; a doc's page already sits on the doc
 					($.props.homeType === "channel" || $.props.homeType === "project") &&
@@ -1203,8 +1201,6 @@ const ThreadPanelShown = Html.component({
 							error: reason,
 						}),
 			ClickedRetract: ({ id, archived }) => retract(id, archived),
-			// Undo on the notice: the message is brought back, as its own Undo does
-			UndoneDelete: ({ id }) => retract(id, true),
 			Retracted: ({ reason, deleted }) =>
 				reason === null && deleted !== null
 					? $.evolve({ error: null, retracting: null }).send(

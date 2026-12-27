@@ -98,6 +98,7 @@ import { LiveIssues } from "./LiveIssues.ts"
 import { BringBack } from "./BringBack.ts"
 import { LostWords } from "./LostWords.ts"
 import { FaultNote } from "./FaultNote.ts"
+import { UndoMessageDelete } from "./thread/DeletedToast.ts"
 import { UpdatingNote } from "./UpdatingNote.ts"
 import { NewIssueKey, shellTakesC } from "./NewIssueKey.ts"
 import { IssuesPage } from "./IssuesPage.ts"
@@ -1031,6 +1032,7 @@ export const app = createApp({
 			PagesAhead(h, { key: "pages-ahead" }),
 			// says so while a change waits out a server being updated
 			UpdatingNote(h, { key: "updating-note" }),
+			UndoMessageDelete(h, { key: "undo-message-delete" }),
 			FaultNote(h, { key: "fault-note" }),
 			// C starts a new issue from any page; inside a project, in that project. The
 			// whiteboard and design canvases keep their single keys.
