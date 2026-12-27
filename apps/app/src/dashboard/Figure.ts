@@ -48,6 +48,7 @@ const styles = stylex.create({
 })
 
 const DOLLARS = { style: "currency", currency: "USD" } as const
+const EMPTY = "Nothing to count yet."
 
 // an agent is a bot here or an AI app a person connected: the actor kind is the same for both
 const KIND_WORDS = { person: "People", agent: "AI apps and bots", system: "kira" } as const
@@ -131,7 +132,11 @@ export const figuresOf = (read: NamesRead) => {
 		const named = labelOf(question.group)
 		// over time a row is a day or a week, and what splits it is its series
 		const rowOf = question.bucket === undefined ? named : labelOf(undefined)
+		const split = question.bucket !== undefined && question.group !== undefined
 		if (question.shape === "table") {
+			if (answers.length === 0) {
+				return h.p.attrs(sx(styles.left)).children(EMPTY)
+			}
 			return h.table
 				.attrs({ "aria-label": title, ...sx(styles.table) })
 				.children(
@@ -141,14 +146,13 @@ export const figuresOf = (read: NamesRead) => {
 								.key(String(at))
 								.children(
 									h.td.attrs(sx(styles.cell)).children(rowOf(row.label)),
-									row.series !== null && h.td.attrs(sx(styles.cell)).children(named(row.series)),
+									split && h.td.attrs(sx(styles.cell)).children(named(row.series)),
 									h.td.attrs(sx(styles.cell, styles.number)).children(answerWords(question, row)),
 								),
 						),
 					),
 				)
 		}
-		const split = question.bucket !== undefined && question.group !== undefined
 		const chart = drawnOf(answers, rowOf, split ? named : () => measureWords(question))
 		return Chart(h, {
 			key,
@@ -160,7 +164,7 @@ export const figuresOf = (read: NamesRead) => {
 				...format,
 				horizontal: question.shape === "bar" && question.bucket === undefined,
 				height: 220,
-				empty: "Nothing to count yet.",
+				empty: EMPTY,
 			},
 		})
 	}
