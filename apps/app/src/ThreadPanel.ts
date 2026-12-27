@@ -86,6 +86,7 @@ import { PRESS_CONTROLS } from "./ui/uicontext/components/PressControls.ts"
 import { READ_BACK } from "./Archiving.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { sendOutcome } from "./bots/Send.ts"
+import { filesFor, HeldFiles, withoutSent } from "./MessageFiles.ts"
 import { plural } from "./Plural.ts"
 import { stillOpen } from "./StillOpen.ts"
 
@@ -463,6 +464,7 @@ const Send = Schema.Union([
 	Schema.TaggedStruct("Idle", {}),
 	Schema.TaggedStruct("Pending", {
 		request: Schema.String,
+		files: Schema.Array(Schema.String),
 		/** it answers in a thread: that thread goes to it, and the channel beside it stays put */
 		reply: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 		telling: Schema.NullOr(Schema.Struct({ id: Schema.String, text: Schema.String })),
@@ -470,29 +472,16 @@ const Send = Schema.Union([
 	Schema.TaggedStruct("Refused", { request: Schema.String, reason: Schema.String }),
 	Schema.TaggedStruct("Accepted", { request: Schema.String }),
 ])
-type Send = typeof Send.Type
-
-const IDLE: Send = { _tag: "Idle" }
-
-/** The session a message on its way is also for, with its words; null in every other state. */
-const tellingOf = (send: Send) => {
-	switch (send._tag) {
-		case "Pending": {
-			return send.telling
-		}
-		case "Idle":
-		case "Refused":
-		case "Accepted": {
-			return null
-		}
-	}
-}
+const Box = Schema.Struct({ send: Send, held: HeldFiles, also: Schema.Boolean })
+type Box = typeof Box.Type
+const EMPTY_BOX: Box = { send: { _tag: "Idle" }, held: [], also: false }
 
 const told = Command.match({
 	onSuccess: () => ThreadMessage.Told({ error: null }),
 	onFailure: (error: string) => ThreadMessage.Told({ error }),
 })
-const settle = (request: string) => settledAs((reason) => ThreadMessage.Posted({ request, reason }))
+const settle = (box: string, request: string) =>
+	settledAs((reason) => ThreadMessage.Posted({ box, request, reason }))
 const edited = settledAs((reason) => ThreadMessage.Edited({ reason }))
 /** What came of a Retract (`deleted` names the message, to say so) or of a Restore (null). */
 const retracted = (deleted: string | null) =>
@@ -647,14 +636,10 @@ const ThreadPanelShown = Html.component({
 		replyTo: Schema.NullOr(Schema.String),
 		/** the message being rewritten, its words as typed */
 		editing: Schema.NullOr(Editing),
-		/** the message on its way, if one is, and what came of the last */
-		send: Send,
+		/** A channel and its open reply each number their own files and send independently. */
+		boxes: Schema.Record(Schema.String, Box),
 		/** why the last thing asked did not happen, or what a posted reply's telling came to */
 		error: Schema.NullOr(Schema.String),
-		/** the files picked in the composer, by its ids for them, until the message goes */
-		held: Schema.Array(
-			Schema.Struct({ id: Schema.String, file: Schema.instanceOf(globalThis.File) }),
-		),
 		/** the message whose emoji picker is open */
 		picking: Schema.NullOr(Schema.String),
 		/**
@@ -672,8 +657,6 @@ const ThreadPanelShown = Html.component({
 		sends: Schema.Int,
 		/** the same for the replies sent to a channel's open thread: that thread follows, not the channel */
 		replies: Schema.Int.pipe(Schema.withDecodingDefaultKey(Effect.succeed(0))),
-		/** the open thread's reply box is ticked to send to the channel too: for the next reply */
-		also: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 		/** how many times a press in the message list gave the caret back to the box */
 		refocused: Schema.Int.pipe(Schema.withDecodingDefaultKey(Effect.succeed(0))),
 		/** what is being named in one of the boxes here: which box, and the letters after its mark */
@@ -769,21 +752,21 @@ const ThreadPanelShown = Html.component({
 		placed: $.props.thread ?? null,
 		replyTo: null,
 		editing: null,
-		send: IDLE,
+		boxes: {},
 		error: null,
-		held: [],
 		picking: null,
 		retracting: null,
 		showing: "open" as const,
 		sought: "",
 		sends: 0,
 		replies: 0,
-		also: false,
 		refocused: 0,
 		viewing: CLOSED,
 		naming: null,
 		landed: null,
 	}),
+	onPropsChange: (props, before) =>
+		props.thread !== before.thread ? ThreadMessage.ChangedThread() : undefined,
 	subscriptions: ($) => {
 		const home = $.props.home
 		const read = channelRead($.model.from, $.queries.older, $.queries.newer)
@@ -865,6 +848,23 @@ const ThreadPanelShown = Html.component({
 		const read = channelRead($.model.from, $.queries.older, $.queries.newer)
 		const messages = saidHere($.props.homeType, read.messages, $.queries)
 		const shown = (id: string) => messages.find((m) => m.id === id)
+		const boxOf = (box: string) => $.model.boxes[box] ?? EMPTY_BOX
+		const boxesWith = (box: string, change: Partial<Box>) => ({
+			...$.model.boxes,
+			[box]: { ...boxOf(box), ...change },
+		})
+		const leaveReply = () => {
+			const boxes: Record<string, Box> = {}
+			for (const [key, box] of Object.entries($.model.boxes)) {
+				if (key === `thread:${$.props.home}`) {
+					boxes[key] = box
+				} else if (box.send._tag === "Pending") {
+					// The post has the files. Keep only its receipt and any instruction for the agent.
+					boxes[key] = { ...EMPTY_BOX, send: { ...box.send, files: [] } }
+				}
+			}
+			return boxes
+		}
 		// a message deleted or brought back: not sent again while the first press is on its way
 		const retract = (id: string, archived: boolean) =>
 			shown(id) === undefined || $.model.retracting === id
@@ -880,7 +880,7 @@ const ThreadPanelShown = Html.component({
 						}).pipe(retracted(archived ? null : id), Command.afterRefetch(READ_BACK)),
 					)
 		return ThreadMessage.match(message, {
-			Sent: ({ text: words, request, id, files, mode, top }) => {
+			Sent: ({ box, text: words, request, id, files, mode, top }) => {
 				// a channel's own composer starts a thread; the open thread's composer replies in it
 				const parent =
 					top === true
@@ -888,9 +888,11 @@ const ThreadPanelShown = Html.component({
 						: $.props.thread === undefined
 							? $.model.replyTo
 							: (openedBy(messages, $.props.thread)?.id ?? null)
-				const uploads = files.flatMap(
-					(id) => $.model.held.find((held) => held.id === id)?.file ?? [],
-				)
+				const uploads = filesFor(boxOf(box).held, files)
+				if (uploads === null) {
+					const reason = "A file is no longer available. Remove it and attach it again."
+					return $.evolve({ boxes: boxesWith(box, { send: { _tag: "Refused", request, reason } }) })
+				}
 				// told only to the reader's own session under the message replied to, checked again here
 				const tell =
 					mode !== STEER || parent === null || words.trim() === ""
@@ -903,13 +905,16 @@ const ThreadPanelShown = Html.component({
 				return words.trim() === "" && uploads.length === 0
 					? $.model
 					: $.evolve({
-							send: {
-								_tag: "Pending",
-								request,
-								reply: parent !== null,
-								telling: tell === undefined ? null : { id: tell.id, text: words.trim() },
-							},
 							error: null,
+							boxes: boxesWith(box, {
+								send: {
+									_tag: "Pending",
+									request,
+									files,
+									reply: parent !== null,
+									telling: tell === undefined ? null : { id: tell.id, text: words.trim() },
+								},
+							}),
 						}).run(
 							PostMessage.make({
 								message: {
@@ -918,7 +923,7 @@ const ThreadPanelShown = Html.component({
 									body: words.trim(),
 									parent,
 									// a reply in a channel's thread, with its box ticked, goes to the channel too
-									...(parent !== null && $.props.homeType === "channel" && $.model.also
+									...(parent !== null && $.props.homeType === "channel" && boxOf(box).also
 										? { alsoInChannel: true }
 										: {}),
 									// a new comment is about the words chosen; a reply is about its thread
@@ -929,29 +934,42 @@ const ThreadPanelShown = Html.component({
 								uploads,
 								// sent again after no answer, it is the one message
 								...(id === undefined ? {} : { once: id }),
-							}).pipe(settle(request)),
+							}).pipe(settle(box, request)),
 						)
 			},
-			Attached: ({ ids, added }) =>
-				$.evolve({ held: (held) => [...held, ...added].filter((one) => ids.includes(one.id)) }),
-			Posted: ({ request, reason }) => {
+			Attached: ({ box, ids, added }) => {
+				const held = withoutSent(
+					boxOf(box).held,
+					added.map(({ id }) => id),
+				)
+				return $.evolve({
+					boxes: boxesWith(box, {
+						held: [...held, ...added].filter((one) => ids.includes(one.id)),
+					}),
+				})
+			},
+			Posted: ({ box, request, reason }) => {
+				const { send, held } = boxOf(box)
+				if (send._tag !== "Pending" || send.request !== request) {
+					return $.model
+				}
 				if (reason !== null) {
-					return $.evolve({ send: { _tag: "Refused", request, reason } })
+					return $.evolve({ boxes: boxesWith(box, { send: { _tag: "Refused", request, reason } }) })
 				}
 				// the reply is in the thread: now its words go to the session too
-				const telling = tellingOf($.model.send)
-				const inThread =
-					$.props.homeType === "channel" && $.model.send._tag === "Pending" && $.model.send.reply
+				const { telling } = send
+				const inThread = $.props.homeType === "channel" && send.reply
 				const posted = $.evolve({
+					boxes: boxesWith(box, {
+						send: { _tag: "Accepted", request },
+						held: withoutSent(held, send.files),
+						also: false,
+					}),
 					// what was just said is the newest: a channel read from its middle goes there. A reply
 					// is in its thread, and leaves the channel where its reader has it
 					from: (from) => (inThread || read.newer === "End" ? from : { _tag: "Newest" }),
-					send: { _tag: "Accepted", request },
 					// in a channel the open thread stays open beside it; elsewhere the reply is done
 					replyTo: $.props.homeType === "channel" ? $.model.replyTo : null,
-					held: [],
-					// ticked for one reply: the next goes to its thread alone
-					also: false,
 					sends: (sends) => (inThread ? sends : sends + 1),
 					replies: (replies) => (inThread ? replies + 1 : replies),
 				}).emit(ThreadEvents.Posted())
@@ -977,7 +995,7 @@ const ThreadPanelShown = Html.component({
 						to: resolved,
 					}).pipe(edited),
 				),
-			ToggledAlso: ({ on }) => $.evolve({ also: on }),
+			ToggledAlso: ({ box, on }) => $.evolve({ boxes: boxesWith(box, { also: on }) }),
 			ToggledResolved: () =>
 				$.evolve({ showing: (showing) => (showing === "open" ? "all" : "open") }),
 			PickedShowing: ({ showing }) => $.evolve({ showing }),
@@ -997,13 +1015,14 @@ const ThreadPanelShown = Html.component({
 			// where the address holds the open thread, opening and closing one is a move to another
 			ClickedReply: ({ id }) =>
 				$.props.thread === undefined
-					? $.evolve({ replyTo: id })
+					? $.evolve({ replyTo: id, boxes: id === $.model.replyTo ? $.model.boxes : leaveReply() })
 					: $.evolve({}).run(
 							Router.push(
 								AppRoute,
 								AppRoute.Channel({ params: { id: $.props.home }, search: { thread: id } }),
 							).pipe(Command.asNoop),
 						),
+			ChangedThread: () => $.evolve({ boxes: leaveReply() }),
 			// opened from outside the list (a link to an old message): the list is read around it. One
 			// opened from the list, or already gone to, leaves the list where the reader has it
 			ReadThread: ({ first }) => {
@@ -1035,7 +1054,7 @@ const ThreadPanelShown = Html.component({
 						),
 			CanceledReply: () =>
 				$.props.thread === undefined
-					? $.evolve({ replyTo: null })
+					? $.evolve({ replyTo: null, boxes: leaveReply() })
 					: $.evolve({}).run(
 							Router.push(
 								AppRoute,
@@ -1289,6 +1308,7 @@ const ThreadPanelShown = Html.component({
 						.attrs(sx(styles.count))
 						.children(some === "" ? plural(live, "message") : `${live}${some} messages`),
 			)
+		const replyBox = `reply:${h.props.home}:${replyingTo?.id}`
 		/**
 		 * A composer: the thread's own under a record ("thread", a reply once Reply is pressed), a
 		 * channel's own ("top", always a new message), or the open thread's beside it ("reply").
@@ -1300,8 +1320,7 @@ const ThreadPanelShown = Html.component({
 			}
 			const replying = where === "reply" || (where === "thread" && replyingTo !== undefined)
 			const words = boxWords(replying, h.props.to, h.props.homeType)
-			const box =
-				where === "reply" ? `reply:${h.props.home}:${replyingTo?.id}` : `thread:${h.props.home}`
+			const box = where === "reply" ? replyBox : `thread:${h.props.home}`
 			const query = model.naming?.box === box ? model.naming.query : null
 			return Composer(h, {
 				key: box,
@@ -1345,7 +1364,7 @@ const ThreadPanelShown = Html.component({
 					// sent and not yet taken: kept, and sent again under the same name after a reload
 					keepsSending: true,
 					placeholder: words.shown,
-					outcome: sendOutcome(model.send),
+					outcome: sendOutcome((model.boxes[box] ?? EMPTY_BOX).send),
 					// an archived record's thread is read, and its composer says why it takes nothing
 					...(h.props.archived ? { disabledReason: archivedWords(archivedWhat(h.props)) } : {}),
 					hints: false,
@@ -1367,6 +1386,7 @@ const ThreadPanelShown = Html.component({
 				onEmit: (event) =>
 					event._tag === "Sent"
 						? ThreadMessage.Sent({
+								box,
 								text: storedMentions(event.text, event.mentions ?? []),
 								// the composer names every send
 								request: event.request ?? "",
@@ -1381,7 +1401,8 @@ const ThreadPanelShown = Html.component({
 								})
 							: event._tag === "Attached"
 								? ThreadMessage.Attached({
-										ids: (event.files ?? []).map((file) => file.id),
+										box,
+										ids: [...(event.files ?? []).map((file) => file.id), ...(event.retained ?? [])],
 										added: event.added ?? [],
 									})
 								: event._tag === "Named"
@@ -1770,9 +1791,9 @@ const ThreadPanelShown = Html.component({
 							chat &&
 								Checkbox(h, {
 									key: "also-in-channel",
-									checked: model.also,
+									checked: model.boxes[replyBox]?.also ?? false,
 									label: "Also send to the channel",
-									onToggle: (on) => ThreadMessage.ToggledAlso({ on }),
+									onToggle: (on) => ThreadMessage.ToggledAlso({ box: replyBox, on }),
 								}),
 							composer("reply"),
 						),
