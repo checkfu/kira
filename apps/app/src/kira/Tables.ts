@@ -3,7 +3,7 @@ import { tableCsv } from "@kira/board/Csv"
 import type { DataRow } from "@kira/board/DataTables"
 import { GridPaste, PASTE_LIMIT, Cells, FieldChange, NewField } from "@kira/board/DataTables"
 import { Refused } from "@kira/board/Refused"
-import { changedViews, NewView, ViewChange } from "@kira/board/TableViews"
+import { changedViews, NewView, TableView, ViewChange } from "@kira/board/TableViews"
 import { Id, Title } from "@kira/board/Values"
 import { Effect, Layer, Option, RcMap, Schema, Semaphore } from "effect"
 import { Query, UiRpc } from "effect/ui"
@@ -507,16 +507,18 @@ export class ArchiveTable extends AppCommand.Service<ArchiveTable>()("kira/Archi
 	)
 }
 
+const sameView = Schema.toEquivalence(TableView)
+
 /** Saves a table as a sheet: every row of it that the view shows, read here, however many the page has. */
 export class DownloadTable extends AppCommand.Service<DownloadTable>()("kira/DownloadTable", {
-	args: { id: Id, view: Schema.String },
+	args: { id: Id, schema: Schema.Int, view: TableView },
 	success: Schema.Void,
 	error: Failure,
 }) {
 	static readonly layer = this.toLayer(
 		withClient(
 			(client) =>
-				({ id, view }) =>
+				({ id, schema, view }) =>
 					UiRpc.wrap(
 						Effect.gen(function* () {
 							const { table, people, me } = yield* Effect.all({
@@ -524,6 +526,14 @@ export class DownloadTable extends AppCommand.Service<DownloadTable>()("kira/Dow
 								people: client.People(),
 								me: client.Me(),
 							})
+							const shown = table.views.find((each) => each.id === view.id)
+							if (table.schema !== schema || shown === undefined || !sameView(shown, view)) {
+								return yield* new Refused({
+									tag: "Changed",
+									message:
+										"The table or view changed. Check the columns and filters before downloading again.",
+								})
+							}
 							const rows: Array<DataRow> = []
 							let after: string | null = null
 							do {
@@ -535,7 +545,6 @@ export class DownloadTable extends AppCommand.Service<DownloadTable>()("kira/Dow
 								rows.push(...page.rows)
 								after = page.next
 							} while (after !== null)
-							const shown = table.views.find((each) => each.id === view) ?? table.views[0]
 							const called = {
 								person: (email: string) =>
 									people.find((each) => each.email === email)?.name ?? email,
