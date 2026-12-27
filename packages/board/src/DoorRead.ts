@@ -191,6 +191,7 @@ export type DoorLookup = {
 	readonly dashboard?: string | undefined
 	/** What to count, as a dashboard's chart asks it. */
 	readonly question?: QuestionAsked | undefined
+	readonly offset?: number | undefined
 	readonly picture?: PictureAsked | undefined
 	readonly read?: DesignAsked | undefined
 } & RowsWanted
@@ -1202,10 +1203,10 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 			}
 		}
 		if (given.dashboard !== undefined) {
-			return { dashboard: dashboards.inFull(given.dashboard, call) }
+			return { dashboard: dashboards.inFull(given.dashboard, call, given.offset) }
 		}
 		if (given.question !== undefined) {
-			return { question: dashboards.ask(given.question, call) }
+			return { question: dashboards.ask(given.question, call, given.offset) }
 		}
 		if (given.run !== undefined) {
 			return { run: runs.inFull(given.run, call, steps) }
