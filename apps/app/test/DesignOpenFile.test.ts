@@ -165,6 +165,40 @@ describe("a design file saved from another app", () => {
 		assert.strictEqual(named("Screen")?.styles.get("left"), "100px")
 	})
 
+	it("keeps a page's mode on its top frames unless they choose their own", () => {
+		const inMode = (mode: number) => ({
+			entries: [{ variableSetID: { guid: id(40) }, variableModeID: id(mode) }],
+		})
+		const blue = {
+			type: "SOLID",
+			color: color(0, 0, 1),
+			colorVar: { value: { alias: { guid: id(41) } } },
+		}
+		const file = savedFile([
+			...FILE,
+			node(60, 0, "CANVAS", { name: "Night", variableModeBySetMap: inMode(51) }),
+			node(61, 60, "FRAME", { name: "Dark", fillPaints: [blue] }),
+			node(62, 60, "RECTANGLE", { name: "Swatch", fillPaints: [blue] }),
+			node(63, 60, "FRAME", { name: "Day", variableModeBySetMap: inMode(50) }),
+			node(64, 60, "TEXT", {
+				name: "Label",
+				textData: { characters: "Caption" },
+				fillPaints: [blue],
+			}),
+		])
+		const { named, canvas } = landed(every(openedFile(file))[0])
+		for (const name of ["Dark", "Swatch"]) {
+			assert.strictEqual(named(name)?.styles.get("mode"), "dark")
+			assert.strictEqual(named(name)?.styles.get("background-color"), "var(--color-brand)")
+		}
+		assert.isUndefined(named("Day")?.styles.get("mode"))
+		assert.strictEqual(named("Label")?.styles.get("mode"), "dark")
+		assert.strictEqual(
+			[...canvas.layers.values()].find((layer) => layer.content === "Caption")?.styles.get("color"),
+			"var(--color-brand)",
+		)
+	})
+
 	it("is drawn with a picture gray that the board did not take", () => {
 		const [design] = every(openedFile(savedFile(FILE)))
 		const { named } = landed(design, new Map())
