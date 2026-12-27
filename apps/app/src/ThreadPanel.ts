@@ -649,8 +649,8 @@ const ThreadPanelShown = Html.component({
 		retracting: Schema.NullOr(Schema.String).pipe(
 			Schema.withDecodingDefaultKey(Effect.succeed(null)),
 		),
-		/** in a doc: the threads shown, those open alone until asked for */
-		showing: Showing.pipe(Schema.withDecodingDefaultKey(Effect.succeed("open" as const))),
+		/** null follows a message link until the reader picks a filter */
+		showing: Schema.NullOr(Showing).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 		/** with `finds`: the words looked for in them */
 		sought: Schema.String.pipe(Schema.withDecodingDefaultKey(Effect.succeed(""))),
 		/** how many messages the reader has sent here this visit: each one, the view follows */
@@ -756,7 +756,7 @@ const ThreadPanelShown = Html.component({
 		error: null,
 		picking: null,
 		retracting: null,
-		showing: "open" as const,
+		showing: null,
 		sought: "",
 		sends: 0,
 		replies: 0,
@@ -996,14 +996,15 @@ const ThreadPanelShown = Html.component({
 					}).pipe(edited),
 				),
 			ToggledAlso: ({ box, on }) => $.evolve({ boxes: boxesWith(box, { also: on }) }),
-			ToggledResolved: () =>
-				$.evolve({ showing: (showing) => (showing === "open" ? "all" : "open") }),
 			PickedShowing: ({ showing }) => $.evolve({ showing }),
 			TypedSought: ({ words }) => $.evolve({ sought: words }),
 			AskedEarlier: () =>
 				asksFor(leftOf($.queries.thread)) ? $.set($.model).loadMore("thread") : $.model,
 			AskedEarlierLines: () => $.emit(ThreadEvents.AskedEarlierLines()),
-			Landed: ({ message: landed }) => ($.model.landed === landed ? $.model : $.evolve({ landed })),
+			Landed: ({ message: landed }) =>
+				$.model.landed === landed
+					? $.model
+					: $.evolve(landed === null ? { landed } : { landed, showing: null, sought: "" }),
 			CanceledSpot: () => $.evolve({}).emit(ThreadEvents.CanceledSpot()),
 			ClickedQuote: ({ id }) => $.evolve({}).emit(ThreadEvents.OpenedSpot({ id })),
 			PressedLine: ({ line, action }) => $.emit(ThreadEvents.PressedLine({ line, action })),
@@ -1237,11 +1238,19 @@ const ThreadPanelShown = Html.component({
 		const settles = SETTLED_IN.includes(h.props.homeType)
 		const firsts = messages.filter((m) => m.parent === null)
 		const settled = firsts.filter((m) => m.resolved && !m.archived).length
-		// a settled thread is out of the way until asked for
+		const linked =
+			model.showing === null && model.landed !== null
+				? listed.find((message) => message.id === model.landed)
+				: undefined
+		const root = linked?.parent ?? linked?.id
+		const linkedResolved = root !== undefined && firsts.some((m) => m.id === root && m.resolved)
+		const showing =
+			model.showing ?? (h.props.finds === true && linkedResolved ? "resolved" : "open")
+		const hideResolved = showing !== "open" || linkedResolved
 		const order = h.props.order ?? []
 		// in a doc the threads read down the page as the text does; the rest keep their time
 		const placed = (id: string) => (order.includes(id) ? order.indexOf(id) : order.length)
-		const top = threadsShown(listed, model.showing, h.props.finds === true ? model.sought : "")
+		const top = threadsShown(listed, showing, h.props.finds === true ? model.sought : "", root)
 			.map((m, at) => ({ m, at }))
 			.toSorted((a, b) => placed(a.m.id) - placed(b.m.id) || a.at - b.at)
 			.map(({ m }) => m)
@@ -1435,7 +1444,7 @@ const ThreadPanelShown = Html.component({
 					label: "Comments shown",
 					size: "sm",
 					fullWidth: true,
-					value: model.showing,
+					value: showing,
 					options: SHOWINGS,
 					onChange: (value) =>
 						ThreadMessage.PickedShowing({
@@ -1566,13 +1575,11 @@ const ThreadPanelShown = Html.component({
 				h.props.finds !== true &&
 				h.div.children(
 					Button(h, { size: "sm", emphasis: "ghost" })
-						.on("click", ThreadMessage.ToggledResolved())
-						.children(
-							model.showing !== "open" ? "Hide resolved" : `Show resolved (${settled}${some})`,
-						),
+						.on("click", ThreadMessage.PickedShowing({ showing: hideResolved ? "open" : "all" }))
+						.children(hideResolved ? "Hide resolved" : `Show resolved (${settled}${some})`),
 				),
 			// A page of retracted comments can leave no Show resolved button to reach older ones.
-			inDoc && (model.showing !== "open" || settled === 0) && earlierComments,
+			inDoc && (showing !== "open" || settled === 0) && earlierComments,
 		]
 		const dock = [
 			model.error !== null && InlineNotice(h, { tone: "danger", text: model.error }),
