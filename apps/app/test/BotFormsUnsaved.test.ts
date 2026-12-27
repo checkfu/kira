@@ -1,5 +1,6 @@
+import { Refused } from "@kira/board/Refused"
 import { person } from "@kira/board/Values"
-import { Effect, Layer, Schema } from "effect"
+import { Deferred, Effect, Layer, Schema } from "effect"
 import { TestClock } from "effect/testing"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
@@ -7,6 +8,7 @@ import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { afterEach, assert, beforeEach, describe, it, vi } from "vitest"
 import { BotHome } from "../src/bots/Bot.ts"
+import { EditHostedBot } from "../src/Kira.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { NOT_SAVED_YET } from "../src/UnsavedText.ts"
@@ -71,17 +73,84 @@ afterEach(() => {
 
 const field = HtmlLocator.role("textbox", { name: "Instructions" })
 const notSaved = Locator.text(NOT_SAVED_YET)
+const save = HtmlLocator.role("button", { name: "Save" })
+
+const seeded = () =>
+	world((made) => {
+		made.hosted.make(
+			{ id: MAX, name: "Max", emoji: "🦊", instructions: "Be brief." },
+			person(BEA, 3),
+			null,
+		)
+		made.hosted.made(MAX, { agent: "host-agent", vault: "host-vault", keyDigest: "d1" }, 4)
+	})
 
 describe("a bot's instructions, typed and not saved", () => {
+	it("stay in the field and survive a reload when Save is refused, until a retry succeeds", async () => {
+		const { layer, board } = seeded()
+		const held = Deferred.makeUnsafe<never, Refused>()
+		const delayed = EditHostedBot.toLayer(() => Deferred.await(held))
+		const words = "Answer in numbered lists."
+		await sceneIn(Layer.merge(layer, delayed))(
+			Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(TheBot, {})
+				yield* page.click(HtmlLocator.role("button", { name: "Change" }))
+				yield* page.type(field, words)
+				yield* TestClock.adjust("1 second")
+				yield* page.click(save)
+				yield* Deferred.fail(held, new Refused({ tag: "Unavailable", message: "Try later." }))
+				yield* TestHost.settle
+				yield* page.expect(Locator.text("Try later.")).toExist()
+				yield* page.expect(field).toHaveValue(words)
+				yield* page.expect(notSaved).toExist()
+			}),
+		)
+		assert.strictEqual(board.hosted.get(MAX)?.instructions, "Be brief.")
+		await sceneIn(layer)(
+			Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(TheBot, {})
+				yield* page.expect(field).toHaveValue(words)
+				yield* page.click(save)
+				yield* page.expect(field).toBeAbsent()
+			}),
+		)
+		assert.strictEqual(board.hosted.get(MAX)?.instructions, words)
+		assert.strictEqual(kept.size, 0)
+	})
+
+	it("keeps words typed while Save was on its way, including after a reload", async () => {
+		const { layer, board } = seeded()
+		const held = Deferred.makeUnsafe<void>()
+		const delayed = EditHostedBot.toLayer(({ id, edit }) =>
+			Effect.map(Deferred.await(held), () => board.hosted.edit(id, edit, person(BEA, 5))),
+		)
+		const later = "Answer in lists. Include dates."
+		await sceneIn(Layer.merge(layer, delayed))(
+			Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(TheBot, {})
+				yield* page.click(HtmlLocator.role("button", { name: "Change" }))
+				yield* page.type(field, "Answer in lists.")
+				yield* page.click(save)
+				yield* page.expect(HtmlLocator.role("button", { name: "Saving…" })).toBeDisabled()
+				yield* page.type(field, later)
+				yield* Deferred.succeed(held, undefined)
+				yield* TestClock.adjust("1 second")
+				yield* TestHost.settle
+				yield* page.expect(field).toHaveValue(later)
+				yield* page.expect(notSaved).toExist()
+			}),
+		)
+		assert.strictEqual(board.hosted.get(MAX)?.instructions, "Answer in lists.")
+		await sceneIn(layer)(
+			Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(TheBot, {})
+				yield* page.expect(field).toHaveValue(later)
+			}),
+		)
+	})
+
 	it("come back after a reload, marked not saved; Save keeps them and lets the kept words go", async () => {
-		const { layer, board } = world((made) => {
-			made.hosted.make(
-				{ id: MAX, name: "Max", emoji: "🦊", instructions: "Be brief." },
-				person(BEA, 3),
-				null,
-			)
-			made.hosted.made(MAX, { agent: "host-agent", vault: "host-vault", keyDigest: "d1" }, 4)
-		})
+		const { layer, board } = seeded()
 		const scene = sceneIn(layer)
 		await scene(
 			Effect.gen(function* () {
@@ -142,14 +211,7 @@ describe("a bot's instructions, typed and not saved", () => {
 	})
 
 	it("go when discarded", async () => {
-		const { layer } = world((made) => {
-			made.hosted.make(
-				{ id: MAX, name: "Max", emoji: "🦊", instructions: "Be brief." },
-				person(BEA, 3),
-				null,
-			)
-			made.hosted.made(MAX, { agent: "host-agent", vault: "host-vault", keyDigest: "d1" }, 4)
-		})
+		const { layer } = seeded()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheBot, {})
 			yield* page.click(HtmlLocator.role("button", { name: "Change" }))
