@@ -139,6 +139,33 @@ export const storedShapes = (
 	return changed ? next : shapes
 }
 
+const repairParents = (held: Map<string, Shape>, now: ReadonlyMap<string, Shape>) => {
+	// A frame may be gone or now sit inside its former child. Only change
+	// the nesting of shapes whose old path no longer leads to the page.
+	const valid = new Map<string, boolean>()
+	for (const shape of held.values()) {
+		if (valid.has(shape.id)) {
+			continue
+		}
+		const path = new Set<string>()
+		let id: string | null = shape.id
+		while (id !== null && !valid.has(id) && !path.has(id) && held.has(id)) {
+			path.add(id)
+			id = held.get(id)?.parent ?? null
+		}
+		const rooted = id === null || valid.get(id) === true
+		for (const seen of path) {
+			valid.set(seen, rooted)
+		}
+	}
+	for (const [id, shape] of held) {
+		if (!valid.get(id)) {
+			const parent = now.get(id)?.parent ?? null
+			held.set(id, { ...shape, parent: parent !== null && held.has(parent) ? parent : null })
+		}
+	}
+}
+
 /**
  * Someone else's changes, from the scene this person had (`mine`) to the one the board now holds
  * (`theirs`), carried into every undo and redo step, so going back or on never takes the other's
@@ -191,6 +218,11 @@ export const carriedOver = (
 			id = parent.parent
 		}
 	}
+	const parentsChanged =
+		removed.size > 0 ||
+		[...changed.values()].some(
+			(shape) => (before.get(shape.id)?.parent ?? null) !== (shape.parent ?? null),
+		)
 	const step = (one: SceneHistory["past"][number]) => {
 		const held = new Map(one.shapes.map((shape) => [shape.id, shape]))
 		for (const id of removed) {
@@ -203,6 +235,9 @@ export const carriedOver = (
 		}
 		for (const [id, shape] of changed) {
 			held.set(id, shape)
+		}
+		if (parentsChanged) {
+			repairParents(held, now)
 		}
 		// Place each arrival or move before its next surviving sibling. Keep the step's
 		// own positions for everything else, including earlier edits to the same shapes.

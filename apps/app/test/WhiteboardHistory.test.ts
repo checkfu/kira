@@ -46,6 +46,25 @@ describe("a change that changes nothing", () => {
 })
 
 describe("undo and redo, while someone else changes the board", () => {
+	it("does not put a child back in a frame the other person deleted", () => {
+		const frame: Shape = { ...box("f", 0), kind: "frame" }
+		const child = { ...box("a", 10), parent: frame.id }
+		const lifted = commit({ ...start, shapes: [frame, child] }, [reparent(["a"], null)])
+		const both = told(lifted, [box("a", 10)])
+		assert.deepStrictEqual(undo(both).shapes, both.shapes)
+	})
+
+	it("does not nest two frames in each other when the other person reverses them", () => {
+		const frame: Shape = { ...box("f", 0), kind: "frame" }
+		const inner: Shape = { ...box("a", 10), kind: "frame", parent: frame.id }
+		const lifted = commit({ ...start, shapes: [frame, inner] }, [reparent(["a"], null)])
+		const both = told(lifted, [
+			{ ...inner, parent: null },
+			{ ...frame, parent: inner.id },
+		])
+		assert.deepStrictEqual(undo(both).shapes, both.shapes)
+	})
+
 	it("undoes a move without reversing another person's stacking order", () => {
 		const a = box("a", 10)
 		const b = box("b", 20)
