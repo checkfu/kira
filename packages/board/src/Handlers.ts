@@ -981,7 +981,17 @@ export const handlers = (
 		ProjectCreate: ({ project, key }) =>
 			acting((actor) => board.projects.create(project, actor, key)),
 		ProjectEdit: ({ id, field, was, to, key }) =>
-			acting((actor) => board.projects.edit(id, field, was, to, actor, key)),
+			acting((actor) => {
+				if (typeof was !== "object" || was === null) {
+					// Older pages saw only one date. They cannot authorize changing a second.
+					return board.projects.edit(id, field, was, to, actor, key, null)
+				}
+				if (field !== "start" && field !== "target") {
+					throw refusal("BadInput")
+				}
+				const other = field === "start" ? was.target : was.start
+				return board.projects.edit(id, field, was[field], to, actor, key, other)
+			}),
 		IssuePurge: ({ id, key }) => acting((actor) => board.issues.purge(id, actor, key)),
 		ProjectAllowTools: ({ id, connection, digest, key }) =>
 			acting((actor) => board.projectTools.allow(id, connection, digest, actor, key)),

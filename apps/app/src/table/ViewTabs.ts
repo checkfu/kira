@@ -8,13 +8,14 @@ import {
 } from "@kira/board/TableViews"
 import type { NewView, ViewChange, ViewLayout } from "@kira/board/TableViews"
 import * as stylex from "@stylexjs/stylex"
-import { Option, Schema } from "effect"
+import { Schema } from "effect"
 import { Command, Component, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { SortableList } from "effect/ui/kit"
 import { READ_BACK } from "../Archiving.ts"
 import { AddTableView, ChangeTableView, failureText } from "../Kira.ts"
 import { AppRoute } from "../routes.ts"
+import { undoViewAction } from "./UndoTable.ts"
 import { viewRoute } from "./ViewAddress.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { Dialog, DialogBody } from "../ui/uicontext/components/Dialog.ts"
@@ -24,7 +25,7 @@ import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { Menu } from "../ui/uicontext/components/Menu.ts"
 import { pillStyle } from "../ui/uicontext/components/PillRow.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
-import { onToastAction, showToast, ToastProvider } from "../ui/uicontext/components/Toast.ts"
+import { showToast, ToastProvider } from "../ui/uicontext/components/Toast.ts"
 import { color, space } from "../ui/uicontext/components/tokens.stylex.ts"
 
 // A table's views, a tab each: links, so each has an address of its own, the first being the
@@ -87,15 +88,9 @@ const Message = UiSchema.TaggedEnum({
 	/** a view is made: the page goes to it */
 	Made: { id: Schema.String },
 	Deleted: { view: TableView },
-	/** Undo on the toast of a deleted view */
-	BroughtBack: { view: TableView },
 	Refused: { reason: Schema.String },
 })
 
-const deletedEvent = (table: string) => `table-view-deleted:${table}`
-const ViewText = Schema.fromJsonString(TableView)
-
-/** The views' tabs, at the start of the table's toolbar. */
 export const ViewTabs = Html.component({
 	name: "TableViewTabs",
 	props: Schema.Struct({
@@ -112,14 +107,6 @@ export const ViewTabs = Html.component({
 	message: Message,
 }).make({
 	init: () => ({ naming: Naming.Shut(), error: null }),
-	subscriptions: ($) => [
-		onToastAction(deletedEvent($.props.table), ([written]) =>
-			Option.match(Schema.decodeUnknownOption(ViewText)(written), {
-				onNone: () => undefined,
-				onSome: (view) => Message.BroughtBack({ view }),
-			}),
-		),
-	],
 	update: ($, message) => {
 		const { table, views } = $.props
 		const current = views.find((view) => view.id === $.props.current)
@@ -224,21 +211,15 @@ export const ViewTabs = Html.component({
 				$.send(
 					ToastProvider,
 					showToast({
-						id: "table-view:deleted",
+						id: `table-view:deleted:${table}`,
 						title: `Deleted ${viewName(view, views)}`,
 						variant: "success" as const,
-						action: {
-							label: "Undo",
-							event: deletedEvent(table),
-							detail: [Schema.encodeSync(ViewText)(view)],
-						},
+						action: undoViewAction(table, view),
 					}),
 				).run(
 					// the table's own address shows its first view, whichever that is now
 					Router.replace(AppRoute, AppRoute.Table({ params: { id: table } })).pipe(Command.asNoop),
 				),
-			BroughtBack: ({ view: { id, ...as } }) =>
-				$.run(change({ _tag: "Added", view: id, as }, Message.Made({ id }))),
 			Refused: ({ reason }) => $.evolve({ error: reason }),
 		})
 	},

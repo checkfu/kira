@@ -39,7 +39,6 @@ import {
 	settledAs,
 } from "./Kira.ts"
 import type { CycleListed } from "./Kira.ts"
-import { offsetHere } from "./kira/Dashboards.ts"
 import { lostWordsToast } from "./LostWords.ts"
 import { NoSuchPage } from "./NoSuchPage.ts"
 import { NotLoaded } from "./NotLoaded.ts"
@@ -54,7 +53,8 @@ import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { RecordList } from "./ui/uicontext/components/RecordList.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
-import { onToastAction, showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
+import { deletedScheduleToast } from "./UndoSchedule.ts"
+import { ToastProvider } from "./ui/uicontext/components/Toast.ts"
 import { color, corner, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 import { stillOpen } from "./StillOpen.ts"
 
@@ -76,8 +76,6 @@ const moveOf = (choice: string): CycleMove | undefined =>
 				? { _tag: "Stay" }
 				: { _tag: "To", cycle: choice }
 
-const UNDO_DELETE = "cycle:undo-delete"
-
 const CycleMessage = UiSchema.TaggedEnum({
 	TypedName: { name: Schema.String },
 	LeftName: {},
@@ -92,7 +90,6 @@ const CycleMessage = UiSchema.TaggedEnum({
 	ClickedReopen: {},
 	ClickedDelete: {},
 	Deleted: { name: Schema.String, reason: Schema.NullOr(Schema.String) },
-	UndoneDelete: { id: Schema.String },
 	Saved: { reason: Schema.NullOr(Schema.String) },
 	RequestedMore: {},
 })
@@ -159,6 +156,14 @@ const percentOf = ({ points, pointsDone, issues, done }: CycleListed) =>
 			? Math.round((done / issues) * 100)
 			: 0
 
+/** The offset that puts the end of the first day at the reader's next local midnight. */
+const firstDayOffset = (start: Day) => {
+	const year = Math.floor(start / 10_000)
+	const month = (Math.floor(start / 100) % 100) - 1
+	const next = (start % 100) + 1
+	return (Date.UTC(year, month, next) - new Date(year, month, next).getTime()) / 60_000
+}
+
 export const CyclePage = Html.component({
 	name: "CyclePage",
 	reads: { looking: lookingSource, locale: localeSource },
@@ -178,7 +183,17 @@ export const CyclePage = Html.component({
 	queries: {
 		preferences: ownKeysQuery,
 		cycles: { query: CyclesOf, args: () => ({}) },
-		added: { query: AddedLater, args: ({ props }) => ({ id: props.id, offset: offsetHere() }) },
+		added: {
+			query: AddedLater,
+			args: ({ props, queries }) => {
+				const cycle = Option.getOrUndefined(stillOpen(queries.cycles))?.find(
+					({ id }) => id === props.id,
+				)
+				return cycle === undefined
+					? undefined
+					: { id: cycle.id, offset: firstDayOffset(cycle.start) }
+			},
+		},
 		issues: {
 			query: Issues,
 			args: ({ props }) => ({ order: "board" as const, filter: { cycle: props.id } }),
@@ -192,11 +207,6 @@ export const CyclePage = Html.component({
 	},
 }).make({
 	init: () => ({ typed: null, days: null, moving: null, choice: UNSAID, error: null }),
-	subscriptions: () => [
-		onToastAction(UNDO_DELETE, ([id]) =>
-			id === undefined || id === "" ? undefined : CycleMessage.UndoneDelete({ id }),
-		),
-	],
 	update: ($, message) => {
 		const cycle = Option.getOrUndefined(stillOpen($.queries.cycles))?.find(
 			({ id }) => id === $.props.id,
@@ -305,20 +315,8 @@ export const CyclePage = Html.component({
 						),
 			Deleted: ({ name, reason }) =>
 				reason === null
-					? $.set($.model).send(
-							ToastProvider,
-							showToast({
-								id: `cycle-deleted:${$.props.id}`,
-								title: `Deleted the cycle ${name}`,
-								variant: "success",
-								action: { label: "Undo", event: UNDO_DELETE, detail: [$.props.id] },
-							}),
-						)
+					? $.set($.model).send(ToastProvider, deletedScheduleToast("cycle", $.props.id, name))
 					: $.evolve({ error: reason }),
-			UndoneDelete: ({ id }) =>
-				id === $.props.id
-					? $.evolve({ error: null }).run(edit("archived", true, false).pipe(saved))
-					: $.model,
 			Saved: ({ reason }) => $.evolve({ error: reason }),
 			RequestedMore: () =>
 				hasMoreIssues($.queries.issues) ? $.set($.model).loadMore("issues") : $.model,

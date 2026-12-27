@@ -18,9 +18,9 @@ import { Page } from "./ui/uicontext/components/AppFrame.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
 import { Value } from "./ui/uicontext/components/domain/Record.ts"
-import { accepted, Outcome, pending, refused } from "./ui/uicontext/components/domain/Outcome.ts"
+import { Outcome, pending, refused } from "./ui/uicontext/components/domain/Outcome.ts"
 import { copyOfAction, ISSUE_COPIES } from "./IssueCopyKeys.ts"
-import { archivedOnce, archivedToast, onUndoArchive } from "./ArchivedToast.ts"
+import { archivedOnce, archivedToast, answered, bulkRefusal } from "./ArchivedToast.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 import { RecordList } from "./ui/uicontext/components/RecordList.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
@@ -96,7 +96,7 @@ import {
 	namingIn,
 } from "./NewIssue.ts"
 import { closedPicker, openPicker, PickerKey } from "./IssuePickers.ts"
-import { fieldOf } from "./kira/Edits.ts"
+import { fieldOf, manySettledFields, together } from "./kira/Edits.ts"
 import type { ManyEdit } from "./kira/Edits.ts"
 import type { PaletteEntry, PaletteState as PaletteStateType } from "./ActionsPalette.ts"
 import {
@@ -108,7 +108,6 @@ import {
 	paletteEntries,
 	paletteRuns,
 	PaletteState,
-	together,
 } from "./ActionsPalette.ts"
 import { CopyText } from "./Clipboard.ts"
 import { OpenTab } from "./OpenTab.ts"
@@ -284,14 +283,7 @@ const IssuesPageMessage = UiSchema.TaggedEnum({
 	CopySettled: { title: Schema.String, copied: Schema.Boolean },
 	EditSettled: { request: Schema.String, reason: Schema.NullOr(Schema.String) },
 	/** how each issue of a change to many ended; an archive's notice with Undo once all have answered */
-	ManySettled: {
-		settled: Schema.Array(
-			Schema.Struct({ request: Schema.String, reason: Schema.NullOr(Schema.String) }),
-		),
-		archived: Schema.Boolean,
-	},
-	/** Undo, on the notice of issues just archived */
-	UndoneArchive: { issues: Schema.Array(Schema.Struct({ id: Schema.String, number: Schema.Int })) },
+	ManySettled: manySettledFields,
 	RequestedMore: {},
 	RetriedMore: {},
 	/** a row is being opened, among the rows shown: its page goes on to the others */
@@ -323,50 +315,6 @@ const IssuesPageMessage = UiSchema.TaggedEnum({
 	/** the window turned as narrow as the frame's phone layout, or wide again */
 	ChangedWidth: { narrow: Schema.Boolean },
 })
-
-/** The outcomes with the answer to one request put in its place: kept, or refused for a reason. */
-const answered = (
-	outcomes: ReadonlyArray<Outcome>,
-	request: string,
-	reason: string | null,
-): ReadonlyArray<Outcome> =>
-	outcomes.map((outcome) =>
-		outcome.request !== request
-			? outcome
-			: reason === null
-				? accepted(request)
-				: refused(request, reason),
-	)
-
-/**
- * What to say of the last change made to several issues at once, when the board refused any of
- * it: how many were not changed, and why. Null when the last thing done was not such a change,
- * is still on its way, or was all kept. The list says a refusal of an edit made in it; a change
- * from the actions is not the list's, so the page says it.
- */
-export const bulkRefusal = (outcomes: ReadonlyArray<Outcome>): string | null => {
-	const batch = /^bulk:.*:(\d+)$/u.exec(outcomes.at(-1)?.request ?? "")?.[1]
-	if (batch === undefined) {
-		return null
-	}
-	const made = outcomes.filter((outcome) =>
-		new RegExp(`^bulk:.*:${batch}$`, "u").test(outcome.request),
-	)
-	const refusedOnes = made.flatMap((outcome) =>
-		outcome._tag === "Refused" ? [outcome.reason] : [],
-	)
-	const first = refusedOnes[0]
-	if (first === undefined || made.some((outcome) => outcome._tag === "Pending")) {
-		return null
-	}
-	const count =
-		made.length === 1
-			? "This issue was not changed."
-			: `${refusedOnes.length} of ${made.length} issues were not changed.`
-	return refusedOnes.every((reason) => reason === first)
-		? `${count} ${first}`
-		: `${count} The first: ${first}`
-}
 
 // only Triage shows them: they bring an automation's whole form
 const TriageRules = lazyPage("TriageRules", () =>
@@ -767,8 +715,6 @@ const IssuesPageShown = Html.component({
 					// Open on a filed issue's notice, heard where this list files them, as C is
 					onOpenFiled((key) => IssuesPageMessage.OpenedFiled({ key })),
 					onUndoTemplate((id, name) => IssuesPageMessage.UndoneTemplate({ id, name })),
-					// Undo on the notice of an archive made here
-					onUndoArchive((issues) => IssuesPageMessage.UndoneArchive({ issues })),
 					// Search's New issue: as C
 					onNewIssueAsked(IssuesPageMessage.ChangedComposer({ open: true })),
 				]
@@ -1296,19 +1242,6 @@ const IssuesPageShown = Html.component({
 							ToastProvider,
 							archivedToast(archived, issueKey(prefixShown($.queries.me), first)),
 						)
-			},
-			UndoneArchive: ({ issues }) => {
-				const edits = issues.map(({ id, number }) => ({
-					request: bulkRequest(id),
-					id,
-					number,
-					field: "archived" as const,
-					was: true,
-					to: false,
-				}))
-				return $.evolve({
-					outcomes: (o) => [...o, ...edits.map(({ request }) => pending(request))],
-				}).run(...together(edits, false).map(({ run }) => run))
 			},
 		})
 	},

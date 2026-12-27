@@ -301,9 +301,9 @@ const NEWEST: Key = { expr: "number", desc: true }
 const MILESTONE_NOW = `(SELECT milestones.id FROM milestones WHERE milestones.id = issues.milestone AND milestones.archived = 0 AND milestones.project IS issues.project)`
 /** An issue's cycle as lists and filters read it: its column while that cycle is live, else none. */
 const CYCLE_NOW = `(SELECT cycles.id FROM cycles WHERE cycles.id = issues.cycle AND cycles.archived = 0)`
+export const ISSUE_MEMBERSHIP = { milestone: MILESTONE_NOW, cycle: CYCLE_NOW } as const
 /** What an issue's milestone or cycle column holds, whether or not it reads as one. */
 const LeftIn = Schema.Struct({ held: Schema.String })
-const READ_NOW = { milestone: MILESTONE_NOW, cycle: CYCLE_NOW } as const
 /** Whether an issue may be put in one: a live milestone of its own project, or a live cycle. */
 const MAY_HOLD = {
 	milestone: {
@@ -603,9 +603,9 @@ const whereOf = (filter: IssueFilter, has: (letters: string) => boolean) => {
 	for (const field of ["milestone", "cycle"] as const) {
 		const value = filter[field]
 		if (value === null) {
-			where.push(`${READ_NOW[field]} IS NULL`)
+			where.push(`${ISSUE_MEMBERSHIP[field]} IS NULL`)
 		} else if (value !== undefined) {
-			where.push(`${READ_NOW[field]} = ?`)
+			where.push(`${ISSUE_MEMBERSHIP[field]} = ?`)
 			binds.push(value)
 		}
 	}
@@ -1328,7 +1328,7 @@ export const makeIssues = (sql: Sql, records: Records, carry: Carry) => {
 						const [left] = rows(
 							sql,
 							LeftIn,
-							`SELECT ${field} AS held FROM issues WHERE id = ? AND ${field} IS NOT NULL AND ${READ_NOW[field]} IS NULL`,
+							`SELECT ${field} AS held FROM issues WHERE id = ? AND ${field} IS NOT NULL AND ${ISSUE_MEMBERSHIP[field]} IS NULL`,
 							id,
 						)
 						if (left !== undefined) {

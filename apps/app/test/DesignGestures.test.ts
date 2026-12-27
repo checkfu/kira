@@ -3,7 +3,7 @@ import { gesturedBy } from "../src/design/Layers.ts"
 import { resized, resizedBy, sizeSaid } from "../src/design/Resize.ts"
 import type { Began } from "../src/design/Resize.ts"
 import type { Layer } from "../src/design/StageTypes.ts"
-import { encloses, sweepHome } from "../src/design/Sweep.ts"
+import { encloses, marqueeBox, sweepBounds, sweepHome } from "../src/design/Sweep.ts"
 import { sweptWith } from "../src/design/Walk.ts"
 
 // While someone else drags a layer, the others draw it as they drag it; nothing is kept.
@@ -222,6 +222,18 @@ describe("a box drawn around layers", () => {
 		assert.deepStrictEqual(sweepHome([frame, text], always), { frame: "card" })
 		assert.deepStrictEqual(sweepHome([frame, row, text], always), { frame: "row" })
 		assert.deepStrictEqual(sweepHome([{ ...frame, holds: false }], always), { frame: null })
+	})
+
+	it("keeps fractional client edges for selection, rounding only the preview on the stage", () => {
+		const bounds = sweepBounds({ x: 400.25, y: 295.75 }, { clientX: 70.25, clientY: 65.25 })
+		assert.deepStrictEqual(marqueeBox(bounds, { left: 40.5, top: 30.5 }), {
+			x: 30,
+			y: 35,
+			width: 330,
+			height: 231,
+		})
+		assert.isTrue(encloses(bounds, { left: 100, top: 80, right: 400.25, bottom: 295.75 }))
+		assert.isFalse(encloses(bounds, { left: 100, top: 80, right: 400.5, bottom: 295.75 }))
 	})
 
 	it("takes only what is whole inside it", () => {

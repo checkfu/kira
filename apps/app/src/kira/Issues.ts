@@ -2,7 +2,7 @@ import { Faults } from "./Faults.ts"
 import { failureText } from "./Selectors.ts"
 import { ActivityPage, Api } from "@kira/board/Api"
 import { issuesCsv } from "@kira/board/Csv"
-import { NewProject, Project, ProjectField, ProjectListed } from "@kira/board/Projects"
+import { NewProject, Project, ProjectField, ProjectListed, ProjectWas } from "@kira/board/Projects"
 import { Refused } from "@kira/board/Refused"
 import { NewLink } from "@kira/board/Links"
 import { Value } from "@kira/board/Sql"
@@ -458,7 +458,7 @@ export class CreateProject extends AppCommand.Service<CreateProject>()("kira/Cre
 
 /** Changes one field of a project; its description as an issue's is. */
 export class EditProject extends AppCommand.Service<EditProject>()("kira/EditProject", {
-	args: { id: Id, field: ProjectField, was: Value, to: Value },
+	args: { id: Id, field: ProjectField, was: ProjectWas, to: Value },
 	success: Project,
 	error: Failure,
 	optimistic: ({ id, field, to }) => [

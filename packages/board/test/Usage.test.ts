@@ -166,6 +166,25 @@ describe("what the workspace used", () => {
 		}
 	})
 
+	it("agrees with local spend charts across the end of daylight saving", () => {
+		const { board } = setUp()
+		const now = Date.UTC(2026, 11, 18)
+		const zone = "America/New_York"
+		for (const month of [9, 11]) {
+			board.costs.keepSide("chat_1", "review", {
+				micros: 250_000,
+				unpriced: 0,
+				at: Date.UTC(2026, month, 15, 4, 30),
+			})
+		}
+		const read = board.usage({ period: "90", by: "bot", offset: -300, zone }, person(ADA, now))
+		assert.deepStrictEqual(read.days, [
+			{ day: "2026-10-15", amount: 0.25 },
+			{ day: "2026-12-14", amount: 0.25 },
+		])
+		assert.deepStrictEqual(read.whole.cost, { _tag: "Known", micros: 500_000 })
+	})
+
 	it("keeps each review on its own local day and week across a rolling cutoff", () => {
 		const { board } = setUp()
 		const monday = Date.UTC(2027, 1, 8, 5)

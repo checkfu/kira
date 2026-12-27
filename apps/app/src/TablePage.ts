@@ -24,7 +24,6 @@ import {
 	AddRow,
 	AddRows,
 	ArchivedRowsOf,
-	ArchiveRows,
 	ArchiveTable,
 	ChangeTableView,
 	DiscardTable,
@@ -147,7 +146,7 @@ import {
 	RenamingField,
 } from "./table/ColumnForm.ts"
 import { arranged, columnChanges, propertiesMenu, shownView } from "./table/Columns.ts"
-import { plural } from "./Plural.ts"
+import { archiveRows, rowsArchivedToast, rowArchiveFields } from "./table/UndoTable.ts"
 import { stillOpen } from "./StillOpen.ts"
 
 // A table's page, /table/:id: its rows as a grid, a column per live field, the first text field
@@ -534,14 +533,9 @@ const TablePageMessage = UiSchema.TaggedEnum({
 	OpenedRow: { item: Schema.String },
 	/** the grid's Archive (from its bar or Delete) or Restore on the picked rows */
 	AskedArchiveRows: { items: Schema.Array(Schema.String), archived: Schema.Boolean },
-	/** the board answered the rows' archive or restore: `count` sent, refused with why or not */
-	RowsArchived: {
-		ids: Schema.Array(Schema.String),
-		archived: Schema.Boolean,
-		reason: Schema.NullOr(Schema.String),
-	},
 	/** More's Show archived rows, or Hide archived rows */
 	ToggledArchivedRows: {},
+	RowsArchived: rowArchiveFields,
 	ClickedCsv: {},
 	CsvSaved: { reason: Schema.NullOr(Schema.String) },
 	ChoseLayout: { layout: Layout },
@@ -593,36 +587,6 @@ const ARCHIVE_ROWS = { id: "archive", label: "Archive", key: "Delete" }
 
 /** The grid's action on the archived rows picked: in its bar, in Archive's place. */
 const RESTORE_ROWS = { id: "restore", label: "Restore" }
-
-/**
- * What a press of Undo on a rows toast sends, by table and by what was done: `onToastAction` on the
- * table's page hears it and does the other.
- */
-const rowsUndoEvent = (table: string, archived: boolean) =>
-	`table-rows-${archived ? "archived" : "restored"}:${table}`
-
-/** The toast once picked rows are archived or restored, with Undo, or why they could not all be. */
-const rowsArchivedToast = (
-	table: string,
-	ids: ReadonlyArray<string>,
-	archived: boolean,
-	reason: string | null,
-) =>
-	reason === null
-		? {
-				id: "rows:archived",
-				title: `${archived ? "Archived" : "Restored"} ${plural(ids.length, "row")}`,
-				variant: "success" as const,
-				action: { label: "Undo", event: rowsUndoEvent(table, archived), detail: ids },
-			}
-		: {
-				id: "rows:archived",
-				title: archived ? "Couldn't archive every row" : "Couldn't restore every row",
-				description: reason,
-				variant: "danger" as const,
-			}
-
-/** The bar's More menu: what each item says. */
 
 /** Said on an archived table's page, beside Restore. */
 export const TABLE_ARCHIVED = archivedWords("table")
@@ -884,13 +848,6 @@ export const TablePage = Html.component({
 			$.model.title?._tag === "Typing" && whenHidden(TablePageMessage.TitlePaused()),
 			// and a reload or a closed tab is asked about while it is not kept
 			nameUnsent($.model.title) && Subscription.make("table-title-leave", "", () => leavePrompt),
-			// Undo on the toast of rows archived or restored here does the other
-			onToastAction(rowsUndoEvent($.props.id, true), (ids) =>
-				TablePageMessage.AskedArchiveRows({ items: ids, archived: false }),
-			),
-			onToastAction(rowsUndoEvent($.props.id, false), (ids) =>
-				TablePageMessage.AskedArchiveRows({ items: ids, archived: true }),
-			),
 			// F opens the filter, as on a list of issues: a cell's own keys come first where one has focus
 			table !== undefined &&
 				!table.archived &&
@@ -1318,25 +1275,10 @@ export const TablePage = Html.component({
 				$.model.rowsArchiving._tag === "OnItsWay" || items.length === 0
 					? $.model
 					: $.evolve({ rowsArchiving: { _tag: "OnItsWay", ids: items } }).run(
-							ArchiveRows.make({ table: $.props.id, ids: items, archived }).pipe(
-								Command.match({
-									onSuccess: () =>
-										TablePageMessage.RowsArchived({ ids: items, archived, reason: null }),
-									onFailure: (failure) =>
-										TablePageMessage.RowsArchived({
-											ids: items,
-											archived,
-											reason: failureText(failure),
-										}),
-								}),
-								Command.afterRefetch(READ_BACK),
-							),
+							archiveRows({ table: $.props.id, ids: items, archived }),
 						),
-			RowsArchived: ({ ids, archived, reason }) =>
-				$.evolve({ rowsArchiving: AS_READ }).send(
-					ToastProvider,
-					showToast(rowsArchivedToast($.props.id, ids, archived, reason)),
-				),
+			RowsArchived: (result) =>
+				$.evolve({ rowsArchiving: AS_READ }).send(ToastProvider, rowsArchivedToast(result)),
 			ToggledArchivedRows: () =>
 				$.evolve({ rowsShown: $.model.rowsShown === "live" ? "withArchived" : "live" }),
 			MovedCard: ({ item, field, to }) => {

@@ -319,10 +319,6 @@ export interface Compiled {
 
 /** Days and weeks are the asker's own: their minutes from UTC, a whole number within a day. */
 const shiftOf = (offset: number): string => `'${minutesFromUtc(offset)} minutes'`
-/** The asker's day a time falls on, in SQL. */
-export const dayOf = (time: string, offset: number): string =>
-	`date(${time} / 1000, 'unixepoch', ${shiftOf(offset)})`
-
 const Span = Schema.Struct({ start: Schema.Int, end: Schema.Int })
 
 /** Read only days with data. Gaps cost nothing and a change within a day is located to its minute.
@@ -342,6 +338,38 @@ const localShift = (
 		`SELECT MIN(${time}) AS start, MAX(${time}) AS end FROM ${view} ${condition} GROUP BY ${time} / ${DAY} ORDER BY start`,
 		...binds,
 	)
+	return shiftsOf(time, zone, fallback, spans)
+}
+
+/** Usage reads up to 90 days. Work out its offsets without a second read of the charges. */
+export const dayOf = (
+	time: string,
+	offset: number,
+	from: number,
+	to: number,
+	zone?: string,
+): string => {
+	const shift =
+		zone === undefined || zone === "UTC" || !isZone(zone)
+			? shiftOf(offset)
+			: shiftsOf(
+					time,
+					zone,
+					offset,
+					Array.from({ length: Math.ceil((to - from) / DAY) }, (_, i) => {
+						const start = from + i * DAY
+						return { start, end: Math.min(start + DAY, to) - 1 }
+					}),
+				)
+	return `date(${time} / 1000, 'unixepoch', ${shift})`
+}
+
+const shiftsOf = (
+	time: string,
+	zone: string,
+	fallback: number,
+	spans: ReadonlyArray<typeof Span.Type>,
+) => {
 	const offset = (at: number) => minutesIn(zone, at) ?? fallback
 	let current = offset(spans[0]?.start ?? 0)
 	const cases: Array<string> = []

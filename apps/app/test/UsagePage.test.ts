@@ -56,6 +56,35 @@ const seen = (by: UsageBy, words: ReadonlyArray<string>) =>
 	})
 
 describe("the usage page", () => {
+	it("shows the exact day even when charges are a month apart", async () => {
+		const at = Date.now() - 60_000
+		const earlier = at - 29 * 86_400_000
+		const { layer } = world((board) => {
+			board.code.host(
+				{ id: "code_a", title: "Sparse", prompt: "Test" },
+				person(BEA, earlier),
+				"session",
+			)
+			board.costs.keep("code_a", [
+				{ turn: 1, micros: 250_000, unpriced: 0, at: earlier, spent },
+				{ turn: 2, micros: 500_000, unpriced: 0, at, spent },
+			])
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheUsage, { by: "kind" })
+			yield* page.click(HtmlLocator.role("button", { name: "View as table" }))
+			for (const date of [earlier, at]) {
+				const label = new Intl.DateTimeFormat("en", {
+					weekday: "short",
+					month: "short",
+					day: "numeric",
+					year: "numeric",
+				}).format(date)
+				yield* page.expect(Locator.text(label)).toExist()
+			}
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("adds up what ran, and says what it could not price or count", async () => {
 		await seen("kind", [
 			"Coding sessions",

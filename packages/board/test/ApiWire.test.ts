@@ -4,7 +4,8 @@ import { createHash } from "node:crypto"
 import { readFileSync, writeFileSync } from "node:fs"
 import { UndoGroup } from "../src/Sessions.ts"
 import { HostedBotEdit } from "../src/ApiPeople.ts"
-import { GoBack, GroupUndo } from "../src/ApiWork.ts"
+import { GoBack, GroupUndo, ProjectEdit } from "../src/ApiWork.ts"
+import { Value } from "../src/Sql.ts"
 import { Api } from "../src/Api.ts"
 
 // The wire: every call a page or a bot may make, with what it sends and what it gets back. An old
@@ -43,6 +44,19 @@ const wire = () =>
 	)
 
 describe("the wire", () => {
+	it("keeps a project date pair out of servers that check only the edited date", () => {
+		const was = { start: 20_270_101, target: null }
+		const request = { id: "p", field: "start", was, to: 20_270_205, key: "move" }
+		assert.strictEqual(
+			Schema.decodeUnknownResult(ProjectEdit.payloadSchema)(request)._tag,
+			"Success",
+		)
+		assert.strictEqual(
+			Schema.decodeUnknownResult(Schema.Struct({ was: Value }))(request)._tag,
+			"Failure",
+		)
+	})
+
 	it("rejects incompatible shared bot draft actions in both directions", () => {
 		const old = Schema.Struct({
 			id: Schema.String,

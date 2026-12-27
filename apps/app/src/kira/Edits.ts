@@ -1,4 +1,5 @@
 import { BotId } from "@kira/board/Bots"
+import { EDITS_AT_ONCE } from "@kira/board/Api"
 import type { Undone, UndoInside } from "@kira/board/Api"
 import type { IssueField, IssueListed } from "@kira/board/Issues"
 import type { Value } from "@kira/board/Sql"
@@ -195,12 +196,13 @@ export const setIssueLabels = (
 	}).pipe(settled(request))
 
 /** How each issue of a change to many at once ended, by its request; `archived` for an archive. */
-export const ManySettled = Schema.TaggedStruct("ManySettled", {
+export const manySettledFields = {
 	settled: Schema.Array(
 		Schema.Struct({ request: Schema.String, reason: Schema.NullOr(Schema.String) }),
 	),
 	archived: Schema.Boolean,
-})
+}
+const ManySettled = Schema.TaggedStruct("ManySettled", manySettledFields)
 
 /** One issue's part in a change to many at once: its request, and its field from what was shown. */
 export interface ManyEdit {
@@ -213,7 +215,7 @@ export interface ManyEdit {
 }
 
 /** The same kind of change to many issues, as one ask: `archived` when it archives them. */
-export const editIssues = (edits: ReadonlyArray<ManyEdit>, archived: boolean) =>
+const editIssues = (edits: ReadonlyArray<ManyEdit>, archived: boolean) =>
 	EditIssues.make({
 		edits: edits.map(({ id, number, field, was, to }) => ({ id, number, field, was, to })),
 	}).pipe(
@@ -233,6 +235,13 @@ export const editIssues = (edits: ReadonlyArray<ManyEdit>, archived: boolean) =>
 				}),
 		}),
 	)
+
+/** A change to many issues, as few asks as the board takes them in. */
+export const together = (edits: ReadonlyArray<ManyEdit>, archived: boolean) =>
+	Array.from({ length: Math.ceil(edits.length / EDITS_AT_ONCE) }, (_, at) => {
+		const some = edits.slice(at * EDITS_AT_ONCE, (at + 1) * EDITS_AT_ONCE)
+		return { requests: some.map(({ request }) => request), run: editIssues(some, archived) }
+	})
 
 /** The field a change to an issue names first, and what it sets it to. */
 export const fieldOf = (change: Omit<IssueChange, "description">) => {
@@ -259,6 +268,12 @@ export const archiveProject = (request: string, id: string) =>
 export const restoreProject = (request: string, id: string) =>
 	EditProject.make({ id, field: "archived", was: true, to: false }).pipe(settled(request))
 
+export const editProjectDay = (
+	{ id, start, target }: Pick<ShownProject, "id" | "start" | "target">,
+	field: "start" | "target",
+	to: ShownProject["start"],
+) => EditProject.make({ id, field, was: { start, target }, to })
+
 /** One field of a project, from what the screen showed to what the person chose. */
 export const editProject = (
 	request: string,
@@ -266,6 +281,9 @@ export const editProject = (
 	change: Omit<ProjectChange, "description">,
 ) => {
 	const field = PROJECT_FIELDS.find((name) => change[name] !== undefined) ?? "lead"
+	if (field === "start" || field === "target") {
+		return editProjectDay(shown, field, change[field] ?? null).pipe(settled(request))
+	}
 	const to = change[field] ?? null
 	// one an older server does not send is not set
 	return EditProject.make({ id: shown.id, field, was: shown[field] ?? null, to }).pipe(

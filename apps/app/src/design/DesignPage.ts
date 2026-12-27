@@ -1437,7 +1437,7 @@ const DesignPageMade = DesignPageSpec.make({
 				}),
 				to: {
 					tabbed: (tab) => DesignPageMessage.PickedSideTab({ tab }),
-					picked: (layer, shift) => DesignPageMessage.PickedLayer({ layer, shift }),
+					picked: (layer, shift) => DesignPageMessage.SteppedRow({ layer, shift }),
 					hovered: (layer) => DesignPageMessage.Hovered({ layer }),
 					renaming: (layer) => DesignPageMessage.RenamingLayer({ layer }),
 					renamed: (layer, name) => DesignPageMessage.RenamedLayer({ layer, name }),
@@ -1452,7 +1452,6 @@ const DesignPageMade = DesignPageSpec.make({
 					labelledOnly: (on) => DesignPageMessage.ToggledLabelledOnly({ on }),
 					versionsToggled: (open) => DesignPageMessage.ToggledVersions({ open }),
 					found: (text) => DesignPageMessage.TypedFind({ text }),
-					stepped: (layer, shift) => DesignPageMessage.SteppedRow({ layer, shift }),
 					idle: () => DesignPageMessage.Pointed(),
 					// ⌘D as the canvas hears it; any other key the canvas answers, as there
 					pressed: (pressed) =>
