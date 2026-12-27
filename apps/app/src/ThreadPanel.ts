@@ -34,7 +34,7 @@ import { deletedToast, onUndoDelete } from "./thread/DeletedToast.ts"
 import { touch } from "./ui/uicontext/components/Touch.ts"
 import { Html, HtmlCommand } from "effect/ui/html"
 import { AsyncResult } from "effect/reactivity"
-import { mentionablesOf, storedMentions, typedMentions } from "./Mentions.ts"
+import { mentionablesOf, storedMentions } from "./Mentions.ts"
 import {
 	actorsOf,
 	Bots,
@@ -859,6 +859,11 @@ const ThreadPanelShown = Html.component({
 		const read = channelRead($.model.from, $.queries.older, $.queries.newer)
 		const messages = saidHere($.props.homeType, read.messages, $.queries)
 		const shown = (id: string) => messages.find((m) => m.id === id)
+		const edit = (said: Pick<Message, "id" | "body">) =>
+			$.evolve({
+				editing: editingOf(said, namedIn($.queries), $.props.homeType === "channel"),
+				error: null,
+			})
 		const boxOf = (box: string) => $.model.boxes[box] ?? EMPTY_BOX
 		const boxesWith = (box: string, change: Partial<Box>) => ({
 			...$.model.boxes,
@@ -1107,7 +1112,7 @@ const ThreadPanelShown = Html.component({
 						Command.asNoop,
 					),
 				),
-			ClickedEdit: ({ id, body }) => $.evolve({ editing: editingOf(id, body), error: null }),
+			ClickedEdit: edit,
 			// not while the box takes nothing, or there is only the open thread's
 			PressedListSpace: () =>
 				$.props.archived || $.props.repliesOnly === true
@@ -1129,15 +1134,7 @@ const ThreadPanelShown = Html.component({
 				const last = held?.findLast(
 					(m) => m.parent === parent && m.by === me && m.author === me && !m.archived,
 				)
-				return last === undefined
-					? $.model
-					: $.evolve({
-							editing: editingOf(
-								last.id,
-								typedMentions(last.body, namedIn($.queries), $.props.homeType === "channel"),
-							),
-							error: null,
-						})
+				return last === undefined ? $.model : edit(last)
 			},
 			// words on their way are not typed over: the answer settles what was sent
 			Named: ({ box, query }) => $.evolve({ naming: query === null ? null : { box, query } }),
@@ -1181,25 +1178,25 @@ const ThreadPanelShown = Html.component({
 			DismissedEditNames: () =>
 				$.evolve({ editing: (editing) => (editing === null ? null : putAway(editing)) }),
 			CanceledEdit: () => $.evolve({ editing: null }),
-			SavedEdit: ({ id, was }) => {
-				// names typed back as the emails they mention, as the composer sends them
-				const to = storedMentions(
-					$.model.editing?.body.trim() ?? "",
-					mentionablesOf(namedIn($.queries), $.props.homeType === "channel"),
-				)
+			SavedEdit: () => {
 				const editing = $.model.editing
 				if (editing === null || editing.sending === true) {
 					return $.model
 				}
-				return to === "" || to === was
+				// names typed back as the emails they mention, as the composer sends them
+				const to = storedMentions(
+					editing.body.trim(),
+					mentionablesOf(namedIn($.queries), $.props.homeType === "channel"),
+				)
+				return to === "" || to === editing.was
 					? $.evolve({ editing: null })
 					: $.evolve({ editing: { ...editing, sending: true }, error: null }).run(
 							EditMessage.make({
-								id,
+								id: editing.id,
 								homeType: $.props.homeType,
 								home: $.props.home,
 								field: "body",
-								was,
+								was: editing.was,
 								to,
 							}).pipe(wordsSaved),
 						)

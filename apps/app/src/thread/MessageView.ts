@@ -12,7 +12,7 @@ import type { Actor } from "../Issue.ts"
 import { keyRuns } from "../KeyLinks.ts"
 import { nameOf, peopleOf } from "../Kira.ts"
 import { NamedBotFace } from "../bots/NamedFace.ts"
-import { isBot, mentionedBotsOf, typedMentions } from "../Mentions.ts"
+import { isBot, mentionedBotsOf } from "../Mentions.ts"
 import { OUTSIDE_TOOL_NOTE, OutsideMark, readTitle, UNTRUSTED_TITLE } from "../Outside.ts"
 import { automationRunHref, messageAnchor } from "../routes.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
@@ -351,18 +351,17 @@ const FocusEdit = /* @__PURE__ */ Mount.make(
 /** The box a posted message is rewritten in, with the names "@" and "#" offer under its caret. */
 const editView = (
 	h: Html.H<ThreadMessage>,
-	message: Message,
 	editing: Editing,
 	offered: ReadonlyArray<NameOffered>,
 ) => {
-	const field = `edit-${message.id}`
-	const list = `edit-names-${message.id}`
+	const field = `edit-${editing.id}`
+	const list = `edit-names-${editing.id}`
 	const naming = namingOf(editing)
 	const lit =
 		editing.menu._tag === "Offered" ? Math.min(editing.menu.active, offered.length - 1) : 0
 	return h.form
 		.attrs(sx(styles.content))
-		.on("submit", () => ThreadMessage.SavedEdit({ id: message.id, was: message.body }), {
+		.on("submit", () => ThreadMessage.SavedEdit(), {
 			preventDefault: true,
 		})
 		.children(
@@ -406,7 +405,7 @@ const editView = (
 							}
 						}
 						return key === "Enter" && !shift
-							? ThreadMessage.SavedEdit({ id: message.id, was: message.body })
+							? ThreadMessage.SavedEdit()
 							: key === "Escape"
 								? ThreadMessage.CanceledEdit()
 								: undefined
@@ -556,7 +555,7 @@ export const messageView = (
 				message.archived
 					? h.p.attrs(sx(styles.body, styles.muted)).children("This message was deleted.")
 					: editing?.id === message.id
-						? editView(h, message, editing, offered)
+						? editView(h, editing, offered)
 						: h.div
 								.attrs(
 									sx(
@@ -645,7 +644,7 @@ export const messageView = (
 										"click",
 										ThreadMessage.ClickedEdit({
 											id: message.id,
-											body: typedMentions(message.body, people, inChannel),
+											body: message.body,
 										}),
 									)
 									.children("Edit"),

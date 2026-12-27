@@ -104,6 +104,57 @@ describe("the box a posted message is rewritten in", () => {
 		yield* TestHost.settle
 	})
 
+	it.each(["Edit", "ArrowUp"])(
+		"keeps my draft and the other device's change after opening with %s",
+		async (how) => {
+			const original = `Thanks @${ADA}`
+			const { board, layer, nudge } = world((made) => {
+				made.people.invite(ADA, person(BEA, 1))
+				made.people.join(ADA, "Ada", person(ADA, 2))
+				made.channels.create({ id: "c1", title: "general" }, person(BEA, 3), "c1")
+				made.messages.post(
+					{ id: "m1", homeType: "channel", home: "c1", body: original },
+					person(BEA, 10),
+					"m1",
+				)
+			})
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(stage("channel", "c1"), {})
+				yield* page.expect(Locator.text("@Ada")).toExist()
+				if (how === "Edit") {
+					yield* page.click(HtmlLocator.role("button", { name: "Edit" }))
+				} else {
+					yield* page.keydown(box, "ArrowUp")
+				}
+				yield* page.expect(edit).toHaveValue("Thanks @Ada")
+				yield* page.type(edit, "Thanks @Ada for reviewing")
+				board.messages.edit(
+					"m1",
+					"body",
+					original,
+					`Phone edit for @${ADA}`,
+					person(BEA, 11),
+					"phone",
+				)
+				yield* nudge("c1")
+				yield* TestHost.settle
+				if (how === "Edit") {
+					yield* page.submit(edit)
+				} else {
+					yield* page.keydown(edit, "Enter")
+				}
+				assert.strictEqual(board.messages.get("m1")?.body, `Phone edit for @${ADA}`)
+				yield* page.expect(edit).toHaveValue("Thanks @Ada for reviewing")
+				yield* page.click(HtmlLocator.role("button", { name: "Cancel" }))
+				yield* page.click(HtmlLocator.role("button", { name: "Edit" }))
+				yield* page.expect(edit).toHaveValue("Phone edit for @Ada")
+				yield* page.type(edit, "Reviewed by @Ada today")
+				yield* page.submit(edit)
+				assert.strictEqual(board.messages.get("m1")?.body, `Reviewed by @${ADA} today`)
+			}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		},
+	)
+
 	it("offers people and things at an @ or #, and Enter takes one before it saves", async () => {
 		const { board, layer } = world((made) => {
 			made.people.invite(ADA, person(BEA, 1))
