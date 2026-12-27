@@ -60,9 +60,11 @@ export const emptyState = <M>(h: Html.H<M>) =>
 		placement: "page",
 	})
 
+const OpenNotice = Schema.Struct({ item: Schema.String, cause: Schema.optional(Schema.Int) })
+
 /** What opens once the open notice is done with: a notice, read as it opens, or a held command. */
 const Next = Schema.Union([
-	Schema.TaggedStruct("Notice", { item: Schema.String, href: Schema.String }),
+	Schema.TaggedStruct("Notice", { ...OpenNotice.fields, href: Schema.String }),
 	Schema.TaggedStruct("Approval", { href: Schema.String }),
 ])
 
@@ -77,12 +79,12 @@ const DoneNotice = Schema.TaggedStruct("Done", {
 const Dismissal = { last: DoneNotice, next: Schema.NullOr(Next) }
 
 const InboxNoticesMessage = UiSchema.TaggedEnum({
-	Opened: { item: Schema.String },
+	Opened: OpenNotice.fields,
 	/**
 	 * walked to by j or k while a notice is open beside the list: it opens in that one's place at
 	 * `href`, and is read as a click on it reads it
 	 */
-	Walked: { item: Schema.String, href: Schema.String },
+	Walked: { ...OpenNotice.fields, href: Schema.String },
 	/** walked to by j or k, a held command: it opens, and stays until it is answered */
 	WalkedToApproval: { href: Schema.String },
 	Done: Dismissal,
@@ -233,11 +235,12 @@ export const InboxNotices = Html.component({
 	},
 	update: ($, message) => {
 		const marked = settledAs((reason) => InboxNoticesMessage.Marked({ reason }))
-		const read = (item: string) => MarkNotice.make({ id: Number(item), state: "read" }).pipe(marked)
+		const read = ({ item, cause }: typeof OpenNotice.Type) =>
+			MarkNotice.make({ id: Number(item), state: "read", seen: cause }).pipe(marked)
 		return InboxNoticesMessage.match(message, {
 			// the row is a link: the page it names opens on its own
-			Opened: ({ item }) => $.run(read(item)),
-			Walked: ({ item, href }) => $.run(follow(href), read(item)),
+			Opened: (row) => $.run(read(row)),
+			Walked: (row) => $.run(follow(row.href), read(row)),
 			WalkedToApproval: ({ href }) => $.run(follow(href)),
 			Done: ({ last, next }) => {
 				const request = $.model.requested + 1
@@ -263,7 +266,7 @@ export const InboxNotices = Html.component({
 					return done
 				}
 				const opened = done.run(follow(next?.href ?? inboxHref()))
-				return next?._tag === "Notice" ? opened.run(read(next.item)) : opened
+				return next?._tag === "Notice" ? opened.run(read(next)) : opened
 			},
 			// only the notice the bar names; asked for another (a bar that has since changed), nothing
 			Undone: ({ item }) => {
@@ -371,6 +374,8 @@ export const InboxNotices = Html.component({
 			rows: rowCards,
 			channels,
 		})
+		const noticeOf = (item: string) => inbox?.entries.find((entry) => String(entry.id) === item)
+		const opened = (item: string) => ({ item, cause: noticeOf(item)?.cause })
 		const hrefOf = (item: string) => items.find((row) => row.id === item)?.href
 		/** The first of these rows that opens beside the list: a held command, or a notice. */
 		const nextOf = (rows: ReadonlyArray<string>): typeof Next.Type | null => {
@@ -380,7 +385,7 @@ export const InboxNotices = Html.component({
 					return { _tag: "Approval", href }
 				}
 				if (href?.startsWith(`/inbox/notice/${item}`) === true) {
-					return { _tag: "Notice", item, href }
+					return { _tag: "Notice", ...opened(item), href }
 				}
 			}
 			return null
@@ -418,7 +423,7 @@ export const InboxNotices = Html.component({
 				RequestedOpen: ({ item }) =>
 					item.startsWith("approval:") || isBotAskRow(item)
 						? undefined
-						: InboxNoticesMessage.Opened({ item }),
+						: InboxNoticesMessage.Opened(opened(item)),
 				// only a notice that opens beside the list, in the open one's place: one that
 				// opens on a page of its own (an automation, a session) is not walked into
 				RequestedFollow: ({ item }) => {
@@ -427,11 +432,11 @@ export const InboxNotices = Html.component({
 						? undefined
 						: to._tag === "Approval"
 							? InboxNoticesMessage.WalkedToApproval({ href: to.href })
-							: InboxNoticesMessage.Walked({ item: to.item, href: to.href })
+							: InboxNoticesMessage.Walked({ item: to.item, cause: to.cause, href: to.href })
 				},
 				RequestedDone: ({ item, onward }) => {
 					const href = h.props.open === item ? hrefOf(item) : undefined
-					const notice = (inbox?.entries ?? []).find((entry) => String(entry.id) === item)
+					const notice = noticeOf(item)
 					return InboxNoticesMessage.Done({
 						last: {
 							_tag: "Done",

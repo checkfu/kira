@@ -1673,8 +1673,8 @@ export const handlers = (
 			acting((actor) => board.notices.inbox(personFor(actor), board.readerOf(actor))),
 		AutomationNoticeMark: ({ id, state }) =>
 			acting((actor) => board.notices.markFromAutomation(id, state, actor)),
-		NoticeMark: ({ id, state, until }) =>
-			acting((actor) => board.notices.mark(id, state, actor, until)),
+		NoticeMark: ({ id, state, until, seen }) =>
+			acting((actor) => board.notices.mark(id, state, actor, until, seen)),
 		Following: ({ type, id }) =>
 			acting((actor) => {
 				inReach(type, id, actor)

@@ -86,6 +86,15 @@ export const isSubjectType = Schema.is(SubjectType)
 export const NoticeState = Schema.Literals(["unread", "read", "done"])
 export type NoticeState = typeof NoticeState.Type
 
+export const NoticeChange = Schema.Struct({
+	id: Schema.Int,
+	state: NoticeState,
+	/** A time puts it to sleep until then, null wakes it, and absence leaves it alone. */
+	until: Schema.optional(Schema.NullOr(Schema.Int)),
+	/** Automatic reads name the cause shown. Done and Undo are explicit marks. */
+	seen: Schema.optional(Schema.Int),
+})
+
 /**
  * One row of a person's inbox: a notice about one issue or project. Its subject's kind and its
  * reason are open on the wire: a page from before reads a kind or a reason added since, and says it
@@ -95,6 +104,8 @@ export const InboxNotice = Schema.Struct({
 	/** What kind of row it is: approvals will be another. */
 	kind: Schema.Literal("notice"),
 	id: Schema.Int,
+	/** The last cause in this row, absent on an older server. */
+	cause: Schema.optional(Schema.Int),
 	/** One of SubjectType, or a kind added since. */
 	subjectType: Schema.String,
 	subject: Schema.String,
@@ -433,7 +444,7 @@ const HELD = `SELECT n.id, COALESCE(last.at, latest.at) AS at
 		AND COALESCE(issues.archived, projects.archived, channels.archived, ${putAway("docs")}, ${ROW_ARCHIVED}, automations.archived, told_sessions.archived, 1 - subject_bots.connected, CASE n.subject_type WHEN 'workspace' THEN 0 END) = 0`
 
 /** The rows of these notices, oldest first. */
-const INBOX_ROWS = `SELECT 'notice' AS kind, n.id, n.subject_type AS subjectType, n.subject, n.snoozed_until AS snoozedUntil,
+const INBOX_ROWS = `SELECT 'notice' AS kind, n.id, last.seq AS cause, n.subject_type AS subjectType, n.subject, n.snoozed_until AS snoozedUntil,
 		COALESCE(issues.title, projects.title, channels.title, docs.title, t.title, automations.title, told_by.name, told_sessions.title, CASE n.subject_type WHEN 'workspace' THEN 'Backup' END) AS title, issues.number AS number, docs.kind AS subjectKind, n.state,
 		MIN(${rankOf("c")}) AS reason, ${rankOf("last")} AS latest,
 		EXISTS (SELECT 1 FROM notice_causes AS ask_c
@@ -1283,9 +1294,22 @@ export const makeNotices = (sql: Sql) => {
 		 * of its thread up to now; marking it unread doesn't move it back. With `until`, it sleeps
 		 * until then (a time in ms), or wakes now (null).
 		 */
-		mark: (id: number, state: NoticeState, actor: Actor, until?: number | null) => {
+		mark: (id: number, state: NoticeState, actor: Actor, until?: number | null, seen?: number) => {
 			mine(id, actor)
 			sql.atomically(() => {
+				// A read in flight must not reopen Done or read something that arrived in its place.
+				if (
+					seen !== undefined &&
+					!any(
+						sql,
+						`SELECT 1 FROM notices AS n ${LAST}
+						WHERE n.id = ? AND n.state = 'unread' AND last.seq = ?`,
+						id,
+						seen,
+					)
+				) {
+					return
+				}
 				sql.run("UPDATE notices SET state = ? WHERE id = ?", state, id)
 				// a time puts it to sleep until then; null wakes it; none leaves it as it is
 				if (until !== undefined) {

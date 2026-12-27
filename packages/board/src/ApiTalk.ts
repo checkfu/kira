@@ -23,7 +23,7 @@ import {
 	Replies,
 } from "./Messages.ts"
 import { Preferences, PreferencesChange } from "./Preferences.ts"
-import { Inbox, NoticeState, NotifyChange, NotifySettings, SubjectType } from "./Notices.ts"
+import { Inbox, NoticeChange, NotifyChange, NotifySettings, SubjectType } from "./Notices.ts"
 import { PinnedMessage } from "./Pins.ts"
 import { Refused } from "./Refused.ts"
 import { Value } from "./Sql.ts"
@@ -213,12 +213,7 @@ export class InboxRead extends Rpc.make("InboxRead", {
 
 /** Marks one of the caller's notices read, unread or done. Personal state: no history. */
 export class NoticeMark extends Rpc.make("NoticeMark", {
-	// `until`: when it wakes, if it is put to sleep now; null wakes it; none leaves it as it is
-	payload: {
-		id: Schema.Int,
-		state: NoticeState,
-		until: Schema.optional(Schema.NullOr(Schema.Int)),
-	},
+	payload: NoticeChange.fields,
 	success: Schema.Void,
 	error: Refused,
 }) {}
