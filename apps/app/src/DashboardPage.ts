@@ -24,11 +24,13 @@ import {
 	failureText,
 	readFailed,
 	refusedAs,
+	settledAs,
 } from "./Kira.ts"
 import { lookingOf, lookingSource } from "./Looking.ts"
 import { NoSuchPage } from "./NoSuchPage.ts"
 import { NotLoaded } from "./NotLoaded.ts"
 import { record } from "./RecordPage.ts"
+import * as Save from "./Save.ts"
 import { dashboardsHref } from "./routes.ts"
 import { Page } from "./ui/uicontext/components/AppFrame.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
@@ -75,7 +77,15 @@ const styles = stylex.create({
 		whiteSpace: "nowrap",
 	},
 	failed: { margin: 0, fontSize: font.base, color: color.muted },
-	editor: { display: "flex", flexDirection: "column", gap: 12 },
+	editor: {
+		display: "flex",
+		flexDirection: "column",
+		gap: 12,
+		margin: 0,
+		padding: 0,
+		borderWidth: 0,
+		minInlineSize: 0,
+	},
 	pickers: { display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 12 },
 	preview: { minHeight: 160 },
 	frame: { flex: 1, minHeight: 0, display: "flex", flexDirection: "column" },
@@ -117,13 +127,14 @@ const Editing = Schema.Struct({
 	title: Schema.String,
 	question: Question,
 	answers: Schema.NullOr(Schema.Array(Answer)),
-	error: Schema.NullOr(Schema.String),
+	save: Save.SaveField,
 })
 type Editing = typeof Editing.Type
 
 const DashboardMessage = UiSchema.TaggedEnum({
 	TypedTitle: { title: Schema.String },
 	ChangedTitle: { title: Schema.String },
+	TitleSaved: { reason: Schema.NullOr(Schema.String) },
 	ClickedAdd: {},
 	ClickedChart: { index: Schema.Int },
 	ClickedRemove: { index: Schema.Int },
@@ -192,11 +203,18 @@ export const DashboardPage = Html.component({
 	name: "DashboardPage",
 	props: Schema.Struct({ id: Schema.String }),
 	model: Schema.Struct({
-		title: Schema.NullOr(Schema.String),
+		title: Schema.NullOr(
+			Schema.Struct({ was: Schema.String, words: Schema.String, save: Save.Save }),
+		),
 		editing: Schema.NullOr(Editing),
 		error: Schema.NullOr(Schema.String),
 	}),
 	message: DashboardMessage,
+	restore: ({ title, editing, ...rest }) => ({
+		...rest,
+		title: title && { ...title, save: Save.restored(title.save) },
+		editing: editing && { ...editing, save: Save.restored(editing.save) },
+	}),
 	reads: { looking: lookingSource },
 	queries: {
 		dashboard: {
@@ -212,7 +230,7 @@ export const DashboardPage = Html.component({
 		const saved: ReadonlyArray<SavedChart> = got?.dashboard.charts ?? []
 		/** Sets the editor's question and asks it again, for the preview. */
 		const asking = (editing: Editing, question: Question) =>
-			$.evolve({ editing: { ...editing, question, answers: null, error: null } }).run(
+			$.evolve({ editing: { ...editing, question, answers: null, save: Save.IDLE } }).run(
 				AskQuestion.make({ question, offset: offsetHere() }).pipe(
 					Command.match({
 						onSuccess: (answers) => DashboardMessage.Asked({ answers, reason: null }),
@@ -221,7 +239,8 @@ export const DashboardPage = Html.component({
 					}),
 				),
 			)
-		const editing = $.model.editing
+		const naming = $.model.title
+		const editing = $.model.editing?.save._tag === "Saving" ? null : $.model.editing
 		/** The charts set whole: what this page read, changed by `change`. */
 		const setCharts = (change: (charts: ReadonlyArray<SavedChart>) => ReadonlyArray<SavedChart>) =>
 			got === undefined
@@ -240,7 +259,13 @@ export const DashboardPage = Html.component({
 						),
 					)
 		return DashboardMessage.match(message, {
-			TypedTitle: ({ title }) => $.evolve({ title }),
+			TypedTitle: ({ title }) => {
+				if (got === undefined || naming?.save._tag === "Saving") {
+					return $.model
+				}
+				const was = naming?.save._tag === "Idle" ? naming.was : got.dashboard.title
+				return $.evolve({ title: { was, words: title, save: Save.IDLE } })
+			},
 			ToggledArchived: () =>
 				got === undefined
 					? $.model
@@ -259,20 +284,24 @@ export const DashboardPage = Html.component({
 							),
 						),
 			ChangedTitle: ({ title }) => {
-				const was = got?.dashboard.title
+				if (got === undefined || naming?.save._tag === "Saving") {
+					return $.model
+				}
+				const was = naming?.was ?? got.dashboard.title
 				const to = title.trim()
-				return was === undefined || to === "" || to === was
+				return to === "" || to === was || to === got.dashboard.title
 					? $.evolve({ title: null })
-					: $.evolve({ title: null, error: null }).run(
+					: $.evolve({ title: { was, words: title, save: Save.SAVING }, error: null }).run(
 							EditDashboard.make({ id: $.props.id, field: "title", was, to }).pipe(
-								Command.match({
-									onSuccess: () => DashboardMessage.Settled({ reason: null }),
-									onFailure: (failure) =>
-										DashboardMessage.Settled({ reason: failureText(failure) }),
-								}),
+								settledAs((reason) => DashboardMessage.TitleSaved({ reason })),
 							),
 						)
 			},
+			TitleSaved: ({ reason }) =>
+				$.evolve({
+					title:
+						reason === null || naming === null ? null : { ...naming, save: Save.failed(reason) },
+				}),
 			ClickedAdd: () => {
 				const start = EXAMPLES[0]
 				const fresh: Editing = {
@@ -280,7 +309,7 @@ export const DashboardPage = Html.component({
 					title: start?.title ?? "Chart",
 					question: start?.question ?? blankQuestion(),
 					answers: null,
-					error: null,
+					save: Save.IDLE,
 				}
 				return asking(fresh, fresh.question)
 			},
@@ -294,7 +323,7 @@ export const DashboardPage = Html.component({
 								title: chart.title,
 								question: chart.question,
 								answers: null,
-								error: null,
+								save: Save.IDLE,
 							},
 							chart.question,
 						)
@@ -381,7 +410,9 @@ export const DashboardPage = Html.component({
 							shape: value === "line" || value === "number" || value === "table" ? value : "bar",
 						}),
 			Asked: ({ answers, reason }) =>
-				editing === null ? $.model : $.evolve({ editing: { ...editing, answers, error: reason } }),
+				editing?.save._tag !== "Idle"
+					? $.model
+					: $.evolve({ editing: { ...editing, answers, save: Save.settled(reason) } }),
 			ClickedSave: () => {
 				if (editing === null) {
 					return $.model
@@ -402,33 +433,29 @@ export const DashboardPage = Html.component({
 				// person's to save again or copy from
 				return got === undefined
 					? $.model
-					: $.evolve({ error: null, editing: { ...editing, error: null } }).run(
+					: $.evolve({ error: null, editing: { ...editing, save: Save.SAVING } }).run(
 							EditDashboard.make({
 								id: $.props.id,
 								field: "charts",
 								was: JSON.stringify(from),
 								to: JSON.stringify(to),
-							}).pipe(
-								Command.match({
-									onSuccess: () => DashboardMessage.ChartSaved({ reason: null }),
-									onFailure: (failure) =>
-										DashboardMessage.ChartSaved({ reason: failureText(failure) }),
-								}),
-							),
+							}).pipe(settledAs((reason) => DashboardMessage.ChartSaved({ reason }))),
 						)
 			},
 			ChartSaved: ({ reason }) =>
 				reason === null
 					? $.evolve({ editing: null })
-					: editing === null
+					: $.model.editing === null
 						? $.evolve({ error: reason })
 						: $.evolve({
 								editing: {
-									...editing,
-									error: `${reason} Your chart is still here: close this to see the charts as they are now.`,
+									...$.model.editing,
+									save: Save.failed(
+										`${reason} Your chart is still here: close this to see the charts as they are now.`,
+									),
 								},
 							}),
-			ClosedEditor: () => $.evolve({ editing: null }),
+			ClosedEditor: () => (editing === null ? $.model : $.evolve({ editing: null })),
 			Settled: ({ reason }) => $.evolve({ error: reason }),
 		})
 	},
@@ -470,6 +497,10 @@ export const DashboardPage = Html.component({
 				)
 		const editing = model.editing
 		const question = editing?.question
+		const saving = editing?.save._tag === "Saving"
+		const settings = h.fieldset
+			.attrs({ "aria-label": "Chart settings", ...sx(styles.editor) })
+			.disabled(saving)
 		const editor = Dialog(h, {
 			key: "editor",
 			open: editing !== null,
@@ -481,7 +512,7 @@ export const DashboardPage = Html.component({
 				h,
 				question === undefined || editing === null
 					? null
-					: h.div.attrs(sx(styles.editor)).children(
+					: settings.children(
 							editing.place._tag === "New" &&
 								FormField(h, { id: "chart-example", label: "Start from" }, (attrs) =>
 									Select(h, { size: "sm" })
@@ -621,8 +652,8 @@ export const DashboardPage = Html.component({
 							h.div
 								.attrs({ "aria-label": "Preview", ...sx(styles.preview) })
 								.children(
-									editing.error !== null
-										? InlineNotice(h, { tone: "danger", text: editing.error })
+									editing.save._tag === "Failed"
+										? InlineNotice(h, { tone: "danger", text: editing.save.why })
 										: editing.answers === null
 											? h.p.attrs(sx(styles.failed)).children("Asking…")
 											: drawn(h, "preview", editing.title, question, editing.answers),
@@ -631,11 +662,13 @@ export const DashboardPage = Html.component({
 			),
 			footer: [
 				Button(h, { size: "sm", emphasis: "ghost" })
+					.disabled(saving)
 					.on("click", DashboardMessage.ClosedEditor())
 					.children("Cancel"),
 				Button(h, { size: "sm" })
+					.disabled(saving)
 					.on("click", DashboardMessage.ClickedSave())
-					.children("Save chart"),
+					.children(saving ? "Saving…" : "Save chart"),
 			],
 		})
 		const failed = readFailed(h.queries.dashboard)
@@ -668,12 +701,17 @@ export const DashboardPage = Html.component({
 									.attrs({
 										"aria-label": "Title",
 										rows: "1",
-										...(reads ? { readonly: "" } : {}),
+										...(reads || model.title?.save._tag === "Saving" ? { readonly: "" } : {}),
 										...sx(record.field, record.title),
 									})
-									.value(model.title ?? got.dashboard.title)
+									.value(model.title?.words ?? got.dashboard.title)
 									.on("input", ({ value }) => DashboardMessage.TypedTitle({ title: value }))
 									.on("change", ({ value }) => DashboardMessage.ChangedTitle({ title: value })),
+								model.title?.save._tag === "Failed" &&
+									InlineNotice(h, {
+										tone: "danger",
+										text: `Your title wasn't saved. ${model.title.save.why} Clear the field to use “${title}”.`,
+									}),
 								model.error !== null &&
 									InlineNotice(h, { tone: "danger", text: model.error, comesIntoView: true }),
 								archived &&
