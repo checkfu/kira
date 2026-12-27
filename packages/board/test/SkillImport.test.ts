@@ -86,6 +86,18 @@ describe("a SKILL.md", () => {
 			})
 		}
 	})
+	it("keeps quoted continuations and ignores comments outside the value", () => {
+		for (const description of [
+			'"Reads #52\n  with care" # note',
+			"'Reads #52\n  with care' # note",
+			"Reads #52 with care # note",
+			">- # note\n  Reads #52\n  with care",
+		]) {
+			assert.deepStrictEqual(said(`name: pdf # label\ndescription: ${description}`), {
+				words: { name: "pdf", when: "Reads #52 with care", text: "# Do" },
+			})
+		}
+	})
 	it("is refused with why, without either or with a name no bot can read it by", () => {
 		assert.match(JSON.stringify(wordsOfFile("# Do")), /no name and description/u)
 		assert.match(JSON.stringify(said("name: pdf")), /says no description/u)
