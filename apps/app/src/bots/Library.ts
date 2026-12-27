@@ -267,7 +267,7 @@ export const BotsFiles = Html.component({
 }).make({
 	init: () => ({ bot: null }),
 	update: ($, message) => FilesMessage.match(message, { ChoseBot: ({ bot }) => $.evolve({ bot }) }),
-	head: () => [Head.title("Saved files · Bots · kira")],
+	head: () => [Head.title("Saved files · Bots")],
 	view: (h, model) => {
 		const bots = Option.getOrElse(stillOpen(h.queries.bots), () => [])
 		return Page(
