@@ -1,3 +1,4 @@
+import { mineTab } from "@kira/board/Views"
 import type { Trigger } from "@kira/board/Automations"
 import type { Filter } from "@kira/board/Questions"
 import { viewFilter } from "@kira/board/ChosenFilter"
@@ -11,6 +12,8 @@ import type { Status } from "./Issue.ts"
 const filterNames = new Map([
 	["delegate", "bot"],
 	["createdBy", "creator"],
+	["followedBy", "subscription"],
+	["touchedBy", "activity"],
 	["projectMember", "project member"],
 	["without", "exclusion"],
 	["due", "due date"],
@@ -33,7 +36,7 @@ export const queueOfView = (
 	list: Pick<View, "home" | "tab" | "chosen" | "display">,
 	me: string | undefined,
 ): ViewQueue => {
-	if (list.home === "mine" && me === undefined) {
+	if (mineTab(list.home) !== undefined && me === undefined) {
 		return { _tag: "Not", why: "not yet" }
 	}
 	const { statuses, priorities, project, assignee, ...rest } = viewFilter(

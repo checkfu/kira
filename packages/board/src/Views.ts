@@ -10,6 +10,14 @@ import type { Sql, Value } from "./Sql.ts"
 import { Id, Title } from "./Values.ts"
 import type { Actor } from "./Values.ts"
 
+/** The personal Issues page's pills, as its address holds them (`?tab=created`); Assigned is the page itself. */
+export const MINE_TABS = ["assigned", "created", "subscribed", "activity"] as const
+export type MineTab = (typeof MINE_TABS)[number]
+
+/** Existing personal views kept only "mine", the Assigned list. */
+export const mineHome = (tab: MineTab) => (tab === "assigned" ? "mine" : `mine:${tab}`)
+export const mineTab = (home: string) => MINE_TABS.find((tab) => mineHome(tab) === home)
+
 /** How many views one person may save. */
 export const VIEWS_A_PERSON = 50
 
@@ -144,7 +152,7 @@ export const displayText = (display: ViewDisplay): string =>
 export const View = Schema.Struct({
 	id: Id,
 	name: Title,
-	/** The list it is a view of: "all", "mine", or a project's id for that project's issues. */
+	/** The list it is a view of: "all", a personal tab, or a project's id for that project's issues. */
 	home: Id,
 	tab: ViewTab,
 	chosen: ViewChosen,
@@ -287,7 +295,7 @@ export const makeViews = (sql: Sql, records: Records) => {
 			}
 			if (
 				view.home !== "all" &&
-				view.home !== "mine" &&
+				mineTab(view.home) === undefined &&
 				!any(sql, "SELECT 1 FROM projects WHERE id = ?", view.home)
 			) {
 				throw refusal("NotFound")

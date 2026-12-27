@@ -1,30 +1,15 @@
 import { Schema } from "effect"
 import { Status } from "@kira/board/Issues"
-import type { IssueFilter } from "@kira/board/Issues"
 import { canBeNot, DUE_PRESETS, WHEN_PRESETS } from "@kira/board/IssueFilters"
 import { archivedChoice, archivedPicks } from "@kira/board/ChosenFilter"
 import { Chosen, FilterField } from "./FilterBar.ts"
 import { LABELS_ON_AN_ISSUE as LABELS_A_FILTER } from "@kira/board/Labels"
-import type { ListSearch, MineTab } from "./routes.ts"
+import type { ListSearch } from "./routes.ts"
 
 // An issue list's filter in its address, so a filtered list can be linked to, kept over a reload,
 // and drawn live in a doc: `/?status=todo,in_progress&project=proj_…`. The route takes each field
 // as a plain string (`ListSearch`, in routes.ts), which never fails, so no address is an error page; `chosenOf` reads them,
 // keeping only what the filter bar could have chosen and dropping the rest without a word.
-
-/** The personal tab in a link is always read as the person opening it. */
-export const mineFilter = (tab: MineTab, email: string): IssueFilter => {
-	switch (tab) {
-		case "assigned":
-			return { assignee: email }
-		case "created":
-			return { createdBy: email }
-		case "subscribed":
-			return { followedBy: email }
-		case "activity":
-			return { touchedBy: email }
-	}
-}
 
 /** "No one", "no project": the filter bar's word for none, and the address's. */
 const NONE = ":none"

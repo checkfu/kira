@@ -1,14 +1,15 @@
 import { lookingOf, lookingSource } from "./Looking.ts"
 import {
 	chosenText,
+	mineTab,
 	displayText,
 	PLAIN_DISPLAY,
+	View as SavedView,
 	ViewDisplay,
 	ViewGrouping,
 	ViewOrdering,
 } from "@kira/board/Views"
 import { ViewLayout } from "@kira/board/IssueLayouts"
-import type { View as SavedView } from "@kira/board/Views"
 import { Command, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
@@ -115,7 +116,7 @@ const rightsOver = (view: SavedView, me: string | undefined) => {
 }
 
 /** How the list now differs from a saved view: each field from what is saved to what is shown. */
-const differences = (
+export const differences = (
 	view: SavedView,
 	now: {
 		readonly tab: SavedView["tab"]
@@ -170,7 +171,8 @@ export const SavedViews = Html.component({
 		/** the list this toolbar is on: "all", "mine", or a project's id */
 		home: Schema.String,
 		/** the saved view this page shows, if it is one */
-		current: Schema.NullOr(Schema.String),
+		current: Schema.NullOr(SavedView),
+		conflict: Schema.Boolean,
 		/** how the list stands now: what "Save view" keeps */
 		tab: Schema.Literals(["all", "active", "backlog"]),
 		chosen: Chosen,
@@ -198,13 +200,16 @@ export const SavedViews = Html.component({
 }).make({
 	init: () => ({ naming: null, asked: IDLE }),
 	update: ($, message) => {
-		const home = () =>
-			$.props.home === "all"
+		const home = () => {
+			const tab = mineTab($.props.home)
+			if (tab !== undefined) {
+				return AppRoute.MyIssues({ search: tab === "assigned" ? {} : { tab } })
+			}
+			return $.props.home === "all"
 				? AppRoute.Issues()
-				: $.props.home === "mine"
-					? AppRoute.MyIssues()
-					: AppRoute.ProjectIssues({ params: { id: $.props.home } })
-		const current = () => viewsOf($.queries.views).find((view) => view.id === $.props.current)
+				: AppRoute.ProjectIssues({ params: { id: $.props.home } })
+		}
+		const current = $.props.current
 		const myEmail = () =>
 			Option.getOrUndefined(Option.map(stillOpen($.queries.me), ({ email }) => email))
 		const failed = (reason: string) =>
@@ -215,23 +220,22 @@ export const SavedViews = Html.component({
 					case SAVE:
 						return $.evolve({ naming: { mode: "save", name: "" }, asked: withoutFailure })
 					case RENAME: {
-						const view = current()
-						return view === undefined
+						return current === null
 							? $.model
 							: $.evolve({
-									naming: { mode: "rename", name: view.name, was: view.name },
+									naming: { mode: "rename", name: current.name, was: current.name },
 									asked: withoutFailure,
 								})
 					}
 					case DELETE:
-						return $.props.current === null
+						return current === null
 							? $.model
 							: $.evolve({
-									naming: { mode: "delete", name: current()?.name ?? "" },
+									naming: { mode: "delete", name: current.name },
 									asked: withoutFailure,
 								})
 					case CONFIRM_DELETE: {
-						const id = $.props.current
+						const id = current?.id ?? null
 						return id === null || isBusy($.model.asked)
 							? $.model
 							: $.evolve({ asked: BUSY, naming: null }).run(
@@ -251,22 +255,14 @@ export const SavedViews = Html.component({
 					case LEAVE:
 						return $.run(go(home()))
 					case UPDATE: {
-						const view = current()
-						const changes =
-							view === undefined
-								? []
-								: differences(view, {
-										tab: $.props.tab,
-										chosen: $.props.chosen,
-										layout: $.props.layout,
-										grouping: $.props.grouping,
-										ordering: $.props.ordering,
-										display: $.props.display,
-									})
-						return view === undefined || changes.length === 0 || isBusy($.model.asked)
+						if (current === null || $.props.conflict || isBusy($.model.asked)) {
+							return $.model
+						}
+						const changes = differences(current, $.props)
+						return changes.length === 0
 							? $.model
 							: $.evolve({ asked: BUSY }).run(
-									EditView.make({ id: view.id, changes }).pipe(
+									EditView.make({ id: current.id, changes }).pipe(
 										Command.match({
 											onSuccess: () => SavedViewsMessage.Changed({ reason: null }),
 											onFailure: (failure) =>
@@ -277,7 +273,7 @@ export const SavedViews = Html.component({
 					}
 					case SHARE:
 					case UNSHARE: {
-						const id = $.props.current
+						const id = current?.id ?? null
 						return id === null || isBusy($.model.asked)
 							? $.model
 							: $.evolve({ asked: BUSY }).run(
@@ -305,7 +301,7 @@ export const SavedViews = Html.component({
 					return $.model
 				}
 				if (naming.mode === "rename") {
-					const id = $.props.current
+					const id = current?.id ?? null
 					return id === null
 						? $.model
 						: $.evolve({ asked: BUSY }).run(
@@ -349,19 +345,10 @@ export const SavedViews = Html.component({
 	view: (h, model) => {
 		const props = h.props
 		const here = viewsOf(h.queries.views).filter((view) => view.home === props.home)
-		const current = here.find((view) => view.id === props.current)
+		const current = props.current ?? undefined
 		const me = AsyncResult.isSuccess(h.queries.me) ? h.queries.me.value.email : undefined
 		const rights = current === undefined ? undefined : rightsOver(current, me)
-		const changed =
-			current !== undefined &&
-			differences(current, {
-				tab: props.tab,
-				chosen: props.chosen,
-				layout: props.layout,
-				grouping: props.grouping,
-				ordering: props.ordering,
-				display: props.display,
-			}).length > 0
+		const changed = current !== undefined && differences(current, props).length > 0
 		const naming = model.naming
 		// one who may only look opens the ones there are, and keeps none
 		const looking = lookingOf(h)
@@ -394,7 +381,7 @@ export const SavedViews = Html.component({
 												_tag: "Item" as const,
 												value: view.id,
 												label: view.name,
-												disabled: view.id === props.current,
+												disabled: view.id === current?.id,
 											})),
 											...(looking ? [] : [{ _tag: "Separator" as const }]),
 										]),
@@ -416,7 +403,7 @@ export const SavedViews = Html.component({
 								...(looking || current === undefined || rights === undefined
 									? []
 									: [
-											...(rights.changes && changed
+											...(rights.changes && changed && !props.conflict
 												? [
 														{
 															_tag: "Item" as const,

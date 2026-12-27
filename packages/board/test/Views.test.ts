@@ -1,5 +1,6 @@
 import { assert, describe, it } from "vitest"
 import { actorOf } from "../src/Bots.ts"
+import { viewFilter } from "../src/ChosenFilter.ts"
 import { makeBoard } from "../src/Board.ts"
 import { isRefused } from "../src/Refused.ts"
 import type { RefusalTag } from "../src/Refused.ts"
@@ -72,6 +73,25 @@ const saved = (made: NewView, at: number, owner = ADA, shared = false) => ({
 })
 
 describe("saved views", () => {
+	it("applies each shared personal view to the person reading it", () => {
+		const made = board()
+		for (const [home, field] of [
+			["mine", "assignee"],
+			["mine:created", "createdBy"],
+			["mine:subscribed", "followedBy"],
+			["mine:activity", "touchedBy"],
+		] as const) {
+			made.views.save(view(home, { home }), person(ADA, 10))
+			made.views.share(home, true, person(ADA, 11))
+			const shared = made.views.of(BOB).find((v) => v.id === home)
+			assert.isDefined(shared)
+			assert.deepStrictEqual(viewFilter(shared, BOB, new Date()), {
+				priorities: ["urgent"],
+				[field]: BOB,
+			})
+		}
+	})
+
 	it("a person saves a view and reads it back as saved; sent again, nothing changes", () => {
 		const { views } = board()
 		views.save(view("v1"), person(ADA, 10))
