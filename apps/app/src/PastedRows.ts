@@ -32,6 +32,14 @@ export interface Unread {
 /** The fields a paste can fill: live ones. */
 const pastable = (fields: ReadonlyArray<TableField>) => fields.filter((field) => !field.retired)
 
+const blocked = (conflict: string): Pasted => ({
+	rows: [],
+	columns: [],
+	unknown: [],
+	unread: [],
+	conflict,
+})
+
 /** What a cell says as its field's kind takes it, or undefined when the kind can't read it. */
 const cellOf = (field: TableField, text: string, prefix: string): CellValue | undefined => {
 	const trimmed = text.trim()
@@ -76,10 +84,11 @@ export const pastedRows = (
 ): Pasted => {
 	const lines = readTsv(text).filter((cells) => cells.some((cell) => cell.trim() !== ""))
 	const live = pastable(fields)
-	const first = lines[0] ?? []
+	const first = (lines[0] ?? []).map((name) => name.trim())
 	const byName = new Map(live.map((field) => [field.name.trim().toLowerCase(), field]))
-	const named = first.map((name) => byName.get(name.trim().toLowerCase()))
+	const named = first.map((name) => byName.get(name.toLowerCase()))
 	const headed = named.some((field) => field !== undefined)
+	const headings = headed ? first : []
 	const columns: ReadonlyArray<TableField | undefined> = headed ? named : live
 	const seen = new Map<string, number>()
 	for (const [index, field] of named.entries()) {
@@ -88,39 +97,44 @@ export const pastedRows = (
 		}
 		const earlier = seen.get(field.id)
 		if (earlier !== undefined) {
-			return {
-				rows: [],
-				columns: [],
-				unknown: [],
-				unread: [],
-				conflict: `Columns ${earlier} and ${index + 1} both match ${field.name}. Keep just one column for this field.`,
-			}
+			return blocked(
+				`Columns ${earlier} and ${index + 1} both match ${field.name}. Keep just one column for this field.`,
+			)
 		}
 		seen.set(field.id, index + 1)
 	}
 	const body = headed ? lines.slice(1) : lines
 	const unread: Array<Unread> = []
-	const rows = body.map((line, row) =>
-		Object.fromEntries(
-			line.flatMap((text, at) => {
-				const field = columns[at]
-				if (field === undefined) {
-					return []
+	const rows: Array<Cells> = []
+	for (const [row, line] of body.entries()) {
+		const cells: Array<[string, CellValue]> = []
+		for (const [at, text] of line.entries()) {
+			const field = columns[at]
+			if (field === undefined) {
+				if (!headings[at] && text.trim() !== "") {
+					const fix = headed
+						? "Add the matching field name to the first line."
+						: "Move this value to an existing column or add a column to the table."
+					return blocked(`Row ${row + 1}, column ${at + 1} has no matching field. ${fix}`)
 				}
-				const cell = cellOf(field, text, prefix)
-				if (cell === undefined) {
-					unread.push({ row: row + 1, field: field.name, kind: field.kind })
-					return [[field.id, null]]
-				}
-				return [[field.id, cell]]
-			}),
-		),
-	)
+				continue
+			}
+			const cell = cellOf(field, text, prefix)
+			if (typeof cell === "number" && Math.abs(cell) > Number.MAX_SAFE_INTEGER) {
+				return blocked(
+					`${field.name} in row ${row + 1} is too large to store reliably as a number. Use a text column to keep every digit.`,
+				)
+			}
+			if (cell === undefined) {
+				unread.push({ row: row + 1, field: field.name, kind: field.kind })
+			}
+			cells.push([field.id, cell ?? null])
+		}
+		rows.push(Object.fromEntries(cells))
+	}
 	return {
 		columns: columns.filter((field): field is TableField => field !== undefined),
-		unknown: headed
-			? first.filter((_, at) => named[at] === undefined).map((name) => name.trim())
-			: [],
+		unknown: headings.filter((name, at) => name !== "" && named[at] === undefined),
 		rows,
 		unread,
 	}

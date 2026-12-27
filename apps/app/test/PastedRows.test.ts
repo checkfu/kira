@@ -51,6 +51,48 @@ describe("pasted rows", () => {
 		assert.include(pasted.conflict ?? "", "Columns 3 and 4 both match Size")
 	})
 
+	it("stops at the first value with no column, with or without headings", () => {
+		for (const headings of ["", "Name\tSize\n", "Name\tSize\t\n"]) {
+			const pasted = pastedRows(`${headings}Draw\t2\t\nShip\t4\tHigh`, FIELDS.slice(0, 2))
+			assert.deepStrictEqual(pasted.rows, [])
+			assert.include(pasted.conflict ?? "", "Row 2, column 3")
+		}
+	})
+
+	it("ignores empty extra cells while keeping later columns aligned", () => {
+		const pasted = pastedRows("Name\t\tSize\nDraw\t\t2\t\nShip\t \t4", FIELDS)
+		assert.deepStrictEqual(pasted.unknown, [])
+		assert.deepStrictEqual(pasted.rows, [
+			{ f_name: "Draw", f_size: 2 },
+			{ f_name: "Ship", f_size: 4 },
+		])
+	})
+
+	it("stops before large integers become indistinguishable in a number field", () => {
+		for (const value of [
+			"9007199254740992",
+			"9007199254740993",
+			"-9,007,199,254,740,993",
+			"1e16",
+		]) {
+			const pasted = pastedRows(`Size\tName\n1\tDraw\n${value}\tShip`, FIELDS)
+			assert.deepStrictEqual(pasted.rows, [])
+			assert.include(pasted.conflict ?? "", "Size in row 2")
+			assert.include(pasted.conflict ?? "", "text column")
+		}
+	})
+
+	it("keeps long identifiers as text and safe integers as numbers", () => {
+		const pasted = pastedRows(
+			"9007199254740992\t9007199254740991\n9007199254740993\t-9007199254740991",
+			FIELDS,
+		)
+		assert.deepStrictEqual(pasted.rows, [
+			{ f_name: "9007199254740992", f_size: Number.MAX_SAFE_INTEGER },
+			{ f_name: "9007199254740993", f_size: Number.MIN_SAFE_INTEGER },
+		])
+	})
+
 	it("follow a first line that names the fields, in any order, leaving out names it doesn't know", () => {
 		const pasted = pastedRows("size\tName\tColour\n1,200\tWrite\tred\n\n\tShip\tblue\n", FIELDS)
 		assert.deepStrictEqual(
