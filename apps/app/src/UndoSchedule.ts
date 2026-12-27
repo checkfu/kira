@@ -53,5 +53,5 @@ export const UndoSchedule = Html.component({
 							failedToast(`${kind}-restore:${id}`, `Couldn't restore the ${kind}`, reason),
 						),
 		}),
-	view: (h) => h.span.attrs({ hidden: true }),
+	view: (h) => h.span.attrs({ hidden: "" }),
 })
