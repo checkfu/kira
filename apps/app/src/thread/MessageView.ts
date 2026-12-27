@@ -96,13 +96,6 @@ const styles = stylex.create({
 	// a finger gets 44px around an issue's key (KeyLinks.ts), 11px of it under the last line: without
 	// this room the row of actions under the words took those taps
 	keyed: { paddingBlockEnd: { default: 0, "@media (pointer: coarse)": 11 } },
-	mention: {
-		paddingInline: 3,
-		borderRadius: 4,
-		color: color.accent,
-		backgroundColor: `color-mix(in srgb, ${color.accent} 12%, transparent)`,
-		fontWeight: 500,
-	},
 	actions: { display: "flex", gap: 4 },
 	/**
 	 * What its reader may do with a message: a row under it. `floating` lifts it, with a pointer that

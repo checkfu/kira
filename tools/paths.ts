@@ -238,11 +238,12 @@ const PATHS: ReadonlyArray<Path> = [
 		walk: async ({ page, open, checked }) => {
 			await open("/chat/look_channel", page.getByText("I'll take the first."))
 			await page.getByPlaceholder("Message the channel").click()
-			await page.keyboard.type("And I the second.")
+			await page.keyboard.type("And I the second. Thanks @bea@example.com")
 			await page.keyboard.press("Enter")
 			await seen(page.getByText("And I the second."))
 			await page.reload()
 			await seen(page.getByText("And I the second."))
+			await seen(page.locator('[title="bea@example.com"]').first())
 			await checked("channel")
 		},
 	},
