@@ -4,7 +4,8 @@ import { Command, Component, Head, Mount, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { CreateProject, failureText, CodeProjects } from "./Kira.ts"
 import { CheckRepo, RepoSeen } from "./RepoCheck.ts"
-import { AppRoute } from "../src/routes.ts"
+import { AppRoute, codeHref } from "./routes.ts"
+import { lookingOf, lookingSource, membersOnly } from "./Looking.ts"
 import { Page } from "./ui/uicontext/components/AppFrame.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
@@ -86,7 +87,7 @@ export const TakesCaret = Mount.make("NewCodeProject.TakesCaret", {}, (node: HTM
 
 export const NewCodeProject = Html.component({
 	name: "NewCodeProject",
-	reads: { locale: localeSource },
+	reads: { locale: localeSource, looking: lookingSource },
 	props: Schema.Struct({}),
 	model: Schema.Struct({
 		typed: Schema.String,
@@ -161,6 +162,9 @@ export const NewCodeProject = Html.component({
 	},
 	head: () => [Head.title("New project")],
 	view: (h, model) => {
+		if (lookingOf(h)) {
+			return membersOnly(h, "create a Code project", { href: codeHref(), label: "Back to Code" })
+		}
 		const address = model.typed.trim()
 		const repo = address === "" ? undefined : repoFrom(address)
 		const wrong = address !== "" && repo === undefined

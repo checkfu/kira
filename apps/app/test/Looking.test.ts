@@ -11,6 +11,7 @@ import { LookingLine, LookingProvider } from "../src/Looking.ts"
 import { WhiteboardSaver } from "../src/whiteboard/Saver.ts"
 import { WhiteboardPage } from "../src/whiteboard/WhiteboardPage.ts"
 import { Skills } from "../src/bots/Skills.ts"
+import { NewCodeProject } from "../src/NewCodeProject.ts"
 import { AutomationNewPage } from "../src/AutomationNewPage.ts"
 import { AutomationPage } from "../src/AutomationPage.ts"
 import { AutomationRunPage } from "../src/AutomationRunPage.ts"
@@ -138,6 +139,7 @@ const PAGES: Readonly<
 		reads: "On: this is the version that runs.",
 		offers: ["Restore as a new draft"],
 	},
+	codeNew: { reads: "project", offers: ["Create"] },
 	automationNew: { reads: "utomation", offers: ["Save draft"] },
 	builtInRules: { reads: "SLAs", offers: ["Add an SLA"] },
 	labels: { reads: "Bug", offers: ["Create", "Archive Bug"] },
@@ -163,6 +165,7 @@ const Which = Schema.Literals([
 	"automationRuns",
 	"automationRun",
 	"automationVersion",
+	"codeNew",
 	"automationNew",
 	"builtInRules",
 	"labels",
@@ -223,6 +226,8 @@ const Shown = Html.component({
 						key: "page",
 						props: { id: "a1", number: "1", other: null },
 					})
+				case "codeNew":
+					return NewCodeProject(h, { key: "page", props: {} })
 				case "automationNew":
 					return AutomationNewPage(h, { key: "page", props: {} })
 				case "builtInRules":
