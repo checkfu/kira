@@ -236,11 +236,19 @@ const columnOf = (view: LakeView, name: string, kinds?: ReadonlyArray<Kind>): st
 export const timesIn = (view: AskedView): ReadonlyArray<string> =>
 	columnsIn(view).flatMap(([column, kind]) => (kind === "time" || kind === "day" ? [column] : []))
 
+const isDayColumn = (view: LakeView, quoted: string | null): boolean =>
+	columnsIn(view).some(([column, kind]) => kind === "day" && `"${column}"` === quoted)
+
+const MOST_OFFSET = 14 * 60
+const minutesFromUtc = (offset: number) =>
+	Math.max(-MOST_OFFSET, Math.min(MOST_OFFSET, Math.trunc(offset)))
+
 /** Each filter as a condition on the view's checked columns, its values pushed to `binds`. */
 const whereOf = (
 	view: LakeView,
 	filters: ReadonlyArray<Filter>,
 	now: number,
+	offset: number,
 	binds: Array<Bind>,
 ): ReadonlyArray<string> => [
 	// a chat with a bot is kept beside the coding sessions, and is none
@@ -250,8 +258,15 @@ const whereOf = (
 			if (typeof filter.value !== "number") {
 				throw refusal("BadInput", "since takes a number of days.")
 			}
+			const column = columnOf(view, filter.column, ["time", "day"])
+			if (isDayColumn(view, column)) {
+				// Calendar dates are stored as UTC midnights. Only the reader's today needs the offset.
+				const today = Math.floor((now + minutesFromUtc(offset) * 60_000) / DAY) * DAY
+				binds.push(today - filter.value * DAY, today)
+				return `${column} > ? AND ${column} <= ?`
+			}
 			binds.push(now - filter.value * DAY)
-			return `${columnOf(view, filter.column, ["time", "day"])} >= ?`
+			return `${column} >= ?`
 		}
 		const column = columnOf(view, filter.column)
 		if (filter.op === "in") {
@@ -303,14 +318,10 @@ export interface Compiled {
  * whatever it is sent and checks it is a question first: a saved chart may be from an older build.
  */
 /** Days and weeks are the asker's own: their minutes from UTC, a whole number within a day. */
-const shiftOf = (offset: number): string =>
-	`'${Math.max(-MOST_OFFSET, Math.min(MOST_OFFSET, Math.trunc(offset)))} minutes'`
+const shiftOf = (offset: number): string => `'${minutesFromUtc(offset)} minutes'`
 /** The asker's day a time falls on, in SQL. */
 export const dayOf = (time: string, offset: number): string =>
 	`date(${time} / 1000, 'unixepoch', ${shiftOf(offset)})`
-
-/** The most minutes any place is from UTC. */
-const MOST_OFFSET = 14 * 60
 
 export const compile = (question: unknown, now: number, offset = 0): Compiled => {
 	if (!Schema.is(Question)(question)) {
@@ -327,7 +338,7 @@ export const compile = (question: unknown, now: number, offset = 0): Compiled =>
 		throw refusal("BadInput", GONE_VIEW_WORDS)
 	}
 	const binds: Array<Bind> = []
-	const where = whereOf(view, question.filters, now, binds)
+	const where = whereOf(view, question.filters, now, offset, binds)
 	const { measure } = question
 	const measured = "count" in measure ? null : "sum" in measure ? measure.sum : measure.avg
 	// a sum of dollars is kept to the millionth they are priced in
@@ -345,7 +356,7 @@ export const compile = (question: unknown, now: number, offset = 0): Compiled =>
 		question.bucket === undefined || whole
 			? null
 			: columnOf(view, question.when ?? timesIn(view)[0] ?? "", ["time", "day"])
-	const dated = columnsIn(view).some(([column, kind]) => `"${column}"` === time && kind === "day")
+	const dated = isDayColumn(view, time)
 	const moment = `${time} / 1000, 'unixepoch'${dated ? "" : `, ${shiftOf(offset)}`}`
 	const bucket =
 		time === null
@@ -412,7 +423,7 @@ export const compileIds = (
 	now: number,
 ): Compiled => {
 	const binds: Array<Bind> = []
-	const where = whereOf(view, filters, now, binds)
+	const where = whereOf(view, filters, now, 0, binds)
 	return {
 		query: `SELECT id, created_at FROM ${view} ${whereAll(where)}`,
 		binds,

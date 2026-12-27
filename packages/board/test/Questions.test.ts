@@ -213,6 +213,40 @@ describe("saved questions", () => {
 })
 
 describe("dashboards", () => {
+	it("counts the last seven due days through the reader's today, including at midnight", () => {
+		const made = board()
+		for (const due of [
+			20_260_107, 20_260_108, 20_260_109, 20_260_114, 20_260_115, 20_260_116, 20_260_117,
+		]) {
+			made.issues.file({ id: `i${due}`, title: "Task", due }, ada(5), `file-${due}`)
+		}
+		const recent = question({
+			filters: [{ column: "due", op: "since", value: 7 }],
+			bucket: "day",
+			when: "due",
+			order: "label",
+		})
+		const dash = made.dashboards.create(
+			{
+				id: "dash",
+				title: "Triage",
+				charts: [{ title: "Due in the last week", question: recent }],
+			},
+			ada(6),
+			"dashboard",
+		)
+		const labels = (at: number, offset: number) =>
+			made.dashboards.answered(dash, at, offset)[0]?.answers.map((row) => row.label)
+		const midnight = Date.UTC(2026, 0, 15)
+		assert.deepStrictEqual(labels(midnight, 0), ["2026-01-09", "2026-01-14", "2026-01-15"])
+		assert.deepStrictEqual(labels(midnight, -60), ["2026-01-08", "2026-01-09", "2026-01-14"])
+		assert.deepStrictEqual(labels(midnight + DAY - 1, 60), [
+			"2026-01-14",
+			"2026-01-15",
+			"2026-01-16",
+		])
+	})
+
 	it("are made and changed by people, each change a line of history, its charts answered", () => {
 		const made = board()
 		const ada = person(ADA, NOW)
