@@ -1,17 +1,20 @@
 import type { Definition, Trigger } from "@kira/board/Automations"
+import { person } from "@kira/board/Values"
 import { assert, describe, it } from "vitest"
 import type { FormEdit } from "../src/AutomationForm.ts"
 import { definitionOf, edited, formOf } from "../src/AutomationForm.ts"
 import type { QueueEdit } from "../src/AutomationQueueForm.ts"
-import { queueWords } from "../src/AutomationQueueForm.ts"
+import { queueWords, writeQueue } from "../src/AutomationQueueForm.ts"
+import { BEA, world } from "./world.ts"
 
 type Queue = Extract<Trigger, { readonly kind: "queue" }>
+const BOT = `agent_${"c".repeat(32)}`
 
 const of = (trigger: Trigger): Definition => ({
 	trigger,
 	start: "work",
 	steps: { work: { kind: "agent", prompt: "Work it.", next: null } },
-	bot: "bot_1",
+	bot: BOT,
 	budget: 100,
 })
 
@@ -46,6 +49,57 @@ const ALL: Queue = {
 }
 
 describe("a start from a queue", () => {
+	it.each(["due", "created_at"])(
+		"includes the chosen midnight for %s, even after reopening",
+		(column) => {
+			const start = Date.UTC(2026, 0, 15)
+			const filter = { column, op: "from" as const, value: "2026-01-15" }
+			const trigger = writeQueue({ view: "lake_issues", filters: [filter], on: ["issue"] })
+			if ("why" in trigger) {
+				return assert.fail(trigger.why)
+			}
+			const reopened = formed(trigger)
+			assert.deepStrictEqual(reopened.trigger.queue.filters, [filter])
+			const result = definitionOf(reopened)
+			if ("why" in result) {
+				return assert.fail(result.why)
+			}
+			const { board } = world()
+			const bea = (at: number) => person(BEA, at)
+			board.bots.connect(BOT, "Claude", bea(2))
+			board.automations.create({ id: "a1", title: "Triage" }, bea(3), "a1")
+			for (const [id, shift] of [
+				["before", -1],
+				["on", 0],
+				["after", 1],
+			] as const) {
+				board.issues.file({ id, title: id, due: 20_260_115 + shift }, bea(start + shift), id)
+			}
+			const saved = board.automations.saveDraft("a1", 0, result.definition, bea(start + 2), "d1")
+			board.automations.turnOn("a1", 1, saved.digest, {}, bea(start + 3), "start")
+			board.automations.tendQueues(start + 4)
+			assert.deepStrictEqual(
+				board.automations
+					.runs("a1")
+					.map((run) => run.triggerKey)
+					.sort(),
+				["queue:after", "queue:on"],
+			)
+		},
+	)
+
+	it("describes a saved strict comparison without making it inclusive", () => {
+		const trigger: Queue = {
+			...ALL,
+			filters: [{ column: "updated_at", op: "gt", value: Date.UTC(2026, 0, 15) }],
+		}
+		assert.strictEqual(
+			queueWords(trigger, NAMES),
+			"Each issue once, if its last change is after the start of 2026-01-15 (UTC)",
+		)
+		assert.deepStrictEqual(definitionOf(formed(trigger)), { definition: of(trigger) })
+	})
+
 	it("is built by a person: every issue that is unassigned and High priority", () => {
 		const built = [
 			{ _tag: "SetTrigger", field: "kind", value: "queue" } as const,

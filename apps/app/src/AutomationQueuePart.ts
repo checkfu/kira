@@ -159,6 +159,7 @@ const filterValue = <M>(
 				h.span.attrs(sx(styles.note)).children("days"),
 			]
 		case "before":
+		case "after":
 		case "from":
 			return DateField(h, {
 				key: label,
