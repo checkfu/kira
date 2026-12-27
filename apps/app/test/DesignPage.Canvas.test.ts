@@ -401,6 +401,21 @@ describe("a design file's page", () => {
 		assert.approximately(frameTop + pathTop, at(250, camera.y), 4)
 	})
 
+	it("keeps a top frame whose text cannot stand on the page, by key and menu", async () => {
+		const { board, layer } = seeded()
+		const before = read(board)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			const card = layerRow("Card")
+			yield* page.click(card)
+			yield* page.keydown(card, "G", { code: "KeyG", meta: true, shift: true })
+			assert.deepStrictEqual(read(board), before)
+			yield* page.expect(layerRow("Hello there")).toExist()
+			yield* page.fire(card, "contextmenu", { clientX: 40, clientY: 40, button: 2 })
+			yield* page.expect(item(/^Ungroup/u)).toHaveAttribute("aria-disabled", "true")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	// SEEN in a browser (KIR-1203): two rows picked in Layers, ⌘G made the frame and drew it picked,
 	// and ⌘⇧G then did nothing. The row the caret was on went with the redrawn list.
 	it("ungroups with ⌘⇧G straight after ⌘G pressed on the Layers rows", async () => {

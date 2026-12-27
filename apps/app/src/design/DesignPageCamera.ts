@@ -184,19 +184,22 @@ export const cameraUpdates = {
 			case "pushToComponent":
 				return pushedInstance()
 			case "ungroup": {
-				const changes =
-					selected === undefined
-						? []
-						: [
-								...ungrouped(layers, selected.id),
-								...keptPlaces(
-									selected,
-									arranged(layers, selected.page ?? undefined).inside(selected.id),
-									$.model.spots,
-									$.model.within?.frame === selected.id ? $.model.within.spots : [],
-								),
-							]
-				return changes.length === 0 ? $.model : edit(changes).evolve({ selected: null })
+				if (selected === undefined) {
+					return $.model
+				}
+				const changes = ungrouped(layers, selected.id)
+				if (changes.length === 0) {
+					return $.model
+				}
+				return edit([
+					...changes,
+					...keptPlaces(
+						selected,
+						arranged(layers, selected.page ?? undefined).inside(selected.id),
+						$.model.spots,
+						$.model.within?.frame === selected.id ? $.model.within.spots : [],
+					),
+				]).evolve({ selected: null })
 			}
 			// a layer's look, copied and put on the layers picked: its styles, not its words
 			case "copyStyles":

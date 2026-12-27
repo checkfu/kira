@@ -460,16 +460,22 @@ export const grouped = (
 	}
 }
 
-/**
- * A frame taken apart: what it held goes where it stood, in its order, and the frame goes. A
- * locked frame, or one holding nothing, stays.
- */
+/** Only frames can stand on a page. Ungroup has to move every child before the frame can go. */
+export const canUngroup = (layer: Layer, layers: ReadonlyArray<Layer>): boolean => {
+	if (layer.kind !== "frame" || layer.locked || layer.master !== null) {
+		return false
+	}
+	const held = layers.filter((each) => each.parent === layer.id && !each.deleted)
+	return held.length > 0 && (layer.parent !== null || held.every((each) => each.kind === "frame"))
+}
+
+/** What the frame held goes where it stood, in its order, and the frame goes. */
 export const ungrouped = (
 	layers: ReadonlyArray<Layer>,
 	frame: string,
 ): ReadonlyArray<typeof CanvasChange.Type> => {
 	const layer = layers.find((each) => each.id === frame)
-	if (layer === undefined || layer.kind !== "frame" || layer.locked) {
+	if (layer === undefined || !canUngroup(layer, layers)) {
 		return []
 	}
 	const { tops, inside } = arranged(
@@ -477,9 +483,6 @@ export const ungrouped = (
 		layer.page ?? undefined,
 	)
 	const held = inside(layer.id)
-	if (held.length === 0) {
-		return []
-	}
 	const beside = layer.parent === null ? tops : inside(layer.parent)
 	const next = beside[beside.findIndex((each) => each.id === layer.id) + 1]
 	const home: Home = layer.parent === null ? { page: layer.page ?? "" } : { parent: layer.parent }
