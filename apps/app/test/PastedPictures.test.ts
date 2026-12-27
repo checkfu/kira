@@ -1,6 +1,7 @@
 import { assert, describe, it } from "vitest"
 import { pictureMarkdown } from "../src/DescriptionBlocks.ts"
 import {
+	notSent,
 	stillUploading,
 	uploaded,
 	uploadingLine,
@@ -12,6 +13,17 @@ import {
 const FILE = { id: `file_${"a".repeat(32)}`, name: "shot.png" }
 
 describe("a picture pasted into a description", () => {
+	it("uses dollar signs in a file name literally on success and failure", () => {
+		const name = "Budget $& $$ $' $`.png"
+		const text = `Before\n\n${uploadingLine("r", 0, name)}\n\nAfter`
+		const sent = uploaded(text, "r", 0, { ...FILE, name })
+		assert.isFalse(stillUploading(sent))
+		assert.strictEqual(sent, `Before\n\n![${name}](/api/files/${FILE.id})\n\nAfter`)
+		const failed = notSent(text, "r", 0, name)
+		assert.isFalse(stillUploading(failed))
+		assert.strictEqual(failed, `Before\n\nCouldn't send ${name}.\n\nAfter`)
+	})
+
 	it("is named at the caret at once as a line that says it is uploading", () => {
 		const text = "Before\n\nAfter"
 		const caret = "Before".length

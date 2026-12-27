@@ -47,7 +47,7 @@ export const uploaded = (
 ): string => {
 	const line = lineOf(request, index)
 	if (file !== null) {
-		return text.replace(line, pictureMarkdown(file))
+		return text.replace(line, () => pictureMarkdown(file))
 	}
 	// its blank lines go with it, leaving one between what was either side
 	return text.replace(
@@ -59,7 +59,7 @@ export const uploaded = (
 
 /** The text with a picture's line said as unsent: a plain line to read, or to delete. */
 export const notSent = (text: string, request: string, index: number, name: string): string =>
-	text.replace(lineOf(request, index), `Couldn't send ${said(name)}.`)
+	text.replace(lineOf(request, index), () => `Couldn't send ${said(name)}.`)
 
 /** The text with every line of a paste's pictures gone: none of them went up. */
 export const withoutUploading = (text: string, request: string): string =>
