@@ -25,7 +25,7 @@ export const forFile = ({ text, ends }: FieldText): string =>
 	ends === "\n" ? text : text.replaceAll("\n", ends)
 
 /** What a text is indented with: a tab, or as many spaces as its least indented line has. */
-const indentOf = (text: string): string => {
+export const indentOf = (text: string): string => {
 	const spaces = [...text.matchAll(/^( {2,8}|\t)\S/gmu)].map(([, lead = ""]) => lead)
 	return spaces.length === 0 || spaces.includes("\t")
 		? "\t"
@@ -40,13 +40,18 @@ interface Indented {
 }
 
 /** The text with the selected lines moved in, or out; with nothing selected, moved in at the caret. */
-export const indented = (text: string, start: number, end: number, out: boolean): Indented => {
-	const unit = indentOf(text)
+export const indented = (
+	text: string,
+	start: number,
+	end: number,
+	out: boolean,
+	unit = indentOf(text),
+): Indented => {
 	if (!out && start === end) {
 		const at = start + unit.length
 		return { text: `${text.slice(0, start)}${unit}${text.slice(end)}`, start: at, end: at }
 	}
-	const top = text.lastIndexOf("\n", start - 1) + 1
+	const top = start === 0 ? 0 : text.lastIndexOf("\n", start - 1) + 1
 	// a selection that ends at the start of a line has none of that line
 	const last = end > start && text[end - 1] === "\n" ? end - 1 : end
 	const next = text.indexOf("\n", last)
