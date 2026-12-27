@@ -213,6 +213,12 @@ export const makeDoor = (board: Board, hosted = false) => {
 		input: unknown,
 	): { readonly id: string; readonly where?: WhereItIs | null } | undefined => {
 		switch (command) {
+			case "DesignDone":
+			case "DesignNameVersion":
+			case "DesignUnshare": {
+				const given = decode(Acts[command].input, input)
+				return { id: digestOf(JSON.stringify(given)), where: { doc: given.design } }
+			}
 			case "Remember":
 			case "Forget":
 				// A note's path is private too. Its history never enters the workspace's changes.
