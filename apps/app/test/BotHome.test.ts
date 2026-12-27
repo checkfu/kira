@@ -38,6 +38,7 @@ const OTHER = `chat_${"2".repeat(32)}`
 
 const TheBot = Html.component({
 	name: "TheBot",
+	props: Schema.Struct({ write: Schema.optional(Schema.Boolean) }),
 	model: Schema.Struct({}),
 	message: StageMessage,
 }).make({
@@ -55,7 +56,7 @@ const TheBot = Html.component({
 							view: () =>
 								LookingProvider(h, {
 									key: "looking",
-									view: () => BotHome(h, { key: "page", props: { id: MAX } }),
+									view: () => BotHome(h, { key: "page", props: { id: MAX, write: h.props.write } }),
 								}),
 						}),
 				}),
@@ -1493,6 +1494,17 @@ describe("words written while a chat starts", () => {
 
 describe("arriving on a bot's page", () => {
 	// SEEN: the sidebar's "+" opened the page with focus left on the "+": a key typed went nowhere
+	it("focuses even on touch when the person explicitly asks to write", async () => {
+		const { layer } = told()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheBot, { write: true })
+			yield* page.expectMount(
+				HtmlLocator.role("textbox", { name: "Message Max" }),
+				FocusDraft({ focus: true }),
+			)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("puts the caret in the ask box", async () => {
 		const { layer } = told()
 		await Effect.gen(function* () {

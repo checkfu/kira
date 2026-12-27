@@ -31,11 +31,12 @@ const FocusComposer = AppCommand.make("FocusBotComposer", { args: {} }, () =>
 )
 
 /** Where a bot opens: the person's conversation with it, or its page until there is one. */
-const botRoute = ({ bot, sessions }: Pick<BotListed, "bot" | "sessions">) => {
+const botRoute = ({ bot, sessions }: Pick<BotListed, "bot" | "sessions">, write = false) => {
+	const search = write ? { write: "1" as const } : {}
 	const conversation = sessions.find((chat) => chat.main === true)
 	return conversation === undefined
-		? AppRoute.HostedBot({ params: { id: bot.id } })
-		: AppRoute.BotChat({ params: { id: conversation.id } })
+		? AppRoute.HostedBot({ params: { id: bot.id }, search })
+		: AppRoute.BotChat({ params: { id: conversation.id }, search })
 }
 
 const BotKeysMessage = UiSchema.TaggedEnum({
@@ -122,7 +123,7 @@ export const BotKeys = Html.component({
 						if (bot === undefined) {
 							return $.model
 						}
-						const to = botRoute(bot)
+						const to = botRoute(bot, true)
 						if (!$.props.home || to._tag === "BotChat") {
 							return $.run(Router.push(AppRoute, to).pipe(Command.asNoop))
 						}

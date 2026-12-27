@@ -345,7 +345,7 @@ const InstructionsField = Html.ref("BotHome.instructions", "textarea")
 
 const BotHomeShown = Html.component({
 	name: "HostedBot",
-	props: Schema.Struct({ id: Schema.String }),
+	props: Schema.Struct({ id: Schema.String, write: Schema.optional(Schema.Boolean) }),
 	model: Schema.Struct({
 		mode: Mode,
 		instructions: Save.SaveField,
@@ -925,7 +925,8 @@ const BotHomeShown = Html.component({
 													: "This bot is paused."
 												: null),
 									// arriving (the sidebar's "+" too), the caret is in the box: what is typed is asked
-									autoFocus: bot.state === "failed" || bot.paused ? false : "fine",
+									autoFocus:
+										bot.state === "failed" || bot.paused ? false : h.props.write === true || "fine",
 									// it has no skills there to be asked for
 									commands: onComputer ? [] : skillCommands(h.queries.skills, bot.skills),
 									hints: false,

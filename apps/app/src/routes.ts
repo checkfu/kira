@@ -237,7 +237,10 @@ export const AppRoute = Route.union(
 		BotsLibrary: Route.make("/bots/library"),
 		// the bots that live in kira: a person's own, one of them, and a chat with one
 		BotsYours: Route.make("/bots/yours"),
-		HostedBot: Route.make("/bots/yours/:id", { params: { id: Schema.String } }),
+		HostedBot: Route.make("/bots/yours/:id", {
+			params: { id: Schema.String },
+			search: { write: Schema.optional(Schema.Literal("1")) },
+		}),
 		/** Everything one of them did, newest first. */
 		HostedBotActivity: Route.make("/bots/yours/:id/activity", { params: { id: Schema.String } }),
 		/** How one is set up: who can chat with it, what it may do and use, what it costs. */
@@ -245,7 +248,11 @@ export const AppRoute = Route.union(
 		// an address no chat could have matches nothing, and reads as a page not found
 		BotChat: Route.make("/bots/chats/:id", {
 			params: { id: ChatId },
-			search: { reply: Schema.optional(Schema.String), turn: Schema.optional(Schema.String) },
+			search: {
+				reply: Schema.optional(Schema.String),
+				turn: Schema.optional(Schema.String),
+				write: Schema.optional(Schema.Literal("1")),
+			},
 		}),
 		BotGroup: Route.make("/bots/groups/:id", { params: { id: Schema.String } }),
 		// Settings is a dialog over the home list; these give it an address to link to and reload

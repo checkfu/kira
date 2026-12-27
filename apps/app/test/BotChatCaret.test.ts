@@ -30,6 +30,7 @@ const CHAT = `chat_${"1".repeat(32)}`
 
 const ThePage = Html.component({
 	name: "ThePage",
+	props: Schema.Struct({ write: Schema.optional(Schema.Boolean) }),
 	model: Schema.Struct({}),
 	message: StageMessage,
 }).make({
@@ -44,7 +45,8 @@ const ThePage = Html.component({
 					view: () =>
 						ToastProvider(h, {
 							props: {},
-							view: () => BotChatPage(h, { key: "page", props: { id: CHAT } }),
+							view: () =>
+								BotChatPage(h, { key: "page", props: { id: CHAT, write: h.props.write } }),
 						}),
 				}),
 		}),
@@ -113,6 +115,17 @@ describe("a bot's chat page, as it opens", () => {
 				Effect.runPromise,
 			)
 		}
+	})
+
+	it("focuses even on touch when the person explicitly asks to write", async () => {
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(ThePage, { write: true })
+			yield* page.expectMount(box, FocusDraft({ focus: true }))
+		}).pipe(
+			Effect.scoped,
+			Effect.provide([layerOf("stands"), door, FetchHttpClient.layer]),
+			Effect.runPromise,
+		)
 	})
 
 	it("has the caret in its box once the box takes words, and not while the bot starts", async () => {
