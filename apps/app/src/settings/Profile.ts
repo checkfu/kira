@@ -14,18 +14,15 @@ import { stillOpen } from "../StillOpen.ts"
 
 const { t: say } = wordsOf(profileLabels)
 
-/**
- * Where the name field stands.
- *
- * `AsSaved`: it shows the name the board holds. `Typing`: it shows what is being typed, not yet
- * sent. `Sending`: those words are on their way, and the field keeps them until the board has
- * answered and the name is read again; Enter then leaving sends them once. `Refused`: the board
- * said no; the words stay in the field and the reason under it.
- */
+// Sending keeps the current draft separate from the name awaiting confirmation.
 const Naming = Schema.Union([
 	Schema.TaggedStruct("AsSaved", {}),
 	Schema.TaggedStruct("Typing", { words: Schema.String }),
-	Schema.TaggedStruct("Sending", { words: Schema.String }),
+	Schema.TaggedStruct("Sending", {
+		sent: Schema.String,
+		words: Schema.String,
+		submitted: Schema.Boolean,
+	}),
 	Schema.TaggedStruct("Refused", { words: Schema.String, reason: Schema.String }),
 ])
 type Naming = typeof Naming.Type
@@ -38,7 +35,7 @@ const shownOf = (naming: Naming, saved: string) =>
 const ProfileMessage = UiSchema.TaggedEnum({
 	TypedName: { words: Schema.String },
 	/** Enter, or leaving the field: `saved` is the name the page shows as the board's. */
-	DoneTyping: { saved: Schema.String },
+	DoneTyping: { saved: Schema.String, enter: Schema.Boolean },
 	Renamed: { reason: Schema.NullOr(Schema.String) },
 })
 
@@ -59,42 +56,50 @@ export const Profile = Html.component({
 	restore: () => ({ naming: AS_SAVED }),
 }).make({
 	init: () => ({ naming: AS_SAVED }),
-	update: ($, message) =>
-		ProfileMessage.match(message, {
+	update: ($, message) => {
+		const naming = $.model.naming
+		const send = (name: string) =>
+			$.evolve({ naming: { _tag: "Sending", sent: name, words: name, submitted: false } }).run(
+				RenameMe.make({ name }).pipe(
+					Command.match({
+						onSuccess: () => ProfileMessage.Renamed({ reason: null }),
+						onFailure: (failure) => ProfileMessage.Renamed({ reason: failureText(failure) }),
+					}),
+					Command.afterRefetch(READ_BACK),
+				),
+			)
+		return ProfileMessage.match(message, {
 			TypedName: ({ words }) =>
-				$.model.naming._tag === "Sending"
-					? $.model
-					: $.evolve({ naming: { _tag: "Typing", words } }),
-			DoneTyping: ({ saved }) => {
-				const naming = $.model.naming
-				if (naming._tag !== "Typing") {
+				$.evolve({
+					naming:
+						naming._tag === "Sending"
+							? { ...naming, words, submitted: false }
+							: { _tag: "Typing", words },
+				}),
+			DoneTyping: ({ saved, enter }) => {
+				if (naming._tag === "AsSaved" || (naming._tag === "Refused" && !enter)) {
 					return $.model
 				}
 				const name = naming.words.trim()
-				// nothing to send: an empty field or the same name shows the name as saved again
-				if (name === "" || name === saved) {
-					return $.evolve({ naming: AS_SAVED })
+				if (naming._tag === "Sending") {
+					return $.evolve({ naming: { ...naming, words: name || naming.sent, submitted: true } })
 				}
-				return $.evolve({ naming: { _tag: "Sending", words: name } }).run(
-					RenameMe.make({ name }).pipe(
-						Command.match({
-							onSuccess: () => ProfileMessage.Renamed({ reason: null }),
-							onFailure: (failure) => ProfileMessage.Renamed({ reason: failureText(failure) }),
-						}),
-						Command.afterRefetch(READ_BACK),
-					),
-				)
+				return name === "" || name === saved ? $.evolve({ naming: AS_SAVED }) : send(name)
 			},
 			Renamed: ({ reason }) => {
-				const naming = $.model.naming
 				if (naming._tag !== "Sending") {
 					return $.model
 				}
+				const { words, sent, submitted } = naming
+				if (words !== sent) {
+					return submitted ? send(words) : $.evolve({ naming: { _tag: "Typing", words } })
+				}
 				return $.evolve({
-					naming: reason === null ? AS_SAVED : { _tag: "Refused", words: naming.words, reason },
+					naming: reason === null ? AS_SAVED : { _tag: "Refused", words, reason },
 				})
 			},
-		}),
+		})
+	},
 	view: (h, model) => {
 		const me = Option.getOrUndefined(stillOpen(h.queries.me))
 		const name =
@@ -117,7 +122,7 @@ export const Profile = Html.component({
 						? null
 						: h.form
 								.attrs(sx(part.named))
-								.on("submit", ProfileMessage.DoneTyping({ saved: name }), {
+								.on("submit", ProfileMessage.DoneTyping({ saved: name, enter: true }), {
 									preventDefault: true,
 								})
 								.children(
@@ -130,7 +135,7 @@ export const Profile = Html.component({
 										})
 										.value(shownOf(naming, name))
 										.on("input", ({ value }) => ProfileMessage.TypedName({ words: value }))
-										.on("blur", ProfileMessage.DoneTyping({ saved: name })),
+										.on("blur", ProfileMessage.DoneTyping({ saved: name, enter: false })),
 								),
 				),
 				row(
