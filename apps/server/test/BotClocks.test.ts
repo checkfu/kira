@@ -10,7 +10,7 @@ import { TestClock } from "effect/testing"
 import { memory } from "../../../packages/board/test/sqlite.ts"
 import { toldTo } from "../../../packages/board/test/Told.ts"
 import { makeScheduler } from "../src/Scheduler.ts"
-import type { Alarm } from "../src/Scheduler.ts"
+import type { Alarm, Clock } from "../src/Scheduler.ts"
 import {
 	ASK_EVERY,
 	CODE_EVERY,
@@ -260,6 +260,28 @@ const started = (
 /** A turn the service ended at its cap: it is carried on, unless it is to be stopped. */
 const CAPPED: Turn = { turn: "ready", said: null, stopped: "retries_exhausted", endedAt: 7 }
 
+/** Ring the workspace's one alarm each time it comes due, with no pages open. */
+const onAlarm = (clocks: ReadonlyArray<Clock>) => {
+	let at: number | null = null
+	const alarm: Alarm = {
+		get: Effect.sync(() => at),
+		set: (to) =>
+			to <= 0
+				? Effect.die(new Error("setAlarm() cannot be called with an alarm time <= 0"))
+				: Effect.sync(() => void (at = to)),
+		clear: Effect.sync(() => void (at = null)),
+	}
+	const scheduler = makeScheduler(alarm, clocks)
+	const until = (end: number) =>
+		Effect.gen(function* () {
+			while (at !== null && at <= end) {
+				yield* TestClock.setTime(at)
+				yield* scheduler.ring
+			}
+		})
+	return { wake: scheduler.wake, next: () => at, until }
+}
+
 describe("the clocks of bots that live in kira", () => {
 	// SEEN 2026-12-19 (KIR-1301): with no agent service, a server added by address read "Checking" for
 	// good: nothing checks it, and the clock that ends a long check ran only with a host
@@ -298,28 +320,10 @@ describe("the clocks of bots that live in kira", () => {
 		() =>
 			Effect.gen(function* () {
 				const { board, tasks, heard, code } = setUp()
-				let at: number | null = null
-				const alarm: Alarm = {
-					get: Effect.sync(() => at),
-					// the platform refuses a time of 0 or less
-					set: (to) =>
-						to <= 0
-							? Effect.die(new Error("setAlarm() cannot be called with an alarm time <= 0"))
-							: Effect.sync(() => void (at = to)),
-					clear: Effect.sync(() => void (at = null)),
-				}
-				const scheduler = makeScheduler(alarm, [tasks, heard, code])
-				/** Lets the alarm ring each time it comes due, up to a moment. */
-				const until = (end: number) =>
-					Effect.gen(function* () {
-						while (at !== null && at <= end) {
-							yield* TestClock.setTime(at)
-							yield* scheduler.ring
-						}
-					})
+				const { wake, next, until } = onAlarm([tasks, heard, code])
 				yield* TestClock.setTime(MONDAY_8)
-				yield* scheduler.wake
-				assert.strictEqual(at, NINE)
+				yield* wake
+				assert.strictEqual(next(), NINE)
 				// the task's chat starts at nine; the server attaches its run a moment later
 				yield* until(NINE)
 				const [chat] = board.tasks.of(MAX, ADA).map((task) => task.lastChat)
@@ -328,7 +332,7 @@ describe("the clocks of bots that live in kira", () => {
 				yield* until(NINE + 2 * ASK_EVERY)
 				assert.deepStrictEqual(toldOf(board), ["Nothing is due today."])
 				// nothing left to ask after: the alarm waits for tomorrow's nine
-				assert.strictEqual(at, NINE + 24 * 3_600_000)
+				assert.strictEqual(next(), NINE + 24 * 3_600_000)
 			}),
 	)
 
@@ -1583,6 +1587,122 @@ describe("a task or a watch that runs in its person's conversation", () => {
 		return made
 	}
 
+	const SECOND = `task_${"2".repeat(32)}`
+	const AWAY = new CheckfuError({ status: 502, message: "away", unanswered: true })
+	const another = (
+		board: ReturnType<typeof makeBoard>,
+		id = SECOND,
+		bot = MAX,
+		cron = "0 9 * * 1-5",
+	) =>
+		board.tasks.add(
+			{ id, bot, prompt: "Review the plan", cron, timezone: "UTC" },
+			person(ADA, MONDAY_8),
+		)
+
+	it.effect("waits for each answer before sending another run in the same conversation", () =>
+		Effect.gen(function* () {
+			let turn: Turn = { turn: "working", said: null }
+			const { board, tasks, heard, delivering, told } = conversation(() => Effect.succeed(turn))
+			another(board)
+			const run = (task: string) => board.conversationRuns.of("task", task, 1)[0]
+			const { wake, next, until } = onAlarm([tasks, heard, delivering])
+			yield* TestClock.setTime(MONDAY_8)
+			yield* wake
+			yield* until(NINE)
+			assert.deepStrictEqual(
+				told.map((each) => each.once),
+				[run(TASK)?.id],
+			)
+			assert.strictEqual(run(SECOND)?.state, "due")
+			turn = { turn: "ready", said: "First answer", at: NINE + 1000 }
+			yield* until(NINE + ASK_EVERY)
+			assert.strictEqual(run(TASK)?.answer, "First answer")
+			assert.deepStrictEqual(toldOf(board), ["First answer"])
+			assert.deepStrictEqual(
+				told.map((each) => each.once),
+				[run(TASK)?.id, run(SECOND)?.id],
+			)
+			turn = { turn: "ready", said: "Second answer", at: NINE + ASK_EVERY + 1000 }
+			yield* until(NINE + 2 * ASK_EVERY)
+			assert.strictEqual(run(SECOND)?.answer, "Second answer")
+			assert.deepStrictEqual(toldOf(board), ["Second answer"])
+			assert.strictEqual(next(), NINE + 24 * 3_600_000)
+		}),
+	)
+
+	it.effect("keeps a full batch waiting in one chat from blocking another chat", () =>
+		Effect.gen(function* () {
+			const { board, tasks, told } = conversation()
+			for (let i = 1; i < 20; i += 1) {
+				another(board, `task_${String(i).padStart(32, "0")}`)
+			}
+			const bot = `agent_${"b".repeat(32)}`
+			const chat = "chat_000000c2"
+			board.hosted.make(
+				{ id: bot, name: "Bea", emoji: "🐻", instructions: "" },
+				person(ADA, 2),
+				"https://door",
+			)
+			board.hosted.made(bot, { agent: "agent_host_2", vault: "vlt_2", keyDigest: "other" }, 3)
+			board.hosted.startChat({ id: chat, bot, text: "Hello", main: true }, person(ADA, 4))
+			board.hosted.attach(chat, "sesn_other", 5)
+			board.hosted.stood(chat, "idle", 6)
+			another(board, SECOND, bot, "1 9 * * 1-5")
+			board.hosted.stood(MAIN, "working", NINE - 1)
+			yield* tasks.tend(NINE)
+			yield* tasks.tend(NINE + 60_000)
+			assert.deepStrictEqual(
+				told.map((each) => each.run),
+				["sesn_other"],
+			)
+		}),
+	)
+
+	it.effect("retries an uncertain send before another task in the same chat", () =>
+		Effect.gen(function* () {
+			let away = true
+			const { board, tasks, delivering, told } = conversation(undefined, () =>
+				away ? Effect.fail(AWAY) : Effect.void,
+			)
+			yield* tasks.tend(NINE)
+			const first = board.conversationRuns.of("task", TASK, 1)[0]
+			assert.strictEqual(first?.sentAt, NINE)
+			const earlier = `task_${"0".repeat(32)}`
+			another(board, earlier)
+			away = false
+			yield* tasks.tend(NINE + ASK_EVERY)
+			yield* delivering.tend(NINE + 2 * ASK_EVERY)
+			assert.deepStrictEqual(
+				told.map((each) => each.once),
+				[first?.id],
+			)
+			assert.strictEqual(board.conversationRuns.of("task", earlier, 1)[0]?.state, "due")
+		}),
+	)
+
+	it.effect("expires a watch that waited behind a task with a longer deadline", () =>
+		Effect.gen(function* () {
+			const { board, tasks, said, delivering, told } = conversation()
+			board.hosted.stood(MAIN, "working", NINE - 1)
+			yield* tasks.tend(NINE)
+			const watch = `watch_${"3".repeat(12)}`
+			board.watches.add(
+				{ id: watch, bot: MAX, prompt: "Review it", kind: "hook" },
+				person(ADA, NINE),
+			)
+			board.watches.makeAddress(watch, "a".repeat(64), person(ADA, NINE + 1))
+			board.watches.delivered(watch, "named:1", "An event", NINE + 1000)
+			yield* said.tend(NINE + 60_000)
+			const state = () => board.conversationRuns.of("watch", watch, 1)[0]?.state
+			assert.strictEqual(state(), "due")
+			yield* delivering.tend(NINE + 3_600_000)
+			assert.strictEqual(state(), "skipped")
+			assert.strictEqual(board.conversationRuns.of("task", TASK, 1)[0]?.state, "due")
+			assert.isEmpty(told)
+		}),
+	)
+
 	for (const current of [null, "Fresh answer"]) {
 		it.effect(`records only the completed turn in a task result: ${current ?? "silent"}`, () =>
 			Effect.gen(function* () {
@@ -1729,8 +1849,6 @@ describe("a task or a watch that runs in its person's conversation", () => {
 				)
 			}),
 	)
-
-	const AWAY = new CheckfuError({ status: 502, message: "away", unanswered: true })
 
 	it.effect("waits out an hour without the agent service, goes once, and is no failure", () =>
 		Effect.gen(function* () {

@@ -265,15 +265,10 @@ const botClocksOf = (
 	 * removed after thirty days.
 	 */
 	const deliver = (now: number) => {
-		const due = board.conversationRuns.due()
 		return Effect.forEach(
-			due,
+			board.conversationRuns.due(),
 			({ run, where }) => {
-				const { sentAt } = run
-				// of a task's times that waited together only the last goes
-				const passed =
-					run.source === "task" &&
-					due.some((other) => other.run.sourceId === run.sourceId && other.run.slot > run.slot)
+				const { sentAt, passed } = run
 				const notKnown =
 					run.chat !== null && board.hosted.onMachine(run.chat) ? MACHINE_NOT_KNOWN : SEND_NOT_KNOWN
 				if (where._tag !== "Rests" || (sentAt !== null && run.chat !== where.chat)) {
@@ -299,10 +294,10 @@ const botClocksOf = (
 						? Effect.void
 						: Effect.sync(() => board.conversationRuns.ended(run.id, "failed", notKnown, now))
 				}
-				if (passed && sentAt === null) {
+				if (passed === 1 && sentAt === null) {
 					return Effect.sync(() => board.conversationRuns.ended(run.id, "skipped", STILL_BUSY, now))
 				}
-				if (passed || (sentAt !== null && now - sentAt >= NAME_KNOWN)) {
+				if (passed === 1 || (sentAt !== null && now - sentAt >= NAME_KNOWN)) {
 					return Effect.sync(() => board.conversationRuns.ended(run.id, "failed", notKnown, now))
 				}
 				board.conversationRuns.going(run.id, where.chat, now)
