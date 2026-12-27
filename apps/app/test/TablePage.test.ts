@@ -795,6 +795,37 @@ describe("a table's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it.each([false, true])(
+		"keeps a newer column name and the local draft (reopened: %s)",
+		async (reopen) => {
+			const { board, layer } = launch()
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(ToastedTable, {})
+				yield* page.expect(Locator.text("Write the post")).toExist()
+				const form = HtmlLocator.role("dialog", { name: "Rename column" })
+				yield* page.click(HtmlLocator.role("button", { name: /Size.*menu|menu.*Size/u }))
+				yield* page.click(HtmlLocator.role("button", { name: "Rename column" }))
+				const field = HtmlLocator.label("Column name")
+				yield* page.type(field, "Points")
+				if (reopen) {
+					yield* page.click(Locator.inside(form, HtmlLocator.role("button", { name: "Cancel" })))
+				}
+				board.tables.editField("t1", "f_size", { name: "Hours" }, person(BEA, 10), "other-device")
+				if (reopen) {
+					yield* page.click(HtmlLocator.role("button", { name: "Undo" }))
+				}
+				yield* page.click(Locator.inside(form, HtmlLocator.role("button", { name: "Rename" })))
+				yield* TestHost.settle
+				assert.strictEqual(
+					board.tables.get("t1")?.fields.find((column) => column.id === "f_size")?.name,
+					"Hours",
+				)
+				yield* page.expect(field).toHaveValue("Points")
+				yield* page.expect(Locator.inside(form, HtmlLocator.role("alert"))).toExist()
+			}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		},
+	)
+
 	it("renames a field in a form with a name and nothing else, and shuts it on Cancel", async () => {
 		const { board, layer } = launch()
 		await Effect.gen(function* () {
