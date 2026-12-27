@@ -70,6 +70,33 @@ const opened = Effect.gen(function* () {
 const newLabelRow = Locator.text("New label")
 
 describe("an issue's labels on its page", () => {
+	it("distinguishes a reused archived name and removes only the old label", async () => {
+		const { layer, board } = world((board) => {
+			board.labels.create({ id: "old", name: "Bug", color: "red" }, person(BEA, 1), "l1")
+			board.issues.file(
+				{ id: "issue_a", title: "Login breaks", labels: ["old"] },
+				person(BEA, 2),
+				"k1",
+			)
+			board.labels.edit("old", "archived", false, true, person(BEA, 3), "l2")
+			board.labels.create({ id: "live", name: "Bug", color: "red" }, person(BEA, 4), "l3")
+		})
+		await Effect.gen(function* () {
+			const router = yield* Router.Router
+			yield* router.push(AppRoute.Issue({ params: { key: "KIR-1", slug: "login-breaks" } }))
+			const page = yield* HtmlPlay.make(TheIssue, {})
+			yield* page.click(HtmlLocator.role("button", { name: /^Labels: Bug/u }))
+			yield* page.expect(HtmlLocator.role("menuitemcheckbox", { name: "Bug" })).toExist()
+			yield* page.click(HtmlLocator.role("menuitemcheckbox", { name: "Bug (archived)" }))
+			yield* page.expect(HtmlLocator.role("button", { name: "Add label" })).toExist()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(Layer.merge(layer, sampleFilePicker())),
+			Effect.runPromise,
+		)
+		assert.deepStrictEqual(board.issues.get("issue_a")?.labels, [])
+	})
+
 	it("are put on and taken off from the Labels row, which stays open for the next", async () => {
 		const { layer, board } = seeded()
 		await Effect.gen(function* () {
