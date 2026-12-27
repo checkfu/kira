@@ -90,7 +90,7 @@ const InboxNoticesMessage = UiSchema.TaggedEnum({
 	/** e, or Done, on a row that only its answer takes away: the list says so, in a toast */
 	Explain: { item: Schema.String },
 	/** the bar's Undo (or Z), for the notice the bar names */
-	Undone: { item: Schema.String },
+	Undone: { offer: DoneNotice },
 	UndoFailed: { last: DoneNotice, confirmed: Schema.Int, reason: Schema.String },
 	/** conversations of bots that wait on their person, each as it stood when it was last read */
 	Asking: { chats: Schema.Array(Schema.String) },
@@ -121,13 +121,56 @@ const DONE_TOAST_TIME = 6000
 const EXPLAIN_TOAST = "inbox:explain"
 
 /** What a notice marked done says, with Undo: the list never holds space for it. */
-const doneToast = (item: string, title: string) =>
+const doneToast = ({ item, title, was }: typeof DoneNotice.Type) =>
 	({
 		id: DONE_TOAST,
 		title: `Done: ${title}`,
 		timeout: DONE_TOAST_TIME,
-		action: { label: "Undo", event: UNDO_DONE, detail: [item] },
+		action: { label: "Undo", event: UNDO_DONE, detail: [item, was, title] },
 	}) as const
+
+// The toast outlives the list. Only the list that dismissed the notice may reopen its page.
+const onUndo = <M>(pressed: (last: typeof DoneNotice.Type) => M) =>
+	onToastAction(UNDO_DONE, ([item, was, title]) =>
+		item !== undefined && (was === "read" || was === "unread") && title !== undefined
+			? pressed({ _tag: "Done", item, was, title, href: null })
+			: undefined,
+	)
+
+const restore = <M>(last: typeof DoneNotice.Type, failed: (reason: string) => M) =>
+	MarkNotice.make({ id: Number(last.item), state: last.was }).pipe(
+		settledAs((reason) => (reason === null ? Component.noop : failed(reason))),
+	)
+
+const retryUndo = (last: typeof DoneNotice.Type, reason: string) =>
+	showToast({
+		...doneToast(last),
+		title: `Couldn't restore ${last.title}`,
+		description: reason,
+		variant: "danger",
+	})
+
+const UndoInboxDoneMessage = UiSchema.TaggedEnum({
+	Pressed: { last: DoneNotice },
+	Failed: { last: DoneNotice, reason: Schema.String },
+})
+
+/** Hears the toast only while the Inbox is away. */
+export const UndoInboxDone = Html.component({
+	name: "UndoInboxDone",
+	model: Schema.Struct({}),
+	message: UndoInboxDoneMessage,
+}).make({
+	init: () => ({}),
+	subscriptions: () => [onUndo((last) => UndoInboxDoneMessage.Pressed({ last }))],
+	update: ($, message) =>
+		UndoInboxDoneMessage.match(message, {
+			Pressed: ({ last }) =>
+				$.run(restore(last, (reason) => UndoInboxDoneMessage.Failed({ last, reason }))),
+			Failed: ({ last, reason }) => $.send(ToastProvider, retryUndo(last, reason)),
+		}),
+	view: (h) => h.span.attrs({ hidden: "" }),
+})
 
 /** What pressing Done on a question says: it is answered where it is asked. */
 const explainToast = () =>
@@ -213,9 +256,7 @@ export const InboxNotices = Html.component({
 		)
 		return [
 			// Undo on the notice of a Done does what z does: take back the last one
-			onToastAction(UNDO_DONE, ([item]) =>
-				item === undefined ? undefined : InboxNoticesMessage.Undone({ item }),
-			),
+			onUndo((offer) => InboxNoticesMessage.Undone({ offer })),
 			// each conversation that waits is asked what it waits on, once as it comes to wait and again
 			// whenever it is moved on (a call answered, another held)
 			chats !== undefined &&
@@ -257,7 +298,7 @@ export const InboxNotices = Html.component({
 				}
 				const done = $.evolve({ last, confirmed: request }).send(
 					ToastProvider,
-					showToast(doneToast(last.item, last.title)),
+					showToast(doneToast(last)),
 				)
 				if (last.href === null || $.props.open !== last.item || request !== $.model.requested) {
 					return done
@@ -266,39 +307,28 @@ export const InboxNotices = Html.component({
 				return next?._tag === "Notice" ? opened.run(read(next.item)) : opened
 			},
 			// only the notice the bar names; asked for another (a bar that has since changed), nothing
-			Undone: ({ item }) => {
-				const { last, confirmed } = $.model
-				if (last._tag !== "Done" || last.item !== item) {
+			Undone: ({ offer }) => {
+				const { confirmed } = $.model
+				const last = confirmed === 0 ? offer : $.model.last
+				if (last._tag !== "Done" || last.item !== offer.item) {
 					return $.model
 				}
 				// taken back by the notice's Undo or by z: the notice that offered it goes
 				const back = $.evolve({ last: { _tag: "None" } })
 					.send(ToastProvider, closeToast(DONE_TOAST))
 					.run(
-						MarkNotice.make({ id: Number(item), state: last.was }).pipe(
-							settledAs((reason) =>
-								reason === null
-									? Component.noop
-									: InboxNoticesMessage.UndoFailed({ last, confirmed, reason }),
-							),
-						),
+						restore(last, (reason) => InboxNoticesMessage.UndoFailed({ last, confirmed, reason })),
 					)
 				return last.href === null ? back : back.run(follow(last.href))
 			},
 			UndoFailed: ({ last, confirmed, reason }) => {
-				const title = `Couldn't restore ${last.title}`
 				if (confirmed !== $.model.confirmed) {
-					return $.send(ToastProvider, failedToast("inbox", title, reason))
+					return $.send(
+						ToastProvider,
+						failedToast("inbox", `Couldn't restore ${last.title}`, reason),
+					)
 				}
-				return $.evolve({ last }).send(
-					ToastProvider,
-					showToast({
-						...doneToast(last.item, last.title),
-						title,
-						description: reason,
-						variant: "danger",
-					}),
-				)
+				return $.evolve({ last }).send(ToastProvider, retryUndo(last, reason))
 			},
 			Explain: () => $.send(ToastProvider, showToast(explainToast())),
 			Asking: ({ chats }) => {
@@ -444,7 +474,10 @@ export const InboxNotices = Html.component({
 					})
 				},
 				RequestedExplain: ({ item }) => InboxNoticesMessage.Explain({ item }),
-				RequestedUndo: ({ id }) => InboxNoticesMessage.Undone({ item: id }),
+				RequestedUndo: ({ id }) =>
+					model.last._tag === "Done" && model.last.item === id
+						? InboxNoticesMessage.Undone({ offer: model.last })
+						: undefined,
 			}),
 			// the same empty state the page shows: what isn't here, what will be
 			...(silent ? {} : { slots: { empty: emptyState(h) } }),

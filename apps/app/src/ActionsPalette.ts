@@ -16,9 +16,7 @@ import type { BotChoice, CycleListed, Label } from "./Kira.ts"
 import { CopyText } from "./Clipboard.ts"
 import { copying, ISSUE_COPIES } from "./IssueCopyKeys.ts"
 import type { IssueCopy } from "./IssueCopyKeys.ts"
-import { editIssues, fieldOf, setIssueLabels } from "./kira/Edits.ts"
-import type { ManyEdit } from "./kira/Edits.ts"
-import { EDITS_AT_ONCE } from "@kira/board/Api"
+import { fieldOf, setIssueLabels, together } from "./kira/Edits.ts"
 import { isMember } from "./Members.ts"
 import type { Issue, IssueChange, Person } from "./Issue.ts"
 import { PRIORITIES, priorityLabel, STATUSES, statusLabel } from "./Issue.ts"
@@ -385,13 +383,6 @@ export const paletteRuns = (
 	}
 	return [{ requests: [], run: CopyText.make(copying(does.copy, prefix, first.shown)) }]
 }
-
-/** A change to many issues, as few asks as the board takes them in. */
-export const together = (edits: ReadonlyArray<ManyEdit>, archived: boolean) =>
-	Array.from({ length: Math.ceil(edits.length / EDITS_AT_ONCE) }, (_, at) => {
-		const some = edits.slice(at * EDITS_AT_ONCE, (at + 1) * EDITS_AT_ONCE)
-		return { requests: some.map(({ request }) => request), run: editIssues(some, archived) }
-	})
 
 export const shownEntries = (entries: ReadonlyArray<PaletteEntry>, query: string) => {
 	const q = query.trim().toLowerCase()

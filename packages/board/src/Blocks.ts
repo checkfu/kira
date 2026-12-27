@@ -1,6 +1,6 @@
 import { Schema } from "effect"
 import { codeRuns } from "./CodeRuns.ts"
-import { ADDRESS, bareAddress } from "./LinkAddress.ts"
+import { ADDRESS, bareAddress, CAPTION } from "./LinkAddress.ts"
 
 // The blocks a doc's markdown says, and the one reader of it (`fromMarkdown`): the editor reads a doc
 // with it, and so does the page a guest is given (DocGuest.ts). It never fails, and passes no markup
@@ -617,7 +617,7 @@ const paired = (parts: ReadonlyArray<Reading>): ReadonlyArray<ReadonlyArray<Mark
 }
 
 /** A line that is a picture alone: `![words](address)`. */
-const PICTURE = new RegExp(String.raw`^!\[([^\]]*)\]\((${ADDRESS})\)$`, "u")
+const PICTURE = new RegExp(String.raw`^!\[(${CAPTION})\]\((${ADDRESS})\)$`, "u")
 
 /** A web address on its own in markdown, `<…>` around it or not: the start of what is left to read. */
 const AUTOLINK = /^<(https?:\/\/[^\s<>]+)>/iu

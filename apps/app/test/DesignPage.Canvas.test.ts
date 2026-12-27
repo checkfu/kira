@@ -63,14 +63,14 @@ const BELL = { name: "bell", words: [], shapes: '<path d="M0 0h9"/>' }
 
 describe("a design file's page", () => {
 	// SEEN (KIR-1405): two nameless frames side by side were both "Frame" in Layers and over the canvas
-	it("numbers nameless frames in Layers and over the canvas alike: Frame, Frame 2", async () => {
+	it.each(["page", "card"])("numbers unnamed %s frames as in Layers", async (home) => {
 		const { board, layer } = seeded()
 		const nameless = (id: string, layerId: string, place: string) => ({
 			id,
 			_tag: "AddLayer" as const,
 			layer: layerId,
 			kind: "frame",
-			home: { page: FIRST_PAGE },
+			home: home === "page" ? { page: FIRST_PAGE } : { parent: "card" },
 			place,
 			name: "",
 			styles: { width: "100px", height: "100px" },
@@ -85,8 +85,18 @@ describe("a design file's page", () => {
 			const page = yield* HtmlPlay.make(File, {})
 			yield* page.expect(HtmlLocator.role("button", { name: "Frame" })).toExist()
 			yield* page.expect(HtmlLocator.role("button", { name: "Frame 2" })).toExist()
-			// the label over the frame on the canvas says the same
-			yield* page.expect(Locator.text("Frame 2")).toHaveCount(2)
+			if (home === "page") {
+				yield* page.expect(Locator.text("Frame 2")).toHaveCount(2)
+			}
+			const canvas = HtmlLocator.role("application", { name: "Canvas" })
+			const under = home === "page" ? ["two", "one"] : ["two", "card"]
+			yield* page.mounted(Track, { _tag: "Listed", layers: under })
+			yield* page.fire(canvas, "contextmenu", { clientX: 40, clientY: 40, button: 2 })
+			yield* page
+				.expect(HtmlLocator.role("menuitem", { name: home === "page" ? "Frame" : "Card" }))
+				.toHaveCount(1)
+			yield* page.click(HtmlLocator.role("menuitem", { name: "Frame 2" }))
+			yield* page.expect(canvas).toHaveAttribute("data-selected", "two")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
@@ -1638,6 +1648,63 @@ describe("a design file's page", () => {
 				HtmlLocator.role("menuitemcheckbox", { name: "Click picks the deepest layer" }),
 			)
 			yield* page.expect(canvas).toHaveAttribute("data-deep", "")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it.each(["menu", "shortcut"])("fits every selected layer from the %s", async (how) => {
+		const { board, layer } = seeded()
+		board.designs.edit(
+			"f",
+			0,
+			[
+				{
+					id: "second",
+					_tag: "AddLayer",
+					layer: "far",
+					kind: "frame",
+					home: { page: FIRST_PAGE },
+					place: "z",
+					name: "Far",
+					styles: {},
+				},
+			],
+			person(BEA, 12),
+		)
+		const canvas = HtmlLocator.role("application", { name: "Canvas" })
+		const box = { x: 50, y: 100, width: 100, height: 100 }
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.expect(Locator.text("Hello there")).toExist()
+			yield* page.mounted(Track, {
+				_tag: "Viewed",
+				width: 1096,
+				height: 896,
+				all: { ...box, width: 980 },
+			})
+			yield* page.mounted(Track, { _tag: "Marqueed", layers: ["card", "far"], adds: false })
+			yield* page.mounted(Track, { _tag: "Measured", box, lie: null })
+			yield* page.mounted(Track, {
+				_tag: "MeasuredAlso",
+				boxes: [
+					{ layer: "far", box: { ...box, x: 750 } },
+					{ layer: "title", box: { ...box, x: 3000 } },
+				],
+			})
+			if (how === "menu") {
+				yield* page.click(zoomLevel("100%"))
+				yield* page.click(HtmlLocator.role("menuitem", { name: "Zoom to selection" }))
+			} else {
+				yield* page.mounted(Track, {
+					_tag: "PressedStageKey",
+					key: "@",
+					code: "Digit2",
+					shift: true,
+					mod: false,
+					alt: false,
+				})
+			}
+			// The selection spans 800px and 1000px fit between the margins.
+			yield* page.expect(canvas).toHaveAttribute("data-zoom", "1.25")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 

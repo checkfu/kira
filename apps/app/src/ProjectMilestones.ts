@@ -18,7 +18,8 @@ import { Grip } from "./ui/uicontext/components/Grip.ts"
 import { sx, visuallyHidden } from "./ui/uicontext/components/Sx.ts"
 import { color, corner, font, stroke } from "./ui/uicontext/components/tokens.stylex.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
-import { onToastAction, showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
+import { deletedScheduleToast } from "./UndoSchedule.ts"
+import { ToastProvider } from "./ui/uicontext/components/Toast.ts"
 import { stillOpen } from "./StillOpen.ts"
 
 // A project's milestones, a short list on its page: each with how far along it is (its issues
@@ -38,22 +39,10 @@ const MilestonesMessage = UiSchema.TaggedEnum({
 	Moved: { id: Schema.String, before: Schema.NullOr(Schema.String) },
 	ClickedDelete: { id: Schema.String },
 	Deleted: { id: Schema.String, name: Schema.String, reason: Schema.NullOr(Schema.String) },
-	UndoneDelete: { id: Schema.String },
 	Saved: { reason: Schema.NullOr(Schema.String) },
 })
 
 const isName = Schema.is(MilestoneName)
-
-const UNDO_DELETE = "milestone:undo-delete"
-
-/** The notice of a milestone just deleted, with Undo to bring it back with its issues. */
-const deletedToast = (id: string, name: string) =>
-	showToast({
-		id: `milestone-deleted:${id}`,
-		title: `Deleted the milestone ${name}`,
-		variant: "success",
-		action: { label: "Undo", event: UNDO_DELETE, detail: [id] },
-	})
 
 /** Each milestone's handle, by its id: a move puts the focus back on it. */
 const Handle = Html.ref("ProjectMilestones.handle", "button")
@@ -193,11 +182,6 @@ export const ProjectMilestones = Html.component({
 	},
 }).make({
 	init: () => ({ draft: "", sending: null, names: {}, error: null, said: "" }),
-	subscriptions: () => [
-		onToastAction(UNDO_DELETE, ([id]) =>
-			id === undefined || id === "" ? undefined : MilestonesMessage.UndoneDelete({ id }),
-		),
-	],
 	update: ($, message) => {
 		const milestones = Option.getOrElse(
 			stillOpen($.queries.milestones),
@@ -299,12 +283,11 @@ export const ProjectMilestones = Html.component({
 			},
 			Deleted: ({ id, name, reason }) =>
 				reason === null
-					? $.evolve({ error: null }).send(ToastProvider, deletedToast(id, name))
+					? $.evolve({ error: null }).send(
+							ToastProvider,
+							deletedScheduleToast("milestone", id, name),
+						)
 					: $.evolve({ error: reason, said: "" }),
-			UndoneDelete: ({ id }) =>
-				$.evolve({ error: null }).run(
-					EditMilestone.make({ id, field: "archived", was: true, to: false }).pipe(saved),
-				),
 			// one that could not be kept is back where it was: nothing to say of its place
 			Saved: ({ reason }) =>
 				reason === null ? $.evolve({ error: null }) : $.evolve({ error: reason, said: "" }),

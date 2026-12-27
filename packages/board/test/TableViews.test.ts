@@ -226,6 +226,23 @@ describe("how a table is shown", () => {
 		assert.isTrue(filters()?.some((filter) => filter.field === "due"))
 	})
 
+	it("renames across a change of sort and undoes only the name even after a retry", () => {
+		const made = tasks()
+		const { tables } = made
+		const view = FIRST_VIEW.id
+		const sort = [{ field: "size", direction: "desc" }] as const
+		tables.changeView("t1", { _tag: "Sorted", view, sort }, person(BOB, 20), "sort")
+		const rename = { _tag: "Rename", view, was: "", name: "Planning" } as const
+		tables.changeView("t1", rename, person(ADA, 21), "rename")
+		const history = () => made.history("table", "t1")
+		const seq = Math.max(...history().map((line) => line.seq))
+		tables.changeView("t1", rename, person(ADA, 22), "retry")
+		assert.strictEqual(Math.max(...history().map((line) => line.seq)), seq)
+		assert.deepStrictEqual(tables.get("t1")?.views[0], { ...FIRST_VIEW, sort, name: "Planning" })
+		made.undo(seq, person(ADA, 23), "undo")
+		assert.deepStrictEqual(tables.get("t1")?.views[0], { ...FIRST_VIEW, sort })
+	})
+
 	it("views are added, named, sorted, grouped and removed, each undone alone; the last one stays", () => {
 		const made = tasks()
 		const { tables } = made

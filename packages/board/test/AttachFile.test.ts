@@ -30,12 +30,8 @@ const setUp = (options: { readonly trusted?: boolean } = {}) => {
 	}
 	const door = makeDoor(board, false)
 	/** What the server does first: the bytes kept as the agent's upload. */
-	const upload = (id = FILE, kind = "image/png") =>
-		board.files.begin(
-			{ id, name: "shot.png", kind, size: 1000, digest: DIGEST },
-			`blob-${id}`,
-			call.actor,
-		)
+	const upload = (id = FILE, kind = "image/png", name = "shot.png") =>
+		board.files.begin({ id, name, kind, size: 1000, digest: DIGEST }, `blob-${id}`, call.actor)
 	const attach = (input: Readonly<Record<string, string>>, from: DoorCall = call, key = "a1") =>
 		answering(() => door.act({ command: "AttachFile", input, key }, from))
 	const tag = (result: ReturnType<typeof attach>) =>
@@ -126,6 +122,20 @@ describe("AttachFile", () => {
 			{ name: "shot.png", kind: "image/png", size: 1000 },
 			{ name: "shot.png", kind: "text/plain", size: 1000 },
 		])
+	})
+
+	it("keeps Markdown signs literal in a picture name in both the doc and its blocks", () => {
+		const { board, call, door, upload, attach, tag } = setUp()
+		board.docs.create({ id: "d", title: "Plan" }, person(ADA, 3), "kd")
+		const name = "[Draft] _before_.png"
+		upload(FILE, "image/png", name)
+		assert.strictEqual(tag(attach({ doc: "d", file: FILE })), "answered")
+		const read = door.get({ doc: "d" }, call).doc
+		const line = String.raw`![\[Draft\] \_before\_.png](https://app.example/api/files/${FILE})`
+		assert.strictEqual(read?.markdown, `${line}\n`)
+		assert.strictEqual(read?.blocks?.[0]?.markdown, line)
+		assert.strictEqual(read?.files?.[0]?.name, name)
+		assert.strictEqual(board.docs.blocks("d")[0]?.kind, "image")
 	})
 
 	it("is refused with a reason when no file was brought in, naming why", () => {

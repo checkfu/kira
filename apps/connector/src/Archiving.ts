@@ -582,14 +582,17 @@ export const bringBack = (
 		if ((current !== contents && current !== staged) || (yield* onDisk(contents)) !== contents) {
 			return stays("changed")
 		}
-		if (current !== staged) {
-			if ((yield* check)?.index !== contents) {
+		if (contents !== staged) {
+			if ((yield* check)?.index !== current) {
 				return stays("changed")
 			}
-			if (!(yield* stage(run, path, staged))) {
+			if (!(yield* stage(run, path, { contents, staged, current }))) {
 				return stays("not_all_back")
 			}
 			yield* run(path, ["update-index", "-q", "--refresh"])
+			if (folders && (yield* onDisk(staged)) !== contents) {
+				return stays("changed")
+			}
 		}
 		if ((yield* check)?.index !== staged) {
 			return stays("changed")

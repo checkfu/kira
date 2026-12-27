@@ -1,4 +1,5 @@
 import { assert, describe, it } from "vitest"
+import { markdownDoc } from "../src/DocImport.ts"
 import { fileSrc, withLinks, withoutLinks, withoutUploads } from "../src/doc/Pictures.ts"
 import { fromMarkdown, storedImage, toMarkdown } from "../src/ui/uicontext/components/Blocks.ts"
 import type { Block } from "../src/ui/uicontext/components/Blocks.ts"
@@ -21,6 +22,17 @@ describe("pictures in a doc", () => {
 		assert.strictEqual(drawn[0]?.image?.src, fileSrc(mine))
 		assert.strictEqual(drawn[1]?.type, "paragraph")
 		assert.deepStrictEqual(drawn[1]?.content, [{ text: "other", href: fileSrc(other) }])
+	})
+
+	it("reopens an imported picture with brackets in its caption", () => {
+		const markdown = String.raw`![\[Draft\] \_before\_.png](${fileSrc(MINE)})`
+		const doc = markdownDoc("notes.md", `# Plan\n\n${markdown}\n`)
+		const pictures = withLinks(fromMarkdown(doc.text), new Set([MINE]))
+		const [picture] = pictures
+		assert.strictEqual(picture?.type, "image")
+		assert.strictEqual(picture?.image?.src, fileSrc(MINE))
+		assert.deepStrictEqual(picture?.content, [{ text: "[Draft] _before_.png" }])
+		assert.strictEqual(toMarkdown(pictures).trim(), markdown)
 	})
 
 	it("draws its own stored picture and a web one, and a link for another record's", () => {

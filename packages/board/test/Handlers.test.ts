@@ -609,6 +609,53 @@ describe("the server's answers", () => {
 			}),
 	)
 
+	it.effect("a project date can take the other along only as the caller saw it", () =>
+		Effect.gen(function* () {
+			const board = joined()
+			const api = yield* clientOf(board)
+			const start = 20_270_305
+			const target = 20_270_312
+			const later = 20_270_315
+			const earlier = 20_270_301
+			yield* api.ProjectCreate(
+				{ project: { id: "p", title: "Plan", start, target }, key: "p" },
+				ADA,
+			)
+			const move = { id: "p", field: "start", to: later } as const
+			for (const [key, was] of [
+				["old page", start],
+				["missing", { start, target: null }],
+				["different", { start, target: 20_270_311 }],
+			] as const) {
+				assert.strictEqual(
+					yield* refusedTag(api.ProjectEdit({ ...move, was, key }, ADA)),
+					"Changed",
+				)
+			}
+			const up = { ...move, was: { start, target }, key: "up" }
+			const moved = yield* api.ProjectEdit(up, ADA)
+			assert.deepStrictEqual([moved.start, moved.target], [later, later])
+			const back = yield* api.ProjectEdit(
+				{
+					id: "p",
+					field: "target",
+					was: { start: later, target: later },
+					to: earlier,
+					key: "back",
+				},
+				ADA,
+			)
+			assert.deepStrictEqual([back.start, back.target], [earlier, earlier])
+			const replay = yield* api.ProjectEdit(up, ADA)
+			assert.deepStrictEqual([replay.start, replay.target], [earlier, earlier])
+			const cleared = yield* api.ProjectEdit(
+				{ id: "p", field: "start", was: earlier, to: null, key: "clear" },
+				ADA,
+			)
+			assert.deepStrictEqual([cleared.start, cleared.target], [null, earlier])
+		}),
+	)
+
 	it.effect("refusals reach the caller with their tag", () =>
 		Effect.gen(function* () {
 			const board = makeBoard(memory())

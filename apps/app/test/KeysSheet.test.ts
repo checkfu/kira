@@ -94,7 +94,7 @@ const does = (sought: string, page = "design") =>
 describe("a shortcut looked for", () => {
 	it("is found by what it does, by its key's name, or by both", () => {
 		assert.sameMembers(does("fit selected"), [
-			"Fit the selected layer",
+			"Fit the selected layers",
 			"Size the selected layers to fit what is in them",
 		])
 		assert.isTrue(does("option").every((each) => each !== "Show these keys"))
@@ -235,7 +235,7 @@ describe("?, on an open design", () => {
 				["Layers", "Duplicate the selected layer"],
 				["Layers", "Select every layer beside the selected one, or every frame"],
 				["Layers", "On a layer's row in Layers: rename it"],
-				["The canvas", "Fit the selected layer"],
+				["The canvas", "Fit the selected layers"],
 				["Anywhere", "Search, and go to what you find"],
 			] as const) {
 				yield* page.expect(Locator.inside(part(name), Locator.text(words))).toExist()

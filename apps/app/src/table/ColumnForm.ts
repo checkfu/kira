@@ -61,6 +61,7 @@ export const AddingField = Schema.TaggedStruct("Adding", {
 /** Renaming one: a name and nothing else to choose. */
 export const RenamingField = Schema.TaggedStruct("Renaming", {
 	field: Schema.String,
+	was: Schema.String,
 	name: Schema.String,
 })
 /** An open field form, as a dropped one's Undo carries it back: one string in the toast's detail. */
@@ -73,11 +74,16 @@ export const readForm = Schema.decodeUnknownOption(Schema.fromJsonString(OpenFor
 type ShownForm = OpenForm | { readonly _tag: "Shut" }
 
 /** Whether letting the form go would lose something: a name, a kind or choices, or a new name. */
-export const formChanged = (form: ShownForm, fields: ReadonlyArray<{ id: string; name: string }>) =>
+export const formChanged = (form: ShownForm) =>
 	form._tag === "Adding"
 		? form.name.trim() !== "" || form.kind !== "text" || form.choices.trim() !== ""
-		: form._tag === "Renaming" &&
-			form.name !== (fields.find((each) => each.id === form.field)?.name ?? form.name)
+		: form._tag === "Renaming" && form.name !== form.was
+
+export const renameField = (table: string, form: typeof RenamingField.Type) => ({
+	table,
+	field: form.field,
+	change: { rename: form.name.trim(), was: form.was },
+})
 
 /** What a press of Undo on the toast of a dropped field form sends, by table. */
 export const formUndoEvent = (table: string) => `table-field-form-dropped:${table}`

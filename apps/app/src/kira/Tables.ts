@@ -10,7 +10,7 @@ import {
 	coloredField,
 } from "@kira/board/DataTables"
 import { Refused } from "@kira/board/Refused"
-import { changedViews, NewView, TableView, ViewChange } from "@kira/board/TableViews"
+import { changedViews, NewView, TableView, ViewEdit, viewChangeOf } from "@kira/board/TableViews"
 import { Id, Title } from "@kira/board/Values"
 import { Effect, Layer, Option, RcMap, Schema, Semaphore } from "effect"
 import { Query, UiRpc } from "effect/ui"
@@ -282,13 +282,13 @@ export class EditField extends AppCommand.Service<EditField>()("kira/EditField",
 
 /** Changes one part of how a table is shown, for everyone: shown here at once. */
 export class ChangeTableView extends AppCommand.Service<ChangeTableView>()("kira/ChangeTableView", {
-	args: { table: Id, change: ViewChange },
+	args: { table: Id, change: ViewEdit },
 	success: Schema.Void,
 	error: Failure,
 	optimistic: ({ table, change }) => [
 		TableOf.patch({ id: table }, (held) => ({
 			...held,
-			views: changedViews(held.views, change),
+			views: changedViews(held.views, viewChangeOf(change)),
 		})),
 	],
 	invalidates: ({ table }) => [TableOf.entry({ id: table })],

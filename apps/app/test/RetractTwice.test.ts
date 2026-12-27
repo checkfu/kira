@@ -6,6 +6,7 @@ import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { NowProvider } from "../src/Now.ts"
+import { UndoMessageDelete } from "../src/thread/DeletedToast.ts"
 import { ThreadPanel } from "../src/ThreadPanel.ts"
 import { Toaster } from "../src/ui/uicontext/components/Toast.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
@@ -33,6 +34,7 @@ const General = Html.component({
 					view: () =>
 						Toaster(h, {
 							children: [
+								UndoMessageDelete(h, { key: "undo-message-delete" }),
 								ThreadPanel(h, {
 									key: "thread",
 									props: { homeType: "channel", home: "c1", archived: false },

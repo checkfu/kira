@@ -37,7 +37,7 @@ import {
 	sideToggle,
 } from "./RecordPage.ts"
 import type { Side } from "./RecordPage.ts"
-import { archivedToast, onUndoArchive } from "./ArchivedToast.ts"
+import { archivedToast } from "./ArchivedToast.ts"
 import { onRelationAsked } from "./RelationAsked.ts"
 import { copying, ISSUE_COPIES } from "./IssueCopyKeys.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
@@ -197,8 +197,6 @@ const IssuePageMessage = UiSchema.TaggedEnum({
 		id: Schema.String,
 		number: Schema.Int,
 	},
-	/** Undo, on the notice of this issue just archived */
-	UndoneArchive: { issues: Schema.Array(Schema.Struct({ id: Schema.String, number: Schema.Int })) },
 	/** Make a copy: asked, made (its number and title), or refused */
 	ClickedMakeCopy: {},
 	CopiedIssue: { id: Schema.String, number: Schema.Int, title: Schema.String },
@@ -568,7 +566,6 @@ export const IssuePage = Html.component({
 				Subscription.make("issue-title-leave", "", () => leavePrompt),
 			// Open on the notice of a copy made from this page
 			onOpenFiled((key) => IssuePageMessage.OpenedFiled({ key })),
-			onUndoArchive((issues) => IssuePageMessage.UndoneArchive({ issues })),
 			// Search's Add relation…, as the ⋯ menu's
 			onRelationAsked(IssuePageMessage.OpenedPicker({ key: "link" })),
 		],
@@ -830,8 +827,6 @@ export const IssuePage = Html.component({
 								archivedToast([{ id, number }], issueKey(pagePrefix($.queries), { number })),
 							)
 						: $.evolve({ error: reason }),
-				UndoneArchive: ({ issues }) =>
-					$.evolve({ error: null }).run(...issues.map((issue) => restoreIssue(ON_ITS_PAGE, issue))),
 				EditSettled: ({ request, reason }) => {
 					// a new label answered: the board's label takes its place, or its name goes back in the
 					// labels menu's search to send again

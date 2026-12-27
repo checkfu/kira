@@ -503,6 +503,7 @@ const timeOf = (at: string | undefined): number | null => {
 const BotChatShown = Html.component({
 	name: "BotChat",
 	props: Schema.Struct({
+		write: Schema.optional(Schema.Boolean),
 		turn: Schema.optional(Schema.String),
 		reply: Schema.optional(Schema.String),
 		id: Schema.String,
@@ -1662,7 +1663,7 @@ const BotChatShown = Html.component({
 							autoFocus:
 								life._tag === "Starting" || life._tag === "NotStarted" || bot?.paused === true
 									? false
-									: "fine",
+									: h.props.write === true || "fine",
 							// pictures picked, pasted or dropped anywhere on the page go with the next message; a
 							// machine is not sent them
 							attachments: !chat.place && !looking,

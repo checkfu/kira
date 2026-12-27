@@ -2,6 +2,9 @@
 export const escapeMarkdown = (text: string) =>
 	text.replaceAll(/([\\`*_[\]~<>#|])/gu, String.raw`\$1`)
 
+/** A picture caption ends at the first unescaped closing bracket. */
+export const CAPTION = String.raw`(?:[^\]\\\r\n]|\\.)*`
+
 // An address in markdown keeps a ")" that closes a "(" inside it ("…/Venus_(planet)"), as markdown
 // reads it: the first ")" with none open ends it. One reading for docs, descriptions and messages.
 

@@ -5,7 +5,7 @@ import { TestClock } from "effect/testing"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
-import { assert, describe, it } from "vitest"
+import { assert, describe, it, vi } from "vitest"
 import { CyclePage } from "../src/CyclePage.ts"
 import { CyclesLink } from "../src/CyclesLink.ts"
 import { CyclesPage } from "../src/CyclesPage.ts"
@@ -18,6 +18,7 @@ import { chosenOf } from "../src/ListAddress.ts"
 import { LiveIssues } from "../src/LiveIssues.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
+import { UndoSchedule } from "../src/UndoSchedule.ts"
 import { Toaster } from "../src/ui/uicontext/components/Toast.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import { withOutside } from "./outside.ts"
@@ -51,6 +52,7 @@ const TheCycles = Html.component({
 					view: () =>
 						Toaster(h, {
 							children: [
+								UndoSchedule(h, { key: "undo-schedule" }),
 								h.props.live && LiveIssues(h, { key: "live" }),
 								h.props.shows === "list"
 									? CyclesPage(h, { key: "cycles" })
@@ -174,6 +176,35 @@ describe("a cycle's page", () => {
 		}).pipe(Effect.scoped, Effect.provide([withOutside(layer), delayed]), Effect.runPromise)
 	})
 
+	it.each([
+		{ start: 20_260_308, month: 2, day: 8, viewed: new Date(2026, 11, 18, 12) },
+		{ start: 20_261_101, month: 10, day: 1, viewed: new Date(2027, 6, 1, 12) },
+	])(
+		"counts changes from midnight after $start even when viewed in another season",
+		async ({ start, month, day, viewed }) => {
+			vi.useFakeTimers({ toFake: ["Date"], now: viewed })
+			try {
+				const { layer } = world((board) => {
+					board.cycles.create({ id: "c1", name: "Launch", start, end: start + 7 }, bea(1), "cycle")
+					for (const [estimate, when] of [
+						[2, new Date(2026, month, day, 23, 30)],
+						[5, new Date(2026, month, day + 1, 0, 30)],
+					] as const) {
+						const id = `i${estimate}`
+						board.issues.file({ id, title: id, estimate, status: "todo" }, bea(2), `create-${id}`)
+						board.issues.edit(id, "cycle", null, "c1", bea(when.getTime()), `add-${id}`)
+					}
+				})
+				await Effect.gen(function* () {
+					const page = yield* HtmlPlay.make(TheCycles, { shows: "one" })
+					yield* page.expect(Locator.text("Added after the first day: 1 issue, 5 points")).toExist()
+				}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+			} finally {
+				vi.useRealTimers()
+			}
+		},
+	)
+
 	it("says what is finished of what was planned, and what was added after the first day", async () => {
 		const { layer } = over()
 		await Effect.gen(function* () {
@@ -217,7 +248,7 @@ describe("a cycle's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 
-	it("is renamed, and deleted", async () => {
+	it("can be renamed, deleted and restored after leaving its page", async () => {
 		const { board, layer } = over()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheCycles, { shows: "one" })
@@ -229,6 +260,12 @@ describe("a cycle's page", () => {
 			yield* page.click(HtmlLocator.role("button", { name: "Delete January" }))
 			assert.isTrue(board.cycles.get("c1")?.archived)
 			yield* page.expect(HtmlLocator.role("link", { name: "Go to Cycles" })).toExist()
+			page.root.setProps({ shows: "list" })
+			yield* TestHost.settle
+			yield* page.click(HtmlLocator.role("button", { name: "Undo" }))
+			yield* TestHost.settle
+			assert.isFalse(board.cycles.get("c1")?.archived)
+			yield* page.expect(Locator.text("January")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 })

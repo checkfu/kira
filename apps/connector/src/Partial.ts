@@ -90,7 +90,7 @@ const updated = (
 	path: string,
 	args: ReadonlyArray<string>,
 	listed: string,
-	env: Record<string, string>,
+	env?: Record<string, string>,
 ) =>
 	Effect.gen(function* () {
 		const paths = listed.split("\0").filter((each) => each !== "")
@@ -119,11 +119,44 @@ export const goTo = (
 		({ code }) => code === 0,
 	)
 
-/** Stages a tree in a worktree's own index and leaves its files alone: one left out stays marked so. */
-export const stage = (run: Git, path: string, tree: string) =>
+/** Restores the saved index after the working files are back. */
+export const stage = (
+	run: Git,
+	path: string,
+	{
+		contents,
+		staged,
+		current,
+	}: { readonly contents: string; readonly staged: string; readonly current: string },
+) =>
 	Effect.gen(function* () {
-		const args = (yield* isPartial(run, path))
-			? ["reset", "-q", tree, "--", "."]
-			: ["read-tree", tree]
-		return (yield* run(path, args)).code === 0
+		if (!(yield* isPartial(run, path))) {
+			return current === staged || (yield* run(path, ["read-tree", staged])).code === 0
+		}
+		const recover = (filter: "d" | "D", args: ReadonlyArray<string>) =>
+			Effect.gen(function* () {
+				const paths = yield* run(path, [
+					"diff-tree",
+					"-r",
+					"--no-renames",
+					"-z",
+					"--name-only",
+					`--diff-filter=${filter}`,
+					staged,
+					contents,
+				])
+				return paths.code === 0 && (yield* updated(run, path, args, paths.out))
+			})
+		if (current !== staged) {
+			// A file reverted to HEAD outside the folders wasn't written by the tree transition.
+			// Refresh its index entry so an interrupted checkout can be repeated without force.
+			if (!(yield* recover("d", ["checkout-index", "-u", "--ignore-skip-worktree-bits"]))) {
+				return false
+			}
+			if ((yield* run(path, ["reset", "-q", staged, "--", "."])).code !== 0) {
+				return false
+			}
+		}
+		// Reset marks a missing file outside the folders as skipped, even for an unstaged deletion.
+		return yield* recover("D", ["update-index", "--no-skip-worktree"])
 	})

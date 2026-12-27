@@ -8,7 +8,7 @@ import { TestClock } from "effect/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { Refused } from "@kira/board/Refused"
-import { CodePromptSearch } from "../src/Kira.ts"
+import { CodePromptSearch, Everything } from "../src/Kira.ts"
 import { NewIssueKey } from "../src/NewIssueKey.ts"
 import { Search } from "../src/Search.ts"
 import { AppRoute } from "../src/routes.ts"
@@ -482,6 +482,87 @@ describe("search", () => {
 			)
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
 	})
+
+	const ledgers = () =>
+		world((board) => {
+			board.docs.create({ id: "violet", title: "Violet ledger" }, person(BEA, 2), "k1")
+			board.docs.create({ id: "orange", title: "Orange ledger" }, person(BEA, 3), "k2")
+		})
+
+	it("opens the newly typed document on Enter before the typing pause", async () => {
+		const { layer } = ledgers()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(ThePalette, {})
+			const field = HtmlLocator.role("combobox", { name: "Search" })
+			yield* page.press("k", { meta: true })
+			yield* page.type(field, "Violet")
+			yield* TestClock.adjust("200 millis")
+			yield* page.expect(option("Violet ledger")).toExist()
+			yield* page.type(field, "Orange")
+			yield* page.submit(field)
+			assert.deepStrictEqual(
+				yield* Router.currentRoute(AppRoute),
+				AppRoute.Doc({ params: { id: "orange" } }),
+			)
+		}).pipe(Effect.scoped, Effect.provide([layer, TestClock.layer()]), Effect.runPromise)
+	})
+
+	it("removes old matches as the words change and stays open when none match", async () => {
+		const { layer } = ledgers()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(ThePalette, {})
+			const field = HtmlLocator.role("combobox", { name: "Search" })
+			yield* page.press("k", { meta: true })
+			yield* page.type(field, "Violet")
+			yield* TestClock.adjust("200 millis")
+			yield* page.expect(option("Violet ledger")).toExist()
+			yield* page.type(field, "Teal")
+			yield* page.expect(option("Violet ledger")).toBeAbsent()
+			yield* page.keydown(field, "Enter", { meta: true })
+			yield* page.expect(Locator.text("Nothing matches.")).toExist()
+			yield* page.type(field, "Orange")
+			yield* TestClock.adjust("200 millis")
+			yield* page.expect(option("Orange ledger")).toExist()
+		}).pipe(Effect.scoped, Effect.provide([layer, TestClock.layer()]), Effect.runPromise)
+	})
+
+	for (const next of ["wait", "type"] as const) {
+		it(`honors Enter only while the same lookup is submitted (${next})`, async () => {
+			const { board, layer } = ledgers()
+			const held = Deferred.makeUnsafe<void>()
+			const slow = Everything.toLayer(
+				Effect.succeed(({ text, take }) =>
+					Effect.as(
+						text === "Orange" ? Deferred.await(held) : Effect.void,
+						board.search(text, take, BEA),
+					),
+				),
+			)
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(ThePalette, {})
+				const field = HtmlLocator.role("combobox", { name: "Search" })
+				const here = yield* Router.currentRoute(AppRoute)
+				yield* page.press("k", { meta: true })
+				yield* page.type(field, "Orange")
+				yield* TestClock.adjust("200 millis")
+				yield* page.submit(field)
+				yield* page.expect(field).toExist()
+				if (next === "type") {
+					yield* page.type(field, "Violet")
+				}
+				yield* Deferred.succeed(held, undefined)
+				yield* TestClock.adjust("200 millis")
+				yield* TestHost.settle
+				assert.deepStrictEqual(
+					yield* Router.currentRoute(AppRoute),
+					next === "wait" ? AppRoute.Doc({ params: { id: "orange" } }) : here,
+				)
+				if (next === "type") {
+					yield* page.expect(option("Violet ledger")).toExist()
+				}
+			}).pipe(Effect.scoped, Effect.provide([layer, slow, TestClock.layer()]), Effect.runPromise)
+		})
+	}
 
 	// A key names one issue: Enter opens it, never another whose words hold its number, and never a
 	// hit left from what was typed before the search caught up.

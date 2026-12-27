@@ -322,8 +322,6 @@ interface SidePanelTo<M> {
 	readonly picked: (layer: string, shift: boolean) => M
 	/** a layer's row is pointed at, or no longer (null) */
 	readonly hovered: (layer: string | null) => M
-	/** ↑ or ↓ on a row: the row above or below it */
-	readonly stepped: (layer: string, shift: boolean) => M
 	/** a row's name is to be typed over; null when that is given up */
 	readonly renaming: (layer: string | null) => M
 	readonly renamed: (layer: string, name: string) => M
@@ -447,7 +445,7 @@ export const SidePanel = <M, R = never, T = never>(
 			return to.pressed(pressed)
 		}
 		const next = rows[rows.findIndex((row) => row.layer.id === layer.id) + way]
-		return next === undefined ? to.idle() : to.stepped(next.layer.id, pressed.shift)
+		return next === undefined ? to.idle() : to.picked(next.layer.id, pressed.shift)
 	}
 	// a row's own switches: shown while it is pointed at, and always when they are on
 	const flagButton = (layer: Layer, slot: "hidden" | "locked") =>

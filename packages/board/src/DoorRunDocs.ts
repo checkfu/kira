@@ -6,6 +6,7 @@ import { Acts, decode } from "./DoorSchemas.ts"
 import type { Command, Done, DoorCall } from "./DoorSchemas.ts"
 import { SHOWN_PICTURES } from "./Files.ts"
 import { quoted } from "./FromWeb.ts"
+import { escapeMarkdown } from "./LinkAddress.ts"
 import { refusal } from "./Refused.ts"
 import type { Proposed } from "./Suggestions.ts"
 import type { DoorCore } from "./DoorRunCore.ts"
@@ -47,8 +48,10 @@ const fileMarkdown = (file: {
 	readonly id: string
 	readonly name: string
 	readonly kind: string
-}) =>
-	`${SHOWN_PICTURES.has(file.kind) ? "!" : ""}[${file.name.replaceAll(/[[\]\\\r\n]/gu, "") || "file"}](/api/files/${file.id})`
+}) => {
+	const label = escapeMarkdown(file.name.replaceAll(/[\r\n]/gu, "") || "file")
+	return `${SHOWN_PICTURES.has(file.kind) ? "!" : ""}[${label}](/api/files/${file.id})`
+}
 
 /** The door's docs commands. */
 export const makeDocsActs = (core: DoorCore) => {

@@ -47,11 +47,11 @@ export const uploaded = (
 ): string => {
 	const line = lineOf(request, index)
 	if (file !== null) {
-		return text.replace(line, pictureMarkdown(file))
+		return text.replace(line, () => pictureMarkdown(file))
 	}
 	// its blank lines go with it, leaving one between what was either side
 	return text.replace(
-		new RegExp(String.raw`(\n\n)?${line.source}(\n\n)?`, "u"),
+		new RegExp(String.raw`(\n\n)?${line.source}(?:(\n\n)|\n$)?`, "u"),
 		(_, before: string | undefined, after: string | undefined) =>
 			before !== undefined && after !== undefined ? "\n\n" : "",
 	)
@@ -59,15 +59,17 @@ export const uploaded = (
 
 /** The text with a picture's line said as unsent: a plain line to read, or to delete. */
 export const notSent = (text: string, request: string, index: number, name: string): string =>
-	text.replace(lineOf(request, index), `Couldn't send ${said(name)}.`)
+	text.replace(lineOf(request, index), () => `Couldn't send ${said(name)}.`)
 
 /** The text with every line of a paste's pictures gone: none of them went up. */
-export const withoutUploading = (text: string, request: string): string =>
-	text.replaceAll(
-		new RegExp(String.raw`(\n\n)?!\[[^\]]*\]\(uploading:${token(request)}\.\d+\)(\n\n)?`, "gu"),
+export const withoutUploading = (text: string, request: string): string => {
+	const line = String.raw`!\[[^\]]*\]\(uploading:${token(request)}\.\d+\)`
+	return text.replaceAll(
+		new RegExp(String.raw`(\n\n)?${line}(?:\n\n${line})*(?:(\n\n)|\n$)?`, "gu"),
 		(_, before: string | undefined, after: string | undefined) =>
 			before !== undefined && after !== undefined ? "\n\n" : "",
 	)
+}
 
 /**
  * The text with every picture still on its way said as unsent: what Back or a reload brings back,

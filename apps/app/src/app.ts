@@ -95,9 +95,11 @@ import { recordOfRoute } from "./AutomationsOnAsked.ts"
 import { arriving } from "./LazyPage.ts"
 import { LoadingShape } from "./PageLoading.ts"
 import { LiveIssues } from "./LiveIssues.ts"
+import { UndoArchive } from "./ArchivedToast.ts"
 import { BringBack } from "./BringBack.ts"
 import { LostWords } from "./LostWords.ts"
 import { FaultNote } from "./FaultNote.ts"
+import { UndoMessageDelete } from "./thread/DeletedToast.ts"
 import { UpdatingNote } from "./UpdatingNote.ts"
 import { NewIssueKey, shellTakesC } from "./NewIssueKey.ts"
 import { IssuesPage } from "./IssuesPage.ts"
@@ -109,7 +111,9 @@ import { sidebar, sidebarHeading, sidebarLink } from "./Sidebar.ts"
 import { Settings, settingsTitle } from "./Settings.ts"
 import { ForMembers } from "./Welcome.ts"
 import { UndoKey, undoInside, workspaceUndoOn } from "./UndoKey.ts"
+import { UndoSchedule } from "./UndoSchedule.ts"
 import { UndoDocToast } from "./doc/Moving.ts"
+import { UndoTable } from "./table/UndoTable.ts"
 import { LinkMade } from "./LinkMade.ts"
 import { CyclesLink } from "./CyclesLink.ts"
 import { TriageCount } from "./TriageCount.ts"
@@ -118,6 +122,7 @@ import { DeviceNotices } from "./DeviceNotices.ts"
 import { InboxDot } from "./InboxCount.ts"
 import { SessionsMark } from "./SessionsMark.ts"
 import { SHELL_FRAME } from "./ShellFrame.ts"
+import { UndoInboxDone } from "./InboxNotices.ts"
 import { InboxSidebar } from "./InboxSidebar.ts"
 import { StarredLinks } from "./Stars.ts"
 import { AppRoute, listViewOf, numberOfKey, projectTabOf } from "./routes.ts"
@@ -712,7 +717,7 @@ export const app = createApp({
 					? BotHome(h, {
 							fallback: arriving(h, LoadingShape.Bot()),
 							key: AppRoute.printPath(route),
-							props: { id: route.params.id },
+							props: { id: route.params.id, write: route.search.write === "1" },
 						})
 					: NoSuchPage(h, { key: "no-such-bot", props: { what: "bot" } })
 			case "BotGroup":
@@ -743,7 +748,12 @@ export const app = createApp({
 				return BotChatPage(h, {
 					fallback: arriving(h, LoadingShape.Bot()),
 					key: AppRoute.printPath(route),
-					props: { id: route.params.id, reply: route.search.reply, turn: route.search.turn },
+					props: {
+						id: route.params.id,
+						reply: route.search.reply,
+						turn: route.search.turn,
+						write: route.search.write === "1",
+					},
 				})
 			case "BotsChanges":
 				return BotsPage(h, {
@@ -1004,6 +1014,7 @@ export const app = createApp({
 					acts: actsHere(route),
 				},
 			}),
+			section !== "inbox" && UndoInboxDone(h, { key: "undo-inbox-done" }),
 			// a record's automations, asked for from its menu or from Search
 			AutomationsOnRecord(h, { key: "automations-on-record" }),
 			// Repeat…, from an issue's menu or a new one's dialog
@@ -1023,6 +1034,7 @@ export const app = createApp({
 			LiveIssues(h, { key: "live-issues" }),
 			LostWords(h, { key: "lost-words" }),
 			BringBack(h, { key: "bring-back" }),
+			UndoArchive(h, { key: "undo-archive" }),
 			DeviceNotices(h, {
 				key: "device-notices",
 				props: { path: AppRoute.printPath(route).split("?")[0] ?? "/" },
@@ -1031,6 +1043,7 @@ export const app = createApp({
 			PagesAhead(h, { key: "pages-ahead" }),
 			// says so while a change waits out a server being updated
 			UpdatingNote(h, { key: "updating-note" }),
+			UndoMessageDelete(h, { key: "undo-message-delete" }),
 			FaultNote(h, { key: "fault-note" }),
 			// C starts a new issue from any page; inside a project, in that project. The
 			// whiteboard and design canvases keep their single keys.
@@ -1045,7 +1058,12 @@ export const app = createApp({
 			workspaceUndoOn(route._tag) &&
 				UndoKey(h, { key: "undo-key", props: { inside: undoInside(route) } }),
 			UndoDocToast(h, { key: "undo-doc-toast" }),
+			UndoSchedule(h, { key: "undo-schedule" }),
 			LinkMade(h, { key: "link-made" }),
+			UndoTable(h, {
+				key: "undo-table",
+				props: { current: route._tag === "Table" ? route.params.id : null },
+			}),
 			Settings(h, {
 				key: "settings",
 				props: {

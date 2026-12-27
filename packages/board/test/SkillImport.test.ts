@@ -1,7 +1,8 @@
 import { assert, describe, it } from "vitest"
 import { makeBoard } from "../src/Board.ts"
 import { isRefused } from "../src/Refused.ts"
-import { archiveOf, cautionsIn, cautionsOf, foldersIn, wordsOfFile } from "../src/SkillImport.ts"
+import { wordsOfFile } from "../src/SkillHeading.ts"
+import { archiveOf, cautionsIn, cautionsOf, foldersIn } from "../src/SkillImport.ts"
 import { person } from "../src/Values.ts"
 import { memory } from "./sqlite.ts"
 
@@ -12,6 +13,13 @@ const ADA = "ada@example.com"
 const BEN = "ben@example.com"
 
 describe("a repository's address", () => {
+	it("reads a repository named tree", () => {
+		assert.deepStrictEqual(archiveOf("https://git.example.com/team/tree/tree/main/tools"), {
+			url: "https://git.example.com/team/tree/archive/main.zip",
+			folder: "tools",
+		})
+	})
+
 	it("names the archive of its newest, or of the branch and folder it says", () => {
 		const at = (address: string) => {
 			const found = archiveOf(address)
@@ -118,6 +126,55 @@ describe("a SKILL.md", () => {
 			assert.deepStrictEqual(said(`name: pdf # label\ndescription: ${description}`), {
 				words: { name: "pdf", when: "Reads #52 with care", text: "# Do" },
 			})
+		}
+	})
+	it("refuses manual-only skills when the setting is a YAML boolean", () => {
+		for (const setting of [
+			"disable-model-invocation: true",
+			"disable-model-invocation: True # manual",
+			"disable-model-invocation: TRUE #123",
+			'"disable-model-invocation": true',
+			String.raw`"disable\u002dmodel-invocation": true`,
+			'disable-model-invocation: !!bool "true"',
+			"manual: &only true\ndisable-model-invocation: *only",
+			"disable-model-invocation: # manual\n  true",
+		]) {
+			assert.match(
+				JSON.stringify(said(`name: pdf\ndescription: Reads a PDF\n${setting}`)),
+				/disable-model-invocation to true/u,
+			)
+		}
+	})
+	it("accepts false, strings and comments as the agent service does", () => {
+		for (const setting of [
+			"disable-model-invocation: false # true",
+			String.raw`"disable\u002dmodel-invocation": false`,
+			'disable-model-invocation: "true" # text',
+			"disable-model-invocation: 'true'",
+			"disable-model-invocation: >-\n  true",
+			"# disable-model-invocation: true",
+			"metadata:\n  disable-model-invocation: true",
+		]) {
+			assert.deepStrictEqual(said(`name: pdf\ndescription: Reads a PDF\n${setting}`), {
+				words: { name: "pdf", when: "Reads a PDF", text: "# Do" },
+			})
+		}
+	})
+	it("still reads a loose description beside an explicit false setting", () => {
+		assert.deepStrictEqual(
+			said("name: pdf\ndescription: Reads: a PDF\ndisable-model-invocation: false"),
+			{
+				words: { name: "pdf", when: "Reads: a PDF", text: "# Do" },
+			},
+		)
+	})
+	it("refuses a malformed invocation setting without treating it as permission", () => {
+		for (const setting of [
+			'disable-model-invocation: "false',
+			"disable-model-invocation: false\ndisable-model-invocation: true",
+		]) {
+			const read = said(`name: pdf\ndescription: Reads a PDF\n${setting}`)
+			assert.match(JSON.stringify(read), /invalid YAML/u)
 		}
 	})
 	it("is refused with why, without either or with a name no bot can read it by", () => {

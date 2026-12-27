@@ -7,6 +7,7 @@ import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { NowProvider } from "../src/Now.ts"
+import { UndoTable } from "../src/table/UndoTable.ts"
 import { TablePage } from "../src/TablePage.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { Toaster } from "../src/ui/uicontext/components/Toast.ts"
@@ -19,6 +20,7 @@ import { BEA, StageMessage, world } from "./world.ts"
 const tableAt = (view?: string) =>
 	Html.component({
 		name: "TheTable",
+		props: Schema.Struct({ away: Schema.optional(Schema.Boolean) }),
 		model: Schema.Struct({}),
 		message: StageMessage,
 	}).make({
@@ -33,10 +35,15 @@ const tableAt = (view?: string) =>
 						view: () =>
 							Toaster(h, {
 								children: [
-									TablePage(h, {
-										key: "page",
-										props: { id: "t1", layout: null, ...(view === undefined ? {} : { view }) },
+									UndoTable(h, {
+										key: "undo-table",
+										props: { current: h.props.away ? null : "t1" },
 									}),
+									!h.props.away &&
+										TablePage(h, {
+											key: "page",
+											props: { id: "t1", layout: null, ...(view === undefined ? {} : { view }) },
+										}),
 								],
 							}),
 					}),
@@ -173,6 +180,30 @@ describe("a table's views", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("keeps my draft when a teammate renamed the open view", async () => {
+		const { board, layer } = tasks()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(tableAt(), {})
+			yield* TestHost.settle
+			yield* page.click(button("All rows view menu"))
+			yield* page.click(item("Rename…"))
+			const name = HtmlLocator.role("textbox", { name: "View name" })
+			yield* page.type(name, "Everything")
+			board.tables.changeView(
+				"t1",
+				{ _tag: "Named", view: FIRST_VIEW.id, name: "Planning" },
+				bea(400),
+				"renamed",
+			)
+			yield* page.submit(name)
+			assert.strictEqual(board.tables.get("t1")?.views[0]?.name, "Planning")
+			yield* page.expect(name).toHaveValue("Everything")
+			yield* page
+				.expect(Locator.text("This view changed. Reopen it to review its current name."))
+				.toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("a view is made, renamed, copied, deleted, and brought back by Undo", async () => {
 		const { board, layer } = tasks()
 		const names = () => board.tables.get("t1")?.views.map((view) => view.name)
@@ -205,6 +236,30 @@ describe("a table's views", () => {
 			assert.deepStrictEqual(tabs(root), ["Board", "Everything copy"])
 			yield* page.click(button("Undo"))
 			assert.deepStrictEqual(names(), ["Board", "Everything copy", "Everything"])
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("restores a view with its address without returning to a table the user left", async () => {
+		const { board, layer } = tasks()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(tableAt(), {})
+			const router = yield* Router.Router
+			yield* TestHost.settle
+			yield* page.click(button("New view"))
+			yield* page.click(item("Board"))
+			const original = board.tables.get("t1")?.views[1]
+			assert.isDefined(original)
+			yield* page.click(button("All rows view menu"))
+			yield* page.click(item("Delete view"))
+			const afterDelete = board.tables.get("t1")?.views
+			assert.deepStrictEqual(afterDelete, [original])
+			page.root.setProps({ away: true })
+			yield* TestHost.settle
+			const address = String(router.location().url)
+			yield* page.click(button("Undo"))
+			yield* TestHost.settle
+			assert.strictEqual(String(router.location().url), address)
+			assert.deepStrictEqual(board.tables.get("t1")?.views[1], FIRST_VIEW)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 

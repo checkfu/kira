@@ -142,22 +142,46 @@ describe("a project's milestones", () => {
 	})
 
 	// SEEN (KIR-1168): Delete took a milestone off its issues with no notice; only ⌘Z on the page undid it
-	it("says a deleted one is deleted in a notice, and its Undo brings it back with its issues", async () => {
+	it.each([false, true])(
+		"restores a deleted milestone and its issues with Undo (left the page: %s)",
+		async (away) => {
+			const { board, layer } = seeded()
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(TheMilestones, { project: "p1", archived: false })
+				yield* page.click(HtmlLocator.role("button", { name: "Delete Alpha" }))
+				yield* TestHost.settle
+				yield* page.expect(HtmlLocator.role("group", { name: "Alpha" })).toBeAbsent()
+				const inNotice = (locator: Locator.Locator) =>
+					Locator.inside(Locator.attr("data-toast-viewport", ""), locator)
+				yield* page.expect(inNotice(Locator.text("Deleted the milestone Alpha"))).toExist()
+				page.root.setProps({ project: "p1", archived: false, away })
+				yield* TestHost.settle
+				yield* page.click(inNotice(HtmlLocator.role("button", { name: "Undo" })))
+				yield* TestHost.settle
+				page.root.setProps({ project: "p1", archived: false })
+				yield* TestHost.settle
+				yield* page.expect(HtmlLocator.role("group", { name: "Alpha" })).toExist()
+			}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+			assert.isFalse(board.milestones.get("m1")?.archived)
+			assert.strictEqual(board.issues.get("a")?.milestone, "m1")
+		},
+	)
+
+	it("explains a refused restore after someone reuses the name", async () => {
 		const { board, layer } = seeded()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheMilestones, { project: "p1", archived: false })
 			yield* page.click(HtmlLocator.role("button", { name: "Delete Alpha" }))
 			yield* TestHost.settle
-			yield* page.expect(HtmlLocator.role("group", { name: "Alpha" })).toBeAbsent()
-			const inNotice = (locator: Locator.Locator) =>
-				Locator.inside(Locator.attr("data-toast-viewport", ""), locator)
-			yield* page.expect(inNotice(Locator.text("Deleted the milestone Alpha"))).toExist()
-			yield* page.click(inNotice(HtmlLocator.role("button", { name: "Undo" })))
+			page.root.setProps({ project: "p1", archived: false, away: true })
 			yield* TestHost.settle
-			yield* page.expect(HtmlLocator.role("group", { name: "Alpha" })).toExist()
+			board.milestones.create({ id: "m2", project: "p1", name: "Alpha" }, person(BEA, 6), "new")
+			yield* page.click(HtmlLocator.role("button", { name: "Undo" }))
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("Couldn't restore the milestone")).toExist()
+			assert.isTrue(board.milestones.get("m1")?.archived)
+			assert.isFalse(board.milestones.get("m2")?.archived)
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
-		assert.isFalse(board.milestones.get("m1")?.archived)
-		assert.strictEqual(board.issues.get("a")?.milestone, "m1")
 	})
 
 	it("move with the arrow keys on their handles, and the page says where one now stands", async () => {

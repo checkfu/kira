@@ -30,8 +30,8 @@ import { MarkUnseen } from "./Chat.ts"
 import { CopyText, linkCopied } from "./Clipboard.ts"
 import { AppRoute, atMessage, messageAnchor, messageAt, messageLinkPath } from "./routes.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
+import { deletedToast } from "./thread/DeletedToast.ts"
 import { lostWordsToast } from "./LostWords.ts"
-import { deletedToast, onUndoDelete } from "./thread/DeletedToast.ts"
 import { touch } from "./ui/uicontext/components/Touch.ts"
 import { Html, HtmlCommand } from "effect/ui/html"
 import { AsyncResult } from "effect/reactivity"
@@ -804,8 +804,6 @@ const ThreadPanelShown = Html.component({
 			? [landing]
 			: [
 					landing,
-					// Undo on the notice of a message deleted in this thread
-					onUndoDelete($.props.homeType, home, (id) => ThreadMessage.UndoneDelete({ id })),
 					editing !== null &&
 						saidHere($.props.homeType, read.messages, $.queries).some(
 							(m) => m.id === editing.id && m.archived,
@@ -1244,8 +1242,6 @@ const ThreadPanelShown = Html.component({
 							error: reason,
 						}),
 			ClickedRetract: ({ id, archived }) => retract(id, archived),
-			// Undo on the notice: the message is brought back, as its own Undo does
-			UndoneDelete: ({ id }) => retract(id, true),
 			Retracted: ({ reason, deleted }) =>
 				reason === null && deleted !== null
 					? $.evolve({ error: null, retracting: null }).send(

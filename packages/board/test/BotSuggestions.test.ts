@@ -315,11 +315,13 @@ describe("a main bot's check-in", () => {
 			if (where === "its conversation") {
 				board.hosted.startChat({ id: CHAT, bot: MAX, text: "Hi", main: true }, person(ADA, NOW))
 				board.hosted.attach(CHAT, "sesn_main", NOW)
-				board.tasks.told(CHAT, { _tag: "Said", text: "Hello." }, NOW)
+				board.hosted.stood(CHAT, "idle", NOW)
 			}
 			board.botSuggestions.setCheckIn(MAX, true, "UTC", person(ADA, NOW))
 			const [own] = board.tasks.due(nine)
-			for (const { run } of board.conversationRuns.due()) {
+			const due = board.conversationRuns.due(nine)
+			assert.lengthOf(due, where === "its conversation" ? 1 : 0)
+			for (const { run } of due) {
 				board.conversationRuns.sent(run.id, CHAT, nine)
 			}
 			const chat = own ?? CHAT

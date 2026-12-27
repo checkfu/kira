@@ -1,10 +1,12 @@
 import { refusal } from "@kira/board/Refused"
+import { person } from "@kira/board/Values"
 import { Effect } from "effect"
 import { HtmlLocator } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { afterEach, assert, beforeEach, describe, it, vi } from "vitest"
 import { appLayer, opened, seeded, standInBrowser } from "./boardApp.ts"
 import type { Board } from "./boardApp.ts"
+import { BEA } from "./world.ts"
 
 // A paste into a table was cut at its edges with nothing said: lines past the last row went
 // nowhere, and so did cells past the last column. Lines past the last row now make new rows, and
@@ -20,7 +22,107 @@ const grid = HtmlLocator.role("grid")
 const names = (board: Board) =>
 	board.tables.rows("t1", { take: 20 }).rows.map((row) => row.cells["f_name"])
 
+const withNeighbors = () => {
+	const board = seeded()
+	board.tables.addField(
+		"t1",
+		{ id: "notes", name: "Notes", kind: "text" },
+		person(BEA, 20),
+		"notes",
+	)
+	for (const name of ["Next", "Last"]) {
+		board.tables.addRow(
+			{ id: name, table: "t1", cells: { f_name: name, notes: "Keep" } },
+			person(BEA, 21),
+			name,
+		)
+	}
+	return board
+}
+
 describe("a paste into a table's cells", () => {
+	it("keeps quoted spreadsheet cells whole without writing into the next row", async () => {
+		const board = withNeighbors()
+		await Effect.gen(function* () {
+			const page = yield* opened
+			yield* page.click(HtmlLocator.role("gridcell", { name: /Post/u }))
+			yield* page.fire(grid, "paste", { text: "", files: [] })
+			assert.deepStrictEqual(names(board), ["Post", "Next", "Last"])
+			yield* page.fire(grid, "paste", {
+				text: 'First\t"One\r\n""Two"""\r\n"Second\tpart"\tPlain "words"\r\n',
+				files: [],
+			})
+			yield* TestHost.settle
+			assert.deepStrictEqual(
+				board.tables.rows("t1", { take: 20 }).rows.map((row) => row.cells),
+				[
+					{ f_name: "First", notes: 'One\n"Two"' },
+					{ f_name: "Second\tpart", notes: 'Plain "words"' },
+					{ f_name: "Last", notes: "Keep" },
+				],
+			)
+			yield* page.click(HtmlLocator.role("gridcell", { name: /First/u }))
+			yield* page.fire(grid, "paste", {
+				text: '"Quoted" plain text\n"opening quote only',
+				files: [],
+			})
+			yield* TestHost.settle
+			assert.deepStrictEqual(names(board), ['"Quoted" plain text', '"opening quote only', "Last"])
+		}).pipe(Effect.scoped, Effect.provide(appLayer("/table/t1", { board })), Effect.runPromise)
+	})
+
+	it("fills a selected range with one quoted cell and copies it back intact", async () => {
+		const board = withNeighbors()
+		const copied = vi.spyOn(navigator.clipboard, "writeText")
+		const words = 'Left\tright\n"Next line"'
+		await Effect.gen(function* () {
+			const page = yield* opened
+			yield* page.click(HtmlLocator.role("gridcell", { name: /Post/u }))
+			yield* page.keydown(grid, "ArrowDown", { shift: true })
+			yield* page.fire(grid, "paste", { text: '"Left\tright\n""Next line"""', files: [] })
+			yield* TestHost.settle
+			assert.deepStrictEqual(names(board), [words, words, "Last"])
+			yield* page.click(HtmlLocator.role("gridcell", { name: /Last/u }))
+			yield* page.keydown(grid, "ArrowUp")
+			yield* page.keydown(grid, "c", { ctrl: true })
+			yield* TestHost.settle
+			const text = copied.mock.calls.at(-1)?.[0] ?? assert.fail("Nothing copied")
+			yield* page.click(HtmlLocator.role("gridcell", { name: /Last/u }))
+			yield* page.fire(grid, "paste", { text, files: [] })
+			yield* TestHost.settle
+			assert.deepStrictEqual(names(board), [words, words, words])
+			assert.strictEqual(board.tables.rows("t1", { take: 20 }).rows.at(-1)?.cells["notes"], "Keep")
+		}).pipe(Effect.scoped, Effect.provide(appLayer("/table/t1", { board })), Effect.runPromise)
+	})
+
+	it("keeps the last blank cell when copying a column over existing values", async () => {
+		const board = withNeighbors()
+		board.tables.addRow(
+			{ id: "blank", table: "t1", cells: { f_name: "Blank" } },
+			person(BEA, 22),
+			"blank",
+		)
+		const copied = vi.spyOn(navigator.clipboard, "writeText")
+		await Effect.gen(function* () {
+			const page = yield* opened
+			yield* page.click(HtmlLocator.role("gridcell", { name: /Last/u }))
+			yield* page.keydown(grid, "ArrowRight")
+			yield* page.keydown(grid, "ArrowDown", { shift: true })
+			yield* page.keydown(grid, "c", { ctrl: true })
+			yield* TestHost.settle
+			const text = copied.mock.calls.at(-1)?.[0] ?? assert.fail("Nothing copied")
+			yield* page.click(HtmlLocator.role("gridcell", { name: /Post/u }))
+			yield* page.keydown(grid, "ArrowRight")
+			yield* page.fire(grid, "paste", { text, files: [] })
+			yield* TestHost.settle
+			assert.deepStrictEqual(
+				board.tables.rows("t1", { take: 20 }).rows.map((row) => row.cells["notes"] ?? null),
+				["Keep", null, "Keep", null],
+			)
+			assert.deepStrictEqual(names(board), ["Post", "Next", "Last", "Blank"])
+		}).pipe(Effect.scoped, Effect.provide(appLayer("/table/t1", { board })), Effect.runPromise)
+	})
+
 	it("retries the same rows after the workspace commits but its answer is lost", async () => {
 		const board = seeded()
 		let left = 1
