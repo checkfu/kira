@@ -76,6 +76,16 @@ const agentsAreTheirPeople = async ({ door, people }: Said) => {
 	assert.ok(issue, made)
 	wordsOf(await act(almas, "IssueRename", { issue, title: "Renamed by another" }))
 
+	const data =
+		"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYPgPAAEDAQAIicLsAAAAAElFTkSuQmCC"
+	assert.match(
+		wordsOf(await act(almas, "AttachFile", { issue, name: "sample.png", data })),
+		/Attached sample\.png/u,
+	)
+	const read = await called(door, almas, "get", { issue })
+	assert.match(wordsOf(read), /sample\.png/u)
+	assert.match(read.body, /"type":"image"/u)
+
 	const demoted = { email: PEOPLE.member.email, role: "viewer" }
 	assert.match(await asked(at("owner"), "PersonSetRole", demoted), /"_tag":"Success"/u)
 	const ended = await act(milos, "IssueRename", { issue, title: "Renamed by a viewer" })
