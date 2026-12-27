@@ -298,6 +298,7 @@ describe("an agent's smaller gaps", () => {
 		board.issues.file({ id: "a", title: "Active" }, person(ADA, 2), "a")
 		board.issues.file({ id: "b", title: "Retired" }, person(ADA, 2), "b")
 		board.issues.edit("b", "archived", false, true, person(ADA, 3), "archive")
+		board.issues.file({ id: "c", title: "Newest" }, person(ADA, 4), "c")
 		const view = "Only archived"
 		board.views.save(
 			{
@@ -312,16 +313,18 @@ describe("an agent's smaller gaps", () => {
 		)
 		assert.deepStrictEqual(
 			search({ view, archived: false }, call()).issues.map((x) => x.title),
-			["Active"],
+			["Newest", "Active"],
 		)
 		assert.sameMembers(
 			search({ view, archived: true }, call()).issues.map((x) => x.title),
-			["Active", "Retired"],
+			["Active", "Retired", "Newest"],
 		)
 		assert.deepStrictEqual(
-			search({ view }, call()).issues.map((x) => x.title),
+			search({ view, limit: 1 }, call()).issues.map((x) => x.title),
 			["Retired"],
 		)
+		assert.isFalse(search({ view, limit: 1 }, call()).more)
+		assert.include(search({ view, limit: 1, format: "csv" }, call()).csv?.text ?? "", "Retired")
 	})
 
 	it("lists the issues of a shared saved view by its name, and not another's own", () => {

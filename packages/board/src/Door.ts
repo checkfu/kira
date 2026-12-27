@@ -22,7 +22,7 @@ import { LEEWAY_WORDS, NO_HOST, SENT_TO_HOST, severalRefusedOn } from "./CodeSes
 import { isRefused, RefusalTag, REFUSALS, refusal } from "./Refused.ts"
 import { OPEN } from "./Issues.ts"
 import type { Status } from "./Issues.ts"
-import { keptBy, viewFilter } from "./ChosenFilter.ts"
+import { viewFilter } from "./ChosenFilter.ts"
 import type { View } from "./Views.ts"
 import type { Actor } from "./Values.ts"
 import type {
@@ -1715,14 +1715,13 @@ export const makeDoor = (board: Board, hosted = false) => {
 				given.said === true && onlyWords && words !== ""
 					? board.said.find(words, FOUND_ELSEWHERE, board.readerOf(call.actor), { of: "code" })
 					: []
-			const kept = chosen === undefined ? entries : keptBy(chosen.archived, entries)
 			const outsideIssue = entries.find((issue) => shownOutside("issue", issue.id, "title"))
 			const answer = {
-				issues: given.format === "csv" ? [] : kept.map((issue) => summaryOf(issue, call)),
+				issues: given.format === "csv" ? [] : entries.map((issue) => summaryOf(issue, call)),
 				...(given.format === "csv"
 					? {
 							csv: {
-								text: csvPage(issuesSheet(kept, [], issueNames()), given.after === undefined),
+								text: csvPage(issuesSheet(entries, [], issueNames()), given.after === undefined),
 								...(outsideIssue === undefined ? {} : { outside: true as const }),
 							},
 						}
