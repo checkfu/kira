@@ -132,6 +132,7 @@ const Row = Schema.Struct({
 	mayStartCode: Flag,
 	script: Flag,
 })
+const ListedRow = Schema.Struct({ ...Row.fields, hasNoteHistory: Flag })
 const shown = (row: typeof Row.Type): Bot => ({
 	...row,
 	connected: row.connected === 1,
@@ -141,8 +142,8 @@ const shown = (row: typeof Row.Type): Bot => ({
 	mayStartCode: row.mayStartCode === 1,
 	script: row.script === 1,
 })
-const SELECT =
-	"SELECT id, client, owner, connected, connected_at AS connectedAt, disconnected_at AS disconnectedAt, paused, may_write AS mayWrite, trusted, may_start_code AS mayStartCode, EXISTS (SELECT 1 FROM script_keys k WHERE k.bot = bots.id) AS script FROM bots"
+const COLUMNS =
+	"id, client, owner, connected, connected_at AS connectedAt, disconnected_at AS disconnectedAt, paused, may_write AS mayWrite, trusted, may_start_code AS mayStartCode, EXISTS (SELECT 1 FROM script_keys k WHERE k.bot = bots.id) AS script"
 
 /**
  * Who is calling, as every change records it: a person, or a bot acting
@@ -216,7 +217,7 @@ export const makeBots = (
 	happened: (bot: string, event: "paused" | "disconnected", actor: Actor) => void = () => undefined,
 ) => {
 	const get = (id: string): Bot | undefined => {
-		const [row] = rows(sql, Row, `${SELECT} WHERE id = ?`, id)
+		const [row] = rows(sql, Row, `SELECT ${COLUMNS} FROM bots WHERE id = ?`, id)
 		return row === undefined ? undefined : shown(row)
 	}
 	const marked = (bot: string, at: number): string | undefined =>
@@ -453,13 +454,15 @@ export const makeBots = (
 			)
 		},
 		/** A person's bots, newest first. */
-		of: (owner: string): ReadonlyArray<Bot> =>
+		of: (owner: string): ReadonlyArray<Bot & { readonly hasNoteHistory: boolean }> =>
 			rows(
 				sql,
-				Row,
-				`${SELECT} WHERE owner = ? ORDER BY connected_at DESC, id`,
+				ListedRow,
+				`SELECT ${COLUMNS}, EXISTS (
+					SELECT 1 FROM bot_note_history h WHERE h.bot = bots.id AND h.person = bots.owner
+				) AS hasNoteHistory FROM bots WHERE owner = ? ORDER BY connected_at DESC, id`,
 				emailOf(owner),
-			).map(shown),
+			).map((row) => ({ ...shown(row), hasNoteHistory: row.hasNoteHistory === 1 })),
 
 		/**
 		 * The gate's check on every call, reads included: the person is a

@@ -216,7 +216,7 @@ export const ConnectedBots = Html.component({
 											),
 										),
 										// what it keeps from one session to the next: its notes, under it
-										bot.memory !== null &&
+										(bot.memory !== null || bot.hasNoteHistory) &&
 											Button(h, { size: "sm", emphasis: "ghost" })
 												.attrs({
 													"aria-label": `${bot.client}'s memory`,

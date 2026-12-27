@@ -149,9 +149,10 @@ describe("an answer from the version before", () => {
 	})
 
 	it("reads a connected bot from before it had a memory", () => {
-		const { memory } = BotListed.fields
-		const read = Schema.decodeUnknownSync(Schema.Struct({ memory }))
-		assert.deepStrictEqual(read({}), { memory: null })
+		const { memory, hasNoteHistory } = BotListed.fields
+		const read = Schema.decodeUnknownSync(Schema.Struct({ memory, hasNoteHistory }))
+		assert.deepStrictEqual(read({}), { memory: null, hasNoteHistory: false })
+		assert.deepStrictEqual(read({ memory: "doc" }), { memory: "doc", hasNoteHistory: false })
 	})
 
 	it("reads a design's layer from before components", () => {

@@ -109,10 +109,11 @@ export class BotNames extends Rpc.make("BotNames", {
 	error: Refused,
 }) {}
 
-/** A connected bot as its person's list shows it: with its memory doc, once it has one. */
+/** A connected bot can write notes before whoami creates its memory doc. */
 export const BotListed = Schema.Struct({
 	...Bot.fields,
 	memory: Schema.NullOr(Id).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+	hasNoteHistory: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 })
 
 export type BotListed = typeof BotListed.Type

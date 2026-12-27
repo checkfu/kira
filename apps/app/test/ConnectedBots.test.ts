@@ -4,7 +4,7 @@ import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { person } from "@kira/board/Values"
-import { describe, it } from "vitest"
+import { assert, describe, it } from "vitest"
 import { CHOICE_HINTS } from "../src/bots/parts.ts"
 import { ConnectedBots } from "../src/ConnectedBots.ts"
 import { NowProvider } from "../src/Now.ts"
@@ -80,6 +80,7 @@ describe("connected bots", () => {
 	})
 
 	it("opens a bot's notes under it once it has a memory: what it keeps from one session to the next", async () => {
+		const legacy = `agent_${"e".repeat(32)}`
 		const { layer } = world((board) => {
 			board.bots.connect(CLAUDE, "Claude", person(BEA, 2))
 			board.bots.connect(CODEX, "Codex", person(BEA, 3))
@@ -92,10 +93,13 @@ describe("connected bots", () => {
 				door: "mcp",
 				at: 5,
 			})
+			board.bots.connect(legacy, "Cursor", person(BEA, 6))
+			board.docs.remember(legacy, "Cursor", 7)
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheBots, {})
 			yield* page.expect(HtmlLocator.role("button", { name: "Codex's memory" })).toBeAbsent()
+			yield* page.expect(HtmlLocator.role("button", { name: "Cursor's memory" })).toExist()
 			yield* page
 				.expect(Locator.text("Only you and Claude read these notes", { exact: false }))
 				.toBeAbsent()
@@ -107,6 +111,34 @@ describe("connected bots", () => {
 			yield* page.expect(Locator.text("Bea")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
+
+	it.each(["remembered", "forgotten"])(
+		"shows memory before whoami when the app has %s its only note",
+		async (state) => {
+			const { board, layer } = world((b) => {
+				b.bots.connect(CLAUDE, "Claude", person(BEA, 2))
+				b.bots.connect(CODEX, "Codex", person(BEA, 3))
+				const actor = { by: CLAUDE, kind: "agent", for: BEA, door: "mcp", at: 4 } as const
+				b.botNotes.remember("review.md", "Short PRs.", actor)
+				if (state === "forgotten") {
+					b.botNotes.forget("review.md", { ...actor, at: 5 })
+				}
+			})
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(TheBots, {})
+				const button = (name: string) => HtmlLocator.role("button", { name })
+				yield* page.expect(button("Codex's memory")).toBeAbsent()
+				yield* page.click(button("Claude's memory"))
+				if (state === "forgotten") {
+					yield* page.click(button("Changes"))
+					yield* page.click(button("Undo the change to review.md"))
+				}
+				yield* page.expect(button("Read and edit review.md")).toExist()
+				assert.strictEqual(board.botNotes.get(CLAUDE, BEA, "review.md")?.text, "Short PRs.")
+				assert.isUndefined(board.docs.memory(CLAUDE))
+			}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		},
+	)
 
 	// SEEN: one coding app connected four times, four rows alike with nothing to tell them apart
 	it("lists an app connected more than once newest first, each by when it connected, the newest marked latest", async () => {
