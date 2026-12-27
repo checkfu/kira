@@ -394,6 +394,19 @@ export const PressedListSpace = Mount.makeStream(
 		),
 )
 
+const linkedMessage = Stream.unwrap(Effect.map(Router.Router, (router) => router.changes)).pipe(
+	Stream.map(({ hash }) => messageAt(hash)),
+)
+
+/** A canvas mounts its thread only when its comments are open. */
+export const onCommentLink = <M>(home: string, open: (id: string) => M) =>
+	Subscription.make("comment-link", home, () =>
+		linkedMessage.pipe(
+			Stream.filter((id): id is string => id !== null),
+			Stream.map(open),
+		),
+	)
+
 /**
  * When the composer takes the caret, in view: each time `asked` changes (a quote to comment on, the
  * page's bar) and each time a press in the list gives it back (`again`).
@@ -783,9 +796,7 @@ const ThreadPanelShown = Html.component({
 		const landing =
 			$.props.homeType !== "channel" &&
 			Subscription.make("landed", home, () =>
-				Stream.unwrap(Effect.map(Router.Router, (router) => router.changes)).pipe(
-					Stream.map(({ hash }) => ThreadMessage.Landed({ message: messageAt(hash) })),
-				),
+				linkedMessage.pipe(Stream.map((message) => ThreadMessage.Landed({ message }))),
 			)
 		return $.props.archived
 			? [landing]

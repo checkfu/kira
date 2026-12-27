@@ -47,6 +47,9 @@ describe("the Settings key", () => {
 			yield* page.expect(settings).toBeAbsent()
 			yield* page.press(",", { code: "Comma", meta: true })
 			yield* page.expect(settings).toExist()
+			yield* page
+				.expect(HtmlLocator.role("region", { name: "Appearance" }))
+				.toHaveAttribute("tabindex", "0")
 			yield* page.expect(HtmlLocator.role("heading", { name: "Appearance" })).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})

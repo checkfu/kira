@@ -197,6 +197,36 @@ describe("a bot's own earlier conversations", () => {
 })
 
 describe("what was said in conversations", () => {
+	it("finds an active coding session behind twenty newer archived sessions", () => {
+		const { board, read } = setUp()
+		read("s", [asked(1, "Acme London")])
+		read(CHAT, [asked(2, "Acme elsewhere")])
+		for (let n = 1; n <= 20; n += 1) {
+			const id = `old${n}`
+			const actor = person(ADA, 10 * n)
+			board.code.host({ id, title: id, prompt: "Plan" }, actor, `make${n}`)
+			board.code.attach(id, `run${n}`, actor, `attach${n}`)
+			board.code.stood(id, "idle", 10 * n + 1)
+			read(id, [asked(n + 2, "Acme")])
+			board.code.edit(id, "archived", false, true, actor, `archive${n}`)
+		}
+		const door = makeDoor(board)
+		for (const reader of [ADA, BOB]) {
+			const call = {
+				actor: person(reader, 300, "mcp"),
+				link: (path: string) => path,
+				newId: () => "id",
+			}
+			const given = { text: "Acme", said: true }
+			assert.deepStrictEqual(
+				door.search(given, call).sessions.map((hit) => hit.id),
+				["s"],
+			)
+			assert.lengthOf(door.search({ ...given, archived: true }, call).sessions, 20)
+		}
+		assert.isTrue(board.search("Acme", 1, ADA).said[0]?.archived)
+	})
+
 	it("finds a phrase from an old session, at the turn it was said in", () => {
 		const { read, found } = setUp()
 		read("s", [

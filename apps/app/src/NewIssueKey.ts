@@ -55,6 +55,7 @@ import {
 	newIssueOf,
 	parentChoices,
 	pick,
+	draftProject,
 	draftShown,
 	fileFromAnywhere,
 	writing,
@@ -197,10 +198,10 @@ export const NewIssueKey = Html.component({
 		},
 		milestones: {
 			query: MilestonesOf,
-			args: ({ model }) =>
-				draftShown(model.draft) && model.draft.project !== null
-					? { project: model.draft.project }
-					: undefined,
+			args: ({ model }) => {
+				const project = draftShown(model.draft) ? draftProject(model.draft) : null
+				return project === null ? undefined : { project }
+			},
 		},
 		cycles: {
 			query: CyclesOf,

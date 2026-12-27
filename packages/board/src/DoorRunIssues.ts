@@ -284,10 +284,13 @@ export const makeIssuesActs = (core: DoorCore) => {
 			case "IssueDelegate": {
 				const given = decode(Acts.IssueDelegate.input, input)
 				const was = given.was === undefined ? undefined : botOrNone(given.was, call)
-				return issue(
+				const result = issue(
 					editIssue(given.issue, "delegate", botOrNone(given.agent, call), was, call, key),
 					given.agent === null ? "Took the agent off" : "Delegated",
 				)
+				return given.agent !== null && call.actor.kind === "agent"
+					? { ...result, done: `${result.done}. No run was started by this assignment.` }
+					: result
 			}
 			case "LabelCreate": {
 				const given = decode(Acts.LabelCreate.input, input)

@@ -1,5 +1,5 @@
 import { WRONG_SIGNING } from "@kira/board/SecretRefs"
-import { Effect, Layer, Redacted, Schema } from "effect"
+import { Deferred, Effect, Layer, Redacted, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
@@ -147,6 +147,63 @@ describe("a member's chat app linked to a bot", () => {
 		}).pipe(
 			Effect.scoped,
 			Effect.provide(Layer.provideMerge(layer, world().layer)),
+			Effect.runPromise,
+		)
+	})
+
+	it("waits for the catalog before asking for credentials", async () => {
+		const { layer } = server({ state: none })
+		const reading = ChatAppsOf.toLayer(Effect.succeed(() => Effect.never))
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, {})
+			yield* TestHost.settle
+			yield* page.click(button("Link my chat"))
+			yield* page.expect(HtmlLocator.label("Bot token")).toBeAbsent()
+			yield* page.expect(Locator.text("Reading…")).toExist()
+			yield* page.click(button("Close"))
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(Layer.provideMerge(Layer.merge(layer, reading), world().layer)),
+			Effect.runPromise,
+		)
+	})
+
+	it("holds the submitted fields until a refusal lets the person correct them", async () => {
+		const { layer } = server({ state: none })
+		const gate = Deferred.makeUnsafe<void>()
+		const delayed = LinkChatApp.toLayer(
+			Effect.succeed(() => Deferred.await(gate).pipe(Effect.as({ error: "Try again." }))),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, {})
+			yield* TestHost.settle
+			yield* page.expect(button("Take my link away")).toBeAbsent()
+			yield* page.click(button("Link my chat"))
+			yield* page.change(HtmlLocator.label("Chat app"), "chatapp")
+			yield* page.type(HtmlLocator.label("App ID"), "A0APP")
+			yield* page.type(HtmlLocator.label("Workspace ID"), "T0TEAM")
+			yield* page.type(HtmlLocator.label("Your user ID"), "U0BEN")
+			yield* page.type(HtmlLocator.label("Bot token"), TOKEN)
+			yield* page.type(HtmlLocator.label("Signing secret"), SIGNING)
+			yield* page.submit(HtmlLocator.label("Bot token"))
+			yield* TestHost.settle
+			for (const field of [
+				"Chat app",
+				"App ID",
+				"Workspace ID",
+				"Your user ID",
+				"Bot token",
+				"Signing secret",
+			]) {
+				yield* page.expect(HtmlLocator.label(field)).toHaveAttribute("disabled", "")
+			}
+			yield* Deferred.succeed(gate, undefined)
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("Try again.")).toExist()
+			yield* page.expect(HtmlLocator.label("Your user ID")).toHaveValue("U0BEN")
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(Layer.provideMerge(Layer.merge(layer, delayed), world().layer)),
 			Effect.runPromise,
 		)
 	})

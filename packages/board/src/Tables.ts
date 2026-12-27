@@ -4572,4 +4572,20 @@ CREATE INDEX doc_versions_newest ON doc_versions (doc, at DESC, digest);
 	`
 ALTER TABLE bot_note_history ADD COLUMN was_until TEXT;
 `,
+	// Local days and rolling periods can split a UTC day. Earlier totals have only their last recorded time.
+	`
+CREATE TABLE side_costs_daily AS SELECT session, purpose, micros, unpriced, at FROM side_costs;
+DROP TABLE side_costs;
+CREATE TABLE side_costs (
+	session TEXT NOT NULL,
+	purpose TEXT NOT NULL,
+	micros INTEGER,
+	unpriced INTEGER NOT NULL DEFAULT 0,
+	at INTEGER NOT NULL
+) STRICT;
+INSERT INTO side_costs (session, purpose, micros, unpriced, at)
+	SELECT session, purpose, micros, unpriced, at FROM side_costs_daily;
+DROP TABLE side_costs_daily;
+CREATE INDEX side_costs_session ON side_costs (session, at);
+`,
 ]

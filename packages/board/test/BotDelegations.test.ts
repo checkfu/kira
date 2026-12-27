@@ -180,14 +180,49 @@ describe("an issue given to a bot with no repository to work in", () => {
 		const [chat = ""] = made.delegations.wake(T0 + 1)
 		made.hosted.attach(chat, "sess_1", T0 + 2)
 		made.tasks.told(chat, { _tag: "Halted", by: "paused" }, T0 + 3)
-		assert.strictEqual(made.delegations.stateOf("i1")?.state, "waiting")
+		assert.strictEqual(made.delegations.stateOf("i1", T0 + 9)?.state, "waiting")
+	})
+
+	it("does not promise a run for an agent assignment or an expired delegation", () => {
+		const made = board()
+		made.issues.edit("i1", "delegate", null, MAX, actorOf(ADA, MAX, "mcp", T0), "door")
+		assert.strictEqual(made.delegations.stateOf("i1", T0)?.state, "not_started")
+		give(made, null, ada(T0 + 1))
+		give(made, MAX, ada(T0 + 2))
+		const end = T0 + 2 + 60 * 60_000
+		assert.strictEqual(made.delegations.stateOf("i1", end - 1)?.state, "queued")
+		assert.isNull(made.delegations.due(end))
+		assert.strictEqual(made.delegations.stateOf("i1", end)?.state, "not_started")
+	})
+
+	it("tracks the current delegation and distinguishes retries from failed starts", () => {
+		const made = board()
+		give(made, MAX, ada(T0))
+		const [chat = ""] = made.delegations.wake(T0 + 1)
+		made.hosted.failChat(chat, "Unavailable", T0 + 2, true)
+		assert.strictEqual(made.delegations.stateOf("i1", T0 + 3)?.state, "queued")
+		made.hosted.failChat(chat, "Refused", T0 + 4)
+		assert.deepStrictEqual(made.delegations.stateOf("i1", T0 + 5), {
+			bot: "Max",
+			state: "not_started",
+			chat,
+			said: null,
+		})
+		give(made, null, ada(T0 + 6))
+		give(made, MAX, ada(T0 + 7))
+		assert.deepStrictEqual(made.delegations.stateOf("i1", T0 + 8), {
+			bot: "Max",
+			state: "queued",
+			chat: null,
+			said: null,
+		})
 	})
 
 	it("says where the work stands: starting, working, waiting on its person, done with its last comment, or paused", () => {
 		const made = board()
-		assert.isNull(made.delegations.stateOf("i1"))
+		assert.isNull(made.delegations.stateOf("i1", T0 + 9))
 		give(made, MAX, ada(T0))
-		assert.deepStrictEqual(made.delegations.stateOf("i1"), {
+		assert.deepStrictEqual(made.delegations.stateOf("i1", T0 + 9), {
 			bot: "Max",
 			state: "queued",
 			chat: null,
@@ -196,11 +231,11 @@ describe("an issue given to a bot with no repository to work in", () => {
 		const [chat = ""] = made.delegations.wake(T0 + 1)
 		made.hosted.attach(chat, "sess_1", T0 + 2)
 		assert.deepStrictEqual(
-			[made.delegations.stateOf("i1")?.state, made.delegations.stateOf("i1")?.chat],
+			[made.delegations.stateOf("i1", T0 + 9)?.state, made.delegations.stateOf("i1", T0 + 9)?.chat],
 			["working", chat],
 		)
 		made.hosted.stood(chat, "waiting", T0 + 3)
-		assert.strictEqual(made.delegations.stateOf("i1")?.state, "waiting")
+		assert.strictEqual(made.delegations.stateOf("i1", T0 + 9)?.state, "waiting")
 		// it answered where it was asked to: a comment, and then its person is told
 		made.messages.post(
 			{
@@ -213,16 +248,16 @@ describe("an issue given to a bot with no repository to work in", () => {
 			"m1",
 		)
 		made.tasks.told(chat, { _tag: "Said", text: "Filed all 12." }, T0 + 6)
-		assert.deepStrictEqual(made.delegations.stateOf("i1"), {
+		assert.deepStrictEqual(made.delegations.stateOf("i1", T0 + 9), {
 			bot: "Max",
 			state: "done",
 			chat,
 			said: "Filed all 12.",
 		})
 		made.bots.set(MAX, "paused", true, ada(T0 + 7))
-		assert.strictEqual(made.delegations.stateOf("i1")?.state, "paused")
+		assert.strictEqual(made.delegations.stateOf("i1", T0 + 9)?.state, "paused")
 		// given to no one, or to a bot that works in a project's repository: no line
 		give(made, null, ada(T0 + 8))
-		assert.isNull(made.delegations.stateOf("i1"))
+		assert.isNull(made.delegations.stateOf("i1", T0 + 9))
 	})
 })

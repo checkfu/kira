@@ -52,13 +52,18 @@ const delegatedPrompt = (issue: {
 export const DelegationState = Schema.Struct({
 	/** the bot's name */
 	bot: Schema.String,
-	state: Schema.Literals(["paused", "queued", "working", "waiting", "done"]),
+	state: Schema.Literals(["paused", "not_started", "queued", "working", "waiting", "done"]),
 	/** the chat it works in, once it was woken */
 	chat: Schema.NullOr(Schema.String),
 	/** the first line of what it said last on the issue, once it has answered */
 	said: Schema.NullOr(Schema.String),
 })
 export type DelegationState = typeof DelegationState.Type
+
+const ASSIGNMENT = `changes c ON c.seq = (
+				SELECT MAX(seq) FROM changes WHERE type = 'issue' AND record = i.id AND field = 'delegate')`
+const CAN_WAKE = `i.archived = 0 AND i.status NOT IN ('done', 'canceled', 'duplicate')
+				AND c.now = json_quote(i.delegate) AND c.undoes IS NULL AND c.kind = 'person' AND c.at > ?`
 
 const Delegated = Schema.Struct({
 	issue: Schema.String,
@@ -94,10 +99,8 @@ export const makeBotDelegations = (
 			FROM hosted_bots h
 			CROSS JOIN bots b ON b.id = h.bot
 			CROSS JOIN issues i ON i.delegate = h.bot
-			CROSS JOIN changes c ON c.seq = (
-				SELECT MAX(seq) FROM changes WHERE type = 'issue' AND record = i.id AND field = 'delegate')
-			WHERE i.archived = 0 AND i.status NOT IN ('done', 'canceled', 'duplicate')
-				AND c.now = json_quote(i.delegate) AND c.undoes IS NULL AND c.kind = 'person' AND c.at > ?
+			CROSS JOIN ${ASSIGNMENT}
+			WHERE ${CAN_WAKE}
 				AND (i.project IS NULL OR (SELECT repo FROM projects WHERE id = i.project) IS NULL)
 			ORDER BY c.seq`,
 			now - DELEGATION_WAITS,
@@ -160,16 +163,18 @@ export const makeBotDelegations = (
 		 * start, working, waiting on its person, or done with the first line of its last comment.
 		 * Null for an issue given to no such bot.
 		 */
-		stateOf: (issue: string): DelegationState | null => {
+		stateOf: (issue: string, now: number): DelegationState | null => {
 			const [row] = rows(
 				sql,
-				Schema.Struct({ bot: BotId, repo: Schema.NullOr(Schema.String) }),
-				`SELECT i.delegate AS bot, p.repo AS repo FROM issues i LEFT JOIN projects p ON p.id = i.project
-				WHERE i.id = ? AND i.delegate IS NOT NULL`,
+				Schema.Struct({ bot: BotId, seq: Schema.Int, eligible: Flag }),
+				`SELECT i.delegate AS bot, c.seq, (${CAN_WAKE}) AS eligible
+				FROM issues i JOIN ${ASSIGNMENT} LEFT JOIN projects p ON p.id = i.project
+				WHERE i.id = ? AND i.delegate IS NOT NULL AND p.repo IS NULL`,
+				now - DELEGATION_WAITS,
 				issue,
 			)
 			const found = row === undefined ? undefined : hosted.get(row.bot)
-			if (row === undefined || found === undefined || row.repo !== null) {
+			if (row === undefined || found === undefined) {
 				return null
 			}
 			if (found.paused) {
@@ -183,15 +188,30 @@ export const makeBotDelegations = (
 					woken: Schema.NullOr(Schema.Int),
 					createdAt: Schema.Int,
 					failure: Schema.NullOr(Schema.String),
+					away: Schema.NullOr(Schema.Int),
 					told: Schema.Int,
 				}),
-				`SELECT id, standing, woken_at AS woken, created_at AS createdAt, failure, told FROM code_sessions
-				WHERE bot = ? AND issue = ? ORDER BY created_at DESC, id DESC LIMIT 1`,
+				`SELECT id, standing, woken_at AS woken, created_at AS createdAt, failure, away_at AS away, told
+				FROM code_sessions WHERE id = ? AND bot = ? AND issue = ?`,
+				delegatedChatId(issue, row.seq),
 				row.bot,
 				issue,
 			)
 			if (chat === undefined) {
-				return { bot: found.name, state: "queued", chat: null, said: null }
+				return {
+					bot: found.name,
+					state: row.eligible === 1 ? "queued" : "not_started",
+					chat: null,
+					said: null,
+				}
+			}
+			if (chat.failure !== null) {
+				return {
+					bot: found.name,
+					state: chat.away === null ? "not_started" : "queued",
+					chat: chat.id,
+					said: null,
+				}
 			}
 			if (chat.woken !== null) {
 				return {

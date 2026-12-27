@@ -4,11 +4,12 @@ import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
-import { describe, it } from "vitest"
+import { assert, describe, it } from "vitest"
 import { IssuesPage } from "../src/IssuesPage.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
+import { withOutside } from "./outside.ts"
 import { BEA, StageMessage, world } from "./world.ts"
 
 // SEEN in a walk of the issue list at 1440: with three rows selected, ⌘K opened the shell's Search
@@ -78,6 +79,27 @@ describe("⌘K on the issue list", () => {
 			yield* page.expect(STATUS).toExist()
 			yield* page.expect(Locator.text("Archive issue")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("returns ⌘K to Search after the last selected issue is archived", async () => {
+		const { board, layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheList, {})
+			yield* page.click(HtmlLocator.role("checkbox", { name: /Fix the login/u }))
+			const actions = HtmlLocator.role("button", { name: "Actions" })
+			yield* page.click(actions)
+			yield* page.click(HtmlLocator.role("option", { name: /Archive issue/u }))
+			yield* TestHost.settle
+			assert.isTrue(board.issues.get("issue_a")?.archived)
+			yield* page.expect(Locator.text("Fix the login")).toBeAbsent()
+			yield* page.expect(actions).toBeAbsent()
+			yield* page.focus(HtmlLocator.role("link", { name: "Inbox" }))
+			yield* page.press("k", { meta: true })
+			yield* page.expectIgnored()
+			yield* page.expect(STATUS).toBeAbsent()
+			yield* page.press("Escape")
+			yield* page.expectIgnored()
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 
 	it("with none selected leaves ⌘K to Search", async () => {

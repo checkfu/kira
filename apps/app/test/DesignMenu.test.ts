@@ -148,6 +148,15 @@ describe("the design's right-click menu", () => {
 		assert.isUndefined(picked("Delete", on({ ...card, locked: true })))
 	})
 
+	it("disables reordering a locked layer and leaves Unlock available", () => {
+		const locked = on({ ...card, locked: true })
+		for (const label of ["Bring to front", "Send to back", "Bring forward", "Send backward"]) {
+			assert.isUndefined(picked(label, locked), label)
+			assert.isDefined(picked(label, on(card)), label)
+		}
+		assert.isDefined(picked("Unlock", locked))
+	})
+
 	it("reads a paste as the paste key does", () => {
 		assert.strictEqual(pastedHtml({ plain: " <div></div>", rich: "<b>x</b>" }), " <div></div>")
 		assert.strictEqual(pastedHtml({ plain: "x", rich: "<b>x</b>" }), "<b>x</b>")

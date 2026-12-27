@@ -116,7 +116,12 @@ export const fitBounds = (
 export const fitWidth = (
 	bounds: Box,
 	viewport: { readonly w: number; readonly h: number },
-	options: { readonly padding?: number; readonly maxZoom?: number; readonly minZoom?: number } = {},
+	options: {
+		readonly padding?: number
+		readonly maxZoom?: number
+		readonly minZoom?: number
+		readonly top?: number
+	} = {},
 ): Camera => {
 	const padding = options.padding ?? 16
 	const whole = Math.min(
@@ -128,7 +133,7 @@ export const fitWidth = (
 		whole >= (options.minZoom ?? 0)
 			? bounds.x + bounds.w / 2 - viewport.w / 2 / zoom
 			: bounds.x - padding / zoom
-	return { zoom, x, y: bounds.y - (padding * 2) / zoom }
+	return { zoom, x, y: bounds.y - ((options.top ?? 0) + padding * 2) / zoom }
 }
 
 /**

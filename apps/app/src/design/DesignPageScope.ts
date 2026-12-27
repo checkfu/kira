@@ -99,7 +99,7 @@ import { detached, pushed, removed, resetInstance, variantEdited } from "@kira/b
 import type { VariantEdit } from "@kira/board/InstanceEdits"
 import { refitted, standing } from "./Drawing.ts"
 import type { Found, Began } from "./Resize.ts"
-import { KeepFolds } from "./Folds.ts"
+import { KeepFolds, openedTo } from "./Folds.ts"
 import { ownerOf } from "@kira/board/Instances"
 import { contextMenuClosed } from "../ui/uicontext/components/ContextMenu.ts"
 import type { GivenFile } from "../kira/Messages.ts"
@@ -920,6 +920,10 @@ export const scopeOf = ($: PageUpdate) => {
 			: $.evolve({ folded: [...folded] }).run(
 					KeepFolds.make({ design: $.props.id, folded: [...folded] }).pipe(Command.asNoop),
 				)
+	const revealRow = (layer: string) =>
+		fold(openedTo(folds, layers, layer)).evolve({
+			rowTo: { layer, count: ($.model.rowTo?.count ?? 0) + 1 },
+		})
 	const addCopies = (changes: ReadonlyArray<Change>, copies: ReadonlyArray<string>) => {
 		const [first] = copies
 		return (first === undefined ? $.evolve({}) : adding(changes)).evolve({
@@ -1058,7 +1062,7 @@ export const scopeOf = ($: PageUpdate) => {
 		)
 	}
 	const order = (direction: 1 | -1, end = false) => {
-		if (selected === undefined) {
+		if (selected === undefined || selected.locked) {
 			return $.model
 		}
 		const { tops, inside } = arranged(layers, selected.page ?? undefined)
@@ -1882,6 +1886,7 @@ export const scopeOf = ($: PageUpdate) => {
 		pickedSizes,
 		folds,
 		fold,
+		revealRow,
 		addCopies,
 		pickAll,
 		openText,

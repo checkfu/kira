@@ -28,8 +28,10 @@ export const delegationWords = (state: DelegationState): string => {
 	switch (state.state) {
 		case "paused":
 			return `Paused: ${state.bot} will not start`
+		case "not_started":
+			return `${state.bot} did not start`
 		case "queued":
-			return `${state.bot} will start shortly`
+			return `${state.bot} is queued`
 		case "working":
 			return `${state.bot} is working on it`
 		case "waiting":

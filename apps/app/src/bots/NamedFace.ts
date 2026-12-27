@@ -28,6 +28,7 @@ const doingOn = (work: typeof Work.Type): BotDoing => {
 			return { _tag: "NeedsYou" }
 		case "paused":
 			return { _tag: "Paused" }
+		case "not_started":
 		case "queued":
 		case "done":
 			return { _tag: "Resting" }

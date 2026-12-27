@@ -103,9 +103,9 @@ export const RecordListProps = /* @__PURE__ */ Schema.Struct({
 	today: Schema.optional(Schema.String),
 	/**
 	 * the app holds only the first of the records and has more to give: the list emits `RequestedMore`
-	 * when the reader nears its end. The app gives records in the order the view sorts and groups them
+	 * when the reader nears its end. A failed read leaves Select all incomplete until the app retries.
 	 */
-	more: Schema.optional(Schema.Boolean),
+	more: Schema.optional(Schema.Union([Schema.Boolean, Schema.Literal("failed")])),
 	/** how many records each top group has in all, by its value, while the list holds only some: the header says this number */
 	totals: Schema.optional(Schema.Record(Schema.String, Schema.Finite)),
 	/** show placeholder rows while the records load */

@@ -78,6 +78,43 @@ describe("an automation by a record's date", () => {
 		)
 	})
 
+	for (const [when, due, offset, expected] of [
+		["three days before at nine", 20_270_315, DUE_SOON.offset, "2027-03-12T09:00-05:00"],
+		["on the day at nine", 20_270_314, 9 * 60, "2027-03-14T09:00-04:00"],
+		["three days after at 00:30", 20_271_107, 3 * 1440 + 30, "2027-11-10T00:30-05:00"],
+		["a day before at the skipped 02:30", 20_270_315, -1440 + 150, "2027-03-14T03:30-04:00"],
+		["a day before at the first 01:30", 20_271_108, -1440 + 90, "2027-11-07T01:30-04:00"],
+	] as const) {
+		it(`runs once by New York's clock ${when}`, () => {
+			const { automations, issues } = turnedOn({
+				...DUE_SOON,
+				timezone: "America/New_York",
+				offset,
+			})
+			issues.file({ id: "t1", title: "Ship", status: "todo", due }, ada(), "t1")
+			const moment = at(expected)
+			assert.strictEqual(automations.nextDate(START), moment)
+			assert.deepStrictEqual(automations.tendDates(moment - 1), [])
+			assert.strictEqual(automations.tendDates(moment)[0]?.outcome, "admitted")
+			assert.deepStrictEqual(automations.tendDates(moment + 3_600_000), [])
+			assert.lengthOf(automations.runs("a1"), 1)
+		})
+	}
+
+	it("counts elapsed minutes from creation across a clock change", () => {
+		const { automations, issues } = turnedOn({
+			kind: "date",
+			on: "issue",
+			field: "created_at",
+			offset: 24 * 60,
+			timezone: "America/New_York",
+		})
+		const created = at("2027-03-13T09:00-05:00")
+		issues.file({ id: "t1", title: "Ship" }, ada(created), "t1")
+		assert.strictEqual(automations.nextDate(created), created + DAY)
+		assert.strictEqual(automations.tendDates(created + DAY)[0]?.outcome, "admitted")
+	})
+
 	it("counts from the last change of an issue not touched for fourteen days", () => {
 		const made = turnedOn({ kind: "date", on: "issue", field: "updated_at", offset: 14 * 24 * 60 })
 		made.issues.file({ id: "t1", title: "Old" }, ada(START + 1000), "t1")

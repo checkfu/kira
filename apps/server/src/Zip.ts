@@ -23,6 +23,7 @@ export interface KeptBytes<E> {
 
 /** One file in a zip: its path inside, how large it says it is, and its bytes, read when asked for. */
 export interface ZipFile<E> {
+	readonly comment?: string
 	readonly path: string
 	readonly size: number
 	readonly bytes: Effect.Effect<Uint8Array, E | ZipError>
@@ -130,6 +131,7 @@ export const inHand = (bytes: Uint8Array): KeptBytes<never> => ({
 
 /** A file as the directory lists it. */
 interface Listed {
+	readonly comment: string
 	readonly path: string
 	readonly local: number
 	/** its name and extra field, as long as the directory says */
@@ -172,6 +174,8 @@ const directoryOf = <E>(from: KeptBytes<E>) =>
 			const madeOn = view.getUint8(at + 5)
 			const nameLength = view.getUint16(at + 28, true)
 			const extra = view.getUint16(at + 30, true)
+			const start = at + 46 + nameLength + extra
+			const end = start + view.getUint16(at + 32, true)
 			const mode = view.getUint32(at + 38, true) >>> 16
 			const path = names.decode(bytes.subarray(at + 46, at + 46 + nameLength))
 			// folders, links and anything else that isn't a plain file stay behind, and so does a
@@ -183,6 +187,7 @@ const directoryOf = <E>(from: KeptBytes<E>) =>
 			const beside = path.split(/[\\/]/u).some((part) => part.startsWith("__MACOSX"))
 			if (!path.endsWith("/") && plain && safePath(path) && !beside) {
 				listed.push({
+					comment: names.decode(bytes.subarray(start, end)),
 					path,
 					local: view.getUint32(at + 42, true),
 					named: nameLength + extra,
@@ -192,7 +197,7 @@ const directoryOf = <E>(from: KeptBytes<E>) =>
 					locked: (view.getUint16(at + 8, true) & 1) === 1,
 				})
 			}
-			at += 46 + nameLength + extra + view.getUint16(at + 32, true)
+			at = end
 		}
 		return listed
 	})
@@ -259,7 +264,7 @@ const inPlace = <E>(from: KeptBytes<E>, file: Listed) =>
  * Whether a file of a zip is asked for: to be read, or only to be passed on as it is ("carried"),
  * which may weigh more and is not counted against what may be read.
  */
-export type Wanted = (path: string) => boolean | "carried"
+export type Wanted = (path: string, comment?: string) => boolean | "carried"
 
 /**
  * The files in a zip that are `wanted`, in the order its directory lists them, those of a zip
@@ -278,7 +283,7 @@ export const listZip = <E>(
 		let opened: { readonly part: Listed; readonly bytes: Uint8Array } | undefined
 		for (const file of yield* directoryOf(from)) {
 			const inside = parts && /^[^\\/]+\.zip$/iu.test(file.path)
-			const asked = inside || wanted(file.path)
+			const asked = inside || wanted(file.path, file.comment)
 			if (asked === false) {
 				continue
 			}
@@ -291,6 +296,7 @@ export const listZip = <E>(
 					path: file.path,
 					size: file.size,
 					bytes: bytesOf(from, file, MOST_CARRIED),
+					comment: file.comment,
 				})
 				continue
 			}

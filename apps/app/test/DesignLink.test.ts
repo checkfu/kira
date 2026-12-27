@@ -1,6 +1,7 @@
 import { FIRST_PAGE } from "@kira/board/Designs"
 import { person } from "@kira/board/Values"
 import { Effect, Schema } from "effect"
+import { Router } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
@@ -73,6 +74,25 @@ const seeded = () =>
 	})
 
 describe("a link to a design, a page or a layer", () => {
+	it("opens the comments beside the canvas for a link to a message", async () => {
+		const { layer } = world((board) => {
+			board.docs.create({ id: "f", kind: "design", title: "Launch" }, person(BEA, 1), "file")
+			board.messages.post(
+				{ id: "first", homeType: "doc", home: "f", body: "Is it ready?" },
+				person(BEA, 2),
+				"post",
+			)
+		})
+		await Effect.gen(function* () {
+			const router = yield* Router.Router
+			yield* router.navigate("/design/f#message-first")
+			const page = yield* HtmlPlay.make(Opened, { layer: null })
+			yield* page.expect(Locator.text("Is it ready?")).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: /^Comments/u }))
+			yield* page.expect(Locator.text("Is it ready?")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	const copied: Array<string> = []
 	beforeEach(() => {
 		copied.length = 0

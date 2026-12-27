@@ -350,6 +350,34 @@ describe("a table left as it was made", () => {
 })
 
 describe("a table's fields", () => {
+	it("keeps each color pick as one change, including on retry and Undo", () => {
+		const { tables, records } = tasks()
+		const colors = () => tables.get("t1")?.fields[2]?.choices.map((choice) => choice.color)
+		const first = () =>
+			tables.editField(
+				"t1",
+				"f_state",
+				{ choice: "On it", color: "purple" },
+				person(ADA, 30),
+				"first",
+			)
+		first()
+		tables.editField(
+			"t1",
+			"f_state",
+			{ choice: "Shipped", color: "red" },
+			person(BOB, 31),
+			"second",
+		)
+		const latest = () => records.history("table", "t1").at(-1)?.seq ?? 0
+		const second = latest()
+		first()
+		assert.strictEqual(latest(), second)
+		assert.deepStrictEqual(colors(), ["gray", "purple", "red"])
+		records.undo(second, person(BOB, 32), "undo")
+		assert.deepStrictEqual(colors(), ["gray", "purple", "green"])
+	})
+
 	it("grow the schema with each change, and keep each change as a line of the table's history", () => {
 		const { tables, records } = tasks()
 		const table = tables.get("t1")

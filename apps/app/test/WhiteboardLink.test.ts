@@ -1,5 +1,6 @@
 import { person } from "@kira/board/Values"
 import { Effect, Schema } from "effect"
+import { Router } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
@@ -89,6 +90,25 @@ afterEach(() => {
 })
 
 describe("a link to a whiteboard and to the shapes picked", () => {
+	it("opens the comments beside the canvas for a link to a message", async () => {
+		const { layer } = world((board) => {
+			board.docs.create({ id: "w", kind: "whiteboard", title: "Launch" }, person(BEA, 1), "file")
+			board.messages.post(
+				{ id: "first", homeType: "doc", home: "w", body: "Is it ready?" },
+				person(BEA, 2),
+				"post",
+			)
+		})
+		await Effect.gen(function* () {
+			const router = yield* Router.Router
+			yield* router.navigate("/whiteboard/w#message-first")
+			const page = yield* HtmlPlay.make(Opened, { shape: null })
+			yield* page.expect(Locator.text("Is it ready?")).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: /^Comments/u }))
+			yield* page.expect(Locator.text("Is it ready?")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("names every shape in the address, and none for the board itself", () => {
 		const shapes = (href: string) => new URL(href, "https://kira.test").searchParams.get("shape")
 		assert.strictEqual(shapes(whiteboardHref("w", ["n1", "n2"])), "n1,n2")

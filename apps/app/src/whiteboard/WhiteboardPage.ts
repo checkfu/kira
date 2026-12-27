@@ -22,7 +22,7 @@ import { NoSuchPage } from "../NoSuchPage.ts"
 import { NotLoaded } from "../NotLoaded.ts"
 import { personColor } from "../PersonColor.ts"
 import { PointAt, Presence } from "../PulseLine.ts"
-import { ThreadPanel } from "../ThreadPanel.ts"
+import { onCommentLink, ThreadPanel } from "../ThreadPanel.ts"
 import { Box } from "@kira/board/SketchGeometry"
 import { seen } from "@kira/board/SketchTurn"
 import { color, font } from "../ui/uicontext/components/tokens.stylex.ts"
@@ -243,6 +243,7 @@ const WhiteboardPageShown = Html.component({
 	},
 }).make({
 	subscriptions: ($) => [
+		onCommentLink($.props.id, (id) => WhiteboardPageMessage.OpenedComment({ id, show: true })),
 		// Copy words on the toast of words typed in a shape someone else took away
 		Subscription.make("points", $.props.id, () =>
 			Stream.unwrap(

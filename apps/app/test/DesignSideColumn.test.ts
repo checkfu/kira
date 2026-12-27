@@ -167,6 +167,24 @@ describe("a design in the one sidebar", () => {
 			}),
 		))
 
+	it("returns from the design list and Theme to the selected row for Rename", () =>
+		onPage((page) =>
+			Effect.gen(function* () {
+				yield* page.click(row)
+				yield* page.press("2", { code: "Digit2", alt: true })
+				yield* page.expect(layersInSidebar).toBeAbsent()
+				yield* page.click(toList)
+				yield* page.expect(list).toExist()
+				yield* page.focus(HtmlLocator.role("application", { name: "Canvas" }))
+				yield* page.press("r", { code: "KeyR", meta: true })
+				yield* page.expect(layersInSidebar).toExist()
+				const field = Locator.attr("aria-label", "Layer name").pipe(Locator.inside(sidebar))
+				yield* page.expect(field).toHaveValue("Card")
+				yield* page.keydown(field, "Escape")
+				yield* page.expect(row).toExist()
+			}),
+		))
+
 	it("goes up from a design to the list and never from the list to a design", () => {
 		expect(up(INSIDE)).toEqual(LISTED)
 		expect(up(LISTED)).toEqual(LISTED)

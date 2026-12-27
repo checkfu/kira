@@ -115,7 +115,7 @@ import { NotLoaded } from "../NotLoaded.ts"
 import { designPlayHref } from "../routes.ts"
 import { unread } from "./FileUnread.ts"
 import { sx, visuallyHidden } from "../ui/uicontext/components/Sx.ts"
-import { ThreadPanel } from "../ThreadPanel.ts"
+import { onCommentLink, ThreadPanel } from "../ThreadPanel.ts"
 import { fontsOf } from "./Fonts.ts"
 import { IconPicker, iconHtml } from "./IconPicker.ts"
 import { MissingFonts } from "./MissingFonts.ts"
@@ -243,6 +243,7 @@ type PropRow =
 const DesignPageMade = DesignPageSpec.make({
 	// this page is on the design for as long as it shows it, and hears who else is
 	subscriptions: ($) => [
+		onCommentLink($.props.id, (id) => DesignPageMessage.LinkedComment({ id })),
 		// the tools by their letters, as the page's keys: a field typed in keeps them
 		pageKeys([
 			...TOOL_KEYS.map(({ key, kind }) => ({

@@ -126,6 +126,13 @@ export const makeActivity = (
 					.flatMap((part) => records.history(part.type, part.record))
 					.toSorted((a, b) => a.seq - b.seq),
 			),
+		/** A cursor read keeps the full words of the selected lines, without list or undo metadata. */
+		since: (type: Subject, id: string, after: number | undefined, take: number) =>
+			records.historyPage(
+				partsOf(type, id),
+				after === undefined ? { before: null } : { after },
+				take,
+			),
 		/**
 		 * The newest lines of what happened to a record, or the newest before a line. A project's page
 		 * has its milestones' lines too, deleted ones' as well, so a delete is there to undo.
@@ -137,14 +144,14 @@ export const makeActivity = (
 			of: "itself" | "with milestones" = "itself",
 			take: number = LINES_A_PAGE,
 		): ActivityPage => {
-			const { lines, more } = records.newest(
+			const { lines, more } = records.historyPage(
 				[
 					...partsOf(type, id),
 					...(type === "project" && of === "with milestones"
 						? milestones.everOf(id).map((record) => ({ type: "milestone", record }))
 						: []),
 				],
-				before,
+				{ before },
 				take,
 			)
 			return { history: withNames(lines), earlier: more ? (lines[0]?.seq ?? null) : null }

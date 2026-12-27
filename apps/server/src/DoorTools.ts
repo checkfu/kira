@@ -64,7 +64,7 @@ import { DESIGN_GUIDE } from "@kira/board/DesignGuide"
 import { asksForIcons, iconsIn, iconsRead, withIcons } from "@kira/board/Icons"
 import { DesignAsked } from "@kira/board/DesignReads"
 import { FolderWrites } from "@kira/board/MachineFolders"
-import { QuestionAsked } from "@kira/board/Questions"
+import { QuestionAsked, QuestionOffset } from "@kira/board/Questions"
 import type { HostReading } from "@kira/board/DoorSchemas"
 import { ASKED_WAIT_MOST, AskedInFull, askedAfter } from "@kira/board/DoorAsked"
 import type { AskedReading } from "@kira/board/DoorAsked"
@@ -558,6 +558,12 @@ const Get = Tool.make("get", {
 			Schema.String.annotate({
 				description:
 					"A dashboard's title or id, as search lists it: each of its charts, the question it asks and what that answers now",
+			}),
+		),
+		offset: Schema.optional(
+			QuestionOffset.annotate({
+				description:
+					"With dashboard or question, the reader's current minutes east of UTC for days and weeks, such as -300 for UTC-05:00. Defaults to UTC.",
 			}),
 		),
 		question: Schema.optional(

@@ -191,6 +191,7 @@ export type DoorLookup = {
 	readonly dashboard?: string | undefined
 	/** What to count, as a dashboard's chart asks it. */
 	readonly question?: QuestionAsked | undefined
+	readonly offset?: number | undefined
 	readonly picture?: PictureAsked | undefined
 	readonly read?: DesignAsked | undefined
 } & RowsWanted
@@ -356,33 +357,30 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 	const messagesWith = (words: string, reader: string): ReadonlyArray<MessageHit> => {
 		const nameOf = namer()
 		// an agent's search is as it was: messages on a record that stands
-		return board.messages
-			.find(words, 50, reader)
-			.filter((message) => !message.homeArchived)
-			.map((message) => {
-				const direct = message.homeType === "channel" ? board.channels.get(message.home) : undefined
-				const person = nameOf(message.author)
-				const via = message.by === message.author ? undefined : board.botName(message.by)
-				return {
-					in:
-						direct?.direct === true
-							? `a direct conversation with ${
-									direct.members
-										.filter((each) => each !== reader)
-										.map(nameOf)
-										.join(", ") || "nobody else"
-								}`
-							: message.homeType === "channel"
-								? `# ${message.homeTitle}`
-								: message.homeNumber === null
-									? message.homeTitle
-									: keyOf(message.homeNumber),
-					id: message.id,
-					by: via === undefined ? person : `${person} via ${via}`,
-					said: message.body.length > 300 ? `${message.body.slice(0, 299)}…` : message.body,
-					at: new Date(message.createdAt).toISOString(),
-				}
-			})
+		return board.messages.find(words, 50, reader, undefined, "active").map((message) => {
+			const direct = message.homeType === "channel" ? board.channels.get(message.home) : undefined
+			const person = nameOf(message.author)
+			const via = message.by === message.author ? undefined : board.botName(message.by)
+			return {
+				in:
+					direct?.direct === true
+						? `a direct conversation with ${
+								direct.members
+									.filter((each) => each !== reader)
+									.map(nameOf)
+									.join(", ") || "nobody else"
+							}`
+						: message.homeType === "channel"
+							? `# ${message.homeTitle}`
+							: message.homeNumber === null
+								? message.homeTitle
+								: keyOf(message.homeNumber),
+				id: message.id,
+				by: via === undefined ? person : `${person} via ${via}`,
+				said: message.body.length > 300 ? `${message.body.slice(0, 299)}…` : message.body,
+				at: new Date(message.createdAt).toISOString(),
+			}
+		})
 	}
 	/** A record's newest messages, oldest first, named as activity names people. */
 	/** Whether a text field a list shows of a record was written from outside. */
@@ -666,12 +664,7 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 	 * A record's lines of what changed. `words`: a description's old and new words, which only the
 	 * activity read asks for; get says that it changed, beside the description it already holds.
 	 */
-	const activityOf = (
-		type: "issue" | "project",
-		id: string,
-		words: "Said" | "Left" = "Left",
-		history: ReadonlyArray<Change> = board.activity(type, id),
-	): ReadonlyArray<ActivityLine> => {
+	const activityLine = (type: "issue" | "project", id: string, words: "Said" | "Left") => {
 		const who = actors()
 		const said = (line: Change): string =>
 			line.field === "created"
@@ -698,7 +691,7 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 				? `unlinked: ${what}`
 				: `linked: ${what}`
 		}
-		return history.map((line) => {
+		return (line: Change): ActivityLine => {
 			const did = line.type === "link" ? linkSaid(line) : said(line)
 			const bare = line.type === "link" || line.field === "created" || line.field === "archived"
 			return {
@@ -709,14 +702,14 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 				to: bare ? null : valueSaid(line.field, line.now, words),
 				at: new Date(line.at).toISOString(),
 			}
-		})
+		}
 	}
 
 	/** What get shows of what happened: the newest lines, and whether there were more. */
 	const newestOf = (type: "issue" | "project", id: string) => {
 		const { history, earlier } = board.activityPage(type, id, null)
 		return {
-			activity: activityOf(type, id, "Left", history),
+			activity: history.map(activityLine(type, id, "Left")),
 			...(earlier === null ? {} : { moreActivity: true as const }),
 		}
 	}
@@ -1202,10 +1195,10 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 			}
 		}
 		if (given.dashboard !== undefined) {
-			return { dashboard: dashboards.inFull(given.dashboard, call) }
+			return { dashboard: dashboards.inFull(given.dashboard, call, given.offset) }
 		}
 		if (given.question !== undefined) {
-			return { question: dashboards.ask(given.question, call) }
+			return { question: dashboards.ask(given.question, call, given.offset) }
 		}
 		if (given.run !== undefined) {
 			return { run: runs.inFull(given.run, call, steps) }
@@ -1440,7 +1433,7 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 		messagesWith,
 		shownOutside,
 		changeLine,
-		activityOf,
+		activityLine,
 		projectById,
 		docSummaryOf,
 		blocksOfDoc,

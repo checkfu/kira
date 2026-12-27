@@ -1803,6 +1803,17 @@ export const makeBoard = (
 		connections.endOf(gone, actor)
 		hosted.signInsGone(gone, actor.at)
 	}
+	const searchRowsAndAutomations = (words: string, take: number, archived: boolean) => ({
+		rows: inSearchOrder(tables.found(words, SEARCH_READS, archived), words).slice(0, take),
+		automations: inSearchOrder(
+			[...automations.list(), ...(archived ? automations.list(true) : [])].flatMap((automation) =>
+				holdsEachWord(automation.title, words)
+					? [{ id: automation.id, title: automation.title, archived: automation.archived }]
+					: [],
+			),
+			words,
+		).slice(0, take),
+	})
 	return {
 		/** Issues that are filed again and again; see Repeats.ts. */
 		repeats,
@@ -2395,6 +2406,7 @@ export const makeBoard = (
 		/** Who a call reads as, by the rule in Channels.ts. */
 		readerOf: (actor: Actor) => readerOf(sql, actor),
 
+		searchRowsAndAutomations,
 		search: (text: string, take: number, reader: string, channel?: string) => {
 			const words = text.trim()
 			if (words === "") {
@@ -2449,17 +2461,7 @@ export const makeBoard = (
 				messages: messages.find(words, take, reader),
 				// what was said in the coding sessions and bot chats the reader may open
 				said: conversations.find(words, take, reader),
-				// a table's rows by any of their cells, with the table each is in
-				rows: inSearchOrder(tables.found(words, SEARCH_READS), words).slice(0, take),
-				// automations by their names, archived ones too: a workspace has a handful, read whole
-				automations: inSearchOrder(
-					[...automations.list(), ...automations.list(true)].flatMap((automation) =>
-						holdsEachWord(automation.title, words)
-							? [{ id: automation.id, title: automation.title, archived: automation.archived }]
-							: [],
-					),
-					words,
-				).slice(0, take),
+				...searchRowsAndAutomations(words, take, true),
 			}
 		},
 
@@ -2586,7 +2588,9 @@ export const makeBoard = (
 			records.since(after, take, of, { where: readable.change("changes"), binds: [reader] }),
 		/** What an issue, a project or a doc shows as its activity, whole (Activity.ts). */
 		activity: activity.whole,
-		/** The same a page at a time, as pages and agents read it. */
+		/** A page of full changes from a cursor, or the latest when none is given. */
+		activitySince: activity.since,
+		/** A page of changes for a list, with long text shortened. */
 		activityPage: activity.page,
 		/** The line that says who made a record; null for one from before lines were kept. */
 		madeLine: activity.made,

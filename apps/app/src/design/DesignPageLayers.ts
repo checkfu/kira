@@ -1,4 +1,4 @@
-import { foldToggled, openedTo } from "./Folds.ts"
+import { foldToggled } from "./Folds.ts"
 import { isLocked, alsoOf, anchors, nudged, comingOf } from "./DesignPageRead.ts"
 import { ownerOf } from "@kira/board/Instances"
 import { carriedOf } from "./Carried.ts"
@@ -37,10 +37,7 @@ export const layersUpdates = {
 		return fold(foldToggled(folds, frame))
 	}),
 	ShownPicked: DesignPageSpec.update("ShownPicked", ($, { layer }) => {
-		const { layers, folds, fold } = scopeOf($)
-		return fold(openedTo(folds, layers, layer)).evolve({
-			rowTo: { layer, count: ($.model.rowTo?.count ?? 0) + 1 },
-		})
+		return scopeOf($).revealRow(layer)
 	}),
 	ToggledFlag: DesignPageSpec.update("ToggledFlag", ($, { layer, slot }) => {
 		const { layers, edit } = scopeOf($)

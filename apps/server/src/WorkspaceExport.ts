@@ -16,7 +16,7 @@ import * as Effect from "effect/Effect"
 import { kindOf, unfit } from "./CarriedFiles.ts"
 import type { CarriedFile, Carrying } from "./CarriedFiles.ts"
 import { columnOf } from "./ColumnKinds.ts"
-import { rowFolders } from "./ExportNames.ts"
+import { ATTACHMENT, rowFolders } from "./ExportNames.ts"
 import { SourceError } from "./ImportJob.ts"
 import type { SourcePage, TrackerSource } from "./ImportJob.ts"
 import { listZip } from "./Zip.ts"
@@ -75,7 +75,7 @@ const resolved = (folder: ReadonlyArray<string>, target: string) => {
  * A Markdown link or picture: its mark, its words, and where it leads, brackets in the address too. One
  * with no address is matched as well, with no third group, so that its words are read once.
  */
-const LINK = /(!?)\[([^\]\n]*)(?:\]\(((?:[^()\s]|\([^()\s]*\))+)\))?/gu
+const LINK = /(!?)\[((?:\\[^\n]|[^\]\\\n])*)(?:\]\(((?:[^()\s]|\([^()\s]*\))+)\))?/gu
 
 /** Where a link leads in the export, as a path; undefined for one that leads out of it. */
 const pathOf = (stem: string, target: string) =>
@@ -311,7 +311,8 @@ const pageOf = (stem: string, markdown: string) => {
 }
 
 /** Every file of an export is asked for: pages and tables to be read, all else to be passed on. */
-const comesIn: Wanted = (path) => (/\.(?:md|csv)$/iu.test(path) ? true : "carried")
+const comesIn: Wanted = (path, comment) =>
+	comment !== ATTACHMENT && /\.(?:md|csv)$/iu.test(path) ? true : "carried"
 
 /** What the export's paths alone say of a page or a table: which file it is, and where it goes. */
 interface Placed<E> {
@@ -379,7 +380,9 @@ const placed = <E>(files: ReadonlyArray<ZipFile<E>>): Layout<E> => {
 		const path = file.path.replaceAll("\\", "/")
 		const lower = path.toLowerCase()
 		const stem = stemOf(path)
-		if (lower.endsWith(".md")) {
+		if (file.comment === ATTACHMENT) {
+			others.set(path, file)
+		} else if (lower.endsWith(".md")) {
 			pages.set(stem, file)
 		} else if (lower.endsWith(".csv")) {
 			// of a table's two files, the one with every row wins
@@ -462,8 +465,8 @@ const placed = <E>(files: ReadonlyArray<ZipFile<E>>): Layout<E> => {
 		})
 	const beside = new Map<string, Array<string>>()
 	const loose: Array<string> = []
-	for (const path of others.keys()) {
-		const owner = aboveOf(path)
+	for (const [path, file] of others) {
+		const owner = file.comment === ATTACHMENT ? undefined : aboveOf(path)
 		if (owner === undefined || !pages.has(owner)) {
 			loose.push(path)
 		} else {

@@ -61,8 +61,6 @@ export type TurnSpent = typeof TurnSpent.Type
 export const TaskSpent = Schema.Struct({ task: Schema.String, runs: Schema.Int, each: Cost })
 export type TaskSpent = typeof TaskSpent.Type
 
-const DAY_MS = 86_400_000
-
 const PricedRow = Schema.Struct({ micros: Schema.NullOr(Schema.Int), unpriced: Schema.Int })
 const TurnRow = Schema.Struct({ turn: Schema.Int, ...PricedRow.fields })
 const KeptRow = Schema.Struct({
@@ -169,20 +167,16 @@ export const makeCosts = (sql: Sql, beat: () => void) => ({
 	/** How much of its model's context a session fills; null until its agent, or the service, has said. */
 	context: (session: string): ContextUse | null => contextIn(sql, session),
 
-	/** What a question of kira's own to a model cost, asked for a session: it is part of what the session cost. One asked again adds to its day's, so each day keeps its own. */
+	/** Each question kira asks a model for a session counts at the time it was asked. */
 	keepSide: (
 		session: string,
 		purpose: SidePurpose,
 		{ micros, unpriced, at }: Omit<TurnCost, "turn">,
 	): void => {
 		sql.run(
-			`INSERT INTO side_costs (session, purpose, day, micros, unpriced, at) VALUES (?, ?, ?, ?, ?, ?)
-			ON CONFLICT (session, purpose, day) DO UPDATE SET
-				micros = CASE WHEN micros IS NULL THEN excluded.micros ELSE micros + COALESCE(excluded.micros, 0) END,
-				unpriced = unpriced + excluded.unpriced, at = excluded.at`,
+			"INSERT INTO side_costs (session, purpose, micros, unpriced, at) VALUES (?, ?, ?, ?, ?)",
 			session,
 			purpose,
-			Math.floor(at / DAY_MS),
 			micros,
 			unpriced,
 			at,

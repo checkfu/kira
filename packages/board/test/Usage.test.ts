@@ -166,6 +166,45 @@ describe("what the workspace used", () => {
 		}
 	})
 
+	it("keeps each review on its own local day and week across a rolling cutoff", () => {
+		const { board } = setUp()
+		const monday = Date.UTC(2027, 1, 8, 5)
+		const offset = -5 * 60
+		const later = monday + 30 * 60_000
+		board.costs.keepSide("chat_1", "review", {
+			micros: 250_000,
+			unpriced: 0,
+			at: monday - 30 * 60_000,
+		})
+		board.costs.keepSide("chat_1", "review", { micros: 50_000, unpriced: 0, at: later })
+		board.costs.keepSide("chat_1", "review", { micros: null, unpriced: 1, at: later })
+
+		const now = monday + 7 * DAY
+		const usage = (period: "month" | "7") =>
+			board.usage({ period, by: "bot", offset }, person(ADA, now))
+		assert.deepStrictEqual(usage("month").days, [
+			{ day: "2027-02-07", amount: 0.25 },
+			{ day: "2027-02-08", amount: 0.05 },
+		])
+		const recent = usage("7").whole
+		assert.deepStrictEqual(recent.cost, { _tag: "AtLeast", micros: 50_000 })
+		assert.strictEqual(recent.unpriced, 1)
+		assert.strictEqual(recent.uncounted, 2)
+		assert.deepStrictEqual(board.costs.ofSide("bot_a", "review", monday), recent.cost)
+		assert.deepStrictEqual(board.costs.ofBot("bot_a", monday), recent.cost)
+		const reviews = questionOf({
+			view: "lake_spend",
+			filters: [{ column: "purpose", op: "eq", value: "review" }],
+			measure: { sum: "amount" },
+			bucket: "week",
+			order: "label",
+		})
+		assert.deepStrictEqual(board.ask(reviews, now, offset), [
+			{ label: "2027-W05", series: null, value: 0.25, unpriced: 0 },
+			{ label: "2027-W06", series: null, value: 0.05, unpriced: 1 },
+		])
+	})
+
 	it("keeps to its period", () => {
 		const { board, read } = setUp()
 		board.costs.keep("code_1", [

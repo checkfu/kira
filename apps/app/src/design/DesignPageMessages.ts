@@ -336,6 +336,7 @@ export const pageMessages = {
 	MadeTextStyle: {},
 	/** the comments column was opened or closed */
 	ClickedComments: {},
+	LinkedComment: { id: Schema.String },
 	/** a comment's layer was pressed in the comments: show and select it */
 	OpenedComment: { id: Schema.String },
 	/** the person no longer wants to comment on the selected layer */

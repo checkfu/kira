@@ -13,7 +13,6 @@ import { whenHidden } from "./WhenHidden.ts"
 import { Html, HtmlCommand } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema, Stream } from "effect"
-import { withColors } from "@kira/board/DataTables"
 import { LabelColor } from "@kira/board/Labels"
 import { choiceColorList, choiceOptions } from "./table/Choices.ts"
 import { linkSaid, passesFilters, rowOrder } from "@kira/board/RowsAsked"
@@ -362,17 +361,13 @@ const rowText = (
  * The field form: shut, adding a field (its name, its kind, and a choice field's choices,
  * separated by commas), renaming one, or either sent to the board and not answered yet. A rename
  * has a name and nothing else to choose. A sent form sends nothing more, and closing it drops
- * nothing: what it sent is on its way. Or the colours of a column's choices: each is sent as it is
- * picked, with the ones picked before it, so two picked quickly both stand.
+ * nothing: what it sent is on its way. A choice's color is sent as it is picked.
  */
 const FieldForm = Schema.Union([
 	Schema.TaggedStruct("Shut", {}),
 	AddingField,
 	RenamingField,
-	Schema.TaggedStruct("Coloring", {
-		field: Schema.String,
-		picked: Schema.Record(Schema.String, LabelColor),
-	}),
+	Schema.TaggedStruct("Coloring", { field: Schema.String }),
 	Schema.TaggedStruct("Sending", { sent: Schema.Union([AddingField, RenamingField]) }),
 ])
 type FieldForm = typeof FieldForm.Type
@@ -1151,7 +1146,7 @@ export const TablePage = Html.component({
 				}
 				if (action === CHOICE_COLORS.id) {
 					return pasteText($.model.paste) === null
-						? $.evolve({ form: { _tag: "Coloring", field: field.id, picked: {} }, error: null })
+						? $.evolve({ form: { _tag: "Coloring", field: field.id }, error: null })
 						: $.model
 				}
 				if (action === "rename") {
@@ -1191,19 +1186,14 @@ export const TablePage = Html.component({
 					: $.model,
 			PickedColor: ({ name, color }) => {
 				const form = $.model.form
-				const field =
-					form._tag === "Coloring"
-						? table?.fields.find((each) => each.id === form.field)
-						: undefined
-				if (form._tag !== "Coloring" || field === undefined || !Schema.is(LabelColor)(color)) {
+				if (form._tag !== "Coloring" || !Schema.is(LabelColor)(color)) {
 					return $.model
 				}
-				const picked = { ...form.picked, [name]: color }
-				return $.evolve({ form: { ...form, picked }, error: null }).run(
+				return $.evolve({ error: null }).run(
 					EditField.make({
 						table: $.props.id,
-						field: field.id,
-						change: { choices: withColors(field.choices, picked) },
+						field: form.field,
+						change: { choice: name, color },
 					}).pipe(fieldDone),
 				)
 			},
@@ -1258,10 +1248,6 @@ export const TablePage = Html.component({
 			// form closed or opened anew since is left as it is, and a refusal is said on the page
 			FieldDone: ({ reason }) => {
 				const form = $.model.form
-				// a colour the board refused is not shown as picked
-				if (form._tag === "Coloring" && reason !== null) {
-					return $.evolve({ form: { ...form, picked: {} }, error: reason })
-				}
 				return form._tag !== "Sending"
 					? $.evolve({ error: reason })
 					: $.evolve(
@@ -2117,7 +2103,7 @@ export const TablePage = Html.component({
 						.children(
 							coloring !== null &&
 								colored !== undefined &&
-								choiceColorList(h, withColors(colored.choices, coloring.picked), (name, color) =>
+								choiceColorList(h, colored.choices, (name, color) =>
 									TablePageMessage.PickedColor({ name, color }),
 								),
 							model.error !== null && InlineNotice(h, { tone: "danger", text: model.error }),

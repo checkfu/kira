@@ -169,6 +169,96 @@ const opened = (list: boolean) =>
 		return page
 	})
 
+const chooseParent = (page: Effect.Success<ReturnType<typeof opened>>) =>
+	Effect.gen(function* () {
+		yield* page.click(HtmlLocator.role("button", { name: /parent/iu }))
+		yield* page.type(search, "Launch")
+		yield* page.click(HtmlLocator.role("menuitem", { name: /Launch plan/u }))
+	})
+
+it.each([
+	{ project: "p1", milestone: "m1" },
+	{ project: "p2", milestone: null },
+	{ project: null, milestone: null },
+])("files from a project list under a parent in $project", async ({ project, milestone }) => {
+	const { board, layer } = planning()
+	board.issues.file({ id: "issue_p", title: "Launch plan", project }, person(BEA, 2), "parent")
+	await Effect.gen(function* () {
+		const page = yield* HtmlPlay.make(AllIssues, { negative: false })
+		yield* page.click(headerNew)
+		yield* chooseParent(page)
+		yield* fileTitle(page, "Review")
+	}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	assert.deepInclude(board.issues.byNumber(2) ?? assert.fail("not filed"), {
+		parent: "issue_p",
+		project,
+		milestone,
+	})
+})
+
+it("offers the inherited project's milestones in the global dialog", async () => {
+	const { board, layer } = planning()
+	board.issues.file(
+		{ id: "issue_p", title: "Launch plan", project: "p1" },
+		person(BEA, 2),
+		"parent",
+	)
+	await Effect.gen(function* () {
+		const page = yield* opened(false)
+		yield* chooseParent(page)
+		yield* page.expect(HtmlLocator.role("button", { name: /^Project/u })).toBeAbsent()
+		yield* page.click(HtmlLocator.role("button", { name: /Milestone/u }))
+		yield* page.click(HtmlLocator.role("menuitem", { name: /Alpha/u }))
+		yield* fileTitle(page, "Review")
+	}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	assert.strictEqual(board.issues.byNumber(2)?.milestone, "m1")
+})
+
+it("restores the standalone project when the parent is cleared", async () => {
+	const { board, layer } = planning()
+	board.issues.file(
+		{ id: "issue_p", title: "Launch plan", project: "p2" },
+		person(BEA, 2),
+		"parent",
+	)
+	await Effect.gen(function* () {
+		const page = yield* HtmlPlay.make(AllIssues, { negative: false })
+		yield* page.click(headerNew)
+		yield* chooseParent(page)
+		yield* page
+			.expect(Locator.inside(HtmlLocator.role("dialog"), Locator.text("Other")))
+			.toHaveCount(1)
+		yield* page.click(HtmlLocator.role("button", { name: /^Parent/iu }))
+		yield* page.click(HtmlLocator.role("menuitem", { name: /No parent/iu }))
+		yield* page.expect(HtmlLocator.role("button", { name: /Project.*Launch/iu })).toHaveCount(1)
+		yield* fileTitle(page, "Review")
+	}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	assert.strictEqual(board.issues.byNumber(2)?.parent, null)
+	assert.strictEqual(board.issues.byNumber(2)?.project, "p1")
+})
+
+it("files a sub-issue with a project template picked after its parent", async () => {
+	const { layer, board } = seeded()
+	board.projects.create({ id: "p", title: "Other" }, person(BEA, 2), "p")
+	board.issueTemplates.save(
+		{ id: "t", name: "Check", title: "Review", project: "p" },
+		person(BEA, 3),
+		"template",
+	)
+	await Effect.gen(function* () {
+		const page = yield* opened(false)
+		yield* chooseParent(page)
+		yield* page.click(HtmlLocator.role("button", { name: "Templates" }))
+		yield* page.click(HtmlLocator.role("menuitem", { name: "Check" }))
+		yield* page.click(HtmlLocator.role("button", { name: "Create issue" }))
+	}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	assert.deepInclude(board.issues.byNumber(2) ?? assert.fail("not filed"), {
+		title: "Review",
+		parent: "issue_p",
+		project: null,
+	})
+})
+
 describe.each(stages)("the New issue form, opened by $name", ({ list }) => {
 	it("keeps a disconnected draft and asks for another explicit attempt", async () => {
 		const { layer } = seeded()
@@ -223,9 +313,7 @@ describe.each(stages)("the New issue form, opened by $name", ({ list }) => {
 			yield* page.type(HtmlLocator.label("Issue title"), "Write the docs")
 			yield* page.click(HtmlLocator.role("button", { name: /^Estimate/u }))
 			yield* page.click(HtmlLocator.role("menuitem", { name: /^3/u }))
-			yield* page.click(HtmlLocator.role("button", { name: /parent/iu }))
-			yield* page.type(search, "Launch")
-			yield* page.click(HtmlLocator.role("menuitem", { name: /Launch plan/u }))
+			yield* chooseParent(page)
 			yield* page.click(HtmlLocator.role("button", { name: "Create issue" }))
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		const filed = board.issues.byNumber(2)
