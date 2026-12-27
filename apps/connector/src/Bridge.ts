@@ -627,7 +627,7 @@ export const makeBridge = (
 								const runs = agents.find((each) => each.id === (session.agent ?? ""))
 								const runner = yield* runAcpSession({
 									session: session.id,
-									title: session.title,
+									title: oneLine(session.title),
 									// an agent that is not among this machine's runs none, and the session says so
 									command: runs?.command ?? null,
 									env: runs?.env,
@@ -731,7 +731,7 @@ export const makeBridge = (
 												log(`Could not keep how a session stands. ${error.message}`),
 											),
 										),
-									log: (line) => Console.log(line),
+									log: options.log ?? Console.log,
 									run: makeAcps,
 								})
 								yield* Deferred.succeed(ready, runner)
@@ -744,7 +744,7 @@ export const makeBridge = (
 						).pipe(
 							// a runner that never started is said with its why, and nobody waits for it
 							Effect.onError((cause) => Deferred.failCause(ready, cause)),
-							Effect.ignore({ log: true }),
+							Effect.ignore,
 							// a session that is not running here is not one words wait for, nor has it a shell
 							Effect.ensuring(
 								Effect.andThen(
@@ -1337,7 +1337,6 @@ export const makeBridge = (
 						? housedEach(session, several, places)
 						: housedAlone(session)
 					if (typeof housed === "string") {
-						yield* log(`"${oneLine(session.title)}": ${housed}`)
 						yield* acpSessions.start(session, options.cwd, agents, housed)
 						continue
 					}
@@ -1352,7 +1351,6 @@ export const makeBridge = (
 						continue
 					}
 					if (ready._tag === "Failed") {
-						yield* log(`"${oneLine(session.title)}": ${ready.words}`)
 						yield* acpSessions.start(session, housed.cwd, agents, ready.words)
 						yield* house(session.id, housed.place)
 						continue

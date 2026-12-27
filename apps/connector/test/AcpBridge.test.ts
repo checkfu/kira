@@ -1186,10 +1186,10 @@ describe("the bridge over agent sessions", () => {
 				let agents: ReadonlyArray<Agent> = []
 				const seen = yield* setUpWith({ arranging: agentsOf(() => agents) })
 				yield* seen.bridge.reconcile
-				yield* until(() => seen.placed.length === 1, "the session was placed")
 				// no agent to run it: the session ends with why
 				yield* until(() => seen.told.at(-1)?.[1] === "ended", "it was told ended")
 				assert.isTrue(seen.said.some((each) => each.isError && each.text.includes("isn't set up")))
+				assert.deepStrictEqual(seen.placed, [])
 				// the person sets the agent up and starts the session again
 				agents = [FAKE_AGENT]
 				seen.change("s1", { state: null, terminal: null })
@@ -1198,7 +1198,7 @@ describe("the bridge over agent sessions", () => {
 					() => seen.said.some((each) => each.type === "user.message" && each.text === "hello"),
 					"the first turn was said",
 				)
-				assert.strictEqual(seen.placed.length, 2)
+				assert.deepStrictEqual(seen.placed, [["s1", "acp"]])
 			}),
 		)
 	}, 60_000)
@@ -1996,7 +1996,7 @@ describe("where a session of a project starts", () => {
 		[
 			"is gone",
 			(root: string) => join(root, "gone"),
-			"The folder kept for acme/web on this machine is not there any more.",
+			"The folder kept for acme/design on this machine is not there any more.",
 		],
 		[
 			"is in no repository",
@@ -2005,7 +2005,7 @@ describe("where a session of a project starts", () => {
 				mkdirSync(path)
 				return path
 			},
-			"The folder kept for acme/web on this machine is not a git repository.",
+			"The folder kept for acme/design on this machine is not a git repository.",
 		],
 		[
 			"is a clone of another repository",
@@ -2015,25 +2015,35 @@ describe("where a session of a project starts", () => {
 				execFileSync("git", ["-C", path, "remote", "add", "origin", "https://github.com/acme/api"])
 				return path
 			},
-			"The folder kept for acme/web on this machine is for another repo.",
+			"The folder kept for acme/design on this machine is for another repo.",
 		],
 	] as const) {
 		it(`does not start a session in a kept folder that ${what}: it says so`, async () => {
 			await run(
 				Effect.gen(function* () {
 					const root = scratch()
-					const seen = yield* setUpWith({
-						cwd: root,
-						arranging: keepingFolders({ p1: make(root) }),
-					})
-					seen.change("s1", { project: inProject("https://github.com/acme/web") })
+					const offers: Array<AgentOptions> = []
+					const seen = yield* setUpWith(
+						{ cwd: root, arranging: keepingFolders({ p1: make(root) }) },
+						() => ({ offers: (_, options) => Effect.sync(() => void offers.push(options)) }),
+					)
+					seen.change("s1", { project: inProject("https://github.com/acme/design") })
 					yield* seen.bridge.reconcile
 					yield* until(
 						() => seen.told.some(([id, state]) => id === "s1" && state === "ended"),
 						"the session ended",
 					)
 					assert.deepStrictEqual(seen.housed, [])
-					assert.include(words(seen.said).join("\n"), said)
+					assert.deepStrictEqual(seen.placed, [])
+					assert.deepStrictEqual(offers, [])
+					assert.deepStrictEqual(seen.told, [["s1", "ended"]])
+					assert.deepStrictEqual(words(seen.said), [
+						`session.status_terminated:${said} Change it on this machine's page, then start a new session.`,
+					])
+					assert.lengthOf(
+						seen.logged.filter((line) => line.includes(said)),
+						1,
+					)
 				}),
 			)
 		}, 30_000)
