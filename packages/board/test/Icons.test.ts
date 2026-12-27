@@ -93,6 +93,17 @@ describe("the icons a design offers", () => {
 		assert.notInclude(star, named("bell").shapes)
 	})
 
+	it("keep the new icon name or a custom name when the swapped drawing is imported again", () => {
+		for (const [attribute, expected] of [
+			["", "star"],
+			[' data-name="Favorite"', "Favorite"],
+		] as const) {
+			const bell = withIcons(`<svg data-icon="bell"${attribute}></svg>`, ICONS)
+			const star = fromHtml(iconSwapped(bell, named("star")))
+			assert.strictEqual(typeof star === "string" ? star : star.layers[0]?.name, expected)
+		}
+	})
+
 	it("are drawn in the color of the words around them, unless they have one", () => {
 		const markup = '<svg data-icon="lucide/x" stroke="currentColor"><path d="M0 0"/></svg>'
 		const tokens = [{ name: "color-ink", value: "#123456" }]
