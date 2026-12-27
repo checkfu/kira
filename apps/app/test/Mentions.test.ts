@@ -21,6 +21,34 @@ const AGAIN = `agent_${"e".repeat(32)}`
 const named = [ADA, BOB, ...mentionedBotsOf([ADA, BOB], bots)]
 
 describe("mentions", () => {
+	const dees = [
+		{ name: "Dee", email: "first@example.com" },
+		{ name: "Dee", email: "second@example.com" },
+	]
+
+	it("sends to the second person picked even when two people have the same name", () => {
+		const actors = mentionablesOf(dees, true)
+		const offered = actors.map(personOffered)
+		const second = offered[1] ?? assert.fail("no second person")
+		const draft = insertNamed("Hi @De", 6, second.text).text
+		assert.strictEqual(storedMentions(draft, mentionsIn(draft, actors)), "Hi @second@example.com ")
+		assert.notStrictEqual(second.label, offered[0]?.label)
+		assert.strictEqual(storedMentions("Hi @Dee", actors), "Hi @Dee")
+	})
+
+	it("keeps the recipient of a message edited after another Dee joins", () => {
+		const was = "Thanks @second@example.com"
+		const draft = typedMentions(was, dees, true)
+		assert.strictEqual(storedMentions(draft + "!", mentionablesOf(dees, true)), was + "!")
+	})
+
+	it("distinguishes the person named here from a broadcast", () => {
+		const actors = mentionablesOf([{ name: "here", email: "h@example.com" }], true)
+		assert.strictEqual(storedMentions("@here", actors), "@here")
+		const chosen = personOffered(actors[0] ?? assert.fail("no person"))
+		assert.strictEqual(storedMentions(chosen.text, actors), "@h@example.com")
+	})
+
 	it("stands each bot under Bots and each person under People", () => {
 		const groups = mentionablesOf(named).map((actor) => personOffered(actor).group)
 		assert.deepStrictEqual(groups, ["People", "People", "Bots"])

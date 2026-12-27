@@ -113,7 +113,28 @@ export const mentionablesOf = (
 		}
 		return [{ id: person.email, name: person.name, kind: "person" as const }]
 	})
-	return inChannel ? [...named, ...BROADCASTS] : named
+	// The composer keeps the inserted text. Each choice must still name the same
+	// recipient when it is parsed again on send, including beside @here and @channel.
+	const offered = inChannel ? [...named, ...BROADCASTS] : named
+	const taken = new Set<string>()
+	const repeated = new Set<string>()
+	for (const actor of offered) {
+		const key = actor.name.trim().toLowerCase()
+		if (taken.has(key)) {
+			repeated.add(key)
+		}
+		taken.add(key)
+	}
+	if (repeated.size === 0) {
+		return offered
+	}
+	return offered.map((actor) => {
+		if (actor.kind === "system" || !repeated.has(actor.name.trim().toLowerCase())) {
+			return actor
+		}
+		const detail = actor.kind === "person" ? actor.id : "Bot"
+		return { ...actor, name: `${actor.name} (${detail})` }
+	})
 }
 
 /** Text as typed ("@Ada"), stored: each mention of `mentioned` becomes its email. */
@@ -135,13 +156,21 @@ export const mentionRuns = (
 	broadcasts = false,
 ): ReadonlyArray<Run> => {
 	const runs: Array<Run> = []
+	const addresses = Array.from(body.matchAll(EMAIL_MENTION))
+	const names =
+		addresses.length === 0
+			? undefined
+			: new Map(mentionablesOf(people, broadcasts).map((actor) => [actor.id, actor.name]))
 	const found = [
-		...Array.from(body.matchAll(EMAIL_MENTION), (match) => ({
-			at: match.index,
-			length: match[0].length,
-			email: (match[1] ?? "").toLowerCase(),
-			name: people.find((each) => each.email === (match[1] ?? "").toLowerCase())?.name,
-		})),
+		...addresses.map((match) => {
+			const email = (match[1] ?? "").toLowerCase()
+			return {
+				at: match.index,
+				length: match[0].length,
+				email,
+				name: names?.get(email) ?? people.find((each) => each.email === email)?.name,
+			}
+		}),
 		...(broadcasts
 			? Array.from(body.matchAll(BROADCAST_MENTION), (match) => ({
 					at: match.index,
