@@ -1116,10 +1116,19 @@ const ThreadPanelShown = Html.component({
 			PressedEditLast: ({ parent }) => {
 				const me = Option.getOrUndefined(stillOpen($.queries.me))?.email
 				// what I last said may be past what a channel read from its middle holds
-				const held = parent === null && read.newer !== "End" ? [] : messages
-				const last = held
-					.filter((m) => m.parent === parent && m.by === me && m.author === me && !m.archived)
-					.at(-1)
+				if (parent === null && read.newer !== "End") {
+					return $.model
+				}
+				// In the merged list a reply also sent to the channel can precede older replies.
+				const held =
+					$.props.homeType !== "channel"
+						? messages
+						: parent === null
+							? read.messages
+							: Option.getOrUndefined(stillOpen($.queries.opened))
+				const last = held?.findLast(
+					(m) => m.parent === parent && m.by === me && m.author === me && !m.archived,
+				)
 				return last === undefined
 					? $.model
 					: $.evolve({

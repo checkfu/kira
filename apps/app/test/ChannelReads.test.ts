@@ -20,8 +20,8 @@ import { BEA, StageMessage, world } from "./world.ts"
 
 const ADA = "ada@example.com"
 
-/** 200 messages of Ada's, "Message 1" to "Message 200", said at 1001, 1002 …; the tenth has two replies. */
-const seeded = () =>
+/** 200 messages, Ada's unless named as mine, said at 1001, 1002 …; the tenth has two replies. */
+const seeded = (mine: ReadonlyArray<number> = []) =>
 	world((board) => {
 		const bea = person(BEA, 2)
 		board.people.invite(ADA, bea)
@@ -34,7 +34,7 @@ const seeded = () =>
 				`said-${id}`,
 			)
 		for (let n = 1; n <= 200; n++) {
-			say(`m${n}`, `Message ${n}`, 1000 + n)
+			say(`m${n}`, `Message ${n}`, 1000 + n, null, mine.includes(n) ? BEA : ADA)
 		}
 		say("r1", "First reply", 1300, "m10")
 		say("r2", "Second reply", 1301, "m10", BEA)
@@ -257,6 +257,47 @@ describe("a channel with more messages than a page", () => {
 			assert.include((yield* scrollers)[1], { openAt: "message-r1" })
 		}).pipe(Effect.scoped, Effect.provide(seeded().layer), Effect.runPromise)
 	})
+
+	it.each(["channel", "thread"])(
+		"edits my latest message in the %s after jumping to the latest page",
+		async (where) => {
+			const { board, layer } = seeded([10, 200])
+			board.messages.post(
+				{
+					id: "r3",
+					homeType: "channel",
+					home: "c1",
+					parent: "m10",
+					body: "Third reply",
+					alsoInChannel: true,
+				},
+				person(BEA, 1302),
+				"said-r3",
+			)
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(stage({ since: null, thread: "r1" }), {})
+				yield* page.expect(said(10)).toExist()
+				yield* page.click(HtmlLocator.role("button", { name: "Jump to latest" }))
+				yield* page.expect(said(10)).toBeAbsent()
+				yield* page.expect(said(200)).toExist()
+				const thread = where === "thread"
+				const box = HtmlLocator.role("combobox", {
+					name: thread ? "Write a reply" : "Message the channel",
+				})
+				yield* page.keydown(box, "ArrowUp")
+				const pane = HtmlLocator.role("region", { name: `Messages in the ${where}` })
+				const edit = Locator.inside(pane, HtmlLocator.label("Message"))
+				yield* page.expect(edit).toHaveValue(thread ? "Third reply" : "Message 200")
+				yield* page.type(edit, "Corrected")
+				yield* page.keydown(edit, "Enter")
+				assert.strictEqual(board.messages.get(thread ? "r3" : "m200")?.body, "Corrected")
+				assert.strictEqual(
+					board.messages.get(thread ? "r2" : "m10")?.body,
+					thread ? "Second reply" : "Message 10",
+				)
+			}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		},
+	)
 
 	it("says what a message's thread holds without reading it", async () => {
 		const { layer } = seeded()
