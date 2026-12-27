@@ -286,6 +286,29 @@ const typedLink = (line: string) => {
 }
 
 describe("a link typed as markdown", () => {
+	it("links only the matching label in a bracketed sentence", () => {
+		const content = [
+			{ text: "Decision [approved launch with " },
+			{ text: "Leads", href: "/table/a" },
+			{ text: " as our source]." },
+		]
+		const blocks = fromMarkdown("Decision [approved launch with [Leads](/table/a) as our source].")
+		assert.deepStrictEqual(blocks[0]?.content, content)
+		assert.deepStrictEqual(fromMarkdown(kept(blocks))[0]?.content, content)
+	})
+
+	it("keeps literal, nested and code brackets within a link", () => {
+		for (const label of ["Leads [US]", String.raw`Leads \[US\]`]) {
+			assert.deepStrictEqual(fromMarkdown(`[${label}](/table/a)`)[0]?.content, [
+				{ text: "Leads [US]", href: "/table/a" },
+			])
+		}
+		assert.deepStrictEqual(fromMarkdown("[Use `]`](/doc/a)")[0]?.content, [
+			{ text: "Use ", href: "/doc/a" },
+			{ text: "]", marks: ["code"], href: "/doc/a" },
+		])
+	})
+
 	it("becomes a link on its closing bracket, its words kept and the caret after them", () => {
 		assert.deepStrictEqual(typedLink("See [the plan](https://example.com/plan)"), {
 			content: [{ text: "See " }, { text: "the plan", href: "https://example.com/plan" }],

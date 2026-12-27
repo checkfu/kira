@@ -1,7 +1,6 @@
 import { Schema } from "effect"
 import { codeRuns } from "./CodeRuns.ts"
 import { ADDRESS, bareAddress } from "./LinkAddress.ts"
-import { nextAt } from "./NextAt.ts"
 
 // The blocks a doc's markdown says, and the one reader of it (`fromMarkdown`): the editor reads a doc
 // with it, and so does the page a guest is given (DocGuest.ts). It never fails, and passes no markup
@@ -528,16 +527,40 @@ const pairs = (opener: Run, closer: Run) => {
 	)
 }
 
-/** What closes the words of a link: a "]" that is not escaped. */
-const WORDS_END = /(?<=(?<!\\)(?:\\\\)*)\]/gu
-
 /** A link's address, from the "]" that ends its words. */
 const LINK_TARGET = new RegExp(String.raw`\]\((${ADDRESS})\)`, "uy")
 
-/** What follows a "]": the address there, or null where there is none. */
-interface AfterWords {
-	readonly at: number
-	readonly address: string | null
+/** Pair brackets once, skipping code and escapes. A link cannot contain another link. */
+const linksIn = (source: string, codeEnd: ReturnType<typeof codeRuns>) => {
+	const links = new Map<number, { at: number; address: string }>()
+	if (!source.includes("](")) {
+		return links
+	}
+	const open: Array<number> = []
+	for (let i = 0; i < source.length; i += 1) {
+		const ch = source[i]
+		if (ch === "\\") {
+			i += 1
+		} else if (ch === "`") {
+			const length = ticksAt(source, i)
+			i = (codeEnd(length, i + length) ?? i) + length - 1
+		} else if (ch === "[") {
+			open.push(i)
+		} else if (ch === "]") {
+			const start = open.pop()
+			if (start === undefined || source[i + 1] !== "(") {
+				continue
+			}
+			LINK_TARGET.lastIndex = i
+			const address = LINK_TARGET.exec(source)?.[1]
+			if (address !== undefined) {
+				links.set(start, { at: i, address })
+				open.length = 0
+				i = LINK_TARGET.lastIndex - 1
+			}
+		}
+	}
+	return links
 }
 
 /**
@@ -624,19 +647,7 @@ export const parseInline = (
 	}
 	const codeEnd = codeRuns(source)
 	const closingAt = closings(source, codeEnd)
-	const wordsEnd = nextAt(source, WORDS_END)
-	/** the last "]" asked for: many "[" may come before one "]" */
-	let target: AfterWords = { at: -1, address: null }
-	const addressAt = (at: number) => {
-		if (target.at !== at) {
-			LINK_TARGET.lastIndex = at
-			target = {
-				at,
-				address: at === Number.POSITIVE_INFINITY ? null : (LINK_TARGET.exec(source)?.[1] ?? null),
-			}
-		}
-		return target.address
-	}
+	const links = linksIn(source, codeEnd)
 	let i = 0
 	while (i < source.length) {
 		const rest = source.slice(i)
@@ -682,9 +693,9 @@ export const parseInline = (
 			i = tag.end
 			continue
 		}
-		const linkWords = ch === "[" ? wordsEnd(i + 1) : undefined
-		const linked = linkWords === undefined ? null : addressAt(linkWords)
-		if (linkWords !== undefined && linked !== null) {
+		const link = ch === "[" ? links.get(i) : undefined
+		if (link !== undefined) {
+			const { at: linkWords, address: linked } = link
 			flush()
 			const href = safeHref(linked)
 			const inner = parseInline(source.slice(i + 1, linkWords))
