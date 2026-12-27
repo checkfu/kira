@@ -110,7 +110,7 @@ const PAGES: Readonly<
 		}
 	>
 > = {
-	issue: { reads: "Activity", offers: [/^Undo:/u] },
+	issue: { reads: "Activity", offers: [/^Undo:/u, "Reply", "Reply to Bea's comment"] },
 	dashboards: {
 		reads: "No dashboards yet",
 		offers: ["New dashboard"],
@@ -256,6 +256,11 @@ describe("a page's own controls", () => {
 				const { board, layer } = world((made) => {
 					made.people.join(CY, "Cy", by(CY, 2), true)
 					made.issues.file({ id: "i1", title: "Fix the login" }, by(BEA, 3), "i1")
+					made.messages.post(
+						{ id: "m1", homeType: "issue", home: "i1", body: "On it" },
+						by(BEA, 4),
+						"m1",
+					)
 					made.issues.edit("i1", "priority", "none", "high", by(BEA, 4), "i1p")
 					made.cycles.create(
 						{ id: "y1", name: "First cycle", start: 19_700_101, end: 19_700_102 },

@@ -1435,6 +1435,7 @@ const ThreadPanelShown = Html.component({
 								: `Show earlier ${what}`,
 					),
 			)
+		const canReply = !h.props.archived && !shown.looking
 		const earlierComments = earlier("comments", left, ThreadMessage.AskedEarlier())
 		const earlierLines = earlier(
 			"changes",
@@ -1479,13 +1480,13 @@ const ThreadPanelShown = Html.component({
 											h.div
 												.attrs(sx(styles.cardBody))
 												.children(
-													messageView(h, first, shown, false, !h.props.archived),
+													messageView(h, first, shown, false, canReply),
 													...messages
 														.filter((m) => m.parent === first.id)
 														.map((reply) => messageView(h, reply, shown, true, false)),
 												),
 											// the reply goes to the box under the stream, as the message's Reply does
-											!h.props.archived &&
+											canReply &&
 												h.button
 													.key(`reply-row:${first.id}`)
 													.attrs({
@@ -1507,8 +1508,8 @@ const ThreadPanelShown = Html.component({
 										first,
 										shown,
 										false,
-										!h.props.archived,
-										settles && !h.props.archived && !first.archived ? first.resolved : undefined,
+										canReply,
+										settles && canReply && !first.archived ? first.resolved : undefined,
 									),
 									...messages
 										.filter((m) => m.parent === first.id)
@@ -1554,7 +1555,7 @@ const ThreadPanelShown = Html.component({
 		]
 		const dock = [
 			model.error !== null && InlineNotice(h, { tone: "danger", text: model.error }),
-			!h.props.archived &&
+			canReply &&
 				replyingTo === undefined &&
 				spot !== null &&
 				h.div
@@ -1565,7 +1566,7 @@ const ThreadPanelShown = Html.component({
 							.on("click", ThreadMessage.CanceledSpot())
 							.children("Cancel"),
 					),
-			!h.props.archived &&
+			canReply &&
 				replyingTo !== undefined &&
 				h.div
 					.attrs(sx(styles.replying))
@@ -1675,15 +1676,7 @@ const ThreadPanelShown = Html.component({
 						.attrs({ type: "button", ...sx(touch.target, styles.repliedTo) })
 						.on("click", ThreadMessage.ClickedReply({ id: first.parent }))
 						.children("Replied to a thread"),
-				messageView(
-					h,
-					first,
-					shown,
-					false,
-					!h.props.archived,
-					undefined,
-					follows && first.id !== firstNew,
-				),
+				messageView(h, first, shown, false, canReply, undefined, follows && first.id !== firstNew),
 				threadRow(first),
 			]
 		})
@@ -1772,7 +1765,7 @@ const ThreadPanelShown = Html.component({
 							),
 						},
 					}),
-					!h.props.archived &&
+					canReply &&
 						h.div.attrs(sx(styles.paneDock)).children(
 							chat &&
 								Checkbox(h, {
