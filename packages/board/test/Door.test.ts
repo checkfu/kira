@@ -5123,6 +5123,82 @@ describe("the door: messages that name an agent", () => {
 			assert.strictEqual(board.code.list(null, { archived: true }, { take: 50 }).entries.length, 3)
 		})
 
+		it("replays the session a thread reached after it is archived, replaced or erased", () => {
+			const { board, sql, call, act, say } = ready()
+			board.bots.set(CLAUDE, "mayStartCode", true, person(ADA, 9))
+			say("m1", `@${CLAUDE} fix the login bug`)
+			const first = act(asking("m1"), call).code ?? assert.fail("no start")
+			board.messages.post(
+				{ id: "m2", homeType: "channel", home: "c1", parent: "m1", body: `@${CLAUDE} and logout` },
+				person(BEA, AT + 1),
+				"post:m2",
+			)
+			const sent = asking("m2", "second")
+			assert.strictEqual(act(sent, call).code, first)
+			board.code.edit(first, "archived", false, true, person(ADA, AT + 2), "archive")
+			const after = board.lastLine()
+			const reopened = makeDoor(makeBoard(sql))
+			assert.strictEqual(reopened.act(sent, call).code, first)
+			assert.strictEqual(board.lastLine(), after)
+			assert.deepStrictEqual(board.code.onMachine(MAC), [])
+			const replacement =
+				reopened.act(asking("m2", "fresh"), call).code ?? assert.fail("no new start")
+			assert.notStrictEqual(replacement, first)
+			const [retry] = reopened.actMany({ commands: [sent] }, call)
+			assert.strictEqual(retry !== undefined && "code" in retry && retry.code, first)
+			for (const other of [
+				{ askedIn: "m1" },
+				{ prompt: "Do something else" },
+				{ machine: "Laptop" },
+				{ project: "Another project" },
+			]) {
+				assert.strictEqual(
+					tagOf(() => reopened.act({ ...sent, input: { ...sent.input, ...other } }, call)),
+					"IdTaken",
+				)
+			}
+			board.code.purge(first, person(ADA, AT + 3), "purge")
+			assert.include(reopened.act(sent, call).done, "has since been erased")
+			assert.deepStrictEqual(
+				board.code.onMachine(MAC).map(({ id }) => id),
+				[replacement],
+			)
+		})
+
+		it("does not ask again after the session reached without approval ends", () => {
+			const { board, sql, call, act, say } = ready()
+			board.bots.set(CLAUDE, "mayStartCode", true, person(ADA, 9))
+			say("m1", `@${CLAUDE} fix the login bug`)
+			const first = act(asking("m1"), call).code ?? assert.fail("no start")
+			board.code.placed(first, "terminal", person(ADA, AT + 1), "placed")
+			board.bots.set(CLAUDE, "mayStartCode", false, person(ADA, AT + 2))
+			const sent = asking("m1", "second")
+			assert.strictEqual(act(sent, call).code, first)
+			board.code.told(first, "ended", person(ADA, AT + 3), AT + 3)
+			const after = board.lastLine()
+			const reopened = makeDoor(makeBoard(sql))
+			const [retry] = reopened.actMany({ commands: [sent] }, call)
+			assert.strictEqual(retry !== undefined && "code" in retry && retry.code, first)
+			assert.strictEqual(board.lastLine(), after)
+			assert.deepStrictEqual(board.approvals.open(AT + 4), [])
+			approvalIn(() => reopened.act(asking("m1", "fresh"), call))
+		})
+
+		it("remembers a session that occupied the thread while a start awaited approval", () => {
+			const { board, sql, call, act, say, answer } = ready()
+			say("m1", `@${CLAUDE} fix the login bug`)
+			board.projects.create({ id: "p", title: "Web", code: true }, person(ADA, 9), "project")
+			const asked = asking("m1", "waiting")
+			const sent = { ...asked, input: { ...asked.input, project: "Web", machine: "Studio" } }
+			const card = approvalIn(() => act(sent, call))
+			board.bots.set(CLAUDE, "mayStartCode", true, person(ADA, AT + 1))
+			const first = act(asking("m1"), call).code ?? assert.fail("no start")
+			assert.strictEqual(answer(card, true, person(ADA, AT + 2)).state, "used")
+			board.code.edit(first, "archived", false, true, person(ADA, AT + 3), "archive")
+			assert.strictEqual(makeDoor(makeBoard(sql)).act(sent, call).code, first)
+			assert.deepStrictEqual(board.code.onMachine(MAC), [])
+		})
+
 		it("goes with a backup, and a backup from before it was kept still restores", () => {
 			const { board, call, act, say, sessions } = ready()
 			board.bots.set(CLAUDE, "mayStartCode", true, person(ADA, 9))
