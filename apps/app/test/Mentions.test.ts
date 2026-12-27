@@ -69,6 +69,20 @@ describe("mentions", () => {
 		assert.strictEqual(typedMentions(`@${CLAUDE} hi`, twice), "@Claude · Ada's hi")
 	})
 
+	it("does not expand the name at the start of a pasted address", () => {
+		const actors = mentionablesOf(named)
+		const text = "Ask @Ada@elsewhere.example, then @Bob."
+		const found = mentionsIn(text, actors)
+		assert.deepStrictEqual(
+			found.map(({ id }) => id),
+			[BOB.email],
+		)
+		assert.strictEqual(
+			storedMentions(text, actors),
+			`Ask @Ada@elsewhere.example, then @${BOB.email}.`,
+		)
+	})
+
 	it("leaves a bot that is no longer connected as the text it was stored as", () => {
 		const stored = `@${GONE} are you there?`
 		assert.deepStrictEqual(mentionRuns(stored, named), [{ _tag: "Text", text: stored }])

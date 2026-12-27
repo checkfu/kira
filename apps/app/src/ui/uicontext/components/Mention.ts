@@ -89,12 +89,12 @@ export type MentionSegment =
 			readonly end: number
 	  }
 
-const NAME_CHAR = /[\p{L}\p{N}_]/u
+const NAME_CHAR = /[\p{L}\p{N}_@]/u
 
 /**
  * The text split into plain runs and "@Name" mentions, in order. A mention starts the text or
- * follows a space or an opening bracket, and doesn't run on into another word ("@Ada" isn't in
- * "@Adams"). Where two names could match ("@Ada" and "@Ada Lovelace"), the longer wins.
+ * follows a space or an opening bracket, and doesn't run on into another word or address ("@Ada" is not in
+ * "@Adams" or "@Ada@example.com"). Where two names could match ("@Ada" and "@Ada Lovelace"), the longer wins.
  */
 export const mentionSegments = (
 	text: string,
