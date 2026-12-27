@@ -1,8 +1,18 @@
+import { person } from "@kira/board/Values"
+import { PLAIN_DISPLAY } from "@kira/board/Views"
+import { Effect } from "effect"
+import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
+import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { withoutCards } from "../src/DocCards.ts"
 import { chartsIn, listOf, viewsIn, withCharts, withViews } from "../src/DocViews.ts"
+import { nothingChosen } from "../src/FilterBar.ts"
 import { fromMarkdown, toMarkdown } from "../src/ui/uicontext/components/Blocks.ts"
 import type { Block } from "../src/ui/uicontext/components/Blocks.ts"
+import { AttachEditor } from "../src/ui/uicontext/components/EditorMount.ts"
+import { heldOf, typing } from "./docCase.ts"
+import { withOutside } from "./outside.ts"
+import { BEA, world } from "./world.ts"
 
 // A live list in a doc: a line that is only a link to a filtered issue list.
 
@@ -32,6 +42,38 @@ describe("a live list in a doc", () => {
 		assert.strictEqual(listOf("/view/v1", SITE)?.saved, "v1")
 		assert.strictEqual(listOf(`${SITE}/view/v1?layout=board`, SITE)?.saved, "v1")
 		assert.isNull(listOf("/?status=todo", SITE)?.saved ?? null)
+	})
+
+	it("shows only top-level backlog issues for a Backlog view with sub-issues hidden", async () => {
+		const { board, layer } = world((made) => {
+			const by = person(BEA, 2)
+			made.issues.file({ id: "a", title: "Plan launch", status: "backlog" }, by, "a")
+			made.issues.file({ id: "b", title: "Write notes", status: "backlog", parent: "a" }, by, "b")
+			made.issues.file({ id: "c", title: "Old release", status: "done" }, by, "c")
+			made.views.save(
+				{
+					id: "v1",
+					name: "Up next",
+					home: "all",
+					tab: "backlog",
+					chosen: nothingChosen,
+					layout: "list",
+					display: { ...PLAIN_DISPLAY, subIssues: false },
+				},
+				by,
+			)
+			made.docs.create({ id: "d", title: "Plan", text: "[Up next](/view/v1)" }, by, "d")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.fromCase(typing(board, heldOf(board), -1, ""))
+			yield* page.mounted(AttachEditor, { _tag: "Live" })
+			yield* TestHost.settle
+			const view = Locator.get(page.root.container, HtmlLocator.role("region", { name: "Up next" }))
+			const text = Locator.textOf(view)
+			assert.include(text, "Plan launch")
+			assert.notInclude(text, "Write notes")
+			assert.notInclude(text, "Old release")
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 
 	it("is a link to a table, drawn as the table's rows", () => {
