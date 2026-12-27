@@ -293,6 +293,7 @@ const IssuesPageMessage = UiSchema.TaggedEnum({
 	/** Undo, on the notice of issues just archived */
 	UndoneArchive: { issues: Schema.Array(Schema.Struct({ id: Schema.String, number: Schema.Int })) },
 	RequestedMore: {},
+	RetriedMore: {},
 	/** a row is being opened, among the rows shown: its page goes on to the others */
 	OpenedIssue: { item: Schema.String, among: Schema.Array(Schema.String) },
 	OpenedFilter: {},
@@ -1254,6 +1255,7 @@ const IssuesPageShown = Html.component({
 			},
 			RequestedMore: () =>
 				hasMoreIssues($.queries.issues) ? $.set($.model).loadMore("issues") : $.model,
+			RetriedMore: () => $.set($.model).loadMore("issues"),
 			OpenedIssue: ({ item, among }) => {
 				const read = readBy($)
 				return $.run(
@@ -1353,6 +1355,8 @@ const IssuesPageShown = Html.component({
 				},
 			})
 		const issues = loadedIssues(h.queries.issues)
+		const moreFailed =
+			AsyncResult.isSuccess(h.queries.issues) && h.queries.issues.value.more._tag === "Failed"
 		const cycles = AsyncResult.isSuccess(h.queries.cycles) ? h.queries.cycles.value : []
 		// what the filter reads its fields and values from: the menu and the chips both
 		const filterData = {
@@ -1594,6 +1598,14 @@ const IssuesPageShown = Html.component({
 						? null
 						: IssueCalendar(h, { props: { filter: boardFilter } })
 					: h.div.attrs(sx(styles.list)).children(
+							moreFailed &&
+								InlineNotice(h, {
+									tone: "danger",
+									text: "Couldn't load the rest of the issues.",
+									action: Button(h, { size: "sm" })
+										.on("click", IssuesPageMessage.RetriedMore())
+										.children("Retry"),
+								}),
 							bulkRefusal(model.outcomes) !== null &&
 								InlineNotice(h, { tone: "danger", text: bulkRefusal(model.outcomes) ?? "" }),
 							RecordList(h, {
@@ -1606,7 +1618,7 @@ const IssuesPageShown = Html.component({
 									...(boardFilter === undefined
 										? {}
 										: { asked: JSON.stringify([boardFilter, model.ordering]) }),
-									more: moreIssuesComing(h.queries.issues),
+									more: moreFailed ? "failed" : moreIssuesComing(h.queries.issues),
 									// the counts are by status: they head a group only when the groups are statuses
 									...(countsOf(h.queries.counts) === undefined ||
 									shownOf(model.grouping, model.ordering).groupBy !== "status" ||

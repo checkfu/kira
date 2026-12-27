@@ -1732,6 +1732,7 @@ export const RecordList = /* @__PURE__ */ Html.component({
 	update: ($, message) => {
 		const props = $.props
 		const model = $.model
+		const selecting = model.selecting === "everything"
 		const moves = movesOf(model, props)
 		const layout = layoutOf(withLocale($, props), model.collapsed, moves)
 		const pending = prunePending(model.pending, props.records, props.outcomes, model.dismissed)
@@ -1826,6 +1827,9 @@ export const RecordList = /* @__PURE__ */ Html.component({
 			rows: ReadonlyArray<string> = [itemId],
 			shortcut = false,
 		) => {
+			if (shortcut && selecting) {
+				return $.model
+			}
 			const item = layout.byId.get(itemId)
 			const property = propertyOf(props, key)
 			if (
@@ -1879,17 +1883,14 @@ export const RecordList = /* @__PURE__ */ Html.component({
 		}
 
 		/** every row, and while the app has more, those it gives next: asked for until there are none */
-		const selectEverything = () =>
-			props.more === true
-				? changeSelection(
-						layout.order.map((i) => i.id),
-						model.anchor,
-						"everything",
-					).emit(RecordListEvents.RequestedMore())
-				: changeSelection(
-						layout.order.map((i) => i.id),
-						model.anchor,
-					)
+		const selectEverything = () => {
+			const picked = changeSelection(
+				layout.order.map((i) => i.id),
+				model.anchor,
+				props.more ? "everything" : "picked",
+			)
+			return props.more === true ? picked.emit(RecordListEvents.RequestedMore()) : picked
+		}
 
 		/** the row in the selection, or out of it */
 		const flipped = (itemId: string) =>
@@ -2221,7 +2222,7 @@ export const RecordList = /* @__PURE__ */ Html.component({
 					}
 				}
 				const keyed = onGroup ? undefined : actionFor(props.actions, { key, shift, alt, mod })
-				if (keyed !== undefined && entry._tag === "Row") {
+				if (!selecting && keyed !== undefined && entry._tag === "Row") {
 					return $.emit(
 						RecordListEvents.RequestedAction({
 							action: keyed.id,
@@ -2318,7 +2319,7 @@ export const RecordList = /* @__PURE__ */ Html.component({
 			ClickedAction: ({ action }) => {
 				const items = visibleSelection(model, layout)
 				return items.length === 0 ||
-					stillComing(model, props) ||
+					selecting ||
 					!(props.actions ?? []).some((a) => a.id === action)
 					? $.model
 					: $.emit(RecordListEvents.RequestedAction({ action, items }))
@@ -2341,11 +2342,11 @@ export const RecordList = /* @__PURE__ */ Html.component({
 				const step = $.evolve({ visible: { first, last, into } })
 				return more ? step.emit(RecordListEvents.RequestedMore()) : step
 			},
-			RecordsCame: () => (model.selecting === "everything" ? selectEverything() : $.model),
+			RecordsCame: () => (selecting ? selectEverything() : $.model),
 			// rows that come by themselves leave the view where it is; these were asked for, and what is
 			// now first is seen
 			AskedAnew: () =>
-				(model.selecting === "everything" ? selectEverything() : $.evolve({})).evolve({
+				(selecting ? selectEverything() : $.evolve({})).evolve({
 					scroll: { target: { _tag: "Offset", offset: 0 }, id: model.seq },
 					seq: model.seq + 1,
 				}),
@@ -2468,6 +2469,9 @@ export const RecordList = /* @__PURE__ */ Html.component({
 						)
 			},
 			ChangedRowMenu: ({ menu, item }) => {
+				if (selecting && menu.open) {
+					return $.model
+				}
 				const next = $.evolve({ rowMenu: menu })
 				const opening =
 					menu.open &&
@@ -2482,6 +2486,9 @@ export const RecordList = /* @__PURE__ */ Html.component({
 					: next
 			},
 			PickedRowMenu: ({ item, event }) => {
+				if (selecting) {
+					return $.evolve({ rowMenu: contextMenuClosed })
+				}
 				const rows = shortcutTargets(item, visibleSelection(model, layout)).flatMap(
 					(id) => layout.byId.get(id) ?? [],
 				)
@@ -2560,6 +2567,7 @@ export const RecordList = /* @__PURE__ */ Html.component({
 		const editorTriggerId = h.id("editor")
 		const hintPrefix = h.id("hint")
 		const selected = new Set(visibleSelection(model, layout))
+		const selecting = model.selecting === "everything"
 		const refused = refusals(model.pending, props.outcomes).filter(
 			(r) => !model.dismissed.includes(r.request),
 		)
@@ -2660,7 +2668,11 @@ export const RecordList = /* @__PURE__ */ Html.component({
 						label: t(h, "recordList.labelSelectedRows", { label: props.label }),
 						count: t(
 							h,
-							stillComing(model, props) ? "recordList.sizeSelectedMore" : "recordList.sizeSelected",
+							!selecting
+								? "recordList.sizeSelected"
+								: props.more === "failed"
+									? "recordList.sizeSelectedFailed"
+									: "recordList.sizeSelectedMore",
 							{ size: formatNumber(selected.size, localeOf(h, props.locale)) },
 						),
 						clear: {
@@ -2669,7 +2681,7 @@ export const RecordList = /* @__PURE__ */ Html.component({
 						},
 						// the bar's field buttons do what the field's key does on a selected row
 						fields:
-							props.barFields === false
+							selecting || props.barFields === false
 								? []
 								: shownShortcuts.flatMap((sc) => {
 										const field = propertyOf(props, sc.field)
@@ -2684,7 +2696,7 @@ export const RecordList = /* @__PURE__ */ Html.component({
 													},
 												]
 									}),
-						actions: (props.actions ?? [])
+						actions: (selecting ? [] : (props.actions ?? []))
 							.filter((a) => a.keyOnly !== true)
 							.map((a) => ({
 								key: a.id,
@@ -2695,7 +2707,10 @@ export const RecordList = /* @__PURE__ */ Html.component({
 								onPress: RecordListMessage.ClickedAction({ action: a.id }),
 							})),
 						// a bar without its fields has its actions alone: the menu is on the rows
-						...(props.menu === undefined || props.barFields === false || selection[0] === undefined
+						...(selecting ||
+						props.menu === undefined ||
+						props.barFields === false ||
+						selection[0] === undefined
 							? {}
 							: {
 									more: {
@@ -3616,12 +3631,6 @@ const sumShown = (props: RecordListProps, items: ReadonlyArray<Item>): string | 
 	}, 0)
 	return total === 0 ? null : `${total} ${total === 1 ? one : other}`
 }
-
-/** Every row is selected, and some are still to come from the app: no action reaches only half. */
-const stillComing = (
-	model: { readonly selecting: typeof Selecting.Type },
-	props: { readonly more?: boolean | undefined },
-): boolean => model.selecting === "everything" && props.more === true
 
 const pointedFree = (model: {
 	readonly pointed: string | null
