@@ -38,6 +38,18 @@ const door = (hosted = false) => {
 	}
 	return { board, sql, call, ...makeDoor(board, hosted) }
 }
+
+const reusedLabel = () => {
+	const made = door()
+	const { board } = made
+	board.labels.create({ id: "old", name: "Bug", color: "red" }, person(ADA, 2), "l1")
+	board.issues.file({ id: "i1", title: "Fix login", labels: ["old"] }, person(ADA, 3), "i1")
+	board.labels.edit("old", "archived", false, true, person(ADA, 4), "archive")
+	board.labels.create({ id: "live", name: "Bug", color: "blue" }, person(ADA, 5), "l2")
+	board.labels.create({ id: "qa", name: "QA" }, person(ADA, 6), "l3")
+	return made
+}
+
 /** Every session on a board, whoever's. */
 const sessionsOn = (board: ReturnType<typeof door>["board"]) =>
 	board.code.list(null, {}, { take: 50 }).entries
@@ -399,6 +411,87 @@ describe("the door", () => {
 			call,
 		)
 		assert.strictEqual(off.done, "Took the labels off KIR-1")
+	})
+
+	it("keeps a reused name on the original label through bulk updates and a reopened retry", () => {
+		const { board, call, sql, get, act, actMany } = reusedLabel()
+		const issue = "KIR-1"
+		const was = get({ key: issue }, call).issue?.labels ?? assert.fail("no issue")
+		assert.deepStrictEqual(was, ["Bug"])
+		const same = {
+			command: "IssueSetLabels",
+			input: { issue, labels: was, was },
+			key: "same",
+		} as const
+		const before = board.lastLine()
+		act(same, call)
+		assert.strictEqual(board.lastLine(), before)
+		const replies = actMany(
+			{
+				commands: [
+					{ command: "IssueSetLabels", input: { issue, was, labels: ["bug", "QA"] } },
+					{ command: "IssueSetLabels", input: { issue, was, labels: [] } },
+					{ command: "IssueFile", input: { title: "New issue", labels: ["Bug"] } },
+				],
+			},
+			call,
+		)
+		assert.deepStrictEqual(
+			replies.map((line) => ("refused" in line ? line.refused : "done")),
+			["done", "Changed", "done"],
+		)
+		assert.deepStrictEqual(board.issues.get("i1")?.labels, ["old", "qa"])
+		assert.deepStrictEqual(board.issues.byNumber(2)?.labels, ["live"])
+		const after = board.lastLine()
+		const reopened = makeBoard(sql)
+		makeDoor(reopened).act(same, call)
+		assert.strictEqual(reopened.lastLine(), after)
+		assert.deepStrictEqual(reopened.issues.get("i1")?.labels, ["old", "qa"])
+	})
+
+	for (const keep of [false, true]) {
+		it(`retains a carried label without was and uses the live one after removal (keep ${keep})`, () => {
+			const { board, call, act } = reusedLabel()
+			const set = (labels: ReadonlyArray<string>) =>
+				act({ command: "IssueSetLabels", input: { issue: "KIR-1", labels, keep } }, call)
+			const before = board.lastLine()
+			set(["Bug"])
+			assert.strictEqual(board.lastLine(), before)
+			assert.deepStrictEqual(board.issues.get("i1")?.labels, ["old"])
+			act({ command: "IssueSetLabels", input: { issue: "KIR-1", labels: [], was: ["Bug"] } }, call)
+			set(["Bug"])
+			assert.deepStrictEqual(board.issues.get("i1")?.labels, ["live"])
+		})
+	}
+
+	it("preserves both carried IDs when names repeat and checks how many the caller saw", () => {
+		const { board, call, get, act } = reusedLabel()
+		board.issues.edit("i1", "labels", '["old"]', '["live","old"]', person(ADA, 7), "both")
+		const issue = "KIR-1"
+		const was = get({ key: issue }, call).issue?.labels ?? assert.fail("no issue")
+		assert.deepStrictEqual(was, ["Bug", "Bug"])
+		const set = (seen: ReadonlyArray<string>, labels: ReadonlyArray<string>) =>
+			act({ command: "IssueSetLabels", input: { issue, labels, was: seen } }, call)
+		const before = board.lastLine()
+		assert.strictEqual(
+			tagOf(() => set(["Bug"], [])),
+			"Changed",
+		)
+		set(was, was)
+		assert.strictEqual(board.lastLine(), before)
+		set(was, ["Bug", "QA"])
+		assert.deepStrictEqual(board.issues.get("i1")?.labels, ["live", "old", "qa"])
+		assert.strictEqual(
+			tagOf(() => set(["Bug", "QA", "QA"], [])),
+			"Changed",
+		)
+		set(["QA", ...was], [])
+		set([], ["Bug"])
+		assert.strictEqual(
+			tagOf(() => set(was, [])),
+			"Changed",
+		)
+		assert.deepStrictEqual(board.issues.get("i1")?.labels, ["live"])
 	})
 
 	it("files an issue with its labels by name, and refuses one the workspace hasn't, filing nothing", () => {

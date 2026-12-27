@@ -53,7 +53,6 @@ export const makeIssuesActs = (core: DoorCore) => {
 		issue,
 		keyOf,
 		labelIdsNamed,
-		labelsNamed,
 		linkOf,
 		milestoneNamed,
 		cycleNamed,
@@ -377,15 +376,12 @@ export const makeIssuesActs = (core: DoorCore) => {
 				if (current === undefined) {
 					throw refusal("NotFound", "That isn't here. Search lists what there is.")
 				}
-				const was =
-					given.was === undefined ? labelIdsText(current.labels) : labelsNamed(given.was, current)
+				const labels = labelIdsNamed(given.labels, current.labels, given.was)
 				board.issues.edit(
 					listed.id,
 					"labels",
-					was,
-					given.keep === true
-						? labelIdsText([...current.labels, ...labelIdsNamed(given.labels, current)])
-						: labelsNamed(given.labels, current),
+					labelIdsText(current.labels),
+					labelIdsText(given.keep === true ? [...current.labels, ...labels] : labels),
 					call.actor,
 					key,
 				)
