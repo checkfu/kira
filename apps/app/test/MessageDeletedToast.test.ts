@@ -51,6 +51,31 @@ const inNotice = (locator: Locator.Locator) =>
 	Locator.inside(Locator.attr("data-toast-viewport", ""), locator)
 
 describe("deleting a message", () => {
+	it.each([true, false])(
+		"offers only a changed draft after remote deletion (changed: %s)",
+		async (changed) => {
+			const { board, layer, nudge } = seeded()
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(General, {})
+				yield* page.click(HtmlLocator.role("button", { name: "Edit" }))
+				if (changed) {
+					yield* page.type(HtmlLocator.label("Message"), "Lunch at noon?")
+				}
+				board.messages.edit("m1", "archived", false, true, person(BEA, 5), "removed")
+				yield* nudge("c1")
+				yield* TestHost.settle
+				yield* page.expect(HtmlLocator.label("Message")).toBeAbsent()
+				const copy = inNotice(HtmlLocator.role("button", { name: "Copy" }))
+				if (changed) {
+					yield* page.expect(inNotice(Locator.text("Lunch at noon?"))).toExist()
+					yield* page.expect(copy).toExist()
+				} else {
+					yield* page.expect(copy).toBeAbsent()
+				}
+			}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		},
+	)
+
 	it("says so in a notice with Undo, and Undo brings the words back", async () => {
 		const { board, layer } = seeded()
 		await Effect.gen(function* () {

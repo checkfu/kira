@@ -87,6 +87,7 @@ export const ThreadMessage = UiSchema.TaggedEnum({
 	/** Escape: the names are put away until more is typed */
 	DismissedEditNames: {},
 	CanceledEdit: {},
+	EditRetracted: { id: Schema.String },
 	SavedEdit: {},
 	ClickedRetract: { id: Schema.String, archived: Schema.Boolean },
 	/** Start a session, from a message's More: Code's start with its words */

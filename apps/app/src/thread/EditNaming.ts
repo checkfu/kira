@@ -1,3 +1,4 @@
+import { Message as StoredMessage } from "@kira/board/Messages"
 import { Effect, Schema } from "effect"
 import { mentionablesOf, typedMentions } from "../Mentions.ts"
 import { menuMoved, NameMenu, namingWith, thingsNamed } from "../Naming.ts"
@@ -22,6 +23,8 @@ export const Editing = Schema.Struct({
 	/** The stored words when editing began, before mentions were shown as names. */
 	was: Schema.String,
 	body: Schema.String,
+	/** The row that holds the editor while its channel reads back to it. */
+	channelRow: Schema.optional(StoredMessage),
 	sending: Schema.optional(Schema.Boolean),
 	/** where its caret is; null, after its last word */
 	caret: Schema.NullOr(Schema.Int).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),

@@ -299,6 +299,53 @@ describe("a channel with more messages than a page", () => {
 		},
 	)
 
+	it.each([210, 275])("keeps the editor as the latest page moves to message %i", async (latest) => {
+		const { board, layer, nudge } = seeded([159, 160])
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(stage({ since: null, thread: null }), {})
+			yield* page.expect(said(160)).toExist()
+			yield* page.mounted(ObserveViewport, { _tag: "FollowingChanged", following: false })
+			yield* page.keydown(HtmlLocator.role("combobox", { name: "Message the channel" }), "ArrowUp")
+			const edit = HtmlLocator.label("Message")
+			yield* page.type(edit, "Still writing")
+			yield* page.expect(said(150)).toBeAbsent()
+			const before = page.root.get(edit)
+			for (let n = 201; n <= latest; n++) {
+				board.messages.post(
+					{ id: `m${n}`, homeType: "channel", home: "c1", body: `Message ${n}` },
+					person(ADA, 1300 + n),
+					`said-${n}`,
+				)
+			}
+			yield* nudge("c1")
+			yield* TestHost.settle
+			yield* page.expect(said(latest)).toExist()
+			yield* page.expect(said(latest - 51)).toBeAbsent()
+			yield* page.expect(edit).toHaveValue("Still writing")
+			assert.isTrue(page.root.get(edit) === before)
+			const earlier = HtmlLocator.role("button", { name: "Load earlier messages" })
+			yield* page.click(earlier)
+			if (latest === 275) {
+				yield* page.click(earlier)
+			}
+			yield* page.expect(said(159)).toExist()
+			yield* page.expect(earlier).toBeAbsent()
+			yield* page.mounted(ObserveViewport, { _tag: "FollowingChanged", following: true })
+			yield* page.expect(edit).toHaveValue("Still writing")
+			assert.isTrue(page.root.get(edit) === before)
+			yield* page.type(edit, "Finished")
+			yield* page.keydown(edit, "Enter")
+			assert.strictEqual(board.messages.get("m160")?.body, "Finished")
+			yield* page.expect(Locator.text("Finished")).toBeAbsent()
+			yield* page.mounted(ObserveViewport, { _tag: "FollowingChanged", following: false })
+			yield* page.mounted(ObserveViewport, { _tag: "ReachedTop" })
+			if (latest === 275) {
+				yield* page.mounted(ObserveViewport, { _tag: "ReachedTop" })
+			}
+			yield* page.expect(Locator.text("Finished")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("says what a message's thread holds without reading it", async () => {
 		const { layer } = seeded()
 		await Effect.gen(function* () {
