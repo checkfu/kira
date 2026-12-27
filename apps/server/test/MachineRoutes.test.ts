@@ -1382,7 +1382,7 @@ describe("one changed file, read from its machine for its person", () => {
 				assert.strictEqual(other.status, 403)
 				yield* Schema.decodeUnknownEffect(CodeNotAllowed)(other.body)
 			}
-		}),
+		}).pipe(Effect.provide(SecureRandom.layerWebCrypto)),
 	)
 	it.effect(
 		"asks only the worktree owner’s machine for matching tracked names and grants no additional patch access",
