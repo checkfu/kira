@@ -1,4 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
+import * as Deferred from "effect/Deferred"
 import * as Effect from "effect/Effect"
 import type * as Schema from "effect/Schema"
 import { createServer, request as httpRequest } from "node:http"
@@ -245,7 +246,7 @@ describe("where an app is shown to pick from", () => {
 			const { pick } = yield* makePickServer((session, on) =>
 				Effect.succeed(session === "s1" && on === port ? "127.0.0.1" : undefined),
 			)
-			const shown = yield* pick("s1", { ...WANT, port })
+			const shown = yield* pick("s1", { ...WANT, port }, Effect.never)
 			assert.strictEqual(shown._tag, "Picking")
 			const at = shown._tag === "Picking" ? shown.port : 0
 			const page = yield* ask(at, "/", {
@@ -275,21 +276,23 @@ describe("where an app is shown to pick from", () => {
 	it.live("is only for what the session runs, and one at a time", () =>
 		Effect.gen(function* () {
 			const { port } = yield* app((_, response) => void response.end("app"))
+			const ended = yield* Deferred.make<void>()
 			const { pick, listens } = yield* makePickServer((session, on) =>
 				Effect.succeed(session === "s1" && on === port ? "127.0.0.1" : undefined),
 			)
-			assert.deepStrictEqual(yield* pick("s2", { ...WANT, port }), { _tag: "Gone" })
-			const first = yield* pick("s1", { ...WANT, port })
-			const second = yield* pick("s1", { ...WANT, port })
-			const closed = yield* Effect.callback<boolean>((resume) => {
-				const socket = connect(first._tag === "Picking" ? first.port : 0, "127.0.0.1")
-				socket.on("connect", () => {
-					socket.destroy()
-					resume(Effect.succeed(false))
+			assert.deepStrictEqual(yield* pick("s2", { ...WANT, port }, Effect.never), { _tag: "Gone" })
+			const first = yield* pick("s1", { ...WANT, port }, Effect.never)
+			const second = yield* pick("s1", { ...WANT, port }, Deferred.await(ended))
+			const closed = (port: number) =>
+				Effect.callback<boolean>((resume) => {
+					const socket = connect(port, "127.0.0.1")
+					socket.on("connect", () => {
+						socket.destroy()
+						resume(Effect.succeed(false))
+					})
+					socket.on("error", () => resume(Effect.succeed(true)))
 				})
-				socket.on("error", () => resume(Effect.succeed(true)))
-			})
-			assert.isTrue(closed)
+			assert.isTrue(yield* closed(first._tag === "Picking" ? first.port : 0))
 			const at = second._tag === "Picking" ? second.port : 0
 			assert.strictEqual((yield* ask(at, "/")).body, "app")
 			// kira reaches it for that session alone, by its owner's pick, and never the one before
@@ -298,6 +301,9 @@ describe("where an app is shown to pick from", () => {
 			assert.isUndefined(yield* listens("s2", at, true))
 			assert.isUndefined(yield* listens("s1", first._tag === "Picking" ? first.port : 0, true))
 			assert.strictEqual(yield* listens("s1", port, false), "127.0.0.1")
+			yield* Deferred.succeed(ended, undefined)
+			yield* closed(at).pipe(Effect.repeat({ until: (done) => done }), Effect.timeout("2 seconds"))
+			assert.isUndefined(yield* listens("s1", at, true))
 		}).pipe(Effect.scoped),
 	)
 
@@ -311,7 +317,7 @@ describe("where an app is shown to pick from", () => {
 				socket.on("data", (said: Buffer) => void socket.write(`app heard ${said.toString()}`))
 			})
 			const { pick } = yield* makePickServer(() => Effect.succeed("127.0.0.1"))
-			const shown = yield* pick("s1", { ...WANT, port })
+			const shown = yield* pick("s1", { ...WANT, port }, Effect.never)
 			const at = shown._tag === "Picking" ? shown.port : 0
 			const heard = yield* Effect.callback<string>((resume) => {
 				let all = ""
