@@ -676,6 +676,7 @@ type ComposerProps = {
 	readonly busy?: boolean | undefined
 	readonly running?: boolean | undefined
 	readonly disabledReason?: string | null | undefined
+	readonly sendDisabled?: boolean | undefined
 	readonly mentionables?: ReadonlyArray<Actor> | undefined
 	readonly commands?: ReadonlyArray<ComposerCommand> | undefined
 	readonly attachments?: boolean | undefined
@@ -1270,7 +1271,7 @@ const otherOf = (how: "steer" | "queue"): "steer" | "queue" => (how === "steer" 
 /** Something to send: words, or files on their own. */
 const hasContent = (model: ComposerModel) => model.draft.trim() !== "" || model.files.length > 0
 const canSubmit = (model: ComposerModel, props: ComposerProps) =>
-	(props.disabledReason ?? null) === null && hasContent(model)
+	props.sendDisabled !== true && (props.disabledReason ?? null) === null && hasContent(model)
 /** Which of `recall` the field shows, unchanged; -1 for none. */
 const recalledAt = (model: ComposerModel, props: ComposerProps): number =>
 	model.recalled !== undefined && model.recalled.text === model.draft && model.draft !== ""
@@ -1586,6 +1587,8 @@ const ComposerShown = Html.component({
 		stopLabel: Schema.optional(Schema.String),
 		/** why the person can't send right now ("You've used this week's limit"), or null */
 		disabledReason: Schema.optional(Schema.NullOr(Schema.String)),
+		/** Keep drafting while the destination gets ready. */
+		sendDisabled: Schema.optional(Schema.Boolean),
 		/** modes or models to pick from ("Agent", "Ask"); the first is the default */
 		modes: Schema.optional(
 			Schema.Array(Schema.Struct({ id: Schema.String, label: Schema.String })),
@@ -2742,7 +2745,7 @@ const ComposerShown = Html.component({
 									),
 								),
 							})
-							.disabled(blocked || !hasContent(model))
+							.disabled(!canSubmit(model, h.props))
 							.children(
 								h.svg
 									.attrs({
