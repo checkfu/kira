@@ -452,6 +452,41 @@ describe("docs", () => {
 		assert.strictEqual(docs.get("mine")?.home, "doc:loose")
 	})
 
+	it("will not create or move docs into a section hidden by an archived ancestor", () => {
+		const made = board()
+		const { docs } = made
+		docs.create({ id: "root", title: "Folder" }, ada(), key())
+		docs.create({ id: "section", title: "Section", home: "doc:root" }, ada(), key())
+		const handbook = docs.create({ id: "book", title: "Handbook" }, ada(), key())
+		docs.edit("root", "archived", false, true, ada(2000), key())
+		const chapter = { id: "chapter", title: "Chapter", home: "doc:section" }
+		const destination = { home: chapter.home, project: null }
+		const before = made.lastLine()
+		assert.strictEqual(
+			tagOf(() => docs.move("book", handbook, destination, ada(2100), key())),
+			"Archived",
+		)
+		assert.strictEqual(
+			tagOf(() => docs.create(chapter, ada(2200), key())),
+			"Archived",
+		)
+		const table = { id: "table", title: "Readings", doc: "section" }
+		assert.strictEqual(
+			tagOf(() => made.tables.create(table, ada(2250), key())),
+			"Archived",
+		)
+		assert.strictEqual(made.lastLine(), before)
+		assert.deepStrictEqual(docs.get("book"), handbook)
+		assert.isUndefined(docs.get("chapter"))
+		docs.edit("root", "archived", true, false, ada(2300), key())
+		assert.strictEqual(
+			docs.move("book", handbook, destination, ada(2400), key()).home,
+			chapter.home,
+		)
+		assert.isFalse(docs.create(chapter, ada(2500), key()).hidden)
+		assert.strictEqual(made.tables.create(table, ada(2600), key()).id, table.id)
+	})
+
 	it("archiving a doc puts away what is under it without touching it, and restoring is one change", () => {
 		const made = board()
 		const { docs } = made

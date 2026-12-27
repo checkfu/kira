@@ -1,3 +1,4 @@
+import { archivedAbove, openDoc } from "./DocOpen.ts"
 import { Effect, Schema } from "effect"
 import { wordsFromOutside } from "./CopiedWords.ts"
 import { applyAll, editsToOps, revertOps, shown, toMarkdown } from "./Body.ts"
@@ -304,7 +305,6 @@ const parentOf = (home: string | null): string | null =>
 const Home = Schema.Struct({ home: Schema.NullOr(Schema.String) })
 const Project = Schema.Struct({ project: Schema.String })
 const Count = Schema.Struct({ count: Schema.Int })
-const KindRow = Schema.Struct({ kind: Schema.String })
 const Look = Schema.Struct({
 	icon: Schema.NullOr(Schema.String),
 	cover: Schema.NullOr(Schema.String),
@@ -382,21 +382,6 @@ const STORED_FILE = /^\/api\/files\/([\w-]{1,80})$/u
 /** Whether a row of docs is a whiteboard: its number counts steps, and names no kept version. */
 const isWhiteboard = (sql: Sql, id: string) =>
 	any(sql, "SELECT 1 FROM docs WHERE id = ? AND kind = 'whiteboard'", id)
-
-/** The title of the highest archived doc above this one, when one is: restoring it brings this back. */
-const archivedAbove = (sql: Sql, id: string): string | undefined =>
-	rows(
-		sql,
-		Schema.Struct({ title: Schema.String }),
-		`WITH RECURSIVE above(id, level) AS (
-			SELECT substr(home, 5), 1 FROM docs WHERE id = ? AND home LIKE 'doc:%'
-			UNION ALL SELECT substr(d.home, 5), above.level + 1 FROM docs AS d JOIN above ON d.id = above.id
-				WHERE d.home LIKE 'doc:%'
-		)
-		SELECT docs.title FROM above JOIN docs ON docs.id = above.id WHERE docs.archived = 1
-		ORDER BY above.level DESC LIMIT 1`,
-		id,
-	)[0]?.title
 
 export const docType = (sql: Sql): RecordType => ({
 	name: "doc",
@@ -493,17 +478,7 @@ export const docType = (sql: Sql): RecordType => ({
 				}
 				return
 			}
-			if (!any(sql, "SELECT 1 FROM docs WHERE id = ? AND archived = 0", target)) {
-				throw refusal("NotFound", "There's no such doc.")
-			}
-			// only a doc holds docs: under a design or a whiteboard no page shows them (KIR-1342)
-			const [holder] = rows(sql, KindRow, "SELECT kind FROM docs WHERE id = ?", target)
-			if (holder !== undefined && holder.kind !== "doc") {
-				throw refusal(
-					"NotAllowedHere",
-					`Nothing goes under a ${holder.kind === "design" ? "design file" : holder.kind}.`,
-				)
-			}
+			openDoc(sql, target, "There's no such doc.")
 			if (any(sql, `${WITHIN} SELECT 1 FROM within WHERE id = ?`, id, target)) {
 				throw refusal("BadInput", "A doc can't go under itself.")
 			}
