@@ -85,6 +85,28 @@ describe("a bot's programs on its machine", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("lets a person withdraw the last tool when a check found the same list", async () => {
+		const { layer, board } = max()
+		board.botPrograms.add(
+			{ id: NOTES, bot: MAX, name: "notes", command: "notes", args: [], values: [] },
+			bea,
+		)
+		const read = { name: "read_notes", description: "Reads notes" }
+		const result = { _tag: "Lists", tools: [read] } as const
+		board.botPrograms.tried(NOTES, result, bea)
+		board.botPrograms.confirm(NOTES, [read], bea)
+		board.botPrograms.tried(NOTES, result, bea)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(BotPrograms, props)
+			const check = HtmlLocator.role("checkbox", { name: "read_notes: Reads notes" })
+			yield* page.expect(check).toBeChecked()
+			yield* page.click(check)
+			assert.deepStrictEqual(board.botPrograms.givenTo(MAX)[0]?.tools, [read])
+			yield* page.click(button("Remove all tools"))
+			assert.deepStrictEqual(board.botPrograms.givenTo(MAX), [])
+			assert.strictEqual(board.botPrograms.list(MAX, bea)[0]?.name, "notes")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
 	it("keeps what was confirmed ticked, and leaves a tool whose words changed for its person to read", async () => {
 		const { layer, board } = max()
 		board.botPrograms.add(

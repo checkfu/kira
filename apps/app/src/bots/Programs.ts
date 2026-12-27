@@ -191,6 +191,7 @@ export const BotPrograms = Html.component({
 						const isTicked = (tool: ServerTool) =>
 							chosen[keyOf(tool)] ?? tools.some((had) => isSameTool(had, tool))
 						const picked = (found ?? []).filter(isTicked)
+						const withdraw = tools.length > 0 && picked.length === 0
 						return h.li
 							.key(id)
 							.attrs({ "aria-label": name, ...sx(styles.row) })
@@ -238,9 +239,9 @@ export const BotPrograms = Html.component({
 										.attrs(sx(styles.line))
 										.children(
 											Button(h, { size: "sm" })
-												.disabled(busy !== null || picked.length === 0)
+												.disabled(busy !== null || (!withdraw && picked.length === 0))
 												.on("click", Message.ClickedConfirm({ id, tools: picked }))
-												.children("Let the bot have these"),
+												.children(withdraw ? "Remove all tools" : "Let the bot have these"),
 										),
 								],
 							)
