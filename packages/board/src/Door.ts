@@ -276,6 +276,14 @@ export const makeDoor = (board: Board, hosted = false) => {
 				const project = findProject(decode(Acts[command].input, input).project)
 				return { id: project.id, where: { project: project.id } }
 			}
+			case "TableSetView":
+			case "TableChangeColumn": {
+				const given = decode(Acts[command].input, input)
+				const table = given.table.trim()
+				// A name or the first view may point elsewhere by the time this is sent again.
+				const selector = "column" in given ? given.column : given.view
+				return { id: digestOf(JSON.stringify([table, selector])), where: { table } }
+			}
 			case "TableArchive":
 			case "TableRestore": {
 				const id = decode(Acts[command].input, input).table.trim()
