@@ -104,6 +104,98 @@ describe("a connected agent and tables", () => {
 		assert.strictEqual(made.read(table).total, 1)
 	})
 
+	it("keeps later changes to the first and a named view on retry after reopening", () => {
+		const sql = memory()
+		const made = door(sql)
+		const table = leads(made)
+		made.act("TableAddView", { table, name: "Open" })
+		const same = { table, filter: [], hidden: [], group: null, layout: "grid", sort: [] }
+		const commands = [
+			{ command: "TableSetView", input: same, key: "grid" },
+			{ command: "TableSetView", input: { ...same, view: "Open" }, key: "open" },
+		] as const
+		const before = made.board.lastLine()
+		assert.throws(() => made.act("TableSetView", { table, hidden: ["Missing"] }, "grid"))
+		for (const { command, input, key } of commands) {
+			made.act(command, input, key)
+		}
+		assert.strictEqual(made.board.lastLine(), before)
+		const change = {
+			table,
+			filter: [{ column: "Amount", op: "gt", value: 10 }],
+			hidden: ["Owner"],
+			sort: [{ column: "Name" }],
+			group: "Stage",
+			layout: "board",
+		}
+		const doorForBea = makeDoor(made.board)
+		for (const input of [change, { ...change, view: "Open" }]) {
+			doorForBea.act(
+				{ command: "TableSetView", input },
+				{
+					...made.call(),
+					actor: person(BEA, 1_800_000_001_000),
+				},
+			)
+		}
+		const changed = made.read(table).views
+		assert.deepStrictEqual(
+			changed.map((view) => view.layout),
+			["board", "board"],
+		)
+		const after = made.board.lastLine()
+		const reopened = makeDoor(makeBoard(sql))
+		const retried = reopened.actMany({ commands }, made.call())
+		assert.deepStrictEqual(made.read(table).views, changed)
+		assert.strictEqual(made.board.lastLine(), after)
+		assert.deepStrictEqual(
+			retried.map((line) => "table" in line && line.table),
+			[table, table],
+		)
+		assert.strictEqual(
+			tagOf(() => made.act("TableSetView", { ...same, view: "Open" }, "grid")),
+			"IdTaken",
+		)
+	})
+
+	it("keeps later column names and choices when unchanged values are retried", () => {
+		const made = door()
+		const table = leads(made)
+		const name = made.board.tables.get(table)?.fields[0]?.id ?? assert.fail("no column")
+		const same = { table, column: name, name: "Name" }
+		const choices = { table, column: "Stage", choices: ["Lead", "Talks", "Won"] }
+		const before = made.board.lastLine()
+		made.act("TableChangeColumn", same, "name")
+		made.act("TableChangeColumn", choices, "choices")
+		assert.strictEqual(made.board.lastLine(), before)
+		made.act("TableChangeColumn", { ...same, name: "Company" })
+		made.act("TableChangeColumn", { ...choices, choices: [...choices.choices, "Lost"] })
+		const changed = made.read(table).columns
+		const after = made.board.lastLine()
+		made.act("TableChangeColumn", same, "name")
+		made.act("TableChangeColumn", choices, "choices")
+		assert.deepStrictEqual(made.read(table).columns, changed)
+		assert.strictEqual(made.board.lastLine(), after)
+		assert.strictEqual(
+			tagOf(() => made.act("TableChangeColumn", { table, column: "Owner", name: "New" }, "name")),
+			"IdTaken",
+		)
+	})
+
+	it("answers with the first actual change when a compound view edit starts unchanged", () => {
+		const made = door()
+		const table = leads(made)
+		made.act("TableAddView", { table, name: "Open" })
+		const before = made.read(table).views
+		const edit = { table, view: "Open", name: "Open", hidden: ["Owner"], layout: "board" }
+		const { change } = made.act("TableSetView", edit, "move")
+		assert.isNumber(change)
+		made.act("Undo", { change })
+		assert.deepStrictEqual(made.read(table).views, before)
+		assert.strictEqual(made.act("TableSetView", edit, "move").change, change)
+		assert.deepStrictEqual(made.read(table).views, before)
+	})
+
 	it("makes a table with five columns, adds ten rows, finds some, changes a cell and undoes it", () => {
 		const made = door()
 		const answered = made.act("TableCreate", { title: "Leads", columns: COLUMNS })

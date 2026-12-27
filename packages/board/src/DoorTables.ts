@@ -217,6 +217,7 @@ const choicesGiven = (
 
 /** Runs one command's changes as one: their lines share its key, so one undo puts all back. */
 const together = (
+	board: Board,
 	key: string,
 	changes: ReadonlyArray<(key: string) => void>,
 	nothing: string,
@@ -224,7 +225,12 @@ const together = (
 	if (changes.length === 0) {
 		throw refusal("BadInput", nothing)
 	}
-	changes.forEach((change, at) => change(at === 0 ? key : `${key}${ADDED_WITH}${at}`))
+	// The first part that writes history gets the command's key for retries and undo.
+	let written = false
+	for (const [at, change] of changes.entries()) {
+		written ||= at > 0 && board.ran(key) !== undefined
+		change(written ? `${key}${ADDED_WITH}${at}` : key)
+	}
 }
 
 const cells = (count: number) => `${count} ${count === 1 ? "cell" : "cells"}`
@@ -827,6 +833,7 @@ export const makeDoorTables = (board: Board, finders: DoorFinders) => {
 				board.tables.editField(table.id, field.id, to, call.actor, under)
 			}
 			together(
+				board,
 				key,
 				[
 					...(name === undefined ? [] : [change({ name: name.trim() })]),
@@ -910,6 +917,7 @@ export const makeDoorTables = (board: Board, finders: DoorFinders) => {
 				return { done: `The view ${viewName(found)} is already so`, table: table.id }
 			}
 			together(
+				board,
 				key,
 				changes.map(
 					(change) => (under) => board.tables.changeView(table.id, change, call.actor, under),
