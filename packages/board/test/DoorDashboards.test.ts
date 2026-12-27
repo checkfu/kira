@@ -72,8 +72,8 @@ describe("dashboards at the door", () => {
 		const question = PER_WEEK_ASKED
 		const expected = board
 			.ask(PER_WEEK, NOW, offset)
-			.map(({ label, series, value }) => ({ label, series, value }))
-		assert.notDeepEqual(expected, door.get({ question }, call).question?.rows)
+			.map(({ label, series, value }) => ({ label, ...(series === null ? {} : { series }), value }))
+		assert.notDeepEqual(door.get({ question }, call).question?.rows, expected)
 		assert.deepStrictEqual(door.get({ question, offset }, call).question?.rows, expected)
 		assert.deepStrictEqual(
 			door.get({ dashboard: "dash_1", offset }, call).dashboard?.charts[0]?.rows,
