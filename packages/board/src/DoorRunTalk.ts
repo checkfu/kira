@@ -69,6 +69,12 @@ export const makeTalkActs = (core: DoorCore) => {
 		machineFor,
 		onHost,
 	} = core
+	const addressed = (body: string, channel: boolean) =>
+		mentionsByEmail(
+			body.trim(),
+			board.people.list().filter((each) => each.state === "active"),
+			channel,
+		)
 	return (command: TalkCommand, input: unknown, call: DoorCall, key: string): Done => {
 		switch (command) {
 			case "MessagePost": {
@@ -172,12 +178,7 @@ export const makeTalkActs = (core: DoorCore) => {
 									: home.homeType === "doc"
 										? home.doc.id
 										: home.channel.id,
-						// a member named by name is stored as the editor stores a mention, by email
-						body: mentionsByEmail(
-							given.body.trim(),
-							board.people.list().filter((each) => each.state === "active"),
-							home.homeType === "channel",
-						),
+						body: addressed(given.body, home.homeType === "channel"),
 						...(given.layer === undefined || said === undefined
 							? {}
 							: { spot: { quote: (given.quote ?? said).slice(0, 500), at: 0, item: given.layer } }),
@@ -367,7 +368,7 @@ export const makeTalkActs = (core: DoorCore) => {
 					message.id,
 					"body",
 					given.was ?? message.body,
-					given.body.trim(),
+					addressed(given.body, message.homeType === "channel"),
 					call.actor,
 					key,
 				)
