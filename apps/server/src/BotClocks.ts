@@ -266,15 +266,12 @@ const botClocksOf = (
 	 */
 	const deliver = (now: number) => {
 		return Effect.forEach(
-			board.conversationRuns.due(),
+			board.conversationRuns.due(now),
 			({ run, where }) => {
 				const { sentAt, passed } = run
 				const notKnown =
 					run.chat !== null && board.hosted.onMachine(run.chat) ? MACHINE_NOT_KNOWN : SEND_NOT_KNOWN
-				if (where._tag !== "Rests" || (sentAt !== null && run.chat !== where.chat)) {
-					if (now - run.slot <= run.patience) {
-						return Effect.void
-					}
+				if (where._tag !== "Rests") {
 					if (sentAt === null) {
 						return Effect.sync(() =>
 							board.conversationRuns.ended(
@@ -289,10 +286,7 @@ const botClocksOf = (
 							),
 						)
 					}
-					// what the conversation is at may be this very run
-					return where._tag !== "Nowhere" && now - sentAt < NAME_KNOWN
-						? Effect.void
-						: Effect.sync(() => board.conversationRuns.ended(run.id, "failed", notKnown, now))
+					return Effect.sync(() => board.conversationRuns.ended(run.id, "failed", notKnown, now))
 				}
 				if (passed === 1 && sentAt === null) {
 					return Effect.sync(() => board.conversationRuns.ended(run.id, "skipped", STILL_BUSY, now))
