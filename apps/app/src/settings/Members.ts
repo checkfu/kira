@@ -42,6 +42,7 @@ const MembersMessage = UiSchema.TaggedEnum({
 	TypedInvite: { email: Schema.String },
 	PickedInviteRole: { role: Role },
 	SubmittedInvite: {},
+	InviteSettled: { email: Schema.String, role: Role, reason: Schema.NullOr(Schema.String) },
 	ClickedWithdraw: { email: Schema.String },
 	PickedRole: { email: Schema.String, role: Role },
 	CanceledLowering: {},
@@ -54,7 +55,7 @@ const MembersMessage = UiSchema.TaggedEnum({
 	ClickedEndSignIns: { email: Schema.String },
 	CanceledEndSignIns: {},
 	ConfirmedEndSignIns: {},
-	PeopleChanged: { reason: Schema.NullOr(Schema.String), invited: Schema.Boolean },
+	PeopleChanged: { reason: Schema.NullOr(Schema.String) },
 	ClickedCopyInvite: {},
 	CopySettled: { title: Schema.String, copied: Schema.Boolean },
 })
@@ -127,28 +128,37 @@ const MembersShown = Html.component({
 	}),
 	update: ($, message) => {
 		const changed = Command.match({
-			onSuccess: () => MembersMessage.PeopleChanged({ reason: null, invited: false }),
+			onSuccess: () => MembersMessage.PeopleChanged({ reason: null }),
 			onFailure: (failure: Parameters<typeof failureText>[0]) =>
-				MembersMessage.PeopleChanged({ reason: failureText(failure), invited: false }),
+				MembersMessage.PeopleChanged({ reason: failureText(failure) }),
 		})
 		return MembersMessage.match(message, {
 			TypedInvite: ({ email }) => $.evolve({ invite: email }),
 			PickedInviteRole: ({ role }) => $.evolve({ inviteRole: role }),
-			SubmittedInvite: () =>
-				$.model.invite.trim() === ""
-					? $.model
-					: $.evolve({ error: null }).run(
-							InvitePerson.make({ email: $.model.invite.trim(), role: $.model.inviteRole }).pipe(
-								Command.match({
-									onSuccess: () => MembersMessage.PeopleChanged({ reason: null, invited: true }),
-									onFailure: (failure) =>
-										MembersMessage.PeopleChanged({
-											reason: inviteRefusal($, failure),
-											invited: false,
-										}),
-								}),
-							),
-						),
+			SubmittedInvite: () => {
+				const { invite, inviteRole } = $.model
+				const email = invite.trim()
+				if (email === "") {
+					return $.model
+				}
+				const settled = (reason: string | null) =>
+					MembersMessage.InviteSettled({ email: invite, role: inviteRole, reason })
+				return $.evolve({ error: null }).run(
+					InvitePerson.make({ email, role: inviteRole }).pipe(
+						Command.match({
+							onSuccess: () => settled(null),
+							onFailure: (failure) => settled(inviteRefusal($, failure)),
+						}),
+					),
+				)
+			},
+			InviteSettled: ({ email, role, reason }) => {
+				const same = $.model.invite === email && $.model.inviteRole === role
+				if (reason !== null) {
+					return $.evolve({ error: same ? reason : `${email.trim()} · ${reason}` })
+				}
+				return same ? $.evolve({ invite: "", inviteRole: "member" }) : $.model
+			},
 			ClickedWithdraw: ({ email }) =>
 				$.evolve({ error: null }).run(WithdrawInvite.make({ email }).pipe(changed)),
 			// what they had going stops, so it is asked first
@@ -183,8 +193,7 @@ const MembersShown = Html.component({
 					: $.evolve({ ending: null }).run(
 							EndSignIns.make({ email: $.model.ending }).pipe(changed),
 						),
-			PeopleChanged: ({ reason, invited }) =>
-				$.evolve(invited ? { error: reason, invite: "", inviteRole: "member" } : { error: reason }),
+			PeopleChanged: ({ reason }) => $.evolve({ error: reason }),
 			// the workspace's own address: where an invited person signs in
 			ClickedCopyInvite: () =>
 				$.run(CopyText.make({ text: "/", title: say($, "settings.members.copied"), here: true })),
