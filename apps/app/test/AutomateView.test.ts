@@ -1,3 +1,4 @@
+import { PLAIN_DISPLAY } from "@kira/board/Views"
 import { person } from "@kira/board/Values"
 import { assert, describe, it } from "vitest"
 import { comesTo, queueOfView } from "../src/AutomateView.ts"
@@ -56,6 +57,28 @@ describe("a saved view as a queue", () => {
 			queueOfView({ home: "all", tab: "backlog", chosen: outOfTab }, BEA)._tag,
 			"Not",
 		)
+	})
+
+	it("never widens a queue by dropping a second constraint", () => {
+		const active = { ...list, tab: "active" } as const
+		for (const picks of [
+			{ status: ["todo"], not: ["status"] },
+			{ priority: ["low"], not: ["priority"] },
+			{ title: ["announcement"] },
+			{ due: ["week"] },
+			{ created: ["today"] },
+			{ updated: ["month"] },
+			{ creator: [BEA] },
+			{ member: [BEA] },
+			{ cycle: ["c1"] },
+			{ milestone: ["m1"] },
+		]) {
+			const chosen = { ...nothingChosen, ...picks }
+			assert.strictEqual(queueOfView({ ...active, chosen }, BEA)._tag, "Not", JSON.stringify(picks))
+		}
+		const display = { ...PLAIN_DISPLAY, subIssues: false }
+		const parents = { ...active, display }
+		assert.strictEqual(queueOfView(parents, BEA)._tag, "Not")
 	})
 
 	it("is one the builder shows and the board takes, as a column's trigger is", () => {
