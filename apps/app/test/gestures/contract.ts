@@ -918,6 +918,40 @@ scenarios.push(
 		],
 		expect: { picked: ["divider"], moved: [{ shape: "divider", by: [40, 0] }] },
 	},
+	{
+		id: "KIR-1100",
+		name: "a double-click opens the words of an unlocked text",
+		app: "design",
+		scene: "design-card",
+		pointer: "mouse",
+		acts: [{ act: "double", at: { shape: "first", part: "middle" } }],
+		expect: { typing: true },
+	},
+	{
+		id: "KIR-1100",
+		name: "a double-click on locked text picks its card without opening the words",
+		app: "design",
+		scene: "design-card",
+		pointer: "mouse",
+		acts: [
+			{ act: "click", at: { button: "Lock first" } },
+			{ act: "double", at: { shape: "first", part: "middle" } },
+		],
+		expect: { picked: ["Card"], typing: false },
+	},
+	{
+		id: "KIR-1100",
+		name: "a double-click picks nothing when both the text and its card are locked",
+		app: "design",
+		scene: "design-card",
+		pointer: "mouse",
+		acts: [
+			{ act: "click", at: { button: "Lock first" } },
+			{ act: "click", at: { button: "Lock Card" } },
+			{ act: "double", at: { shape: "first", part: "middle" } },
+		],
+		expect: { picked: [], typing: false },
+	},
 )
 
 // W7: an arrow's end lands by the reach every press has, HIT screen pixels at every zoom, and on

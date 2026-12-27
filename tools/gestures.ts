@@ -547,9 +547,13 @@ const run = async (kits: {
 					if (act.mod === true) {
 						await page.keyboard.down(MOD)
 					}
-					// two presses in one place, soon: the second counts as the double's, as Track counts it
-					await page.mouse.click(pointer.x, pointer.y)
-					await page.mouse.click(pointer.x, pointer.y)
+					// Design listens for the browser's dblclick. The whiteboard counts presses in Track.
+					if (scenario.app === "design") {
+						await page.mouse.dblclick(pointer.x, pointer.y, { delay: 80 })
+					} else {
+						await page.mouse.click(pointer.x, pointer.y)
+						await page.mouse.click(pointer.x, pointer.y)
+					}
 					if (act.mod === true) {
 						await page.keyboard.up(MOD)
 					}
@@ -684,12 +688,15 @@ const run = async (kits: {
 	const menuOpen = await page.evaluate(() =>
 		[...document.querySelectorAll('[role="menu"]')].some((each) => each.checkVisibility()),
 	)
-	const typing = await page.evaluate(() => {
+	const typing = await page.evaluate((app) => {
 		const active = document.activeElement
+		if (app === "design") {
+			return active !== null && active.matches("[data-plane] [contenteditable]")
+		}
 		return (
 			active !== null && active.tagName === "TEXTAREA" && active.closest("[data-canvas]") !== null
 		)
-	})
+	}, scenario.app)
 	const wrong = judge(scenario, {
 		zoom: pressedAt,
 		// a design's layers have ids made when the scene is read in; the scenario names them as

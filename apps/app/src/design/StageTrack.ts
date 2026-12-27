@@ -118,29 +118,34 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 				offer(StageMessage.FittedHandle({ edge, fill: event.altKey }))
 				return
 			}
+			const layers = layersUnder(under)
 			const reached = doublePressed(
-				layersUnder(under),
+				layers,
 				node.getAttribute("data-selected"),
 				event.shiftKey || deepKey(event),
 			)
+			if (reached === null) {
+				return
+			}
 			// a level in, until it is on the layer itself: then it is opened
-			if (reached !== null && !reached.opens) {
+			if (!reached.opens) {
 				offer(StageMessage.PressedLayer({ layer: reached.layer, shift: false }))
 				return
 			}
-			const text = under?.closest('[data-plane] [data-kind="text"]')
-			const id = text?.getAttribute("data-layer")
-			if (id !== null && id !== undefined) {
+			const target = layers.find((each) => each.layer === reached.layer)?.element
+			if (target?.getAttribute("data-kind") === "text") {
 				// an archived design opens none, and one that is open has its keys already
-				if (!node.hasAttribute("data-archived") && text?.hasAttribute("contenteditable") !== true) {
-					ahead.asked(id)
+				if (!node.hasAttribute("data-archived") && !target.hasAttribute("contenteditable")) {
+					ahead.asked(reached.layer)
 				}
-				offer(StageMessage.OpenedText({ layer: id, at: { x: event.clientX, y: event.clientY } }))
-			}
-			const drawing = under?.closest('[data-plane] [data-kind="vector"]:not([data-locked])')
-			const drawn = drawing?.getAttribute("data-layer")
-			if (drawn !== null && drawn !== undefined) {
-				offer(StageMessage.OpenedPath({ layer: drawn }))
+				offer(
+					StageMessage.OpenedText({
+						layer: reached.layer,
+						at: { x: event.clientX, y: event.clientY },
+					}),
+				)
+			} else if (target?.getAttribute("data-kind") === "vector") {
+				offer(StageMessage.OpenedPath({ layer: reached.layer }))
 			}
 		}
 		// A right click opens the menu for the layer there, picked first unless it is among those
