@@ -49,22 +49,35 @@ export const programFields = <M, T extends TypedProgram>(
 	h: Html.H<M>,
 	typed: T,
 	changed: (typed: T) => M,
+	saving = false,
 ) => [
 	FormField(h, { id: "tool-name", label: "Name" }, (attrs) =>
 		Input(h)
-			.attrs({ ...attrs, placeholder: "database", autocomplete: "off", spellcheck: "false" })
+			.attrs({
+				...attrs,
+				disabled: saving ? "" : undefined,
+				placeholder: "database",
+				autocomplete: "off",
+				spellcheck: "false",
+			})
 			.value(typed.name)
 			.on("input", ({ value }) => changed({ ...typed, name: value })),
 	),
 	FormField(h, { id: "tool-command", label: "Program" }, (attrs) =>
 		Input(h)
-			.attrs({ ...attrs, placeholder: "npx", autocomplete: "off", spellcheck: "false" })
+			.attrs({
+				...attrs,
+				disabled: saving ? "" : undefined,
+				placeholder: "npx",
+				autocomplete: "off",
+				spellcheck: "false",
+			})
 			.value(typed.command)
 			.on("input", ({ value }) => changed({ ...typed, command: value })),
 	),
 	FormField(h, { id: "tool-args", label: "Arguments", description: "One on each line." }, (attrs) =>
 		Textarea(h)
-			.attrs({ ...attrs, rows: "3", spellcheck: "false" })
+			.attrs({ ...attrs, disabled: saving ? "" : undefined, rows: "3", spellcheck: "false" })
 			.value(typed.args)
 			.on("input", ({ value }) => changed({ ...typed, args: value })),
 	),
@@ -78,7 +91,13 @@ export const programFields = <M, T extends TypedProgram>(
 		},
 		(attrs) =>
 			Textarea(h)
-				.attrs({ ...attrs, rows: "2", spellcheck: "false", placeholder: "DATABASE_URL" })
+				.attrs({
+					...attrs,
+					disabled: saving ? "" : undefined,
+					rows: "2",
+					spellcheck: "false",
+					placeholder: "DATABASE_URL",
+				})
 				.value(typed.values)
 				.on("input", ({ value }) => changed({ ...typed, values: value })),
 	),
