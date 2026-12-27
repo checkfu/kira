@@ -126,10 +126,12 @@ const ViewParts = {
 		description: "grid, or board: a column for each choice of the status it is grouped by",
 	}),
 	columns: Schema.optional(Schema.Array(Schema.String)).annotate({
-		description: "Columns by name, in the order to show them; those left out come after",
+		description:
+			"Columns by name, in order. The first live text column stays first as the title. Other omitted columns come last.",
 	}),
 	hidden: Schema.optional(Schema.Array(Schema.String)).annotate({
-		description: "The columns it hides, by name: the whole list, so [] shows every one",
+		description:
+			"Columns to hide by name. The title cannot be hidden. Send [] to show every column.",
 	}),
 	filter: Schema.optional(RowFilters).annotate({
 		description:

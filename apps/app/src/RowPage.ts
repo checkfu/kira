@@ -8,6 +8,7 @@ import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema } from "effect"
 import { Cells, cellSaid } from "@kira/board/DataTables"
 import type { CellValue, DataTable, TableField } from "@kira/board/DataTables"
+import { titleFieldOf } from "@kira/board/TableViews"
 import type { Change, ChangeOffered } from "@kira/board/Values"
 import { lookingOf, lookingSource } from "./Looking.ts"
 import { ArchivedBanner, lockedWords } from "./ArchivedBanner.ts"
@@ -31,15 +32,7 @@ import { NoSuchPage } from "./NoSuchPage.ts"
 import { linkSaid } from "@kira/board/RowsAsked"
 import { linksHeld, linkWord } from "./TableLinks.ts"
 import type { LinkWords } from "./TableLinks.ts"
-import {
-	cellOf,
-	itemOf,
-	overtaken,
-	propertyOf,
-	settled,
-	titleFieldOf,
-	writeOf,
-} from "./table/Cells.ts"
+import { cellOf, itemOf, overtaken, propertyOf, settled, writeOf } from "./table/Cells.ts"
 import type { LostCell } from "./table/Cells.ts"
 import { CellWritten, lostCellToast, sendCell } from "./table/CellWrite.ts"
 import { NotLoaded } from "./NotLoaded.ts"

@@ -4,6 +4,7 @@ import { dayText, PRIORITY_WORDS, STATUS_WORDS } from "./FieldWords.ts"
 import type { IssueListed } from "./Issues.ts"
 import { linkSaid, passesFilters, rowOrder } from "./RowsAsked.ts"
 import type { Called } from "./RowsAsked.ts"
+import { columnsInView } from "./TableViews.ts"
 import type { TableView } from "./TableViews.ts"
 
 // What leaves kira as a sheet: comma-separated text, as spreadsheets read and write it.
@@ -65,19 +66,7 @@ export const tableSheet = (
 	called: Called,
 	locale?: string,
 ): Sheet => {
-	const live = table.fields.filter((field) => !field.retired)
-	// the title's column is first and never hidden, as the grid has it
-	const title = live.find((field) => field.kind === "text")
-	const place = ({ id }: TableField) => {
-		const at = view.order.indexOf(id)
-		return at < 0 ? view.order.length : at
-	}
-	const columns = [
-		...(title === undefined ? [] : [title]),
-		...live
-			.filter((field) => field !== title && !view.hidden.includes(field.id))
-			.toSorted((a, b) => place(a) - place(b)),
-	]
+	const { shown: columns } = columnsInView(table.fields, view)
 	const passes = passesFilters(table.fields, view.filters)
 	const shown = rows.filter((row) => passes(row.cells))
 	const inOrder =
