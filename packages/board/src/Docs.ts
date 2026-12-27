@@ -4,6 +4,7 @@ import { applyAll, editsToOps, revertOps, shown, toMarkdown } from "./Body.ts"
 import type { Body, Edit, Edits, Item, Op } from "./Body.ts"
 import { canvasOf, hasVersion, keepVersion, opened, show, versionOf } from "./CanvasStore.ts"
 import { undoneOver } from "./CanvasUndo.ts"
+import { ROW_ARCHIVED } from "./DataTables.ts"
 import { attachedTo, SHOWN_PICTURES } from "./Files.ts"
 import type { Carry } from "./Files.ts"
 import { makeDocBody, SITTING_OPS } from "./DocBody.ts"
@@ -485,7 +486,7 @@ export const docType = (sql: Sql): RecordType => ({
 					!any(
 						sql,
 						`SELECT 1 FROM data_rows AS r JOIN data_tables AS t ON t.id = r.table_id
-						WHERE r.id = ? AND r.archived = 0 AND t.archived = 0`,
+						WHERE r.id = ? AND NOT ${ROW_ARCHIVED}`,
 						target,
 					)
 				) {
@@ -1512,7 +1513,8 @@ export const makeDocs = (
 				`${treeUnder(["top.home LIKE 'row:%'"])} SELECT ${LISTED_COLUMNS}, r.table_id AS "table"
 				FROM docs JOIN up ON up.id = docs.id JOIN docs AS top ON top.id = up.top
 				JOIN data_rows AS r ON top.home = 'row:' || r.id
-				WHERE r.archived = 0 AND docs.kind = 'doc' AND docs.memory_of IS NULL
+				JOIN data_tables AS t ON t.id = r.table_id
+				WHERE NOT ${ROW_ARCHIVED} AND docs.kind = 'doc' AND docs.memory_of IS NULL
 					AND up.away = 0
 				ORDER BY docs.created_at, docs.id`,
 			).map(({ table, ...doc }) => ({
