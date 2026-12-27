@@ -76,6 +76,7 @@ describe("the Skills page", () => {
 			)
 			yield* page.expect(button("Cancel")).toBeDisabled()
 			yield* page.expect(address).toBeDisabled()
+			yield* page.expect(HtmlLocator.label("Choose a zip")).toBeDisabled()
 			yield* Deferred.succeed(answer, { found: null, error: "Offline" })
 			yield* TestHost.settle
 			yield* page.expect(address).toHaveValue(url)

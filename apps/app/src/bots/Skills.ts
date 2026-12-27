@@ -181,7 +181,12 @@ const styles = stylex.create({
 		whiteSpace: "pre-wrap",
 		overflowWrap: "anywhere",
 	},
-	picks: { position: "relative", cursor: "pointer" },
+	picks: {
+		position: "relative",
+		cursor: "pointer",
+		outline: { default: "none", ":focus-within": `2px solid ${color.focusRing}` },
+		outlineOffset: -1,
+	},
 	buttons: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 },
 	change: { display: "flex", alignItems: "center", gap: 8 },
 	// a job takes more than a few lines to say
@@ -506,14 +511,13 @@ export const Skills = Html.component({
 									type: "file",
 									accept: ".zip",
 									disabled: busy,
-									"aria-label": "Import a zip",
 									...sx(visuallyHidden),
 								})
 								.value("")
 								.on("change", ({ files }) =>
 									files[0] ? SkillsMessage.PickedZip({ file: files[0] }) : undefined,
 								),
-							h.span.attrs({ "aria-hidden": "true" }).children("Choose a zip"),
+							"Choose a zip",
 						),
 						Button(h, { size: "sm", emphasis: "ghost" })
 							.attrs({ type: "button", disabled: busy })
