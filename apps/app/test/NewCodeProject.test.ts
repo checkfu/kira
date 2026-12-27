@@ -1,10 +1,11 @@
 import { repoFrom } from "@kira/board/Projects"
 import { person } from "@kira/board/Values"
-import { Effect, Schema } from "effect"
+import { Effect, Layer, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { afterEach, assert, describe, it, vi } from "vitest"
+import { CreateProject } from "../src/Kira.ts"
 import { NewCodeProject, TakesCaret } from "../src/NewCodeProject.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
@@ -161,6 +162,19 @@ describe("a new project from a repository address", () => {
 			yield* page.click(HtmlLocator.role("button", { name: "Create" }))
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.deepStrictEqual(made(board), [["acme/web", repo, true]])
+	})
+
+	it("keeps the submitted address until project creation finishes", async () => {
+		const { layer } = world()
+		githubAnswers(200)
+		const pending = CreateProject.toLayer(Effect.succeed(() => Effect.never))
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Making(), {})
+			const box = HtmlLocator.role("textbox", { name: "Repository address" })
+			yield* page.type(box, "https://github.com/acme/web")
+			yield* page.click(HtmlLocator.role("button", { name: "Create" }))
+			yield* page.expect(box).toBeDisabled()
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, pending)), Effect.runPromise)
 	})
 
 	it("creates a Code project named after the repository, once GitHub shows it", async () => {
