@@ -156,21 +156,13 @@ export const mentionRuns = (
 	broadcasts = false,
 ): ReadonlyArray<Run> => {
 	const runs: Array<Run> = []
-	const addresses = Array.from(body.matchAll(EMAIL_MENTION))
-	const names =
-		addresses.length === 0
-			? undefined
-			: new Map(mentionablesOf(people, broadcasts).map((actor) => [actor.id, actor.name]))
 	const found = [
-		...addresses.map((match) => {
-			const email = (match[1] ?? "").toLowerCase()
-			return {
-				at: match.index,
-				length: match[0].length,
-				email,
-				name: names?.get(email) ?? people.find((each) => each.email === email)?.name,
-			}
-		}),
+		...Array.from(body.matchAll(EMAIL_MENTION), (match) => ({
+			at: match.index,
+			length: match[0].length,
+			email: (match[1] ?? "").toLowerCase(),
+			name: people.find((each) => each.email === (match[1] ?? "").toLowerCase())?.name,
+		})),
 		...(broadcasts
 			? Array.from(body.matchAll(BROADCAST_MENTION), (match) => ({
 					at: match.index,
@@ -197,8 +189,8 @@ export const mentionRuns = (
 	return runs
 }
 
-/** A stored message as it is edited: mentions by name, as they were typed. */
-export const typedMentions = (
+/** A stored message as plain text with recipients shown by name. */
+export const shownMentions = (
 	body: string,
 	people: ReadonlyArray<Person>,
 	broadcasts = false,
@@ -207,13 +199,27 @@ export const typedMentions = (
 		.map((run) => (run._tag === "Mention" ? `@${run.name}` : run.text))
 		.join("")
 
+/** Only editable text has to tell two recipients apart when it is sent again. */
+export const typedMentions = (
+	body: string,
+	people: ReadonlyArray<Person>,
+	broadcasts = false,
+): string => {
+	const offered = mentionablesOf(people, broadcasts)
+	return shownMentions(
+		body,
+		[...offered.map(({ id, name }) => ({ email: id, name })), ...people],
+		broadcasts,
+	)
+}
+
 /**
  * A stored message as plain words on one line, the way a row or a search hit quotes it: a mention
  * by name, a link by its words, no Markdown marks or list dashes, its blocks one after another. A
  * message cut off mid-way keeps what can't be read as written.
  */
 export const saidIn = (stored: string, people: ReadonlyArray<Person>) =>
-	fromMarkdown(typedMentions(stored, people), () => "said")
+	fromMarkdown(shownMentions(stored, people), () => "said")
 		.map((block) => plainText(block.content))
 		.join(" ")
 		.replaceAll(/\s+/gu, " ")

@@ -2,7 +2,7 @@ import * as stylex from "@stylexjs/stylex"
 import { keptDrawn } from "./Drawn.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { Option, Schema } from "effect"
-import { typedMentions } from "./Mentions.ts"
+import { shownMentions } from "./Mentions.ts"
 import { AsyncResult } from "effect/reactivity"
 import { Head, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
@@ -167,7 +167,7 @@ export const ThreadsPage = Html.component({
 													),
 												h.span
 													.attrs(sx(styles.body, fresh > 0 && styles.unread))
-													.children(typedMentions(thread.body, people)),
+													.children(shownMentions(thread.body, people)),
 												h.span
 													.attrs(sx(styles.foot))
 													.children(

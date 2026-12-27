@@ -3,6 +3,7 @@ import {
 	mentionablesOf,
 	mentionedBotsOf,
 	mentionRuns,
+	saidIn,
 	storedMentions,
 	typedMentions,
 } from "../src/Mentions.ts"
@@ -47,6 +48,11 @@ describe("mentions", () => {
 		assert.strictEqual(storedMentions("@here", actors), "@here")
 		const chosen = personOffered(actors[0] ?? assert.fail("no person"))
 		assert.strictEqual(storedMentions(chosen.text, actors), "@h@example.com")
+	})
+
+	it("does not add an address to an Inbox excerpt because a bot is listed under its owner", () => {
+		const actors = [ADA, { email: CLAUDE, name: "Ada", via: "Claude" }]
+		assert.strictEqual(saidIn("Check with @ada@example.com", actors), "Check with @Ada")
 	})
 
 	it("stands each bot under Bots and each person under People", () => {
