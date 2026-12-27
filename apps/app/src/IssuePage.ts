@@ -172,10 +172,13 @@ const IssuePageMessage = UiSchema.TaggedEnum({
 	TitleOvertaken: { id: Schema.String, words: Schema.String },
 	/** typing in the title paused: what is typed is saved, and stays in the field as typed */
 	TitlePaused: { id: Schema.String },
-	/** the save a pause sent was not kept: `was` is the title it was typed over again */
-	TitleNotKept: { id: Schema.String, was: Schema.String, reason: Schema.String },
-	/** the title typed was not kept, and its field no longer holds it */
-	TitleLost: { id: Schema.String, words: Schema.String, reason: Schema.String },
+	TitleNotKept: {
+		id: Schema.String,
+		was: Schema.String,
+		words: Schema.String,
+		reason: Schema.String,
+		archived: Schema.Boolean,
+	},
 	/** Enter in the title: a title has one line, and the description is next */
 	EnteredTitle: {},
 	/** a coding session is to be started on this issue: Code's start, with the issue in it */
@@ -618,17 +621,14 @@ export const IssuePage = Html.component({
 							Command.match({
 								onSuccess: () =>
 									IssuePageMessage.EditSettled({ request: ON_ITS_PAGE, reason: null }),
-								onFailure: (failure) =>
-									failure._tag === "Refused" && failure.tag === "Changed"
-										? IssuePageMessage.TitleOvertaken({ id, words: line })
-										: // an issue archived meanwhile shows its title as text: no field is left to hold it
-											stay && !(failure._tag === "Refused" && failure.tag === "Archived")
-											? IssuePageMessage.TitleNotKept({ id, was, reason: failureText(failure) })
-											: IssuePageMessage.TitleLost({
-													id,
-													words: line,
-													reason: failureText(failure),
-												}),
+								onFailure: (failure) => {
+									if (failure._tag === "Refused" && failure.tag === "Changed") {
+										return IssuePageMessage.TitleOvertaken({ id, words: line })
+									}
+									const archived = failure._tag === "Refused" && failure.tag === "Archived"
+									const reason = failureText(failure)
+									return IssuePageMessage.TitleNotKept({ id, was, words: line, reason, archived })
+								},
 							}),
 						),
 					)
@@ -694,17 +694,29 @@ export const IssuePage = Html.component({
 						? sendTitle(id, typed.words, true)
 						: $.model
 				},
-				TitleNotKept: ({ id, was, reason }) => {
+				TitleNotKept: ({ id, was, words, reason, archived }) => {
 					const typed = $.model.typing[id]?.title
-					return (
-						typed?._tag === "Typing" ? titled(id, { ...typed, saw: was }) : $.evolve({})
-					).evolve({ error: reason })
+					const latest = oneLine(typed?.words ?? "")
+					const lost = (text: string) =>
+						lostWordsToast({ id: `issue:${id}:title`, what: "the title", words: text, reason })
+					if (archived) {
+						const cleared = $.evolve({ typing: doneTyping(id, "title") }).send(
+							ToastProvider,
+							lost(words),
+						)
+						return latest !== "" && latest !== words
+							? cleared.send(ToastProvider, lost(latest))
+							: cleared
+					}
+					// A newer edit may have started over the optimistic title that just rolled back.
+					const kept =
+						typed?._tag === "Typing" && typed.saw === words
+							? titled(id, { ...typed, saw: was })
+							: $.evolve({})
+					return latest === words
+						? kept.evolve({ error: reason })
+						: kept.send(ToastProvider, lost(words))
 				},
-				TitleLost: ({ id, words, reason }) =>
-					$.evolve({ typing: doneTyping(id, "title") }).send(
-						ToastProvider,
-						lostWordsToast({ id: `issue:${id}:title`, what: "the title", words, reason }),
-					),
 				// theirs is kept and shown; the words refused go back in the field, or the newer
 				// ones if the person has typed on since
 				TitleOvertaken: ({ id, words }) =>
