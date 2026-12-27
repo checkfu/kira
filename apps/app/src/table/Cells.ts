@@ -160,8 +160,23 @@ export const propertyKindOf = (kind: FieldKind): PropertyKind => {
 	}
 }
 
+const multiOptions = (field: TableField, rows: ReadonlyArray<DataRow>) => {
+	const options: Array<PropertyOption> = choiceOptions(field.choices)
+	const known = new Set(options.map(({ value }) => value))
+	for (const row of rows) {
+		for (const value of choicesIn(row.cells[field.id])) {
+			if (!known.has(value)) {
+				known.add(value)
+				options.push({ value, label: value, offered: false })
+			}
+		}
+	}
+	return options
+}
+
 export const propertyOf = (
 	field: TableField,
+	rows: ReadonlyArray<DataRow>,
 	people: ReadonlyArray<{ email: string; name: string }>,
 	/** what a link column offers, with the names of the records its rows link */
 	linksFor: (field: TableField) => ReadonlyArray<PropertyOption>,
@@ -182,7 +197,7 @@ export const propertyOf = (
 				key: field.id,
 				label: field.name,
 				kind: propertyKindOf(field.kind),
-				options: choiceOptions(field.choices),
+				options: field.kind === "multi" ? multiOptions(field, rows) : choiceOptions(field.choices),
 			}
 		case "person":
 			return {

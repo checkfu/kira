@@ -4010,7 +4010,12 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 					? null
 					: shownValue(model, props, editingItem, editingProperty.key)
 			const menuOptions = menuOpen
-				? choicesOf(editingProperty, editingProperty.searched === true ? listOf(editingValue) : [])
+				? choicesOf(
+						editingProperty,
+						editingProperty.searched === true || editingProperty.kind === "multiSelect"
+							? listOf(editingValue)
+							: [],
+					)
 				: []
 			const multi = menuOpen && picksMany(editingProperty)
 			const rating = editingProperty?.kind === "rating"
