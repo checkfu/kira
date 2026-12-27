@@ -154,11 +154,11 @@ const byCost = Order.combineAll<{ readonly id: string | null; readonly sums: Sum
  * The sums of a period, in all, by one column and by the reader's days: read once, by both, as a
  * quarter of a busy workspace is tens of thousands of turns.
  */
-export const usageIn = (sql: Sql, { from, to }: During, by: UsageBy, offset = 0) => {
+export const usageIn = (sql: Sql, { from, to }: During, by: UsageBy, offset = 0, zone?: string) => {
 	const read = rows(
 		sql,
 		Row,
-		`SELECT ${COLUMN[by]} AS id, ${dayOf("at", offset)} AS day, ${SUMS} FROM lake_spend
+		`SELECT ${COLUMN[by]} AS id, ${dayOf("at", offset, from, to, zone)} AS day, ${SUMS} FROM lake_spend
 		WHERE at >= ? AND at < ? GROUP BY 1, 2`,
 		from,
 		to,

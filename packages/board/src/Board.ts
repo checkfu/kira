@@ -2223,11 +2223,21 @@ export const makeBoard = (
 		publicLinks,
 		/** What the models cost over a period; see Usage.ts. */
 		usage: (
-			{ period, by, offset }: { period: UsagePeriod; by: UsageBy; offset?: number | undefined },
+			{
+				period,
+				by,
+				offset,
+				zone,
+			}: {
+				period: UsagePeriod
+				by: UsageBy
+				offset?: number | undefined
+				zone?: string | undefined
+			},
 			actor: Actor,
 		): UsageRead => {
 			const during = periodOf(period, actor.at)
-			const { whole, lines, days } = usageIn(sql, during, by, offset)
+			const { whole, lines, days } = usageIn(sql, during, by, offset, zone)
 			const reader = emailOf(actor.by)
 			const pageOf = (id: string | null): Pick<UsageLine, "limit" | "opens"> => {
 				if (id !== null && by === "bot") {

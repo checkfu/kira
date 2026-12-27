@@ -13,7 +13,7 @@ import {
 	AutomationsOf,
 	BotNames,
 	NOT_LOADED,
-	offsetHere,
+	chartTimeHere,
 	People,
 	peopleOf,
 	Projects,
@@ -86,7 +86,7 @@ export const UsagePage = Html.component({
 		preferences: ownKeysQuery,
 		usage: {
 			query: UsageOf,
-			args: ({ props: { period, by } }) => ({ period, by, offset: offsetHere() }),
+			args: ({ props: { period, by } }) => ({ period, by, ...chartTimeHere() }),
 		},
 		people: { query: People, args: () => ({}) },
 		bots: { query: BotNames, args: () => ({}) },

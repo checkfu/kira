@@ -535,7 +535,12 @@ export class QuestionAsk extends Rpc.make("QuestionAsk", {
 /** What the workspace used of its models over a period, in all and split one way. */
 export class Usage extends Rpc.make("Usage", {
 	/** offset: the page's minutes from UTC, so its days are the reader's own */
-	payload: { period: UsagePeriod, by: UsageBy, offset: Schema.optional(Schema.Int) },
+	payload: {
+		period: UsagePeriod,
+		by: UsageBy,
+		offset: Schema.optional(Schema.Int),
+		zone: Schema.optional(Schema.String),
+	},
 	success: UsageRead,
 	error: Refused,
 }) {}
