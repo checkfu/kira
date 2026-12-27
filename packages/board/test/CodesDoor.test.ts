@@ -87,6 +87,34 @@ describe("an agent reads the coding sessions of its person", () => {
 		assert.strictEqual(unread(callOf(CLAUDE, ADA, 103 + UNSURE_AFTER)), "held")
 	})
 
+	it("says when the first message holds up the ones behind it", () => {
+		const { act, board, call, callOf, get } = door()
+		const id = act(START, call).code ?? ""
+		board.code.placed(id, "agent", person(ADA, 101), "placed")
+		board.code.told(id, "idle", person(ADA, 102), 102)
+		board.codeWaiting.add(
+			{ id: "first", session: id, text: "While away", held: "offline" },
+			person(ADA, 103),
+		)
+		act(
+			{ command: "CodeSay", input: { code: id, text: "Behind it" }, key: "say" },
+			callOf(CLAUDE, ADA, 104),
+		)
+		const check = (at: number, expected: "held" | "waits") => {
+			const as = callOf(CLAUDE, ADA, at)
+			assert.strictEqual(get({ code: id }, as).code?.unread, expected)
+			assert.strictEqual(get({ codes: true }, as).codes?.sessions[0]?.unread, expected)
+		}
+		assert.isUndefined(board.codeWaiting.next(id))
+		check(104, "held")
+		board.codeWaiting.claim("first", 105, "pressed")
+		check(105 + UNSURE_AFTER - 1, "waits")
+		check(105 + UNSURE_AFTER, "held")
+		board.codeWaiting.delivered("first")
+		assert.strictEqual(board.codeWaiting.next(id)?.text, "Behind it")
+		check(106 + UNSURE_AFTER, "waits")
+	})
+
 	it("stops only one it started itself, once whoever holds the board has stopped it", () => {
 		const { act, board, call, callOf, stops } = door()
 		const id = act(START, call).code ?? ""

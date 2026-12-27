@@ -964,14 +964,16 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 
 	/** Whether something said to a session is not with its agent yet, and what it waits for. */
 	const unreadIn = (session: string, call: DoorCall) => {
-		const waiting = board.codeWaiting.list(session, call.actor)
-		// one that was on its way and never heard of again is its person's to send, as one kept back is
-		const goes = waiting.some(({ state, sendingAt }) =>
-			sendingAt === null ? state === "Waiting" : call.actor.at - sendingAt < UNSURE_AFTER,
-		)
+		// Only the first can go by itself. A held or uncertain message blocks the rest.
+		const [first] = board.codeWaiting.list(session, call.actor)
+		const goes =
+			first !== undefined &&
+			(first.sendingAt === null
+				? first.state === "Waiting"
+				: call.actor.at - first.sendingAt < UNSURE_AFTER)
 		return goes || board.code.isUnsaid(session)
 			? { unread: "waits" as const }
-			: waiting.length > 0
+			: first !== undefined
 				? { unread: "held" as const }
 				: {}
 	}
