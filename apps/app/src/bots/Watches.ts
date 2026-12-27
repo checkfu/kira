@@ -295,8 +295,10 @@ export const Watches = Html.component({
 		adding: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 		/** the event picked, and the `field = value` lines that narrow it, one to a line */
 		event: Schema.String,
-		/** a webhook address just made, shown this once, with the watch it is for */
-		address: Schema.NullOr(Schema.Struct({ id: Schema.String, text: Schema.String })),
+		/** The watch awaiting an address, then the address shown once. */
+		address: Schema.NullOr(
+			Schema.Struct({ id: Schema.String, text: Schema.NullOr(Schema.String) }),
+		),
 		/** a page's address, the words its lines must say, and how often it is read, in minutes */
 		every: Schema.Int.pipe(Schema.withDecodingDefaultKey(Effect.succeed(60))),
 		/** where a new watch runs */
@@ -449,22 +451,24 @@ export const Watches = Html.component({
 					: $.evolve({ asked: ended(reason) }),
 			// the address is shown once, as it is made, and never again: only a digest of it is kept
 			ClickedAddress: ({ id }) =>
-				$.evolve({ asked: withoutFailure($.model.asked), address: null }).run(
-					MakeWatchAddress.make({
-						id,
-						door: Option.getOrNull(Option.map(stillOpen($.queries.door), (door) => door.url)),
-					}).pipe(
-						Command.match({
-							onSuccess: (address: string) =>
-								WatchesMessage.MadeAddress({ id, address, reason: null }),
-							onFailure: (failure: typeof Failure.Type) =>
-								WatchesMessage.MadeAddress({ id, address: null, reason: failureText(failure) }),
-						}),
-					),
-				),
+				$.model.address?.text === null
+					? $.model
+					: $.evolve({ asked: withoutFailure($.model.asked), address: { id, text: null } }).run(
+							MakeWatchAddress.make({
+								id,
+								door: Option.getOrNull(Option.map(stillOpen($.queries.door), (door) => door.url)),
+							}).pipe(
+								Command.match({
+									onSuccess: (address: string) =>
+										WatchesMessage.MadeAddress({ id, address, reason: null }),
+									onFailure: (failure: typeof Failure.Type) =>
+										WatchesMessage.MadeAddress({ id, address: null, reason: failureText(failure) }),
+								}),
+							),
+						),
 			MadeAddress: ({ id, address, reason }) =>
 				address === null
-					? $.evolve({ asked: ended(reason) })
+					? $.evolve({ asked: ended(reason), address: null })
 					: $.evolve({ address: { id, text: address } }),
 			ChangedRunsIn: ({ id, value }) =>
 				$.evolve({ asked: withoutFailure($.model.asked) }).run(
@@ -561,6 +565,7 @@ export const Watches = Html.component({
 													),
 											),
 										model.address?.id === watch.id &&
+											model.address.text !== null &&
 											h.div
 												.attrs(sx(styles.words))
 												.children(
@@ -575,6 +580,7 @@ export const Watches = Html.component({
 											watch.kind === "hook" &&
 												Button(h, { size: "sm", emphasis: "ghost" })
 													.attrs({
+														disabled: model.address?.text === null ? "" : undefined,
 														"aria-label": watch.hook ? "Make a new address" : "Make its address",
 													})
 													.on("click", WatchesMessage.ClickedAddress({ id: watch.id }))
