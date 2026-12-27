@@ -1,3 +1,4 @@
+import { putAway } from "./Docs.ts"
 import { ROW_ARCHIVED } from "./DataTables.ts"
 import { FIRST_PAGE } from "./CanvasStore.ts"
 import { Effect, Schema } from "effect"
@@ -213,7 +214,7 @@ const FOUND = `SELECT messages.id, messages.home_type AS homeType, messages.home
 					COALESCE(messages.mirror_edited_at, (SELECT MAX(at) FROM changes WHERE type = 'message' AND record = messages.id AND field = 'body')) AS editedAt,
 					messages.source, messages.placeholder, messages.in_channel AS inChannel,
 					COALESCE(issues.title, projects.title, channels.title, docs.title, t.title) AS homeTitle, issues.number AS homeNumber,
-					COALESCE(issues.archived, projects.archived, channels.archived, docs.archived, ${ROW_ARCHIVED}, 0) AS homeArchived
+					COALESCE(issues.archived, projects.archived, channels.archived, ${putAway("docs")}, ${ROW_ARCHIVED}, 0) AS homeArchived
 				FROM messages
 				LEFT JOIN issues ON messages.home_type = 'issue' AND issues.id = messages.home
 				LEFT JOIN projects ON messages.home_type = 'project' AND projects.id = messages.home
@@ -318,6 +319,13 @@ const writtenBy = (record: Row, actor: Actor, field: string) => {
 
 const IdRow = Schema.Struct({ id: Schema.String })
 
+const archivedHome = (sql: Sql, table: (typeof TABLES)[HomeType], id: string) =>
+	any(
+		sql,
+		`SELECT 1 FROM ${table} WHERE id = ? AND ${table === "docs" ? putAway("docs") : "archived"} = 1`,
+		id,
+	)
+
 const archivedRow = (sql: Sql, id: string) =>
 	any(
 		sql,
@@ -347,7 +355,7 @@ export const messageType = (sql: Sql): RecordType => ({
 		if (
 			table === "data_rows"
 				? archivedRow(sql, String(message["home"]))
-				: any(sql, `SELECT 1 FROM ${table} WHERE id = ? AND archived = 1`, String(message["home"]))
+				: archivedHome(sql, table, String(message["home"]))
 		) {
 			throw refusal(
 				"Archived",
@@ -440,11 +448,7 @@ export const makeMessages = (sql: Sql, records: Records) => {
 					}
 					if (
 						message.homeType !== "issue" &&
-						any(
-							sql,
-							`SELECT 1 FROM ${TABLES[message.homeType]} WHERE id = ? AND archived = 1`,
-							message.home,
-						)
+						archivedHome(sql, TABLES[message.homeType], message.home)
 					) {
 						throw refusal(
 							"Archived",
