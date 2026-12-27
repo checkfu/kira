@@ -1,11 +1,13 @@
 import type { Board } from "@kira/board/Board"
+import { Refused } from "@kira/board/Refused"
 import { person } from "@kira/board/Values"
-import { Effect, Schema } from "effect"
+import { Deferred, Effect, Layer, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
+import { MakeSkill } from "../src/Kira.ts"
 import { skillCommands } from "../src/bots/SkillCommands.ts"
 import { BotSkills, draftWords, Skills } from "../src/bots/Skills.ts"
 import { BEA, StageMessage, world } from "./world.ts"
@@ -58,6 +60,26 @@ const button = (name: string) => HtmlLocator.role("button", { name })
 const field = (name: string) => HtmlLocator.role("textbox", { name })
 
 describe("the Skills page", () => {
+	it("holds the skill during save and returns the draft on failure", async () => {
+		const { layer } = seeded(() => undefined)
+		const answer = Deferred.makeUnsafe<never, Refused>()
+		const save = MakeSkill.toLayer(Effect.succeed(() => Deferred.await(answer)))
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(SkillsStage, {})
+			yield* TestHost.settle
+			yield* page.click(button("New skill"))
+			yield* page.type(field("Name"), REPORT.name)
+			yield* page.type(field("When to use it"), REPORT.when)
+			const editor = field("Instructions")
+			yield* page.type(editor, REPORT.text)
+			yield* page.click(button("Save skill"))
+			yield* page.expect(editor).toBeAbsent()
+			yield* Deferred.fail(answer, new Refused({ tag: "Unavailable", message: "Offline" }))
+			yield* TestHost.settle
+			yield* page.expect(editor).toHaveValue(REPORT.text)
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, save)), Effect.runPromise)
+	})
+
 	it("writes a skill, saved as it is made", async () => {
 		const { layer, board } = seeded(() => undefined)
 		await Effect.gen(function* () {

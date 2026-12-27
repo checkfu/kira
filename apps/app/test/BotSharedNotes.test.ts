@@ -1,10 +1,12 @@
 import type { Board } from "@kira/board/Board"
+import { Refused } from "@kira/board/Refused"
 import { person } from "@kira/board/Values"
-import { Effect, Schema } from "effect"
+import { Deferred, Effect, Layer, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
+import { MakeSharedNote, SaveAboutMe } from "../src/Kira.ts"
 import { SharedNotes } from "../src/bots/SharedNotes.ts"
 import { BEA, StageMessage, world } from "./world.ts"
 
@@ -41,6 +43,41 @@ const field = (name: string) => HtmlLocator.role("textbox", { name })
 const TEXT = "What every bot should know"
 
 describe("the Shared notes page", () => {
+	it("holds the note during save and returns the draft on failure", async () => {
+		const { layer } = seeded(() => undefined)
+		const answer = Deferred.makeUnsafe<never, Refused>()
+		const save = MakeSharedNote.toLayer(Effect.succeed(() => Deferred.await(answer)))
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, {})
+			yield* TestHost.settle
+			yield* page.click(button("New note"))
+			const editor = field(TEXT)
+			yield* page.type(editor, "Answer in one line.")
+			yield* page.click(button("Save note"))
+			yield* page.expect(editor).toBeAbsent()
+			yield* Deferred.fail(answer, new Refused({ tag: "Unavailable", message: "Offline" }))
+			yield* TestHost.settle
+			yield* page.expect(editor).toHaveValue("Answer in one line.")
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, save)), Effect.runPromise)
+	})
+
+	it("holds the personal note during save and returns the draft on failure", async () => {
+		const { layer } = seeded(() => undefined)
+		const answer = Deferred.makeUnsafe<never, Refused>()
+		const save = SaveAboutMe.toLayer(Effect.succeed(() => Deferred.await(answer)))
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, {})
+			yield* TestHost.settle
+			const editor = field("About you")
+			yield* page.type(editor, "I am in Porto")
+			yield* page.click(button("Save about you"))
+			yield* page.expect(editor).toBeAbsent()
+			yield* Deferred.fail(answer, new Refused({ tag: "Unavailable", message: "Offline" }))
+			yield* TestHost.settle
+			yield* page.expect(editor).toHaveValue("I am in Porto")
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, save)), Effect.runPromise)
+	})
+
 	it("begins with the rules, saves them, and undoes a change", async () => {
 		const { layer, board } = seeded(() => undefined)
 		await Effect.gen(function* () {
