@@ -1,9 +1,10 @@
 import { person } from "@kira/board/Values"
-import { Effect } from "effect"
+import { Effect, Layer } from "effect"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { BotPrograms } from "../src/bots/Programs.ts"
+import { AddBotProgram, CheckBotProgram, ConfirmBotProgram } from "../src/Kira.ts"
 import { BEA, world } from "./world.ts"
 
 const MAX = `agent_${"d".repeat(32)}`
@@ -33,6 +34,66 @@ const words = (text: string) => Locator.text(text, { exact: false })
 const props = { bot: MAX, machine: STUDIO }
 
 describe("a bot's programs on its machine", () => {
+	it("keeps choices on one program while checking another", async () => {
+		const { layer, board } = max()
+		const other = `program_${"2".repeat(32)}`
+		for (const [id, name] of [
+			[NOTES, "notes"],
+			[other, "calendar"],
+		] as const) {
+			board.botPrograms.add({ id, bot: MAX, name, command: name, args: [], values: [] }, bea)
+		}
+		board.botPrograms.tried(
+			NOTES,
+			{ _tag: "Lists", tools: [{ name: "read_notes", description: "Reads notes" }] },
+			bea,
+		)
+		const checking = CheckBotProgram.toLayer(Effect.succeed(() => Effect.never))
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(BotPrograms, props)
+			const check = HtmlLocator.role("checkbox", { name: "read_notes: Reads notes" })
+			yield* page.click(check)
+			yield* page.click(button("Check calendar"))
+			yield* page.expect(check).toBeChecked()
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, checking)), Effect.runPromise)
+	})
+
+	it("holds the choices being confirmed until the answer arrives", async () => {
+		const { layer, board } = max()
+		board.botPrograms.add(
+			{ id: NOTES, bot: MAX, name: "notes", command: "notes", args: [], values: [] },
+			bea,
+		)
+		board.botPrograms.tried(
+			NOTES,
+			{ _tag: "Lists", tools: [{ name: "read_notes", description: "Reads notes" }] },
+			bea,
+		)
+		const saving = ConfirmBotProgram.toLayer(Effect.succeed(() => Effect.never))
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(BotPrograms, props)
+			const check = HtmlLocator.role("checkbox", { name: "read_notes: Reads notes" })
+			yield* page.click(check)
+			yield* page.click(button("Let the bot have these"))
+			yield* page.expect(check).toBeDisabled()
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, saving)), Effect.runPromise)
+	})
+
+	it("holds the program being added until the answer arrives", async () => {
+		const { layer } = max()
+		const saving = AddBotProgram.toLayer(Effect.succeed(() => Effect.never))
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(BotPrograms, props)
+			yield* page.click(button("Add a program"))
+			yield* page.type(field("Name"), "notes")
+			yield* page.type(field("Program"), "npx")
+			yield* page.click(button("Add"))
+			for (const name of ["Name", "Program", "Arguments", "Variables"]) {
+				yield* page.expect(field(name)).toBeDisabled()
+			}
+			yield* page.expect(button("Cancel")).toBeDisabled()
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, saving)), Effect.runPromise)
+	})
 	it("adds one by its command and the names of its variables, then says to allow it there", async () => {
 		const { layer, board } = max()
 		await Effect.gen(function* () {
