@@ -200,7 +200,7 @@ describe("what a bot may use", () => {
 			// page has it: the form it opens is the same one, so no page dead-ends
 			yield* page.click(HtmlLocator.role("button", { name: "Connect an app" }))
 			yield* page.expect(Locator.text("Connect an app for Max")).toExist()
-			yield* page.click(HtmlLocator.role("button", { name: "Add a server by its address" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Add a server by address" }))
 			yield* page.type(HtmlLocator.label("Server address"), "https://tools.example.com/mcp")
 			// what the press does for this bot is said before it
 			yield* page

@@ -138,7 +138,7 @@ describe("the connections screen", () => {
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage, {})
-			yield* page.click(HtmlLocator.role("button", { name: "Add a server by its address" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Add a server by address" }))
 			const address = HtmlLocator.label("Server address")
 			const mine = HtmlLocator.label("Name this account")
 			const before = HtmlLocator.label("Name the mail.example.com account connected before")
@@ -170,7 +170,7 @@ describe("the connections screen", () => {
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage, {})
-			yield* page.click(HtmlLocator.role("button", { name: "Add a server by its address" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Add a server by address" }))
 			yield* page
 				.expect(
 					Locator.text("kept on the agent service, sent to that address alone", { exact: false }),
@@ -324,7 +324,7 @@ describe("the connections screen", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage, {})
 			yield* page.expect(Locator.text("Nothing is connected yet.")).toExist()
-			yield* page.click(HtmlLocator.role("button", { name: "Add a server by its address" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Add a server by address" }))
 			yield* page.type(HtmlLocator.label("Server address"), "https://tools.example.com/mcp")
 			yield* page.click(HtmlLocator.role("button", { name: "Connect" }))
 			// the sheet closes, and the new connection's card says it is being checked
@@ -411,7 +411,7 @@ describe("the connections screen", () => {
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage, {})
-			yield* page.click(HtmlLocator.role("button", { name: "Add a server by its address" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Add a server by address" }))
 			yield* page.type(HtmlLocator.label("Server address"), "https://mail.example.com/mcp")
 			const own = HtmlLocator.role("switch", { name: "This is my own account" })
 			const team = Locator.text("Anyone in the workspace can use this account", { exact: false })
