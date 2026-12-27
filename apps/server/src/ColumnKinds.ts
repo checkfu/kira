@@ -1,4 +1,4 @@
-import { checkIn, numberIn } from "@kira/board/CellText"
+import { checkIn, numberIn, tooLargeForCell } from "@kira/board/CellText"
 import { CHECKED, choiceColors } from "@kira/board/DataTables"
 import * as Schema from "effect/Schema"
 import { DayText } from "@kira/board/Values"
@@ -46,6 +46,7 @@ export const dayIn = (words: string): string | undefined => {
 const countIn = (words: string): number | undefined => {
 	const number = numberIn(words)
 	return number === undefined ||
+		tooLargeForCell(number) ||
 		/^[+-]?0\d/u.test(words) ||
 		words.replaceAll(/\D/gu, "").length > 15
 		? undefined

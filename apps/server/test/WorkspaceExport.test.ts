@@ -266,6 +266,7 @@ describe("an export's pages as docs", () => {
 				kindOf("1", "two"),
 				kindOf("007", "12"),
 				kindOf("12345678901234567890"),
+				kindOf("1e16"),
 				kindOf("Yes", "no", ""),
 				kindOf("March 3, 2024", "2024-04-01"),
 				// it says two days, one on each side of the sea
@@ -277,6 +278,7 @@ describe("an export's pages as docs", () => {
 			],
 			[
 				"number",
+				"text",
 				"text",
 				"text",
 				"text",

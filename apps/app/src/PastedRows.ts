@@ -1,4 +1,4 @@
-import { checkIn, namesIn, numberIn } from "@kira/board/CellText"
+import { checkIn, namesIn, numberIn, tooLargeForCell } from "@kira/board/CellText"
 import { FIRST_PREFIX, isCalendarDay } from "@kira/board/Values"
 import { linkRead } from "./TableLinks.ts"
 import { readTsv } from "./ui/uicontext/components/Tsv.ts"
@@ -120,7 +120,7 @@ export const pastedRows = (
 				continue
 			}
 			const cell = cellOf(field, text, prefix)
-			if (typeof cell === "number" && Math.abs(cell) > Number.MAX_SAFE_INTEGER) {
+			if (typeof cell === "number" && tooLargeForCell(cell)) {
 				return blocked(
 					`${field.name} in row ${row + 1} is too large to store reliably as a number. Use a text column to keep every digit.`,
 				)
