@@ -256,6 +256,26 @@ describe("a file of bots, brought in", () => {
 	}
 	const first = { time: 1, zone: "Asia/Tokyo" }
 
+	it("can carry paused work through a second move without turning anything on", () => {
+		const original = crew()
+		const b = bobs()
+		const { group } = b.botFiles.bring(original, first, person(BOB, NOW), null)
+		const { file } = b.botFiles.of(
+			{ _tag: "Group", id: group ?? "", includePaused: true },
+			person(BOB, NOW),
+		)
+		for (const [index, bot] of original.bots.entries()) {
+			assert.deepStrictEqual(file.bots[index]?.tasks, bot.tasks)
+			assert.sameDeepMembers([...(file.bots[index]?.watches ?? [])], [...bot.watches])
+		}
+		const next = bobs()
+		const { bots } = next.botFiles.bring(file, first, person(BOB, NOW), null)
+		for (const id of bots) {
+			assert.isTrue(next.automations.ofBot(id, NOW).every(({ on }) => !on))
+			assert.isTrue(next.watches.of(id, BOB).every(({ paused }) => paused))
+		}
+	})
+
 	it("keeps watches in their own chats when a bot moves to another workspace", () => {
 		const source = adas()
 		for (const id of ["watch_phrase01", "watch_page0001", "watch_webhook1"]) {

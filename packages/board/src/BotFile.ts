@@ -124,10 +124,12 @@ export const BotFile = Schema.Struct({
 )
 export type BotFile = typeof BotFile.Type
 
+const exportFields = { id: Schema.String, includePaused: Schema.optionalKey(Schema.Boolean) }
+
 /** What to put in a file: one bot, or a group with all of its bots. */
 export const BotFileOf = Schema.Union([
-	Schema.TaggedStruct("Bot", { id: Schema.String }),
-	Schema.TaggedStruct("Group", { id: Schema.String }),
+	Schema.TaggedStruct("Bot", exportFields),
+	Schema.TaggedStruct("Group", exportFields),
 ])
 export type BotFileOf = typeof BotFileOf.Type
 
@@ -299,6 +301,7 @@ export const makeBotFiles = ({
 		ids: ReadonlyArray<string>,
 		group: BotGroup | undefined,
 		actor: Actor,
+		includePaused: boolean,
 		without: ReadonlyArray<string> = [],
 	): BotFileMade => {
 		const left: Array<string> = [...without]
@@ -336,13 +339,12 @@ export const makeBotFiles = ({
 			if (over > 0) {
 				left.push(`${over} of ${bot.name}'s tasks: set for one time, or past the last day`)
 			}
-			// one its person turned off would run where the file is brought in
 			const offTasks = schedules.filter((each) => !each.over && !each.on).length
-			if (offTasks > 0) {
+			if (!includePaused && offTasks > 0) {
 				left.push(`${offTasks} of ${bot.name}'s tasks: off`)
 			}
 			const allWatches = watches.of(bot.id, bot.owner)
-			const theirs = allWatches.filter(({ paused }) => !paused)
+			const theirs = includePaused ? allWatches : allWatches.filter(({ paused }) => !paused)
 			if (theirs.length < allWatches.length) {
 				left.push(`${allWatches.length - theirs.length} of ${bot.name}'s watches: paused`)
 			}
@@ -367,7 +369,7 @@ export const makeBotFiles = ({
 				instructions: said(`${bot.name}'s instructions`, bot.instructions),
 				skills: (held.get(bot.id) ?? []).map(({ name }) => name),
 				tasks: schedules
-					.filter((each) => each.on && !each.over)
+					.filter((each) => (includePaused || each.on) && !each.over)
 					.map(({ prompt, trigger: { cron, through, catchUp } }) => ({
 						prompt: said(`a task of ${bot.name}'s`, prompt),
 						cron,
@@ -581,7 +583,7 @@ export const makeBotFiles = ({
 
 		of: (of: BotFileOf, actor: Actor): BotFileMade => {
 			if (of._tag === "Bot") {
-				return fileOf([of.id], undefined, actor)
+				return fileOf([of.id], undefined, actor, of.includePaused === true)
 			}
 			const group = groups.get(of.id)
 			if (group === undefined || group.person !== personFor(actor)) {
@@ -599,6 +601,7 @@ export const makeBotFiles = ({
 				// one bot left in it is no group, but the bot it is
 				here.length > 1 ? { ...group, members: here, lead } : undefined,
 				actor,
+				of.includePaused === true,
 				group.members
 					.filter((member) => !here.includes(member))
 					.map(({ bot }) => {
