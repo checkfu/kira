@@ -162,6 +162,66 @@ describe("an app talking to a bot in kira", () => {
 		assert.strictEqual(board.codeWaiting.list(going, person(ADA, DAY + 7)).length, 1)
 	})
 
+	for (const action of ["pause", "disconnect"] as const) {
+		it(`cancels only the calling app's pending retries on ${action}`, () => {
+			const { board, door, ask, say, callOf } = world()
+			const input = { bot: "Max", message: "Go" }
+			const { chat = "" } = ask(input, "k1")
+			const other = ask(input, "k1", DAY, OTHER).chat ?? ""
+			const refusedChat = ask(input, "k2").chat ?? ""
+			board.hosted.failChat(chat, "Service unavailable.", DAY + 1, true)
+			board.hosted.failChat(other, "Service unavailable.", DAY + 1, true)
+			board.hosted.failChat(refusedChat, "Unknown model.", DAY + 1)
+			say({ chat, message: "More" }, "k3", DAY + 2)
+
+			const off = person(ADA, DAY + 3)
+			if (action === "pause") {
+				board.bots.set(CI, "paused", true, off)
+			} else {
+				board.bots.disconnect(CI, off)
+			}
+			board.hosted.tryWaiting("all", DAY + 4)
+			assert.deepStrictEqual(
+				board.hosted.unstarted(5).map((each) => each.chat.id),
+				[other],
+			)
+			assert.deepStrictEqual(board.codeWaiting.list(chat, person(ADA, DAY + 5)), [])
+			assert.strictEqual(board.hosted.chat(refusedChat)?.failure, "Unknown model.")
+			board.hosted.attach(other, "run_1", DAY + 5)
+
+			const on = person(ADA, DAY + 6)
+			if (action === "pause") {
+				board.bots.set(CI, "paused", false, on)
+			} else {
+				board.bots.reconnect(CI, on)
+			}
+			assert.strictEqual(ask(input, "k1", DAY + 7).chat, chat)
+			assert.deepInclude(door.get({ chat }, callOf(CI, DAY + 8)).chat, {
+				state: "failed",
+				why: "CI was turned off before this began.",
+			})
+			const fresh = ask(input, "k4", DAY + 9).chat
+			assert.deepStrictEqual(
+				board.hosted.unstarted(5).map((each) => each.chat.id),
+				[fresh],
+			)
+		})
+	}
+
+	it("resumes a pending app request when the recipient bot was paused", () => {
+		const { board, ask } = world()
+		const { chat = "" } = ask({ bot: "Max", message: "Go" }, "k1")
+		board.hosted.failChat(chat, "Service unavailable.", DAY + 1, true)
+		board.bots.set(MAX, "paused", true, person(ADA, DAY + 2))
+		board.hosted.tryWaiting("all", DAY + 3)
+		assert.deepStrictEqual(board.hosted.unstarted(5), [])
+		board.bots.set(MAX, "paused", false, person(ADA, DAY + 4))
+		assert.deepStrictEqual(
+			board.hosted.unstarted(5).map((each) => each.chat.id),
+			[chat],
+		)
+	})
+
 	it("is not for a bot that lives in kira, which has Handoff", () => {
 		const { ask } = world()
 		assert.strictEqual(

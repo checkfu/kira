@@ -3,7 +3,7 @@ import { shortOf } from "./BotTasks.ts"
 import type { Bots } from "./Bots.ts"
 import { UNSURE_AFTER } from "./CodeWaiting.ts"
 import type { CodeWaiting, WaitingMessage } from "./CodeWaiting.ts"
-import { WAITS_ON_HOST } from "./HostAway.ts"
+import { FAILED_FOR_GOOD, WAITS_ON_HOST } from "./HostAway.ts"
 import { chatLifeOf, titleOf } from "./HostedBots.ts"
 import type { BotChat, HostedBot, HostedBots } from "./HostedBots.ts"
 import { emailOf } from "./People.ts"
@@ -346,7 +346,7 @@ export const makeBotAsks = (
 					sql,
 					Schema.Struct({ id: Schema.String }),
 					`SELECT c.id FROM code_sessions c JOIN bot_asks a ON a.id = c.id
-					WHERE a.app = ? AND c.checkfu IS NULL AND c.failure IS NULL`,
+					WHERE a.app = ? AND c.checkfu IS NULL AND ${FAILED_FOR_GOOD("c")} IS NULL`,
 					app,
 				)) {
 					hosted.failChat(id, `${nameOf(app) ?? "The app"} was turned off before this began.`, at)
