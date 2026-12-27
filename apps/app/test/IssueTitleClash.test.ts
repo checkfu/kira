@@ -1,4 +1,5 @@
-import { type Refused, refusal } from "@kira/board/Refused"
+import { refusal } from "@kira/board/Refused"
+import type { Refused } from "@kira/board/Refused"
 import { person } from "@kira/board/Values"
 import { Deferred, Effect, Schema } from "effect"
 import { TestClock } from "effect/testing"
