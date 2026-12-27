@@ -1747,13 +1747,13 @@
 	},
 	"SkillArchive": {
 		"payload": "4e582a7ed8803104",
-		"success": "c43deed871b026f4",
+		"success": "277ecddd660e5770",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
 	"SkillEdit": {
-		"payload": "faed93c67ce2e55e",
-		"success": "c43deed871b026f4",
+		"payload": "a2ccd01914d7b12b",
+		"success": "277ecddd660e5770",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
@@ -1765,7 +1765,7 @@
 	},
 	"SkillGet": {
 		"payload": "eeb724f98ae24fca",
-		"success": "89edbaacb595f65f",
+		"success": "f6ba1af566ed2fe6",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
@@ -1777,7 +1777,7 @@
 	},
 	"SkillMake": {
 		"payload": "387e6788829445d5",
-		"success": "c43deed871b026f4",
+		"success": "277ecddd660e5770",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},

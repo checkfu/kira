@@ -558,7 +558,7 @@ export const Skills = Html.component({
 		const filesOf = (skill: Skill, over: Skill | null) => {
 			const had = new Map((over?.files ?? []).map((file) => [file.path, file.digest]))
 			const goes = (over?.files ?? []).filter(
-				(file) => skill.origin !== null && !skill.files.some(({ path }) => path === file.path),
+				(file) => skill.imported && !skill.files.some(({ path }) => path === file.path),
 			)
 			const text = Option.getOrUndefined(stillOpen(shownFile))
 			return (
@@ -604,8 +604,7 @@ export const Skills = Html.component({
 				(bot) =>
 					bot.id === skill.by && !bot.skills.includes(skill.id) && bot.skills.length < A_BOT_MOST,
 			)
-			// a person's own words are saved as they are made: one with a source was brought in
-			const brought = skill.source !== null && !skill.by.startsWith("agent_")
+			const brought = skill.imported
 			return h.section.attrs({ "aria-label": skill.name, ...sx(styles.open) }).children(
 				h.h2.attrs(sx(styles.title)).children(skill.name),
 				h.p.attrs(sx(part.hint)).children(skill.when),
@@ -648,7 +647,7 @@ export const Skills = Html.component({
 					h.p
 						.attrs(sx(part.hint))
 						.children(
-							`From ${skill.source ?? origin.address}${origin.commit === null ? "" : `, at ${origin.commit.slice(0, 7)}`}`,
+							`From ${origin.folder === "" ? origin.address : `${origin.address}, folder ${origin.folder}`}${origin.commit === null ? "" : `, at ${origin.commit.slice(0, 7)}`}`,
 						),
 				h.div.attrs(sx(styles.buttons)).children(
 					!looking &&

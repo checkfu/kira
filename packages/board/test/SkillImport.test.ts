@@ -211,6 +211,37 @@ describe("a skill brought in", () => {
 		assert.strictEqual(board.skills.get("s1")?.files[0]?.digest, "d3")
 	})
 
+	it("a replacement ZIP owns its files, including an empty set, while bot suggestions keep them", () => {
+		const board = setUp()
+		board.skills.bring({ id: "s1", ...PDF }, from("one", "d1", "c1"), person(ADA, 2), "k1")
+		const over = board.skills.save({ id: "s1", was: PDF, to: PDF }, person(ADA, 3), "k2")
+		const zip = { source: "a zip", origin: null, files: [file("two", "d2")] }
+		board.skills.bring({ id: "s2", ...PDF }, zip, person(BEN, 4), "k3")
+		const saved = board.skills.save({ id: "s2", was: PDF, to: PDF, over }, person(BEN, 5), "k4")
+		assert.strictEqual(saved.files[0]?.digest, "d2")
+		assert.isNull(saved.origin)
+		const words = { ...PDF, text: "Read the output." }
+		board.skills.propose(
+			{ id: "s3", ...words },
+			"a zip",
+			{ by: "agent_test", kind: "agent", for: ADA, door: "mcp", at: 6 },
+			"k5",
+		)
+		const edited = board.skills.save(
+			{ id: "s3", was: words, to: words, over: saved },
+			person(ADA, 7),
+			"k6",
+		)
+		assert.strictEqual(edited.files[0]?.digest, "d2")
+		board.skills.bring({ id: "s4", ...words }, { ...zip, files: [] }, person(ADA, 8), "k7")
+		const empty = board.skills.save(
+			{ id: "s4", was: words, to: words, over: edited },
+			person(ADA, 9),
+			"k8",
+		)
+		assert.isEmpty(empty.files)
+	})
+
 	it("lets go of what thrown-away drafts held when room is needed, and of nothing else", () => {
 		const board = setUp()
 		const MB = 1024 * 1024
