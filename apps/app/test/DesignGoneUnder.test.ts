@@ -1,5 +1,6 @@
 import { assert, describe, it } from "vitest"
 import { goneUnder } from "../src/design/GoneUnder.ts"
+import { ungrouped } from "../src/design/Layers.ts"
 import type { Layer } from "../src/design/StageTypes.ts"
 
 const layer = (id: string, parent: string | null, fields: Partial<Layer> = {}): Layer => ({
@@ -42,6 +43,10 @@ describe("the layers deleted under someone's changes", () => {
 			"card",
 		])
 		assert.deepStrictEqual(names(goneUnder([moved], before, ["words"])), ["page"])
+	})
+
+	it("does not offer to recover the frame just ungrouped", () => {
+		assert.deepStrictEqual(goneUnder(ungrouped(before, "page"), before, ["card", "words"]), [])
 	})
 
 	it("are none where all of it stands, or where the change is the delete itself", () => {

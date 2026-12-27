@@ -493,8 +493,10 @@ export const ungrouped = (
 			layer: each.id,
 			home,
 			place: places[index] ?? "",
+			strict: true,
+			before: { home: { parent: layer.id }, place: each.place },
 		})),
-		{ _tag: "SetLayer" as const, layer: layer.id, slot: "deleted" as const, value: "1" },
+		{ _tag: "Ungroup", layer: layer.id, home, place: layer.place },
 	]
 }
 

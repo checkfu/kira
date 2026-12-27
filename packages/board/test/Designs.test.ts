@@ -204,6 +204,80 @@ const facesOf = (...files: FontFaces["files"]) => ({
 })
 
 describe("a design file", () => {
+	describe("Ungroup", () => {
+		const group: Op = {
+			id: "group",
+			_tag: "AddLayer",
+			layer: "group",
+			kind: "frame",
+			home: { parent: "card" },
+			place: "a",
+		}
+		const release: ReadonlyArray<Op> = [
+			{
+				id: "move",
+				_tag: "MoveLayer",
+				layer: "title",
+				home: { parent: "card" },
+				place: "d",
+				strict: true,
+				before: { home: { parent: "group" }, place: "i" },
+			},
+			{ id: "release", _tag: "Ungroup", layer: "group", home: { parent: "card" }, place: "a" },
+			{
+				id: "place",
+				_tag: "SetStyle",
+				layer: "title",
+				prop: "left",
+				value: "8px",
+				strict: true,
+				before: null,
+			},
+		]
+		const grouped = () => {
+			const made = board()
+			made.designs.edit("f", 0, [frame, group, { ...title, home: { parent: "group" } }], ada())
+			return made
+		}
+
+		it("leaves the whole group and positioning as found when any part changed", () => {
+			const conflicts: ReadonlyArray<Op> = [
+				{ ...title, id: "arrive", layer: "other", home: { parent: "group" } },
+				{ id: "out", _tag: "MoveLayer", layer: "title", home: { parent: "card" }, place: "b" },
+				{ id: "order", _tag: "MoveLayer", layer: "title", home: { parent: "group" }, place: "c" },
+				{ id: "away", _tag: "MoveLayer", layer: "group", home: { page: FIRST_PAGE }, place: "r" },
+				{ id: "gone", _tag: "SetLayer", layer: "title", slot: "deleted", value: "1" },
+				{ id: "position", _tag: "SetStyle", layer: "title", prop: "left", value: "9px" },
+			]
+			for (const conflict of conflicts) {
+				const { designs } = grouped()
+				const before = designs.edit("f", 0, [conflict], ada())
+				assert.deepStrictEqual(before.outcomes, ["applied"], conflict.id)
+				const result = designs.edit("f", 0, release, ada())
+				assert.deepStrictEqual(result.outcomes, ["Changed", "Changed", "Changed"], conflict.id)
+				assert.strictEqual(result.seq, before.seq, conflict.id)
+				assert.deepStrictEqual(result.layers, before.layers, conflict.id)
+			}
+		})
+
+		it("keeps a concurrent color and releases a child exactly once", () => {
+			const made = grouped()
+			made.designs.edit(
+				"f",
+				0,
+				[{ id: "paint", _tag: "SetStyle", layer: "title", prop: "color", value: "blue" }],
+				ada(),
+			)
+			const save = () => made.designs.edit("f", 0, release, ada()).outcomes
+			assert.deepStrictEqual(save(), ["applied", "applied", "applied"])
+			assert.deepStrictEqual(save(), ["nothing", "nothing", "nothing"])
+			assert.isUndefined(layerOf(made, "group"))
+			const child = layerOf(made, "title")
+			assert.strictEqual(child?.parent, "card")
+			assert.deepInclude(child?.styles, { color: "blue", left: "8px" })
+		})
+	})
+
 	it("is a row of docs of its own kind: listed apart from docs, and found by its id", () => {
 		const made = board()
 		made.docs.create({ id: "d", title: "Plan", text: "Words." }, ada(11), "doc")
