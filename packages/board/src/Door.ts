@@ -335,6 +335,32 @@ export const makeDoor = (board: Board, hosted = false) => {
 		if (saved !== undefined && (saved.person !== person || saved.command !== command)) {
 			throw refusal("IdTaken")
 		}
+		const work = () => execute(command, input, call, key)
+		if (command === "CodeStart") {
+			const given = decode(Acts.CodeStart.input, input)
+			if (given.askedIn !== undefined) {
+				// Approval replaces machine and project names with ids. Compare what survives that rewrite.
+				const { machine: _, project: __, ...asked } = given
+				const prefix =
+					call.askedAt !== undefined || saved?.target.startsWith("held:") === true
+						? `held:${digestOf(JSON.stringify(asked))}:`
+						: `${digestOf(JSON.stringify(given))}:`
+				if (saved !== undefined) {
+					if (!saved.target.startsWith(prefix)) {
+						throw refusal("IdTaken")
+					}
+					const code = saved.target.slice(prefix.length)
+					return board.code.get(code) === undefined
+						? again(null)
+						: replay("code_session", code, key, call)
+				}
+				// Reaching an existing session writes no history. It may have left the thread by a retry.
+				const sitting = board.code.seated(call.actor, given.askedIn)
+				if (sitting !== undefined) {
+					return board.records.noteDoorResult(key, person, command, prefix + sitting.id, work)
+				}
+			}
+		}
 		const target =
 			design === undefined
 				? targetOf(command, input)
@@ -351,7 +377,6 @@ export const makeDoor = (board: Board, hosted = false) => {
 		if (command === "DesignChange" && board.ran(key) !== undefined) {
 			throw refusal("IdTaken")
 		}
-		const work = () => execute(command, input, call, key)
 		return target === undefined
 			? work()
 			: board.records.noteDoorResult(key, person, command, target.id, work)
