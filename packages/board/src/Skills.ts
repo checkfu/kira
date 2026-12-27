@@ -112,7 +112,7 @@ export const SkillChange = Schema.Struct({
 	was: SkillWords,
 	to: SkillWords,
 	/** a draft of a change to a saved skill of its name: that skill as its reader read it, which the draft's words go over */
-	over: Schema.optional(SkillWords),
+	over: Schema.optional(Skill),
 })
 export type SkillChange = typeof SkillChange.Type
 
@@ -536,8 +536,18 @@ export const makeSkills = (sql: Sql, records: Records) => {
 					}
 					// a change to a saved skill goes over it, as its reader read it, and the draft is put away
 					const saved = over(before)
+					if (read !== undefined && read.id !== saved?.id) {
+						throw refusal("Changed")
+					}
 					if (saved !== undefined && to.name === saved.name) {
-						if (read === undefined || read.when !== saved.when || read.text !== saved.text) {
+						if (
+							read === undefined ||
+							read.name !== saved.name ||
+							read.when !== saved.when ||
+							read.text !== saved.text ||
+							filesText(read.files) !== filesText(saved.files) ||
+							originText(read.origin) !== originText(saved.origin)
+						) {
 							throw refusal("Changed")
 						}
 						const lines: ReadonlyArray<readonly [string, Value, Value]> = [

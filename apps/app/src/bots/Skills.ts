@@ -1,6 +1,6 @@
 import { lookingOf, lookingSource } from "../Looking.ts"
-import { A_BOT_MOST, SKILL_TEXT_MOST, SKILL_WHEN_MOST, skillWrong } from "@kira/board/Skills"
-import type { Skill, SkillLine } from "@kira/board/Skills"
+import { A_BOT_MOST, SKILL_TEXT_MOST, SKILL_WHEN_MOST, Skill, skillWrong } from "@kira/board/Skills"
+import type { SkillLine } from "@kira/board/Skills"
 import type { SkillImportAsked } from "@kira/board/SkillImport"
 import { SkillsImported } from "@kira/board/SkillImport"
 import type { Change, ChangeOffered } from "@kira/board/Values"
@@ -127,7 +127,7 @@ const SkillsMessage = UiSchema.TaggedEnum({
 		id: Schema.String,
 		words: Words,
 		/** the saved skill the draft proposes a change to, as it was read */
-		over: Schema.NullOr(Schema.Struct({ id: Schema.String, words: Words })),
+		over: Schema.NullOr(Skill),
 	},
 	/** a skill a bot drafted, once saved, given to that bot */
 	ClickedGive: { bot: Schema.String, has: Schema.Array(Schema.String), id: Schema.String },
@@ -353,7 +353,7 @@ export const Skills = Html.component({
 									id,
 									was: words,
 									to: words,
-									...(over === null ? {} : { over: over.words }),
+									...(over === null ? {} : { over }),
 								},
 							}).pipe(then({ _tag: "Reading", id: over?.id ?? id })),
 						),
@@ -661,7 +661,7 @@ export const Skills = Html.component({
 								SkillsMessage.ClickedSaveDraft({
 									id: skill.id,
 									words: wordsOf(skill),
-									over: over === null ? null : { id: over.id, words: wordsOf(over) },
+									over,
 								}),
 							)
 							.children(over === null ? "Save for bots to use" : "Save the change"),
