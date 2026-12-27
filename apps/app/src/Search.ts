@@ -54,6 +54,7 @@ import {
 	DashboardsOf,
 	TablesOf,
 	ViewsOf,
+	CodeGet,
 	CodePromptSearch,
 	TeamCodeSessions,
 	UNTITLED,
@@ -809,7 +810,7 @@ const listed = <A>(read: Read<ReadonlyArray<A>>) =>
 	Option.getOrElse(stillOpen(read), (): ReadonlyArray<A> => [])
 
 const ActsAt = Schema.Union([
-	Schema.Struct({ section: Schema.Literal("Code"), open: Schema.Boolean }),
+	Schema.Struct({ section: Schema.Literal("Code"), session: Schema.NullOr(Schema.String) }),
 	Schema.Struct({
 		section: Schema.Literal("Bots"),
 		bot: Schema.NullOr(Schema.String),
@@ -820,12 +821,21 @@ const ActsAt = Schema.Union([
 const availableActs = (
 	at: typeof ActsAt.Type | null | undefined,
 	queries: {
+		readonly me: Read<{ readonly email: string }>
+		readonly session: Read<{ readonly session: { readonly id: string; readonly owner: string } }>
 		readonly bots: Read<ReadonlyArray<HostedBot>>
 		readonly shared: Read<ReadonlyArray<HostedBot>>
 		readonly chats: Read<ReadonlyArray<BotChat>>
 	},
 ): ActsHere | null => {
-	if (at === undefined || at === null || at.section === "Code") return at ?? null
+	if (at === undefined || at === null) {
+		return null
+	}
+	if (at.section === "Code") {
+		const session = Option.getOrUndefined(stillOpen(queries.session))?.session
+		const mine = session?.owner === Option.getOrUndefined(stillOpen(queries.me))?.email
+		return { section: "Code", open: session?.id === at.session ? (mine ? "mine" : "team") : null }
+	}
 	const chat = listed(queries.chats).some(({ id }) => id === at.chat)
 	const bot =
 		listed(queries.bots).some(({ id }) => id === at.bot) ||
@@ -1090,6 +1100,13 @@ const SearchShown = Html.component({
 				return model.open && model.step === "commands" && promptWords(text) ? { text } : undefined
 			},
 			debounce: "150 millis",
+		},
+		session: {
+			query: CodeGet,
+			args: ({ model, props }) =>
+				model.open && props.acts?.section === "Code" && props.acts.session !== null
+					? { id: props.acts.session }
+					: undefined,
 		},
 		sessions: { query: TeamCodeSessions, args: ({ model }) => (model.open ? {} : undefined) },
 		// saved views and dashboards, found by name here: the board's search reads neither

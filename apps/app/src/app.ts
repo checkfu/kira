@@ -271,7 +271,7 @@ const botOpen = (route: typeof AppRoute.Type) => ({
 const actsHere = (route: typeof AppRoute.Type) => {
 	switch (SECTION_OF[route._tag]) {
 		case "code":
-			return { section: "Code", open: sessionOpen(route) !== null } as const
+			return { section: "Code", session: sessionOpen(route) } as const
 		case "bots": {
 			const { bot, chat } = botOpen(route)
 			return { section: "Bots", bot, chat } as const
