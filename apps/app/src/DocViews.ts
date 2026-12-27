@@ -5,7 +5,7 @@ import { soleLink } from "./DocCards.ts"
 import type { Chosen } from "./FilterBar.ts"
 import { chosenOf, narrows } from "./ListAddress.ts"
 import { AppRoute } from "./routes.ts"
-import type { MineTab } from "./routes.ts"
+import type { MineTab } from "@kira/board/Views"
 import { CARD } from "./ui/uicontext/components/Blocks.ts"
 import type { Block } from "./ui/uicontext/components/Blocks.ts"
 

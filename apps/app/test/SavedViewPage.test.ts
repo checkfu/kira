@@ -81,6 +81,24 @@ const TODO: NewView = {
 const row = (name: string) => HtmlLocator.role("group", { name })
 
 describe("a saved view's page", () => {
+	it("reopens Created with issues the reader filed even if they are unassigned", async () => {
+		const { layer } = world((board) => {
+			board.people.join(CY, "Cy", person(CY, 2), true)
+			board.issues.file({ id: "a", title: "My report", status: "todo" }, person(BEA, 3), "a")
+			board.issues.file(
+				{ id: "b", title: "Their report", status: "todo", assignee: BEA },
+				person(CY, 4),
+				"b",
+			)
+			board.views.save({ ...TODO, home: "mine:created" }, person(BEA, 6))
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheView, {})
+			yield* page.expect(Locator.text("My report", { exact: true })).toExist()
+			yield* page.expect(Locator.text("Their report", { exact: true })).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	// SEEN 2026-12-19 (KIR-1154): Delete view erased a shared view at once, with nothing to bring it back
 	it("asks before deleting a view, saying a shared one goes for everyone", async () => {
 		const { board, layer } = world((board) => {

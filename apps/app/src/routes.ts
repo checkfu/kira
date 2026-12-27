@@ -1,3 +1,4 @@
+import { MINE_TABS } from "@kira/board/Views"
 import { UsageBy, UsagePeriod } from "@kira/board/Usage"
 import { Route } from "effect/ui"
 import { ChatId } from "@kira/board/HostedBots"
@@ -49,10 +50,6 @@ export const RunSearch = {
 	waiting: Schema.optional(Schema.String),
 }
 export type RunSearch = { readonly [K in keyof typeof RunSearch]?: string | undefined }
-
-/** The personal Issues page's pills, as its address holds them (`?tab=created`); Assigned is the page itself. */
-export const MINE_TABS = ["assigned", "created", "subscribed", "activity"] as const
-export type MineTab = (typeof MINE_TABS)[number]
 
 /** An issue list's layout as its address holds it: the list has none, the board says so. */
 const LayoutInAddress = Schema.optional(Schema.Literals(LAYOUTS_IN_ADDRESS))

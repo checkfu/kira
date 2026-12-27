@@ -115,7 +115,7 @@ import { OpenTab } from "./OpenTab.ts"
 import { starredOf } from "./Stars.ts"
 import { rowMenu, rowPick } from "./issue/RowMenu.ts"
 import { arrivingInside, lazyPage } from "./LazyPage.ts"
-import { mineFilter, sameFilter, searchOf } from "./ListAddress.ts"
+import { sameFilter, searchOf } from "./ListAddress.ts"
 import { DisplayPanel, ISSUE_PROPERTIES } from "./DisplayPanel.ts"
 import { DisplayKept, KeepDisplay, ReadDisplay } from "./DisplayKept.ts"
 import {
@@ -127,9 +127,10 @@ import {
 	readOf,
 	shownOf,
 } from "./ListDisplay.ts"
-import { ViewDisplay, ViewGrouping, ViewOrdering } from "@kira/board/Views"
-import { AppRoute, issueHref, MINE_TABS, projectHref } from "./routes.ts"
-import type { ListSearch, MineTab } from "./routes.ts"
+import { MINE_TABS, mineHome, ViewDisplay, ViewGrouping, ViewOrdering } from "@kira/board/Views"
+import { AppRoute, issueHref, projectHref } from "./routes.ts"
+import type { MineTab } from "@kira/board/Views"
+import type { ListSearch } from "./routes.ts"
 import { SavedViews } from "./SavedViews.ts"
 import { ProjectTabs, projectUnavailable } from "./ProjectTabs.ts"
 import { ProjectActions } from "./ProjectActions.ts"
@@ -181,7 +182,7 @@ import { PickerSearch } from "./PropertyPickers.ts"
 import { focusOpened, pageKeys } from "./ui/uicontext/components/PageKeys.ts"
 import { filterKey, NEW_ISSUE_KEY, ISSUE_LIST_KEYS } from "./issue/Keys.ts"
 import { countIn, KeepWalk, walkFrom } from "./issue/Walk.ts"
-import { filterOf, NONE, statusesOn } from "@kira/board/ChosenFilter"
+import { filterOf, mineFilter, NONE, statusesOn } from "@kira/board/ChosenFilter"
 import { onNewIssueAsked } from "./NewIssueAsked.ts"
 import { onNarrow } from "./Narrow.ts"
 import { failedToast } from "./Toasts.ts"
@@ -1286,7 +1287,9 @@ const IssuesPageShown = Html.component({
 			SavedViews(h, {
 				key: trigger === "save" ? "save-view" : "saved-views",
 				props: {
-					home: h.props.project ?? (h.props.list === "mine" ? "mine" : "all"),
+					home:
+						h.props.project ??
+						(h.props.list === "mine" ? mineHome(h.props.mine ?? "assigned") : "all"),
 					current: h.props.view?.id ?? null,
 					tab: model.tab,
 					chosen: model.chosen,
@@ -1492,16 +1495,17 @@ const IssuesPageShown = Html.component({
 												pill: PILLS.find((each) => each.pill === value)?.pill ?? "assigned",
 											}),
 									})
-								: PillRow(h, {
-										key: "views",
-										label: "Views",
-										value: model.tab,
-										options: TABS.map(({ tab, label }) => ({ value: tab, label })),
-										onChange: (value) =>
-											IssuesPageMessage.ChoseTab({
-												tab: TABS.find((each) => each.tab === value)?.tab ?? "all",
-											}),
-									}),
+								: h.props.list !== "mine" &&
+										PillRow(h, {
+											key: "views",
+											label: "Views",
+											value: model.tab,
+											options: TABS.map(({ tab, label }) => ({ value: tab, label })),
+											onChange: (value) =>
+												IssuesPageMessage.ChoseTab({
+													tab: TABS.find((each) => each.tab === value)?.tab ?? "all",
+												}),
+										}),
 							!model.narrow && h.props.view !== undefined && savedViews(),
 						),
 					toolbarEnd,

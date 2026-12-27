@@ -3,12 +3,12 @@ import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { filterOf, viewFilter } from "@kira/board/ChosenFilter"
+import { filterOf, mineFilter, viewFilter } from "@kira/board/ChosenFilter"
 import { Chosen } from "./FilterBar.ts"
 import { statusGlyph } from "./fields.ts"
-import { issueHref, MINE_TABS } from "./routes.ts"
-import type { MineTab } from "./routes.ts"
-import { mineFilter } from "./ListAddress.ts"
+import { MINE_TABS } from "@kira/board/Views"
+import { issueHref } from "./routes.ts"
+import type { MineTab, View as SavedView } from "@kira/board/Views"
 import {
 	GetMe,
 	hasMoreIssues,
@@ -21,7 +21,6 @@ import {
 	ViewsOf,
 } from "./Kira.ts"
 import { readOf } from "./ListDisplay.ts"
-import type { View as SavedView } from "@kira/board/Views"
 import { viewsOf } from "./SavedViews.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { GlyphView } from "./ui/uicontext/components/Glyph.ts"

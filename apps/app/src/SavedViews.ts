@@ -1,6 +1,7 @@
 import { lookingOf, lookingSource } from "./Looking.ts"
 import {
 	chosenText,
+	mineTab,
 	displayText,
 	PLAIN_DISPLAY,
 	ViewDisplay,
@@ -198,12 +199,15 @@ export const SavedViews = Html.component({
 }).make({
 	init: () => ({ naming: null, asked: IDLE }),
 	update: ($, message) => {
-		const home = () =>
-			$.props.home === "all"
+		const home = () => {
+			const tab = mineTab($.props.home)
+			if (tab !== undefined) {
+				return AppRoute.MyIssues({ search: tab === "assigned" ? {} : { tab } })
+			}
+			return $.props.home === "all"
 				? AppRoute.Issues()
-				: $.props.home === "mine"
-					? AppRoute.MyIssues()
-					: AppRoute.ProjectIssues({ params: { id: $.props.home } })
+				: AppRoute.ProjectIssues({ params: { id: $.props.home } })
+		}
 		const current = () => viewsOf($.queries.views).find((view) => view.id === $.props.current)
 		const myEmail = () =>
 			Option.getOrUndefined(Option.map(stillOpen($.queries.me), ({ email }) => email))

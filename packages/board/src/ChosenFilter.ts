@@ -4,7 +4,8 @@ import type { FilterField } from "./IssueFilters.ts"
 import { Status } from "./Issues.ts"
 import type { IssueFilter } from "./Issues.ts"
 import type { Day, Priority } from "./Values.ts"
-import type { View, ViewChosen } from "./Views.ts"
+import { mineTab } from "./Views.ts"
+import type { MineTab, View, ViewChosen } from "./Views.ts"
 
 // What a list's filter bar has chosen, as the board's own filter: a list's page and an agent that
 // opens a saved view ask the same question. A pick is a value, or ":none" for "No one".
@@ -200,6 +201,20 @@ export const statusesOn = (
 	return asked === undefined ? shown : shown.filter((status) => asked.includes(status))
 }
 
+/** The personal tab in a link is always read as the person opening it. */
+export const mineFilter = (tab: MineTab, email: string): IssueFilter => {
+	switch (tab) {
+		case "assigned":
+			return { assignee: email }
+		case "created":
+			return { createdBy: email }
+		case "subscribed":
+			return { followedBy: email }
+		case "activity":
+			return { touchedBy: email }
+	}
+}
+
 /** The issues a saved view shows, as its page asks the board for them: `me` is whose "mine" it is. */
 export const viewFilter = (
 	view: Pick<View, "home" | "tab" | "chosen" | "display">,
@@ -207,13 +222,17 @@ export const viewFilter = (
 	now: Date,
 ): IssueFilter => {
 	const asked = filterOf(view.chosen, now)
-	const mine = view.home === "mine"
+	const mine = mineTab(view.home)
 	// a person's own issues are listed whole, without tabs
-	const statuses = mine ? asked.statuses : statusesOn(view.tab, asked.statuses)
+	const statuses = mine !== undefined ? asked.statuses : statusesOn(view.tab, asked.statuses)
 	return {
 		...asked,
 		...(statuses === undefined ? {} : { statuses }),
-		...(mine ? { assignee: me } : view.home === "all" ? {} : { project: view.home }),
+		...(mine !== undefined
+			? mineFilter(mine, me)
+			: view.home === "all"
+				? {}
+				: { project: view.home }),
 		...(view.display?.subIssues === false && view.chosen.parent.length === 0
 			? { parent: null }
 			: {}),

@@ -1,3 +1,4 @@
+import { mineTab } from "@kira/board/Views"
 import { Html } from "effect/ui/html"
 import { ViewLayout } from "@kira/board/IssueLayouts"
 import { Schema } from "effect"
@@ -38,12 +39,14 @@ export const SavedViewPage = Html.component({
 					? NoSuchPage(h, { key: "no-such-view", props: { what: "view" } })
 					: h.span.attrs({ hidden: "" })
 		}
-		const project = view.home === "all" || view.home === "mine" ? null : view.home
+		const mine = mineTab(view.home)
+		const project = view.home === "all" || mine !== undefined ? null : view.home
 		return IssuesPage(h, {
 			key: `issues:${view.id}`,
 			props: {
 				project,
-				list: view.home === "mine" ? "mine" : "all",
+				list: mine === undefined ? "all" : "mine",
+				...(mine === undefined ? {} : { mine }),
 				named: view.name,
 				layout: h.props.layout ?? view.layout,
 				view: {
