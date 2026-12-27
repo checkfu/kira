@@ -12,7 +12,7 @@ import type { Actor } from "../Issue.ts"
 import { keyRuns } from "../KeyLinks.ts"
 import { nameOf, peopleOf } from "../Kira.ts"
 import { NamedBotFace } from "../bots/NamedFace.ts"
-import { isBot, mentionedBotsOf, typedMentions } from "../Mentions.ts"
+import { addressToTellApart, isBot, mentionedBotsOf, typedMentions } from "../Mentions.ts"
 import { OUTSIDE_TOOL_NOTE, OutsideMark, readTitle, UNTRUSTED_TITLE } from "../Outside.ts"
 import { automationRunHref, messageAnchor } from "../routes.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
@@ -86,7 +86,7 @@ const styles = stylex.create({
 	content: { display: "flex", flexDirection: "column", gap: 2, minWidth: 0, flexGrow: 1 },
 	// what does not fit beside the name goes under it, whole
 	meta: { display: "flex", flexWrap: "wrap", columnGap: 8, alignItems: "baseline" },
-	author: { fontWeight: 500 },
+	author: { fontWeight: 500, overflowWrap: "anywhere" },
 	muted: { color: color.muted },
 	runLink: {
 		color: "inherit",
@@ -216,11 +216,15 @@ export const writerOf = (
 	actors: ReadonlyArray<Actor>,
 	people: ReadonlyArray<{ readonly email: string; readonly name: string }>,
 	message: { readonly author: string; readonly by: string },
-): { readonly name: string; readonly bot: boolean } => {
+) => {
 	const bot = message.by === message.author ? undefined : people.find((p) => p.email === message.by)
-	return bot !== undefined && isBot(message.by)
-		? { name: bot.name, bot: true }
-		: { name: nameOf(actors, message.author), bot: false }
+	if (bot !== undefined && isBot(message.by)) {
+		return { name: bot.name, bot: true } as const
+	}
+	const member = people.find((p) => p.email === message.author)
+	const address = member === undefined ? undefined : addressToTellApart(member, people)
+	const name = nameOf(actors, message.author)
+	return { name: address === undefined ? name : `${name} (${address})`, bot: false } as const
 }
 
 export const namedIn = (queries: {
