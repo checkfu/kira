@@ -630,7 +630,11 @@ const linkedHere = <E>(
 		let from = 0
 		for (const link of content.matchAll(LINK)) {
 			const [whole, mark = "", words = "", target] = link
-			const path = target === undefined ? undefined : pathOf(stem, target)
+			if (target === undefined || target.startsWith("#")) {
+				continue
+			}
+			const at = target.indexOf("#")
+			const path = pathOf(stem, at < 0 ? target : target.slice(0, at))
 			if (path === undefined) {
 				continue
 			}
@@ -656,7 +660,8 @@ const linkedHere = <E>(
 				})
 			}
 			if (leads !== undefined) {
-				parts.push(content.slice(from, link.index), `${mark}[${words}](${leads})`)
+				const fragment = at < 0 ? "" : target.slice(at)
+				parts.push(content.slice(from, link.index), `${mark}[${words}](${leads}${fragment})`)
 				from = link.index + whole.length
 			}
 		}

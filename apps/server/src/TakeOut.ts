@@ -124,10 +124,10 @@ export function* takeOut(board: Board, actor: Actor, asked: Asked): Generator<Ta
 	/** Words whose links to what is in here lead to it. Any other link stays as it was written. */
 	const linked = (words: string, from: string) =>
 		words.replaceAll(
-			/\]\((\/(?:doc|table|api\/files)\/([\w:.-]+))\)/gu,
-			(link, address: string, id: string) => {
+			/\]\((\/(?:doc|table|api\/files)\/([\w:.-]+))(#[^\s)]*)?\)/gu,
+			(link, address: string, id: string, fragment = "") => {
 				const to = address.startsWith("/api/files/") ? fileAt(id) : places.get(address)
-				return to === undefined ? link : `](${wayTo(from, to)})`
+				return to === undefined ? link : `](${wayTo(from, to)}${fragment})`
 			},
 		)
 
