@@ -6,8 +6,8 @@ import WebKit
 @MainActor final class Pages: NSObject {
 	let view: WKWebView
 	private let address: Address
-	private let notices: Notices
-	private let saved: SavedPages
+	private var notices: Notices?
+	private var saved: SavedPages?
 	/// The sign-in ran out on the way to this page.
 	var signInAsked: (_ wanted: URL?) -> Void = { _ in }
 	var unreachable: (_ why: String, _ wanted: URL?) -> Void = { _, _ in }
@@ -19,12 +19,14 @@ import WebKit
 	/// Windows a page opened: a design being presented, say.
 	private var others: [NSWindow] = []
 
-	init(address: Address, notices: Notices, allowed: String, kept: Kept) {
+	init(
+		address: Address, notices: Notices?, allowed: String, saved: SavedPages, store: WKWebsiteDataStore
+	) {
 		self.address = address
 		self.notices = notices
-		saved = kept.saved
+		self.saved = saved
 		let configuration = WKWebViewConfiguration()
-		configuration.websiteDataStore = kept.pages
+		configuration.websiteDataStore = store
 		// a page goes on while its window is closed: that is when its notices are for
 		configuration.preferences.inactiveSchedulingPolicy = .none
 		configuration.applicationNameForUserAgent = "Version/18.0 Safari/605.1.15 KiraDesktop"
@@ -38,7 +40,29 @@ import WebKit
 		watching = view.observe(\.url) { [weak self] _, _ in
 			MainActor.assumeIsolated { self?.saveSoon() }
 		}
-		notices.told = { [weak self] id, what in self?.tell(id, what) }
+		notices?.told = { [weak self] id, what in self?.tell(id, what) }
+	}
+
+	func close() {
+		watching?.invalidate()
+		watching = nil
+		saving?.cancel()
+		saving = nil
+		saved = nil
+		notices?.told = { _, _ in }
+		notices = nil
+		view.configuration.userContentController.removeScriptMessageHandler(forName: Bridge.name)
+		func stop(_ web: WKWebView) {
+			web.navigationDelegate = nil
+			web.uiDelegate = nil
+			web.stopLoading()
+		}
+		stop(view)
+		for window in others {
+			if let web = window.contentView as? WKWebView { stop(web) }
+			window.close()
+		}
+		others.removeAll()
 	}
 
 	private func give(_ allowed: String) {
@@ -110,8 +134,8 @@ import WebKit
 		let html =
 			try? await view.callAsyncJavaScript(
 				SavedPages.copying, arguments: [:], in: nil, contentWorld: .defaultClient) as? String
-		// gone on to another meanwhile: what was read may be of either
-		guard let html, view.url == url else { return }
+		// The copy can finish after a move to another page or a sign-out.
+		guard let saved, let html, !Task.isCancelled, view.url == url else { return }
 		let title = (view.title ?? "").replacing(" · kira", with: "")
 		try? saved.keep(SavedPage(path: path, title: title.isEmpty ? path : title, at: .now), html: html)
 	}
@@ -124,7 +148,7 @@ extension Pages: WKScriptMessageHandlerWithReply {
 		let from = message.frameInfo.securityOrigin
 		let origin = Address.origin(scheme: from.protocol, host: from.host, port: from.port)
 		guard
-			let asked = Bridge.ability(
+			let notices, let asked = Bridge.ability(
 				message.body, from: origin, isWindow: message.frameInfo.isMainFrame, approved: address)
 		else { return (nil, "refused") }
 		switch asked {
