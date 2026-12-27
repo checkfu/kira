@@ -7,7 +7,7 @@ import type { Value } from "@kira/board/Sql"
 import { Day } from "@kira/board/Values"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { Head, UiSchema } from "effect/ui"
+import { Command, Head, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { daysWith, daysWords, NAME_REFUSED, pointsWords, standsWords } from "./CycleWords.ts"
 import { dayLabel, todayIso, dayFromIso, dayToIso } from "./Dates.ts"
@@ -22,6 +22,7 @@ import {
 	CloseCycle,
 	CyclesOf,
 	EditCycle,
+	failureText,
 	GetMe,
 	hasMoreIssues,
 	HostedBots,
@@ -39,6 +40,7 @@ import {
 } from "./Kira.ts"
 import type { CycleListed } from "./Kira.ts"
 import { offsetHere } from "./kira/Dashboards.ts"
+import { lostWordsToast } from "./LostWords.ts"
 import { NoSuchPage } from "./NoSuchPage.ts"
 import { NotLoaded } from "./NotLoaded.ts"
 import { plural } from "./Plural.ts"
@@ -79,6 +81,7 @@ const UNDO_DELETE = "cycle:undo-delete"
 const CycleMessage = UiSchema.TaggedEnum({
 	TypedName: { name: Schema.String },
 	LeftName: {},
+	Renamed: { name: Schema.String, reason: Schema.NullOr(Schema.String) },
 	PickedDay: { which: Schema.Literals(["start", "end"]), value: Schema.NullOr(Schema.String) },
 	/** the days picked are kept together: they are one thing of a cycle, moved in one change */
 	ClickedMove: {},
@@ -162,9 +165,10 @@ export const CyclePage = Html.component({
 	props: Schema.Struct({ id: Schema.String }),
 	model: Schema.Struct({
 		/** the name as typed over the cycle's, until it is sent */
-		typed: Schema.NullOr(Schema.String),
+		typed: Schema.NullOr(Schema.Struct({ was: Schema.String, name: Schema.String })),
 		/** its days as picked over the cycle's, until they are sent or let go */
-		days: Schema.NullOr(Schema.Struct({ start: Day, end: Day })),
+		days: Schema.NullOr(Schema.Struct({ was: Schema.String, start: Day, end: Day })),
+		moving: Schema.NullOr(Schema.String),
 		/** where its unfinished issues go, as chosen in the menu */
 		choice: Schema.String,
 		error: Schema.NullOr(Schema.String),
@@ -186,7 +190,8 @@ export const CyclePage = Html.component({
 		labels: { query: LabelsOf, args: () => ALL_LABELS },
 	},
 }).make({
-	init: () => ({ typed: null, days: null, choice: UNSAID, error: null }),
+	init: () => ({ typed: null, days: null, moving: null, choice: UNSAID, error: null }),
+	restore: (model) => ({ ...model, moving: null }),
 	subscriptions: () => [
 		onToastAction(UNDO_DELETE, ([id]) =>
 			id === undefined || id === "" ? undefined : CycleMessage.UndoneDelete({ id }),
@@ -200,37 +205,85 @@ export const CyclePage = Html.component({
 		const edit = (field: CycleField, was: Value, to: Value) =>
 			EditCycle.make({ id: $.props.id, field, was, to })
 		return CycleMessage.match(message, {
-			TypedName: ({ name }) => $.evolve({ typed: name }),
+			TypedName: ({ name }) =>
+				cycle === undefined
+					? $.model
+					: $.evolve({ typed: { was: $.model.typed?.was ?? cycle.name, name } }),
 			LeftName: () => {
-				const name = $.model.typed?.trim()
-				if (cycle === undefined || name === undefined || name === cycle.name) {
+				const { typed } = $.model
+				if (cycle === undefined || typed === null) {
+					return $.evolve({ typed: null })
+				}
+				const name = typed.name.trim()
+				if (name === typed.was || name === cycle.name) {
 					return $.evolve({ typed: null })
 				}
 				return isName(name)
-					? $.evolve({ typed: null, error: null }).run(edit("name", cycle.name, name).pipe(saved))
+					? $.evolve({ typed: null, error: null }).run(
+							edit("name", typed.was, name).pipe(
+								settledAs((reason) => CycleMessage.Renamed({ name, reason })),
+							),
+						)
 					: $.evolve({ typed: null, error: NAME_REFUSED })
 			},
+			Renamed: ({ name, reason }) =>
+				reason === null
+					? $.model
+					: $.send(
+							ToastProvider,
+							lostWordsToast({
+								id: `cycle:${$.props.id}:name`,
+								what: "the cycle name",
+								words: name,
+								reason,
+							}),
+						),
 			PickedDay: ({ which, value }) => {
 				const day = dayFromIso(value)
-				return cycle === undefined || day === null
-					? $.model
-					: $.evolve({
-							days: daysWith($.model.days ?? { start: cycle.start, end: cycle.end }, which, day),
-							error: null,
-						})
+				if (cycle === undefined || day === null) {
+					return $.model
+				}
+				const current = daysText(cycle.start, cycle.end)
+				const next = daysWith($.model.days ?? { start: cycle.start, end: cycle.end }, which, day)
+				return $.evolve({
+					days:
+						$.model.moving === null && daysText(next.start, next.end) === current
+							? null
+							: { ...next, was: $.model.days?.was ?? current },
+					error: null,
+				})
 			},
 			ClickedMove: () => {
 				const { days } = $.model
-				return cycle === undefined || days === null
-					? $.model
-					: $.evolve({ error: null }).run(
-							edit("days", daysText(cycle.start, cycle.end), daysText(days.start, days.end)).pipe(
-								settledAs((reason) => CycleMessage.Moved({ reason })),
-							),
-						)
+				if (cycle === undefined || days === null || $.model.moving !== null) {
+					return $.model
+				}
+				const moving = daysText(days.start, days.end)
+				return $.evolve({ moving, error: null }).run(
+					edit("days", days.was, moving).pipe(
+						Command.match({
+							onSuccess: () => CycleMessage.Moved({ reason: null }),
+							onFailure: (failure) =>
+								CycleMessage.Moved({
+									reason:
+										failure._tag === "Refused" && failure.tag === "Changed"
+											? "Someone changed these dates. Choose Cancel to see the saved dates, then make your changes again."
+											: failureText(failure),
+								}),
+						}),
+					),
+				)
 			},
-			Moved: ({ reason }) =>
-				reason === null ? $.evolve({ days: null }) : $.evolve({ error: reason }),
+			Moved: ({ reason }) => {
+				const { days, moving } = $.model
+				if (reason !== null || moving === null || days === null) {
+					return $.evolve({ moving: null, error: reason })
+				}
+				return $.evolve({
+					moving: null,
+					days: daysText(days.start, days.end) === moving ? null : { ...days, was: moving },
+				})
+			},
 			ClickedKeepDays: () => $.evolve({ days: null, error: null }),
 			ChoseMove: ({ choice }) => $.evolve({ choice, error: null }),
 			ClickedClose: () => {
@@ -326,18 +379,20 @@ export const CyclePage = Html.component({
 						h.span.attrs(sx(styles.name)).children(
 							Input(h, { size: "sm" })
 								.attrs({ "aria-label": "Cycle name", maxlength: "80" })
-								.value(model.typed ?? cycle.name)
+								.value(model.typed?.name ?? cycle.name)
 								.on("input", ({ value }) => CycleMessage.TypedName({ name: value }))
-								.on("change", () => CycleMessage.LeftName()),
+								.on("blur", CycleMessage.LeftName()),
 						),
 						dayField("start", "First day"),
 						h.span.children("to"),
 						dayField("end", "Last day"),
 						(days.start !== cycle.start || days.end !== cycle.end) && [
 							Button(h, { size: "sm", tone: "accent" })
+								.disabled(model.moving !== null)
 								.on("click", CycleMessage.ClickedMove())
 								.children("Save days"),
 							Button(h, { size: "sm", emphasis: "ghost" })
+								.disabled(model.moving !== null)
 								.on("click", CycleMessage.ClickedKeepDays())
 								.children("Cancel"),
 						],

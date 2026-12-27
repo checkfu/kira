@@ -2,6 +2,7 @@ import type { Milestone } from "@kira/board/Milestones"
 import { Refused } from "@kira/board/Refused"
 import { person } from "@kira/board/Values"
 import { Deferred, Effect, Layer } from "effect"
+import { TestClock } from "effect/testing"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
@@ -40,6 +41,41 @@ describe("a milestone's count", () => {
 })
 
 describe("a project's milestones", () => {
+	it("keeps another member's rename when it arrives during typing", async () => {
+		const { board, layer, pulse } = seeded()
+		const ada = "ada@example.com"
+		board.people.invite(ada, person(BEA, 5))
+		board.people.join(ada, "Ada", person(ada, 6))
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheMilestones, {
+				project: "p1",
+				archived: false,
+				live: true,
+			})
+			yield* page.focus(HtmlLocator.label("Rename Alpha"))
+			yield* page.type(HtmlLocator.label("Rename Alpha"), "First")
+			board.milestones.edit("m1", "name", "Alpha", "Beta", person(ada, 7), "rename")
+			yield* pulse
+			yield* TestHost.settle
+			yield* TestClock.adjust("2 seconds")
+			yield* TestHost.settle
+			const name = HtmlLocator.label("Rename Beta")
+			yield* page.type(name, "First pass")
+			yield* page.blur(name)
+			assert.strictEqual(board.milestones.get("m1")?.name, "Beta")
+			yield* page.expect(name).toHaveValue("Beta")
+			yield* page.expect(Locator.text("You wrote: “First pass”")).toExist()
+			yield* page.focus(name)
+			yield* page.type(name, "Final")
+			yield* page.blur(name)
+			assert.strictEqual(board.milestones.get("m1")?.name, "Final")
+		}).pipe(
+			Effect.scoped,
+			Effect.provide([withOutside(layer), TestClock.layer()]),
+			Effect.runPromise,
+		)
+	})
+
 	it("show how far along each is, and make, rename and delete one as the board keeps them", async () => {
 		const { board, layer } = seeded()
 		await Effect.gen(function* () {
@@ -51,8 +87,10 @@ describe("a project's milestones", () => {
 			yield* page.click(HtmlLocator.role("button", { name: "Add" }))
 			assert.isDefined(board.milestones.named("p1", "Beta"))
 			yield* page.expect(HtmlLocator.role("group", { name: "Beta" })).toExist()
-			yield* page.type(HtmlLocator.label("Rename Alpha"), "First")
-			yield* page.change(HtmlLocator.label("Rename Alpha"), "First")
+			const name = HtmlLocator.label("Rename Alpha")
+			yield* page.focus(name)
+			yield* page.type(name, "First")
+			yield* page.blur(name)
 			assert.strictEqual(board.milestones.get("m1")?.name, "First")
 			yield* page.click(HtmlLocator.role("button", { name: "Delete First" }))
 			assert.isTrue(board.milestones.get("m1")?.archived)

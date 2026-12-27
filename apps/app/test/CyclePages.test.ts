@@ -1,8 +1,10 @@
+import { daysText } from "@kira/board/Cycles"
 import { person } from "@kira/board/Values"
-import { Effect, Schema } from "effect"
+import { Deferred, Effect, Schema } from "effect"
+import { TestClock } from "effect/testing"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { Locator } from "effect/ui/testing"
+import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { CyclePage } from "../src/CyclePage.ts"
 import { CyclesLink } from "../src/CyclesLink.ts"
@@ -11,7 +13,9 @@ import { daysWith, nextCycle } from "../src/CycleWords.ts"
 import { today } from "../src/fields.ts"
 import { IssuesPage } from "../src/IssuesPage.ts"
 import type { CycleListed } from "../src/Kira.ts"
+import { EditCycle } from "../src/Kira.ts"
 import { chosenOf } from "../src/ListAddress.ts"
+import { LiveIssues } from "../src/LiveIssues.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { Toaster } from "../src/ui/uicontext/components/Toast.ts"
@@ -29,7 +33,10 @@ const at = (day: number) => Date.UTC(2026, 0, day, 12)
 /** The part named, under the words, the clock and the notices the shell gives it. */
 const TheCycles = Html.component({
 	name: "TheCycles",
-	props: Schema.Struct({ shows: Schema.Literals(["list", "one", "link", "issues"]) }),
+	props: Schema.Struct({
+		shows: Schema.Literals(["list", "one", "link", "issues"]),
+		live: Schema.optional(Schema.Boolean),
+	}),
 	model: Schema.Struct({}),
 	message: StageMessage,
 }).make({
@@ -44,6 +51,7 @@ const TheCycles = Html.component({
 					view: () =>
 						Toaster(h, {
 							children: [
+								h.props.live && LiveIssues(h, { key: "live" }),
 								h.props.shows === "list"
 									? CyclesPage(h, { key: "cycles" })
 									: h.props.shows === "one"
@@ -86,7 +94,86 @@ const over = () =>
 		board.issues.edit("a", "status", "todo", "done", bea(at(10)), "done-a")
 	})
 
+const first = Locator.inside(
+	HtmlLocator.role("group", { name: "First day" }),
+	HtmlLocator.role("spinbutton", { name: "Day" }),
+)
+const saveDays = HtmlLocator.role("button", { name: "Save days" })
+
 describe("a cycle's page", () => {
+	it("keeps another member's name and dates when the page refreshes during editing", async () => {
+		const { board, layer, pulse } = over()
+		const ada = "ada@example.com"
+		board.people.invite(ada, bea(at(11)))
+		board.people.join(ada, "Ada", person(ada, at(12)))
+		const name = HtmlLocator.label("Cycle name")
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheCycles, { shows: "one", live: true })
+			yield* page.type(first, "7")
+			yield* page.focus(name)
+			yield* page.type(name, "Local")
+			board.cycles.edit("c1", "name", "Cycle 1", "Remote", person(ada, at(13)), "rename")
+			board.cycles.edit(
+				"c1",
+				"days",
+				daysText(20_260_105, 20_260_118),
+				daysText(20_260_105, 20_260_127),
+				person(ada, at(14)),
+				"extend",
+			)
+			yield* pulse
+			yield* TestHost.settle
+			yield* TestClock.adjust("2 seconds")
+			yield* TestHost.settle
+			yield* page.expect(HtmlLocator.role("button", { name: "Delete Remote" })).toExist()
+			yield* page.type(name, "Local plan")
+			yield* page.blur(name)
+			yield* page.click(saveDays)
+			assert.deepStrictEqual(
+				[board.cycles.get("c1")?.name, board.cycles.get("c1")?.start, board.cycles.get("c1")?.end],
+				["Remote", 20_260_105, 20_260_127],
+			)
+			yield* page.expect(Locator.text("You wrote: “Local plan”")).toExist()
+			yield* page.expect(name).toHaveValue("Remote")
+			yield* page
+				.expect(Locator.text("Choose Cancel to see the saved dates", { exact: false }))
+				.toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Cancel" }))
+			yield* page.type(first, "8")
+			yield* page.click(saveDays)
+			assert.strictEqual(board.cycles.get("c1")?.end, 20_260_130)
+		}).pipe(
+			Effect.scoped,
+			Effect.provide([withOutside(layer), TestClock.layer()]),
+			Effect.runPromise,
+		)
+	})
+
+	it("keeps the next dates picked while Save days is on its way", async () => {
+		const { board, layer } = over()
+		const pending = Deferred.makeUnsafe<void>()
+		const delayed = EditCycle.toLayer(
+			Effect.succeed(({ id, field, was, to }) =>
+				Effect.gen(function* () {
+					yield* Deferred.await(pending)
+					return board.cycles.edit(id, field, was, to, bea(at(15)), `move-${to}`)
+				}),
+			),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheCycles, { shows: "one" })
+			yield* page.type(first, "7")
+			yield* page.click(saveDays)
+			yield* page.type(first, "9")
+			yield* page.expect(saveDays).toBeDisabled()
+			yield* Deferred.succeed(pending, undefined)
+			yield* TestHost.settle
+			assert.strictEqual(board.cycles.get("c1")?.start, 20_260_107)
+			yield* page.click(saveDays)
+			assert.strictEqual(board.cycles.get("c1")?.start, 20_260_109)
+		}).pipe(Effect.scoped, Effect.provide([withOutside(layer), delayed]), Effect.runPromise)
+	})
+
 	it("says what is finished of what was planned, and what was added after the first day", async () => {
 		const { layer } = over()
 		await Effect.gen(function* () {
@@ -121,16 +208,12 @@ describe("a cycle's page", () => {
 		const { board, layer } = over()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheCycles, { shows: "one" })
-			const day = Locator.inside(
-				HtmlLocator.role("group", { name: "First day" }),
-				HtmlLocator.role("spinbutton", { name: "Day" }),
-			)
-			yield* page.type(day, "7")
+			yield* page.type(first, "7")
 			assert.strictEqual(board.cycles.get("c1")?.start, 20_260_105)
-			yield* page.click(HtmlLocator.role("button", { name: "Save days" }))
+			yield* page.click(saveDays)
 			assert.strictEqual(board.cycles.get("c1")?.start, 20_260_107)
 			assert.strictEqual(board.cycles.get("c1")?.end, 20_260_120)
-			yield* page.expect(HtmlLocator.role("button", { name: "Save days" })).toBeAbsent()
+			yield* page.expect(saveDays).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 
@@ -138,8 +221,10 @@ describe("a cycle's page", () => {
 		const { board, layer } = over()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheCycles, { shows: "one" })
-			yield* page.type(HtmlLocator.label("Cycle name"), "January")
-			yield* page.change(HtmlLocator.label("Cycle name"), "January")
+			const name = HtmlLocator.label("Cycle name")
+			yield* page.focus(name)
+			yield* page.type(name, "January")
+			yield* page.blur(name)
 			assert.strictEqual(board.cycles.get("c1")?.name, "January")
 			yield* page.click(HtmlLocator.role("button", { name: "Delete January" }))
 			assert.isTrue(board.cycles.get("c1")?.archived)
