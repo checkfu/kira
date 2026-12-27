@@ -16,6 +16,29 @@ import type { Answered } from "./Answered.ts"
 import { passedOn } from "./Checkfu.ts"
 import type { CheckfuError } from "./Checkfu.ts"
 
+/** Machine and hosted reads use the same error bodies for each status. */
+export const codeRefusal = ({ status, message }: Answered) => {
+	const said = { error: message }
+	switch (status) {
+		case 401:
+			return new CodeSignedOut(said)
+		case 403:
+			return new CodeNotAllowed(said)
+		case 404:
+			return new CodeNotFound(said)
+		case 400:
+			return new CodeBadInput(said)
+		case 409:
+			return new CodeConflict(said)
+		case 501:
+			return new CodeHostOlder(said)
+		case 502:
+			return new CodeHostFailed(said)
+		default:
+			return undefined
+	}
+}
+
 /**
  * What a route declared in `CodeApi` does with the ways its work fails: each refusal is the one the
  * contract names for its status, the host's fault is the host's, and any other fault is logged with
@@ -29,22 +52,8 @@ export const declared = <A, R>(
 		work.pipe(
 			Effect.catchTags({
 				Answered: (refused) => {
-					const said = { error: refused.message }
-					return refused.status === 401
-						? Effect.fail(new CodeSignedOut(said))
-						: refused.status === 403
-							? Effect.fail(new CodeNotAllowed(said))
-							: refused.status === 404
-								? Effect.fail(new CodeNotFound(said))
-								: refused.status === 400
-									? Effect.fail(new CodeBadInput(said))
-									: refused.status === 409
-										? Effect.fail(new CodeConflict(said))
-										: refused.status === 501
-											? Effect.fail(new CodeHostOlder(said))
-											: refused.status === 502
-												? Effect.fail(new CodeHostFailed(said))
-												: Effect.die(refused)
+					const error = codeRefusal(refused)
+					return error === undefined ? Effect.die(refused) : Effect.fail(error)
 				},
 				CheckfuError: (failed) => {
 					const { status, body } = passedOn(failed)
