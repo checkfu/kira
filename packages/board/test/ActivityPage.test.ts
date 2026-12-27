@@ -203,4 +203,29 @@ describe("a record's thread", () => {
 		assert.notInclude(ids(doc), "c1")
 		assert.lengthOf(doc.messages, MESSAGES_A_PAGE + 1)
 	})
+
+	it("pages past open annotations and a named reply without repeating either conversation", () => {
+		const board = setUp()
+		const doc = { homeType: "doc", home: "d" } as const
+		board.docs.create({ id: "d", title: "Plan", text: "One.\n" }, person(ADA, 3), "d")
+		for (let i = 0; i <= MESSAGES_A_PAGE; i++) {
+			say(board, `open${i}`, i + 100, doc)
+		}
+		say(board, "answer", 200, { ...doc, parent: "open0" })
+		const open = board.messages.threadPage("doc", "d", null, null)
+		assert.lengthOf(open.messages, MESSAGES_A_PAGE + 2)
+		assert.strictEqual(open.next, null)
+
+		for (let i = 0; i < MESSAGES_A_PAGE + 2; i++) {
+			say(board, `done${i}`, i + 300, doc)
+			board.messages.edit(`done${i}`, "resolved", false, true, person(ADA, i + 400), `r${i}`)
+		}
+		say(board, "named", 300, { ...doc, parent: "done0" })
+		const first = board.messages.threadPage("doc", "d", null, "named")
+		assert.includeMembers(ids(first), [...ids(open), "done0", "named"])
+		assert.isNotNull(first.next)
+		const last = board.messages.threadPage("doc", "d", first.next, "named")
+		assert.deepStrictEqual(ids(last), ["done1"])
+		assert.strictEqual(last.next, null)
+	})
 })

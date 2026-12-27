@@ -1,3 +1,4 @@
+import { MESSAGES_A_PAGE } from "@kira/board/Messages"
 import { person } from "@kira/board/Values"
 import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
@@ -136,6 +137,35 @@ describe("a message's actions", () => {
 				.toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
+
+	it.each(["open", "retracted"])(
+		"show a resolved doc comment older than a page of %s comments",
+		async (kind) => {
+			const { layer } = world((board) => {
+				board.docs.create({ id: "doc_a", title: "Plan", text: "Plan" }, person(BEA, 1), "doc")
+				for (let i = 0; i <= MESSAGES_A_PAGE; i++) {
+					const id = `comment${i}`
+					const by = person(BEA, i + 2)
+					board.messages.post(
+						{ id, homeType: "doc", home: "doc_a", body: i === 0 ? "First question" : id },
+						by,
+						id,
+					)
+					if (i === 0 || kind === "retracted") {
+						board.messages.edit(id, i === 0 ? "resolved" : "archived", false, true, by, `edit${i}`)
+					}
+				}
+			})
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(Comments, {})
+				if (kind === "retracted") {
+					yield* page.click(HtmlLocator.role("button", { name: "Show earlier comments" }))
+				}
+				yield* page.click(HtmlLocator.role("button", { name: "Show resolved (1)" }))
+				yield* page.expect(Locator.text("First question")).toExist()
+			}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		},
+	)
 
 	it("settle a comment on an issue, as on a doc: Resolve takes it out of the way, Show resolved brings it back", async () => {
 		const { layer } = world((made) => {

@@ -1571,8 +1571,8 @@ const ThreadPanelShown = Html.component({
 							model.showing !== "open" ? "Hide resolved" : `Show resolved (${settled}${some})`,
 						),
 				),
-			// a doc's open comments are all here: those before are settled ones
-			inDoc && model.showing !== "open" && earlierComments,
+			// A page of retracted comments can leave no Show resolved button to reach older ones.
+			inDoc && (model.showing !== "open" || settled === 0) && earlierComments,
 		]
 		const dock = [
 			model.error !== null && InlineNotice(h, { tone: "danger", text: model.error }),
