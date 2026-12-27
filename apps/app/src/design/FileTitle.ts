@@ -21,7 +21,9 @@ import { density, space } from "../ui/uicontext/components/tokens.stylex.ts"
  */
 export const Naming = UiSchema.TaggedEnum({
 	Shown: {},
-	Typing: { was: Schema.String },
+	Typing: { was: Schema.String, draft: Schema.optional(Schema.String) },
+	Saving: { draft: Schema.String },
+	Failed: { draft: Schema.String },
 })
 export type Naming = typeof Naming.Type
 
@@ -34,6 +36,7 @@ export const NameStep = UiSchema.TaggedEnum({
 	Opened: { was: Schema.String },
 	/** the field took the caret, or was not there to take it */
 	Focused: {},
+	Typed: { name: Schema.String },
 	Named: { name: Schema.String },
 	Canceled: {},
 	/** Enter in the field: the name is done, changed or not */
@@ -70,43 +73,52 @@ export const stepNaming = <M>(
 			wrap(NameStep.Settled({ reason: failureText(failure) })),
 	})
 	const at = (next: Naming) => ({ naming: next, commands: [], said: null })
+	const submit = (name: string) => {
+		if (naming._tag !== "Typing") {
+			return at(naming)
+		}
+		const to = renamed(naming.was, name)
+		return to === null
+			? at(NAME_SHOWN)
+			: {
+					naming: Naming.Saving({ draft: name }),
+					commands: [EditDoc.make({ id, field: "title", was: naming.was, to }).pipe(settled)],
+					said: null,
+				}
+	}
+	const close = () => at(naming._tag === "Typing" ? NAME_SHOWN : naming)
 	return NameStep.match(step, {
 		// by a command, not the autofocus attribute: a page honours that once, so the second
 		// opening would leave the caret on the page. The name is picked: typing replaces it
-		Opened: ({ was }) => ({
-			naming: Naming.Typing({ was }),
-			commands: [
-				HtmlCommand.focus(NameField, () => wrap(NameStep.Focused())),
-				HtmlCommand.select(NameField, () => wrap(NameStep.Focused())),
-			],
-			said: null,
-		}),
-		Named: ({ name }) => {
-			if (naming._tag !== "Typing") {
-				return at(naming)
-			}
-			const to = renamed(naming.was, name)
-			return to === null
-				? at(NAME_SHOWN)
+		Opened: ({ was }) =>
+			naming._tag === "Saving"
+				? at(naming)
 				: {
-						naming: NAME_SHOWN,
-						commands: [EditDoc.make({ id, field: "title", was: naming.was, to }).pipe(settled)],
+						naming: Naming.Typing({
+							was,
+							draft: naming._tag === "Failed" ? naming.draft : undefined,
+						}),
+						commands: [
+							HtmlCommand.focus(NameField, () => wrap(NameStep.Focused())),
+							HtmlCommand.select(NameField, () => wrap(NameStep.Focused())),
+						],
 						said: null,
-					}
-		},
-		Canceled: () => at(NAME_SHOWN),
-		// Enter takes the caret out of the field: a changed name is said by the field as it goes,
-		// as on any leaving, and the name is shown again whether it changed or not
-		Entered: () => ({
-			naming,
-			commands: [HtmlCommand.blur(NameField, () => wrap(NameStep.Focused()))],
-			said: null,
-		}),
-		// left with the name as it was, the field says nothing: the name is shown all the same,
-		// or a phone, which has no Escape, would have no way out of it
-		Left: () => at(NAME_SHOWN),
+					},
+		Typed: ({ name }) =>
+			at(naming._tag === "Typing" ? Naming.Typing({ was: naming.was, draft: name }) : naming),
+		Named: ({ name }) => submit(name),
+		Canceled: close,
+		Entered: () => (naming._tag === "Typing" ? submit(naming.draft ?? naming.was) : at(naming)),
+		Left: close,
 		Focused: () => at(naming),
-		Settled: ({ reason }) => ({ naming, commands: [], said: reason }),
+		Settled: ({ reason }) =>
+			naming._tag === "Saving" && reason !== null
+				? {
+						naming: Naming.Failed({ draft: naming.draft }),
+						commands: [],
+						said: reason + " Rename again to recover your draft.",
+					}
+				: at(NAME_SHOWN),
 	})
 }
 
@@ -169,15 +181,18 @@ export const FileTitle = <M>(
 		? Input(h, { size: "sm", style: styles.field })
 				.key("name")
 				.ref(NameField)
-				.attrs({ "aria-label": "Name", value: naming.was, maxlength: "256" })
+				.attrs({ "aria-label": "Name", value: naming.draft ?? naming.was, maxlength: "256" })
+				.on("input", ({ value }) => wrap(NameStep.Typed({ name: value })))
 				.on("change", ({ value }) => wrap(NameStep.Named({ name: value })))
 				.on("blur", wrap(NameStep.Left()))
-				.on("keydown", ({ key }) =>
-					key === "Escape"
-						? wrap(NameStep.Canceled())
-						: key === "Enter"
-							? wrap(NameStep.Entered())
-							: undefined,
+				.on("keydown", ({ key, composing }) =>
+					composing
+						? undefined
+						: key === "Escape"
+							? wrap(NameStep.Canceled())
+							: key === "Enter"
+								? wrap(NameStep.Entered())
+								: undefined,
 				)
 		: archived
 			? h.span
@@ -186,6 +201,7 @@ export const FileTitle = <M>(
 					.children(title)
 			: Button(h, { size: "sm", emphasis: "ghost", style: styles.name })
 					.key("title")
+					.disabled(naming._tag === "Saving")
 					// a long name is cut short in the header: its whole is here
 					.attrs({ title })
 					.on("click", wrap(NameStep.Opened({ was: title })))
