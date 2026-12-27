@@ -829,6 +829,42 @@ describe("the door's search and a table's rows", () => {
 
 // KIR-1074: a table made in a doc kept "Untitled table" in the doc's text after it was renamed
 describe("a table a doc links", () => {
+	it("preserves bracketed prose around table links on a read and write back", () => {
+		const made = door()
+		const table = leads(made)
+		const link = `[Leads](/table/${table})`
+		const lines = [
+			`Decision [approved 2027 launch with ${link} as our source].`,
+			`Keep \\[ as a literal before ${link}.`,
+			`[Compare ${link} and ${link} before publishing].`,
+		]
+		const markdown = lines.join("\n\n") + "\n"
+		const doc = made.act("DocCreate", { title: "Plan", markdown }).doc?.id ?? assert.fail("no doc")
+		const read = makeDoor(made.board).get({ doc }, made.call()).doc ?? assert.fail("no read")
+		const whole = lines.map((line) => line.replaceAll("](/", "](https://app.example/"))
+		assert.strictEqual(read.markdown, whole.join("\n\n") + "\n")
+		assert.deepStrictEqual(
+			read.blocks.map((block) => block.markdown),
+			whole,
+		)
+		const before = made.board.records.lastLine()
+		made.act("DocWrite", { doc, base: read.base, markdown: read.markdown })
+		assert.strictEqual(made.board.records.lastLine(), before)
+		assert.strictEqual(made.board.docs.get(doc)?.text, markdown)
+	})
+
+	it("renames only the label, including nested and escaped brackets", () => {
+		const made = door()
+		const table = leads(made)
+		const path = `/table/${table}?view=active#row`
+		const markdown = `[Plan [Leads [US]](${path}) and [Leads \\[UK\\]](${path}) today].`
+		const doc = made.act("DocCreate", { title: "Plan", markdown }).doc?.id ?? assert.fail("no doc")
+		made.board.tables.edit(table, "title", "Leads", "Sales [2027]", person(ADA, 9), "rename")
+		const read = makeDoor(made.board).get({ doc }, made.call()).doc
+		const link = `[Sales \\[2027\\]](https://app.example${path})`
+		assert.strictEqual(read?.markdown, `[Plan ${link} and ${link} today].`)
+	})
+
 	it("is named in the doc as it is called now, not as it was made", () => {
 		const made = door()
 		const table =
