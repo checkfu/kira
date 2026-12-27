@@ -1,13 +1,13 @@
 import { hasRole, LOOKS_ONLY } from "@kira/board/People"
 import { Option, Schema } from "effect"
-import type { AsyncResult } from "effect/reactivity"
-import { Component, UiSchema } from "effect/ui"
+import { AsyncResult } from "effect/reactivity"
+import { Command, Component, UiSchema } from "effect/ui"
 import type { View } from "effect/ui"
 import { Html } from "effect/ui/html"
-import { GetMe, People, peopleOf } from "./Kira.ts"
+import { GetMe, People, peopleOf, RefreshAll } from "./Kira.ts"
 import * as stylex from "@stylexjs/stylex"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
-import { ButtonLink } from "./ui/uicontext/components/Button.ts"
+import { Button, ButtonLink } from "./ui/uicontext/components/Button.ts"
 import { EmptyState } from "./ui/uicontext/components/EmptyState.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { stillOpen } from "./StillOpen.ts"
@@ -30,18 +30,20 @@ const styles = stylex.create({
 /** They hear nothing: the role is read, never sent. */
 const Nothing = UiSchema.TaggedEnum({ None: {} })
 
-const LookingKey = Component.sharedKey({ name: "Looking", schema: Schema.Boolean })
+const Access = Schema.Literals(["member", "viewer", "unavailable"])
+const LookingKey = Component.sharedKey({ name: "Looking", schema: Access })
 
 /** The `reads` entry for whether the reader may only look: `reads: { looking: lookingSource }`. */
 export const lookingSource = { provider: LookingKey, optional: true } as const
 
 /** What `lookingOf` asks: a page or a part of one with `reads: { looking: lookingSource }`. */
 export interface Looks {
-	readonly reads: { readonly looking?: boolean | undefined }
+	readonly reads: { readonly looking?: typeof Access.Type | undefined }
 }
 
-/** Whether the reader may only look; no before their role is read, or outside a provider. */
-export const lookingOf = (from: Looks): boolean => from.reads.looking === true
+/** Whether the reader may only look; no outside a provider. */
+export const lookingOf = (from: Looks): boolean =>
+	from.reads.looking !== undefined && from.reads.looking !== "member"
 
 /** Why a composer takes nothing from a viewer, in its one line: the shell's says the rest. Null for anyone else. */
 export const lookingWords = (looking: boolean): string | null =>
@@ -62,20 +64,25 @@ export const membersOnly = <M>(
 
 const LookingOwner = Html.component({
 	name: "Looking",
-	props: Schema.Struct({ looking: Schema.Boolean }),
+	props: Schema.Struct({ looking: Access }),
 	model: Schema.Struct({}),
 	message: Nothing,
-	shares: { key: LookingKey, value: ({ props }) => props.looking, schema: Schema.Boolean },
+	shares: { key: LookingKey, value: ({ props }) => props.looking, schema: Access },
 }).make({ init: () => ({}), update: ($) => $.model, parts: () => null })
 
-/** Whether the person signed in may only look, from the reads that say so; no before both are in. */
-export const looksOnly = (
+/** A failed first read grants no editing controls. A refresh keeps the last known role. */
+export const accessOf = (
 	me: AsyncResult.AsyncResult<{ readonly email: string }, unknown>,
 	people: Parameters<typeof peopleOf>[0],
-): boolean => {
+): typeof Access.Type | null => {
+	if (AsyncResult.isInitial(me) || AsyncResult.isInitial(people)) {
+		return null
+	}
 	const email = Option.getOrUndefined(stillOpen(me))?.email
-	const role = peopleOf(people).find((person) => person.email === email)?.role
-	return role !== undefined && !hasRole(role, "member")
+	const role = peopleOf(people).find(
+		(person) => person.email === email && person.state === "active",
+	)?.role
+	return role === undefined ? "unavailable" : hasRole(role, "member") ? "member" : "viewer"
 }
 
 const LookingRole = Html.component({
@@ -90,7 +97,7 @@ const LookingRole = Html.component({
 }).make({
 	init: () => ({}),
 	update: ($) => $.model,
-	parts: (h) => looksOnly(h.queries.me, h.queries.people),
+	parts: (h) => accessOf(h.queries.me, h.queries.people),
 })
 
 /** Reads the reader's role, and shares with everything inside it whether they may only look. */
@@ -102,20 +109,32 @@ export const LookingProvider = <M, R>(
 		key: options.key,
 		props: {},
 		view: (looking) =>
-			LookingOwner(h, { key: "looking", props: { looking }, view: () => options.view() }),
+			looking === null
+				? h.div.attrs({ role: "status" }).children("Loading workspace…")
+				: LookingOwner(h, { key: "looking", props: { looking }, view: () => options.view() }),
 	})
 
-/** The line a viewer reads above every page; nothing for anyone else. */
+const LineMessage = UiSchema.TaggedEnum({ Retry: {} })
+
 export const LookingLine = Html.component({
 	name: "LookingLine",
 	model: Schema.Struct({}),
-	message: Nothing,
+	message: LineMessage,
 	reads: { looking: lookingSource },
 }).make({
 	init: () => ({}),
-	update: ($) => $.model,
+	update: ($) => $.run(RefreshAll.make({}).pipe(Command.asNoop)),
 	view: (h) =>
 		h.div.children(
-			lookingOf(h) && InlineNotice(h, { tone: "info", text: LOOKS_ONLY, style: styles.line }),
+			h.reads.looking === "unavailable"
+				? InlineNotice(h, {
+						tone: "danger",
+						text: "Couldn't check your role. Editing is unavailable.",
+						action: Button(h, { size: "sm" })
+							.on("click", LineMessage.Retry())
+							.children("Try again"),
+						style: styles.line,
+					})
+				: lookingOf(h) && InlineNotice(h, { tone: "info", text: LOOKS_ONLY, style: styles.line }),
 		),
 })

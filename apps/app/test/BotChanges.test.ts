@@ -32,11 +32,11 @@ const told = () => {
 	const lines = board.undoGroups.changes(GROUP, person(BEA, 4))
 	const plan = board.undoGroups.plan(GROUP, person(BEA, 4))
 	const run = board.undoGroups.run(plan, person(BEA, 5), "undo-1")
-	return { lines, plan, run }
+	return { lines, plan, run, people: board.people.list() }
 }
 
 const page = () => {
-	const { lines, plan, run } = told()
+	const { lines, plan, run, people } = told()
 	return Effect.map(
 		HtmlScene.make(Changes, { shows: { _tag: "Changes", by: BEA, from: 0 } }),
 		(s) => ({
@@ -45,7 +45,7 @@ const page = () => {
 			run,
 			s: s
 				.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
-				.loaded("people", [])
+				.loaded("people", people)
 				.loaded("bots", [])
 				.loaded("projects", [])
 				.loaded("group", lines)
@@ -259,14 +259,14 @@ describe("Undo all on a list of changes", () => {
 describe("what a run of an automation changed", () => {
 	// KIR-229: an import's page is Settings' Import's, and its confirm asks about the import
 	it("puts an import's page under Settings and asks to undo the import", () => {
-		const { lines, plan: base } = told()
+		const { lines, plan: base, people } = told()
 		const plan = { ...base, reviewed: { group: { import: "imp1" }, revision: "import-review" } }
 		Effect.runSync(
 			Effect.scoped(
 				Effect.map(HtmlScene.make(Changes, { shows: { _tag: "Import", id: "imp1" } }), (s) =>
 					s
 						.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
-						.loaded("people", [])
+						.loaded("people", people)
 						.loaded("bots", [])
 						.loaded("projects", [])
 						.loaded("group", lines)
@@ -327,7 +327,7 @@ describe("what a run of an automation changed", () => {
 					(s) =>
 						s
 							.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
-							.loaded("people", [])
+							.loaded("people", board.people.list())
 							.loaded("bots", [])
 							.loaded("projects", [])
 							.loaded("group", lines)

@@ -1,12 +1,14 @@
 import type { Definition } from "@kira/board/Automations"
 import { hasRole, LOOKS_ONLY, Role } from "@kira/board/People"
+import { Refused } from "@kira/board/Refused"
 import { person as by } from "@kira/board/Values"
-import { Effect, Schema } from "effect"
+import { Effect, Layer, Schema } from "effect"
 import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { describe, it } from "vitest"
+import { People } from "../src/Kira.ts"
 import { LookingLine, LookingProvider } from "../src/Looking.ts"
 import { WhiteboardSaver } from "../src/whiteboard/Saver.ts"
 import { WhiteboardPage } from "../src/whiteboard/WhiteboardPage.ts"
@@ -62,6 +64,47 @@ const Shell = Html.component({
 })
 
 describe("what someone who may only look is shown", () => {
+	it("offers no edits or viewer notice while the role is loading", async () => {
+		const { layer } = world()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Shell, {})
+			yield* TestHost.settle
+			yield* page.expect(HtmlLocator.role("button", { name: "New project" })).toBeAbsent()
+			yield* page.expect(Locator.text(LOOKS_ONLY)).toBeAbsent()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(Layer.merge(layer, People.toLayer(Effect.succeed(() => Effect.never)))),
+			Effect.runPromise,
+		)
+	})
+
+	it("keeps the workspace readable without offering edits when the role lookup fails", async () => {
+		const { board, layer } = world()
+		let online = false
+		const read = () =>
+			online
+				? Effect.succeed(board.people.list())
+				: Effect.fail(new Refused({ tag: "Unavailable", message: "Not now." }))
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Shell, {})
+			yield* TestHost.settle
+			yield* page.expect(HtmlLocator.role("button", { name: "New project" })).toBeAbsent()
+			yield* page.expect(Locator.text("Projects")).toExist()
+			yield* page.expect(Locator.text(LOOKS_ONLY)).toBeAbsent()
+			yield* page
+				.expect(Locator.text("Couldn't check your role. Editing is unavailable."))
+				.toExist()
+			online = true
+			yield* page.click(HtmlLocator.role("button", { name: "Try again" }))
+			yield* TestHost.settle
+			yield* page.expect(HtmlLocator.role("button", { name: "New project" })).toExist()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(Layer.merge(layer, People.toLayer(Effect.succeed(read)))),
+			Effect.runPromise,
+		)
+	})
+
 	for (const role of Role.literals) {
 		it(`${role}: ${hasRole(role, "member") ? "makes a project" : "is told why, and offered none"}`, async () => {
 			const { board, layer } = world((made) => made.people.join(CY, "Cy", by(CY, 2), true))
