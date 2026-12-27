@@ -1,4 +1,5 @@
 import type { Board } from "@kira/board/Board"
+import { wordsOfFile } from "@kira/board/SkillHeading"
 import {
 	archiveOf,
 	filesWrong,
@@ -6,7 +7,6 @@ import {
 	IMPORT_MOST,
 	SKILL_IMPORT_PATH,
 	SkillImportAsked,
-	wordsOfFile,
 } from "@kira/board/SkillImport"
 import type { SkillFolder, SkillsImported } from "@kira/board/SkillImport"
 import { SKILL_TEXT_MOST } from "@kira/board/Skills"

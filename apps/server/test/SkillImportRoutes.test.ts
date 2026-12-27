@@ -163,6 +163,41 @@ describe("importing skills", () => {
 		}),
 	)
 
+	it.effect("refuses a manual-only folder without dropping the other drafts in a zip", () =>
+		Effect.gen(function* () {
+			const { ask, board } = setUp({})
+			const zip = yield* Effect.promise(() =>
+				archive({
+					"skills/manual/SKILL.md": text(
+						"---\nname: manual\ndescription: Run only by hand\ndisable-model-invocation: true # manual only\n---\nRead the notes.\n",
+					),
+					"skills/manual/notes.md": text("Notes"),
+					"skills/report/SKILL.md": text(
+						"---\nname: report\ndescription: Make a report\ndisable-model-invocation: false\n---\nCount the rows.\n",
+					),
+					"skills/report/scripts/count.sh": text("wc -l"),
+				}),
+			)
+			const { status, said } = yield* ask(zip, "application/zip")
+			assert.strictEqual(status, 200)
+			const [manual, report] = found(said).skills
+			assert.match(
+				manual?._tag === "Refused" ? manual.why : "",
+				/disable-model-invocation.*model can invoke/u,
+			)
+			assert.strictEqual(report?._tag, "Drafted")
+			const drafts = board.skills.list(false, ADA)
+			assert.deepStrictEqual(
+				drafts.map((skill) => [skill.name, skill.saved]),
+				[["report", null]],
+			)
+			assert.deepStrictEqual(
+				board.skills.filesOf(board.skills.get(drafts[0]?.id ?? "")?.files ?? []),
+				[{ path: "scripts/count.sh", encoding: "utf8", content: "wc -l" }],
+			)
+		}),
+	)
+
 	it.effect("takes a zip, says why a folder can't be a skill, and holds no more than 20 MB", () =>
 		Effect.gen(function* () {
 			const { ask, from } = setUp({
