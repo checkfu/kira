@@ -134,17 +134,24 @@ export const foldersIn = (
 		)
 }
 
+// Keep issue references such as "Review #52" in plain descriptions.
+const uncommented = (line: string) => line.replace(/(?:^#|\s#(?!\d)).*$/u, "").trim()
+
 /** One value of front matter: plain, quoted, or a block that goes on over the lines after it. */
 const valueOf = (first: string, after: ReadonlyArray<string>): string => {
-	const text = first.trim()
+	const text = [first.trim(), ...after.map((line) => line.trim())].join(" ").trim()
 	if (text.startsWith('"')) {
-		const read = Schema.decodeOption(Schema.fromJsonString(Schema.String))(text)
-		return read._tag === "Some" ? read.value : text.replaceAll('"', "")
+		const quoted = /^"(?:[^"\\]|\\.)*"/u.exec(text)?.[0] ?? text
+		const read = Schema.decodeOption(Schema.fromJsonString(Schema.String))(quoted)
+		return read._tag === "Some" ? read.value : quoted.replaceAll(/^"|"$/gu, "")
 	}
 	if (text.startsWith("'")) {
-		return text.replaceAll(/^'|'$/gu, "").replaceAll("''", "'")
+		const quoted = /^'(?:[^']|'')*'/u.exec(text)?.[0] ?? text
+		return quoted.replaceAll(/^'|'$/gu, "").replaceAll("''", "'")
 	}
-	return [/^[|>][+-]?$/u.test(text) ? "" : text, ...after.map((line) => line.trim())].join(" ")
+	return /^[|>][+-]?$/u.test(uncommented(first))
+		? after.join(" ")
+		: [first, ...after].map(uncommented).join(" ")
 }
 
 /** A SKILL.md's words: its name and when to use it from between the dashes, and what comes after them. */
