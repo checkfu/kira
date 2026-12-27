@@ -278,7 +278,7 @@ const InboxRow = Schema.Struct({
 	asks: Schema.Int,
 })
 
-const BROADCAST = /(?:^|[\s([{"'“‘])@(channel|here)(?![\p{L}\p{N}_@.])/giu
+const BROADCAST = /(?:^|[\s([{"'“‘])@(channel|here)(?![\p{L}\p{N}_@.]|[^\s@,;:]*@)/giu
 
 /** How long ago someone spoke in a channel for "@here" to still reach them. */
 const HERE_FOR = 86_400_000
@@ -313,13 +313,21 @@ interface NameMention {
 }
 
 /** The mentions of a member by name ("@Ada"): a name only one member has, as a whole word. */
-const namesIn = (body: string, members: ReadonlyArray<Member>): ReadonlyArray<NameMention> => {
+const namesIn = (
+	body: string,
+	members: ReadonlyArray<Member>,
+	channel: boolean,
+): ReadonlyArray<NameMention> => {
 	const found: Array<NameMention> = []
 	const byName = new Map<string, Array<Member>>()
 	for (const member of members) {
 		const name = member.name.toLowerCase()
+		if (channel && (name === "here" || name === "channel")) {
+			continue
+		}
 		byName.set(name, [...(byName.get(name) ?? []), member])
 	}
+	const addresses = new Set(Array.from(body.matchAll(MENTION), (match) => match.index))
 	const lower = body.toLowerCase()
 	for (const [name, named] of byName) {
 		const [only, ...others] = named
@@ -331,6 +339,7 @@ const namesIn = (body: string, members: ReadonlyArray<Member>): ReadonlyArray<Na
 			const after = body[at + 1 + name.length]
 			if (
 				(before === "" || /[\s([{"'“‘]/u.test(before)) &&
+				!addresses.has(at) &&
 				(after === undefined || !NAME_CHAR.test(after))
 			) {
 				found.push({ at, length: 1 + name.length, email: only.email })
@@ -345,7 +354,11 @@ const namesIn = (body: string, members: ReadonlyArray<Member>): ReadonlyArray<Na
  * a mention as the member's email ("@ada@example.com"); a bot may write a
  * name ("@Ada"), which counts only when exactly one member has it.
  */
-export const mentionsIn = (body: string, members: ReadonlyArray<Member>): ReadonlyArray<string> => {
+export const mentionsIn = (
+	body: string,
+	members: ReadonlyArray<Member>,
+	channel = false,
+): ReadonlyArray<string> => {
 	const emails = new Set(members.map((member) => member.email))
 	const found: Array<{ readonly at: number; readonly email: string }> = []
 	for (const match of body.matchAll(MENTION)) {
@@ -354,7 +367,7 @@ export const mentionsIn = (body: string, members: ReadonlyArray<Member>): Readon
 			found.push({ at: match.index, email })
 		}
 	}
-	found.push(...namesIn(body, members))
+	found.push(...namesIn(body, members, channel))
 	return [...new Set(found.toSorted((a, b) => a.at - b.at).map((each) => each.email))]
 }
 
@@ -362,11 +375,17 @@ export const mentionsIn = (body: string, members: ReadonlyArray<Member>): Readon
  * A body with each member named by name ("@Ada") written as the editor writes a mention, by their
  * email: it is drawn as a mention, and still names them after a rename.
  */
-export const mentionsByEmail = (body: string, members: ReadonlyArray<Member>): string => {
+export const mentionsByEmail = (
+	body: string,
+	members: ReadonlyArray<Member>,
+	channel = false,
+): string => {
 	let written = ""
 	let from = 0
 	// "@Ada Byron" is not Ada: of two names at one place, the longer
-	const named = namesIn(body, members).toSorted((a, b) => a.at - b.at || b.length - a.length)
+	const named = namesIn(body, members, channel).toSorted(
+		(a, b) => a.at - b.at || b.length - a.length,
+	)
 	for (const { at, length, email } of named) {
 		// already written as an email: "@ada@example.com" is left as it is
 		if (at >= from && body[at + length] !== "@") {
@@ -612,7 +631,7 @@ export const makeNotices = (sql: Sql) => {
 					subject: ["channel", message.home],
 					source: ["message", record],
 					hear: [
-						...[...new Set([...mentionsIn(message.body, members()), ...calledIn])].map(
+						...[...new Set([...mentionsIn(message.body, members(), true), ...calledIn])].map(
 							(person) => ({
 								person,
 								reason: "mention" as const,
@@ -647,8 +666,11 @@ export const makeNotices = (sql: Sql) => {
 				record,
 			)
 			const everyone = members()
-			const before = new Set(typeof line.was === "string" ? mentionsIn(line.was, everyone) : [])
-			const added = mentionsIn(line.now, everyone).filter((person) => !before.has(person))
+			const channel = message?.home_type === "channel"
+			const before = new Set(
+				typeof line.was === "string" ? mentionsIn(line.was, everyone, channel) : [],
+			)
+			const added = mentionsIn(line.now, everyone, channel).filter((person) => !before.has(person))
 			return message === undefined || added.length === 0
 				? undefined
 				: {

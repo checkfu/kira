@@ -69,6 +69,20 @@ describe("mentions", () => {
 		assert.strictEqual(typedMentions(`@${CLAUDE} hi`, twice), "@Claude · Ada's hi")
 	})
 
+	it("does not expand the name at the start of a pasted address", () => {
+		const actors = mentionablesOf(named)
+		const text = "Ask @Ada@elsewhere.example and @Ada.team+leads@example.com, then @Bob."
+		const found = mentionsIn(text, actors)
+		assert.deepStrictEqual(
+			found.map(({ id }) => id),
+			[BOB.email],
+		)
+		assert.strictEqual(
+			storedMentions(text, actors),
+			`Ask @Ada@elsewhere.example and @Ada.team+leads@example.com, then @${BOB.email}.`,
+		)
+	})
+
 	it("leaves a bot that is no longer connected as the text it was stored as", () => {
 		const stored = `@${GONE} are you there?`
 		assert.deepStrictEqual(mentionRuns(stored, named), [{ _tag: "Text", text: stored }])
@@ -105,6 +119,11 @@ describe("calling a whole channel", () => {
 				},
 			],
 		)
+	})
+
+	it("does not show an address starting with channel as a broadcast", () => {
+		const text = "Ask @channel+help@example.com"
+		assert.deepStrictEqual(mentionRuns(text, named, true), [{ _tag: "Text", text }])
 	})
 
 	it("is stored as the word and shown as a mention, in a channel", () => {

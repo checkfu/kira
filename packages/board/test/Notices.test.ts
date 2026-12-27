@@ -2,7 +2,7 @@ import { Schema } from "effect"
 import { assert, describe, it } from "vitest"
 import { backup, restore } from "../src/Backup.ts"
 import { makeBoard } from "../src/Board.ts"
-import { mentionsIn, NotifySettings } from "../src/Notices.ts"
+import { mentionsByEmail, mentionsIn, NotifySettings } from "../src/Notices.ts"
 import { isRefused } from "../src/Refused.ts"
 import { person } from "../src/Values.ts"
 import type { Actor } from "../src/Values.ts"
@@ -84,6 +84,16 @@ describe("notices", () => {
 		const copy = makeBoard(into)
 		restore(into, backup(from))
 		assert.deepStrictEqual(copy.notices.settings(ADA), { browser: false, sound: true })
+	})
+
+	it("does not also notify the member whose name starts another address", () => {
+		const members = [
+			{ name: "Ben", email: BEN },
+			{ name: "Bee", email: "ben.team+work@example.com" },
+		]
+		const text = "Ask @ben.team+work@example.com or @ben@elsewhere.example"
+		assert.deepStrictEqual(mentionsIn(text, members), ["ben.team+work@example.com"])
+		assert.strictEqual(mentionsByEmail(text, members), text)
 	})
 
 	it("reads mentions as member emails, or a name exactly one member has, each once", () => {
