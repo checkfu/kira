@@ -201,6 +201,12 @@ const clockOf = (zone: string): Clock | undefined => {
 /** Whether a time zone is one this can read. */
 export const isZone = (zone: string): boolean => clockOf(zone) !== undefined
 
+/** Minutes east of UTC at an instant, when the zone is known. */
+export const minutesIn = (zone: string, at: number): number | undefined => {
+	const clock = clockOf(zone)
+	return clock === undefined ? undefined : offsetAt(clock, at) / MINUTE
+}
+
 /** A local calendar day (20261211), counting from the day of `at`. Unknown zones use UTC. */
 export const dayIn = (zone: string, at: number, daysAfter = 0): number => {
 	const clock = clockOf(zone)

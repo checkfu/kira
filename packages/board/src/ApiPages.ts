@@ -394,7 +394,7 @@ export class DashboardList extends Rpc.make("DashboardList", {
 /** One dashboard, each chart with what its question answers now, and its history. */
 export class DashboardGet extends Rpc.make("DashboardGet", {
 	/** offset: the page's minutes from UTC, so a chart's days and weeks are the reader's own */
-	payload: { id: Id, offset: Schema.optional(Schema.Int) },
+	payload: { id: Id, offset: Schema.optional(Schema.Int), zone: Schema.optional(Schema.String) },
 	success: Schema.Struct({
 		dashboard: Dashboard,
 		charts: Schema.Array(ChartAnswered),

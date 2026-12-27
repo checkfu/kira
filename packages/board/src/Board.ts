@@ -2253,7 +2253,8 @@ export const makeBoard = (
 			}
 		},
 		/** Asks a question of the lake; see Questions.ts. */
-		ask: (question: Question, now: number, offset?: number) => ask(sql, question, now, offset),
+		ask: (question: Question, now: number, offset?: number, zone?: string) =>
+			ask(sql, question, now, offset, zone),
 		botMentions: {
 			...botMentions,
 			/** Read by the bot, what its limit left unanswered is dealt with. */

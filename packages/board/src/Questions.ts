@@ -1,4 +1,5 @@
 import { Effect, Option, Schema } from "effect"
+import { isZone, minutesIn } from "./Cron.ts"
 import { refusal } from "./Refused.ts"
 import { rows, whereAll } from "./Sql.ts"
 import type { Bind, Sql } from "./Sql.ts"
@@ -316,17 +317,69 @@ export interface Compiled {
 	readonly binds: ReadonlyArray<Bind>
 }
 
-/**
- * A question as one SELECT and its bound values: every name checked, every value bound. It takes
- * whatever it is sent and checks it is a question first: a saved chart may be from an older build.
- */
 /** Days and weeks are the asker's own: their minutes from UTC, a whole number within a day. */
 const shiftOf = (offset: number): string => `'${minutesFromUtc(offset)} minutes'`
 /** The asker's day a time falls on, in SQL. */
 export const dayOf = (time: string, offset: number): string =>
 	`date(${time} / 1000, 'unixepoch', ${shiftOf(offset)})`
 
-export const compile = (question: unknown, now: number, offset = 0): Compiled => {
+const Span = Schema.Struct({ start: Schema.Int, end: Schema.Int })
+
+/** Read only days with data. Gaps cost nothing and a change within a day is located to its minute.
+ * Only numeric instants and offsets from the board and clock enter the expression. */
+const localShift = (
+	sql: Sql,
+	view: LakeView,
+	time: string,
+	zone: string,
+	fallback: number,
+	condition: string,
+	binds: ReadonlyArray<Bind>,
+) => {
+	const spans = rows(
+		sql,
+		Span,
+		`SELECT MIN(${time}) AS start, MAX(${time}) AS end FROM ${view} ${condition} GROUP BY ${time} / ${DAY} ORDER BY start`,
+		...binds,
+	)
+	const offset = (at: number) => minutesIn(zone, at) ?? fallback
+	let current = offset(spans[0]?.start ?? 0)
+	const cases: string[] = []
+	const change = (at: number, next: number) => {
+		if (next !== current) {
+			cases.push(`WHEN ${time} < ${at} THEN ${shiftOf(current)}`)
+			current = next
+		}
+	}
+	for (const { start, end } of spans) {
+		change(start, offset(start))
+		const last = start === end ? current : offset(end)
+		if (last !== current) {
+			let low = Math.floor(start / 60_000)
+			let high = Math.floor(end / 60_000)
+			while (high - low > 1) {
+				const middle = Math.floor((low + high) / 2)
+				if (offset(middle * 60_000) === current) {
+					low = middle
+				} else {
+					high = middle
+				}
+			}
+			change(high * 60_000, last)
+		}
+	}
+	return cases.length === 0
+		? shiftOf(current)
+		: `CASE ${cases.join(" ")} ELSE ${shiftOf(current)} END`
+}
+
+/** Check all column names before reading the view. Values from the question are always bound. */
+export const compile = (
+	question: unknown,
+	now: number,
+	offset = 0,
+	local?: { readonly sql: Sql; readonly zone: string },
+): Compiled => {
 	if (!Schema.is(Question)(question)) {
 		throw refusal(
 			"BadInput",
@@ -360,7 +413,12 @@ export const compile = (question: unknown, now: number, offset = 0): Compiled =>
 			? null
 			: columnOf(view, question.when ?? timesIn(view)[0] ?? "", ["time", "day"])
 	const dated = isDayColumn(view, time)
-	const moment = `${time} / 1000, 'unixepoch'${dated ? "" : `, ${shiftOf(offset)}`}`
+	const condition = whereAll(time === null ? where : [...where, `${time} IS NOT NULL`])
+	const shift =
+		time !== null && !dated && local !== undefined && local.zone !== "UTC" && isZone(local.zone)
+			? localShift(local.sql, view, time, local.zone, offset, condition, binds)
+			: shiftOf(offset)
+	const moment = `${time} / 1000, 'unixepoch'${dated ? "" : `, ${shift}`}`
 	const bucket =
 		time === null
 			? null
@@ -371,15 +429,15 @@ export const compile = (question: unknown, now: number, offset = 0): Compiled =>
 		question.group === undefined || whole ? null : columnOf(view, question.group, ["text"])
 	const label = bucket ?? group
 	const series = bucket !== null && group !== null ? group : null
-	const by = [label, series].filter((each) => each !== null)
+	const by = label === null ? "" : series === null ? "1" : "1, 2"
 	const query = [
 		`SELECT ${label ?? "NULL"} AS label, ${series ?? "NULL"} AS series, ${value} AS value, ${priced ? "SUM(unpriced)" : "0"} AS unpriced FROM ${view}`,
-		whereAll(time === null ? where : [...where, `${time} IS NOT NULL`]),
-		by.length === 0 ? "" : `GROUP BY ${by.join(", ")}`,
+		condition,
+		by.length === 0 ? "" : `GROUP BY ${by}`,
 		by.length === 0
 			? ""
 			: question.order === "label"
-				? `ORDER BY ${by.join(", ")}`
+				? `ORDER BY ${by}`
 				: `ORDER BY value ${question.order === "value_desc" ? "DESC" : "ASC"}, label`,
 		"LIMIT ?",
 	]
@@ -395,8 +453,14 @@ export const ask = (
 	question: Question,
 	now: number,
 	offset = 0,
+	zone?: string,
 ): ReadonlyArray<Answer> => {
-	const { query, binds } = compile(question, now, offset)
+	const { query, binds } = compile(
+		question,
+		now,
+		offset,
+		zone === undefined ? undefined : { sql, zone },
+	)
 	return rows(
 		sql,
 		Schema.Struct({
