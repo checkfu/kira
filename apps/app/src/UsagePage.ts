@@ -204,7 +204,7 @@ export const UsagePage = Html.component({
 											points: read.days.map(({ day, amount }) => ({ x: day, y: amount })),
 										},
 									],
-									x: { kind: "time" },
+									x: { kind: "time", unit: "day" },
 									format: { style: "currency", currency: "USD" },
 									height: 180,
 									empty: "No day has a price.",
