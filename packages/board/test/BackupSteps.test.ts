@@ -95,6 +95,45 @@ describe("a backup of an older workspace", () => {
 		assert.deepStrictEqual(backup(again), backup(sql))
 	})
 
+	it("keeps a daily cost at its recorded time when another charge arrives", () => {
+		const step =
+			MIGRATIONS.findIndex((entry) => entry.includes("CREATE TABLE side_costs_before")) + 1
+		assert.isAbove(step, 0)
+		const sql = memory()
+		const board = makeBoard(sql)
+		const at = Date.UTC(2027, 1, 8, 4)
+		restore(sql, {
+			version: 1,
+			step,
+			tables: {
+				side_costs: [
+					{
+						session: CHAT,
+						purpose: "notes",
+						day: Math.floor(at / 86_400_000),
+						at,
+						micros: 42,
+						unpriced: 1,
+					},
+				],
+			},
+		})
+		assert.deepStrictEqual(board.costs.of(CHAT), { _tag: "AtLeast", micros: 42 })
+		const later = at + 2 * 3_600_000
+		board.costs.keepSide(CHAT, "notes", { at: later, micros: 7, unpriced: 0 })
+		const again = memory()
+		const copy = makeBoard(again)
+		restore(again, backup(sql))
+		assert.deepStrictEqual(copy.costs.of(CHAT), { _tag: "AtLeast", micros: 49 })
+		assert.deepStrictEqual(
+			copy.usage({ period: "month", by: "kind", offset: -300 }, person(ADA, later)).days,
+			[
+				{ day: "2027-02-07", amount: 0.000042 },
+				{ day: "2027-02-08", amount: 0.000007 },
+			],
+		)
+	})
+
 	it("from before cycles comes back with its issues in none, and its cycles go in one of today", () => {
 		const step = MIGRATIONS.findIndex((entry) => entry.includes("CREATE TABLE cycles"))
 		assert.isAbove(step, 0)
