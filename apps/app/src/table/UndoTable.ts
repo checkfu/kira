@@ -111,5 +111,5 @@ export const UndoTable = Html.component({
 			},
 			RowsArchived: (result) => $.send(ToastProvider, rowsArchivedToast(result)),
 		}),
-	view: (h) => h.span.attrs({ hidden: true }),
+	view: (h) => h.span.attrs({ hidden: "" }),
 })
