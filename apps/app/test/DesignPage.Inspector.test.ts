@@ -1722,7 +1722,8 @@ describe("a design file's page", () => {
 		const row = layerRow
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(File, {})
-			yield* page.click(row("Card"))
+			yield* page.fire(row("Card"), "click", {})
+			yield* page.expect(row("Card")).toBeFocused()
 			// down: the row under it, the text inside the card, is picked and takes the focus
 			yield* page.keydown(row("Card"), "ArrowDown")
 			yield* page.expect(row("Hello there")).toHaveAttribute("aria-pressed", "true")
