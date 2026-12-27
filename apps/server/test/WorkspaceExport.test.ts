@@ -9,6 +9,7 @@ import {
 	MOST_ROWS,
 	MOST_STEP,
 	rowsOf,
+	tableIn,
 	workspaceSource,
 } from "../src/WorkspaceExport.ts"
 import { inHand, listZip, MOST_ENTRY } from "../src/Zip.ts"
@@ -217,6 +218,21 @@ describe("an export's pages as docs", () => {
 			assert.isAtMost(Math.max(...pages.map((each) => each.length)), MOST_STEP / MB)
 		}),
 	)
+
+	it("keeps data past a short CSV header without inventing columns for empty trailing cells", () => {
+		const table = tableIn("Deals", "Name,Column 3\nA,25,High,,\nB,37,Low,,Later,\nC,42")
+		assert.deepStrictEqual(
+			table.fields.map((field) => field.name),
+			["Name", "Column 3", "Column 3 2", "Column 4", "Column 5"],
+		)
+		const values = table.rows.map((row) => table.fields.map((field) => row.cells[field.id] ?? null))
+		assert.deepStrictEqual(values, [
+			["A", 25, "High", null, null],
+			["B", 37, "Low", null, "Later"],
+			["C", 42, null, null, null],
+		])
+		assert.deepStrictEqual(table.left, [])
+	})
 
 	it("brings at most so many rows and fields of a table, and counts the rest", () => {
 		const wide = Array.from({ length: MOST_COLUMNS + 5 }, (_, index) => `c${index}`).join(",")
