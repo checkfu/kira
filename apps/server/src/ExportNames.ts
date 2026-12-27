@@ -53,4 +53,4 @@ export const rowFolders = () => {
 }
 
 /** ZIP entry comment distinguishing attached Markdown and CSV files from pages and tables. */
-export const ATTACHMENT = "Kira attachment"
+export const ATTACHMENT = "kira attachment"
