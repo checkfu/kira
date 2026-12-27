@@ -84,6 +84,62 @@ const CASES: ReadonlyArray<Case> = [
 ]
 
 describe("a command sent again under its key", () => {
+	it("keeps a later title when an accepted same-title rename is retried after reopening", () => {
+		const { sql, board, door, call } = world()
+		const same = {
+			command: "IssueRename",
+			input: { issue: "KIR-1", title: "Fix the crash" },
+			key: "rename",
+		} as const
+		const before = board.lastLine()
+		door.act(same, call)
+		assert.strictEqual(board.lastLine(), before)
+		board.issues.edit("i1", "title", "Fix the crash", "New title", person(BEA, NOW + 1), "later")
+		const after = board.lastLine()
+		const reopened = makeDoor(makeBoard(sql), true)
+		const [retried] = reopened.actMany({ commands: [same] }, call)
+		assert.strictEqual(board.issues.get("i1")?.title, "New title")
+		assert.strictEqual(board.lastLine(), after)
+		assert.strictEqual(retried !== undefined && "issue" in retried ? retried.issue : null, "KIR-1")
+		assert.throws(
+			() => reopened.act({ ...same, input: { ...same.input, issue: "KIR-2" } }, call),
+			"Something else already has that id.",
+		)
+		reopened.act(same, { ...call, actor: { ...call.actor, for: BEA } })
+		assert.strictEqual(board.issues.get("i1")?.title, "Fix the crash")
+	})
+
+	it("leaves the new manual order alone on a retried move", () => {
+		const { sql, board, door, call } = world()
+		const order = () =>
+			board.issues.list({}, { order: "manual", take: 2 }).entries.map((issue) => issue.id)
+		const move = {
+			command: "IssueMove",
+			input: { issue: "KIR-1", before: "KIR-2" },
+			key: "move",
+		} as const
+		const before = board.lastLine()
+		door.act(move, call)
+		assert.deepStrictEqual(order(), ["i1", "i2"])
+		board.issues.reorder("i1", null)
+		const reopened = makeDoor(makeBoard(sql), true)
+		const [retried] = reopened.actMany({ commands: [move] }, call)
+		assert.deepStrictEqual(order(), ["i2", "i1"])
+		assert.strictEqual(board.lastLine(), before)
+		assert.include(
+			retried !== undefined && "done" in retried ? retried.done : "",
+			"nothing new ran",
+		)
+	})
+
+	it("keeps a refused issue edit's key free for a corrected call", () => {
+		const { act, board } = world()
+		const input = { issue: "KIR-1", status: "todo" }
+		assert.isTrue(Result.isFailure(act("IssueSetStatus", { ...input, was: "done" }, "status")))
+		assert.isTrue(Result.isSuccess(act("IssueSetStatus", input, "status")))
+		assert.strictEqual(board.issues.get("i1")?.status, "todo")
+	})
+
 	for (const command of ["IssueArchive", "IssueRestore"] as const) {
 		it(`keeps an accepted ${command} after reopening, with no history or cached answer`, () => {
 			const { sql, board, door, call } = world()
