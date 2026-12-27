@@ -3,6 +3,8 @@ import {
 	mentionablesOf,
 	mentionedBotsOf,
 	mentionRuns,
+	saidIn,
+	shownMentions,
 	storedMentions,
 	typedMentions,
 } from "../src/Mentions.ts"
@@ -21,6 +23,50 @@ const AGAIN = `agent_${"e".repeat(32)}`
 const named = [ADA, BOB, ...mentionedBotsOf([ADA, BOB], bots)]
 
 describe("mentions", () => {
+	const dees = [
+		{ name: "Dee", email: "first@example.com" },
+		{ name: "Dee", email: "second@example.com" },
+	]
+
+	it("sends to the second person picked even when two people have the same name", () => {
+		const actors = mentionablesOf(dees, true)
+		const offered = actors.map(personOffered)
+		const second = offered[1] ?? assert.fail("no second person")
+		const draft = insertNamed("Hi @De", 6, second.text).text
+		assert.strictEqual(storedMentions(draft, mentionsIn(draft, actors)), "Hi @second@example.com ")
+		assert.notStrictEqual(second.label, offered[0]?.label)
+		assert.strictEqual(storedMentions("Hi @Dee", actors), "Hi @Dee")
+	})
+
+	it("keeps the recipient of a message edited after another Dee joins", () => {
+		const was = "Thanks @second@example.com"
+		const draft = typedMentions(was, dees, true)
+		assert.strictEqual(storedMentions(draft + "!", mentionablesOf(dees, true)), was + "!")
+	})
+
+	it("distinguishes the person named here from a broadcast", () => {
+		const actors = mentionablesOf([{ name: "here", email: "h@example.com" }], true)
+		assert.strictEqual(storedMentions("@here", actors), "@here")
+		const chosen = personOffered(actors[0] ?? assert.fail("no person"))
+		assert.strictEqual(storedMentions(chosen.text, actors), "@h@example.com")
+	})
+
+	it("does not add an address to an Inbox excerpt because a bot is listed under its owner", () => {
+		const actors = [ADA, { email: CLAUDE, name: "Ada", via: "Claude" }]
+		assert.strictEqual(saidIn("Check with @ada@example.com", actors), "Check with @Ada")
+	})
+
+	it("does not move a former member's mention to the active member of that name on edit", () => {
+		const people = [
+			...dees,
+			{ email: "former@example.com", name: "Bob", state: "removed" as const },
+			BOB,
+		]
+		const stored = "Originally @former@example.com"
+		const edited = typedMentions(stored, people) + " helped"
+		assert.strictEqual(storedMentions(edited, mentionablesOf(people)), stored + " helped")
+	})
+
 	it("stands each bot under Bots and each person under People", () => {
 		const groups = mentionablesOf(named).map((actor) => personOffered(actor).group)
 		assert.deepStrictEqual(groups, ["People", "People", "Bots"])
@@ -65,8 +111,10 @@ describe("mentions", () => {
 			],
 		)
 		assert.strictEqual(storedMentions("@Claude · Ada's", mentionablesOf(twice)), `@${AGAIN}`)
+		const edited = typedMentions(`@${CLAUDE} hi`, twice) + " there"
+		assert.strictEqual(storedMentions(edited, mentionablesOf(twice)), `@${CLAUDE} hi there`)
 		// a mention stored of the earlier connection still reads by the name
-		assert.strictEqual(typedMentions(`@${CLAUDE} hi`, twice), "@Claude · Ada's hi")
+		assert.strictEqual(shownMentions(`@${CLAUDE} hi`, twice), "@Claude · Ada's hi")
 	})
 
 	it("does not expand the name at the start of a pasted address", () => {

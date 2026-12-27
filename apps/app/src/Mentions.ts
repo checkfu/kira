@@ -113,7 +113,28 @@ export const mentionablesOf = (
 		}
 		return [{ id: person.email, name: person.name, kind: "person" as const }]
 	})
-	return inChannel ? [...named, ...BROADCASTS] : named
+	// The composer keeps the inserted text. Each choice must still name the same
+	// recipient when it is parsed again on send, including beside @here and @channel.
+	const offered = inChannel ? [...named, ...BROADCASTS] : named
+	const taken = new Set<string>()
+	const repeated = new Set<string>()
+	for (const actor of offered) {
+		const key = actor.name.trim().toLowerCase()
+		if (taken.has(key)) {
+			repeated.add(key)
+		}
+		taken.add(key)
+	}
+	if (repeated.size === 0) {
+		return offered
+	}
+	return offered.map((actor) => {
+		if (actor.kind === "system" || !repeated.has(actor.name.trim().toLowerCase())) {
+			return actor
+		}
+		const detail = actor.kind === "person" ? actor.id : "Bot"
+		return { ...actor, name: `${actor.name} (${detail})` }
+	})
 }
 
 /** Text as typed ("@Ada"), stored: each mention of `mentioned` becomes its email. */
@@ -168,8 +189,8 @@ export const mentionRuns = (
 	return runs
 }
 
-/** A stored message as it is edited: mentions by name, as they were typed. */
-export const typedMentions = (
+/** A stored message as plain text with recipients shown by name. */
+export const shownMentions = (
 	body: string,
 	people: ReadonlyArray<Person>,
 	broadcasts = false,
@@ -178,13 +199,27 @@ export const typedMentions = (
 		.map((run) => (run._tag === "Mention" ? `@${run.name}` : run.text))
 		.join("")
 
+/** Only replace an address if the composer can turn the label back into that same address. */
+export const typedMentions = (
+	body: string,
+	people: ReadonlyArray<Person>,
+	broadcasts = false,
+): string => {
+	const offered = mentionablesOf(people, broadcasts)
+	return shownMentions(
+		body,
+		offered.map(({ id, name }) => ({ email: id, name })),
+		broadcasts,
+	)
+}
+
 /**
  * A stored message as plain words on one line, the way a row or a search hit quotes it: a mention
  * by name, a link by its words, no Markdown marks or list dashes, its blocks one after another. A
  * message cut off mid-way keeps what can't be read as written.
  */
 export const saidIn = (stored: string, people: ReadonlyArray<Person>) =>
-	fromMarkdown(typedMentions(stored, people), () => "said")
+	fromMarkdown(shownMentions(stored, people), () => "said")
 		.map((block) => plainText(block.content))
 		.join(" ")
 		.replaceAll(/\s+/gu, " ")
