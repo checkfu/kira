@@ -1,5 +1,5 @@
 import { TITLE_MOST } from "@kira/board/Values"
-import { lookingOf, lookingSource } from "../Looking.ts"
+import { accessOf, lookingOf, lookingSource } from "../Looking.ts"
 import { Command, Component, Mount, Router, Subscription, UiSchema } from "effect/ui"
 import { AppCommand } from "../AppCommand.ts"
 import { archivedShown, archivingTo, ArchivingField, AS_READ, READ_BACK } from "../Archiving.ts"
@@ -931,6 +931,11 @@ export const DocBody = Html.component({
 								: undefined,
 				{ preventDefault: true },
 			),
+			$.model.placing &&
+				($.props.archived || accessOf($.queries.me, $.queries.people) !== "member") &&
+				Subscription.make("doc-move-closed", "", () =>
+					Stream.succeed(DocBodyMessage.LetGoOfMove()),
+				),
 			// a notice that named the reader in a line opens the doc at it, once the text is drawn
 			reveal !== undefined &&
 				Subscription.make("doc-reveal", `${$.props.id}:${reveal}`, () =>
@@ -1956,7 +1961,7 @@ export const DocBody = Html.component({
 				.ref(MoreSpot)
 				.attrs({ tabindex: "-1" })
 				.children(
-					model.placing
+					model.placing && !props.archived
 						? MoveTo(h, {
 								key: "move",
 								props: { id: props.id, home: props.home, label: "More", size: "md" },
