@@ -11,7 +11,7 @@ let package = Package(
 		.executableTarget(name: "Kira", dependencies: ["KiraDesktop"]),
 		.testTarget(
 			name: "KiraDesktopTests",
-			dependencies: ["KiraDesktop"],
+			dependencies: ["KiraDesktop", "Kira"],
 			resources: [.copy("sign-in.json")]
 		),
 	]

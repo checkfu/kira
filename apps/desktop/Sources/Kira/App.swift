@@ -50,7 +50,8 @@ import WebKit
 			return
 		}
 		let pages = Pages(
-			address: address, notices: notices, allowed: await notices.allowed(), kept: kept)
+			address: address, notices: notices, allowed: await notices.allowed(),
+			saved: kept.saved, store: kept.pages)
 		pages.signInAsked = { [weak self] wanted in
 			self?.waiting = wanted
 			self?.askSignIn(why: nil)
@@ -185,8 +186,9 @@ import WebKit
 
 	/// Takes the sign-in, the page's storage and every saved copy off this computer.
 	private func forget() async {
-		pages?.view.stopLoading()
+		pages?.close()
 		pages = nil
+		window.contentView = nil
 		notices.badge(0)
 		try? kept.saved.forget()
 		await kept.pages.removeData(
