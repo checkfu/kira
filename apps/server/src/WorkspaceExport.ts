@@ -209,7 +209,13 @@ export const tableIn = (stem: string, csv: string): TableRead => {
 	const { rows, rowsLeft, fieldsLeft } = rowsOf(csv)
 	const [heading = [], ...body] = rows
 	const title = titleOf(stem)
-	const names = columnNames(heading)
+	let width = heading.length
+	for (const row of body) {
+		if (row.length > width) {
+			width = Math.max(width, row.findLastIndex((cell) => cell !== "") + 1)
+		}
+	}
+	const names = columnNames(Array.from({ length: width }, (_, at) => heading[at] ?? ""))
 	const columns = names.map((name, at) =>
 		columnOf(
 			{ id: `c${hashOf(name.toLowerCase())}`, name },
