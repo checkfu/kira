@@ -1,6 +1,7 @@
 import { Result } from "effect"
 import { assert, describe, it } from "vitest"
 import { makeBoard } from "../src/Board.ts"
+import { tableSheet } from "../src/Csv.ts"
 import { answering, makeDoor } from "../src/Door.ts"
 import type { DoorCall } from "../src/Door.ts"
 import { person } from "../src/Values.ts"
@@ -56,7 +57,7 @@ const door = () => {
 }
 
 describe("an agent shapes a table", () => {
-	it("adds a column, puts it first and saves a filtered view, and a person undoes each", () => {
+	it("puts a new column first after the title, saves a filtered view and undoes each", () => {
 		const made = door()
 		const { table, act, undo } = made
 		const added = act("TableAddColumn", { table, name: "Next call", kind: "date" })
@@ -69,7 +70,7 @@ describe("an agent shapes a table", () => {
 			hidden: ["Stage"],
 		})
 		assert.deepStrictEqual(made.views(), [
-			{ name: "All rows", layout: "grid", columns: ["Next call", "Name", "Size", "Stage"] },
+			{ name: "All rows", layout: "grid", columns: ["Name", "Next call", "Size", "Stage"] },
 			{
 				name: "Big ones",
 				layout: "grid",
@@ -85,6 +86,56 @@ describe("an agent shapes a table", () => {
 		assert.deepStrictEqual(made.views()[0]?.columns, ["Name", "Size", "Stage", "Next call"])
 		undo(added.change)
 		assert.deepStrictEqual(made.names(), ["Name", "Size", "Stage"])
+	})
+
+	it("rejects hiding the title by name or id before saving any part of a view", () => {
+		const { act, board, table, views, why } = door()
+		act("TableSetView", { table, columns: ["Stage", "Size"] })
+		const title = board.tables.get(table)?.fields[0]?.id ?? assert.fail("no title")
+		const before = board.lastLine()
+		assert.include(why("TableSetView", { table, name: "Changed", hidden: ["name"] }), "title")
+		assert.include(why("TableAddView", { table, name: "New", hidden: [title] }), "title")
+		assert.strictEqual(board.lastLine(), before)
+		assert.deepStrictEqual(views(), [
+			{ name: "All rows", layout: "grid", columns: ["Name", "Stage", "Size"] },
+		])
+	})
+
+	it("reads a legacy view with a hidden title as its sheet shows it", () => {
+		const { act, board, table, views } = door()
+		act("TableSetView", { table, columns: ["Stage", "Size"] })
+		const title = board.tables.get(table)?.fields[0]?.id ?? assert.fail("no title")
+		board.tables.changeView(
+			table,
+			{ _tag: "Shown", view: "first", field: title, shown: false },
+			person(ADA, 1_800_000_100_000),
+			"legacy",
+		)
+		const saved = board.tables.get(table) ?? assert.fail("no table")
+		const [head] = tableSheet(saved, saved.views[0], [], {
+			person: (email) => email,
+			prefix: "KIR",
+		})
+		const columns = ["Name", "Stage", "Size"]
+		assert.deepStrictEqual(head, columns)
+		assert.deepStrictEqual(views(), [{ name: "All rows", layout: "grid", columns }])
+		act("TableRemoveColumn", { table, column: "Name" })
+		act("TableSetView", { table, hidden: ["Size"] })
+		assert.deepStrictEqual(views()[0]?.columns, ["Stage"])
+	})
+
+	it("pins a previously hidden field when it becomes the first live text column", () => {
+		const { act, table, views, why } = door()
+		act("TableAddColumn", { table, name: "Company", kind: "text" })
+		act("TableSetView", { table, columns: ["Stage"], hidden: ["Company", "Size"] })
+		assert.deepStrictEqual(views()[0]?.hidden, ["Company", "Size"])
+		act("TableRemoveColumn", { table, column: "Name" })
+		assert.deepStrictEqual(views(), [
+			{ name: "All rows", layout: "grid", columns: ["Company", "Stage"], hidden: ["Size"] },
+		])
+		assert.include(why("TableSetView", { table, hidden: ["Company"] }), "title")
+		act("TableRestoreColumn", { table, column: "Name" })
+		assert.deepStrictEqual(views()[0]?.hidden, ["Company", "Size"])
 	})
 
 	it("changes several parts of a view as one, which one undo puts back", () => {

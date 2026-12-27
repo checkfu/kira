@@ -31,7 +31,7 @@ import { passesFilters, rowOrdering } from "./RowsAsked.ts"
 import { isCalendarDay, onOneLineText } from "./Values.ts"
 import { asksEmpty, FILTER_OPS, FILTER_TAKES, filterFits } from "./TableFilters.ts"
 import type { ViewFilter } from "./TableFilters.ts"
-import { FIRST_VIEW } from "./TableViews.ts"
+import { columnsInView, FIRST_VIEW, titleFieldOf } from "./TableViews.ts"
 import type { SortBy, TableView, ViewChange } from "./TableViews.ts"
 
 // Tables as an agent connected over MCP reads and writes them: a table and a row by its id, a column
@@ -175,7 +175,7 @@ const findColumn = (table: DataTable, name: string): TableField => {
 
 /** What a row is called, for an answer: its first text cell. */
 const calledRow = (table: DataTable, row: DataRow): string => {
-	const name = live(table).find((field) => field.kind === "text")
+	const name = titleFieldOf(table.fields)
 	const value = name === undefined ? undefined : row.cells[name.id]
 	return typeof value !== "string" || value.trim() === ""
 		? "a row"
@@ -248,12 +248,12 @@ const shownView = (columns: ReadonlyArray<TableField>, view: TableView): TableVi
 		return column === undefined ? [] : [{ column, direction }]
 	})
 	const group = view.group === null ? undefined : nameOf(view.group)
-	const others = columns.flatMap(({ id }) => (view.order.includes(id) ? [] : [id]))
+	const { shown, hidden } = columnsInView(columns, view)
 	return {
 		name: viewName(view),
 		layout: view.layout,
-		columns: names([...view.order, ...others].filter((id) => !view.hidden.includes(id))),
-		...(view.hidden.length === 0 ? {} : { hidden: names(view.hidden) }),
+		columns: shown.map((field) => field.name),
+		...(hidden.length === 0 ? {} : { hidden: names(hidden) }),
 		...(filter.length === 0 ? {} : { filter }),
 		...(sort.length === 0 ? {} : { sort }),
 		...(group === undefined ? {} : { group }),
@@ -679,11 +679,19 @@ export const makeDoorTables = (board: Board, finders: DoorFinders) => {
 		call: DoorCall,
 	) => {
 		const ids = (names: ReadonlyArray<string>) => names.map((name) => findColumn(table, name).id)
+		const hidden = given.hidden === undefined ? undefined : ids(given.hidden)
+		const title = titleFieldOf(table.fields)
+		if (title !== undefined && hidden?.includes(title.id)) {
+			throw refusal(
+				"BadInput",
+				`The title column "${title.name}" always appears first and cannot be hidden.`,
+			)
+		}
 		const seed = given.filter === undefined ? "" : call.newId("filter")
 		return {
 			...(given.layout === undefined ? {} : { layout: given.layout }),
 			...(given.columns === undefined ? {} : { order: ids(given.columns) }),
-			...(given.hidden === undefined ? {} : { hidden: ids(given.hidden) }),
+			...(hidden === undefined ? {} : { hidden }),
 			...(given.filter === undefined
 				? {}
 				: {

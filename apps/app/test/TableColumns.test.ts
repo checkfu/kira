@@ -1,3 +1,5 @@
+import { makeDoor } from "@kira/board/Door"
+import type { DoorCall } from "@kira/board/DoorSchemas"
 import { FIRST_VIEW } from "@kira/board/TableViews"
 import { person } from "@kira/board/Values"
 import { Effect, Schema } from "effect"
@@ -55,6 +57,27 @@ const headers = (root: TestHost.TestElement) =>
 		.map((name) => /Name|Size|Due/u.exec(name)?.[0])
 
 describe("a table's columns", () => {
+	it("shows the same columns as get when an older view tried to hide the title", async () => {
+		const { board, layer } = tasks()
+		const { act, get } = makeDoor(board)
+		const call: DoorCall = { actor: bea(10), link: (path) => path, newId: (type) => `${type}_1` }
+		act({ command: "TableSetView", input: { table: "t1", columns: ["Due", "Size"] } }, call)
+		board.tables.changeView(
+			"t1",
+			{ _tag: "Shown", view: "first", field: "f0", shown: false },
+			bea(11),
+			"legacy",
+		)
+		const view = get({ table: "t1" }, call).table?.views[0]
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheTable, {})
+			const expected = ["Name", "Due", "Size"]
+			assert.deepStrictEqual(headers(page.root.container), expected)
+			assert.deepStrictEqual(view?.columns, expected)
+			assert.isUndefined(view?.hidden)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("a column widened, moved or hidden is kept on the table, and Properties shows it again", async () => {
 		const { board, layer } = tasks()
 		const view = () => board.tables.get("t1")?.views[0]

@@ -8,6 +8,7 @@ import {
 	linkedCell,
 } from "@kira/board/DataTables"
 import type { CellValue, DataRow, DataTable, FieldKind, TableField } from "@kira/board/DataTables"
+import { titleFieldOf } from "@kira/board/TableViews"
 import { Schema } from "effect"
 import { rowHref } from "../routes.ts"
 import { linkRead, linkWord } from "../TableLinks.ts"
@@ -54,10 +55,6 @@ export const DROPPED_TYPING = {
 	title: "Dropped what you typed.",
 	undo: "Undo",
 }
-
-/** The field the title column shows: the first live text field. */
-export const titleFieldOf = (fields: ReadonlyArray<TableField>) =>
-	fields.find((field) => !field.retired && field.kind === "text")
 
 /** A cell as the grid shows it. */
 export const shown = (value: CellValue | undefined): Value =>

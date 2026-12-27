@@ -7,7 +7,7 @@ import { filterFits, FILTERS_A_VIEW, KeptFilter } from "./TableFilters.ts"
 // are hidden, the filters its rows pass, and how they are sorted and grouped. They are the table's,
 // the same for everyone, kept on it as one value. What changes one names the part that moves, so two
 // people changing different parts of a view both have their way. A table nobody has arranged has one
-// view, which shows every row and every column as it was added.
+// view, with the title first and the remaining columns in the order they were added.
 
 /** A field's id: opaque, made by whoever adds it, never used again in its table. */
 export const FieldId = Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_-]{1,40}$/u))
@@ -71,6 +71,30 @@ export const TableView = Schema.Struct({
 	...Shape,
 })
 export type TableView = typeof TableView.Type
+
+/** The grid pins the first live text field as its title. */
+export const titleFieldOf = (fields: ReadonlyArray<TableField>) =>
+	fields.find((field) => !field.retired && field.kind === "text")
+
+/** A saved view can still hide a field that has since become the title. */
+export const columnsInView = (
+	fields: ReadonlyArray<TableField>,
+	view: Pick<TableView, "order" | "hidden">,
+) => {
+	const title = titleFieldOf(fields)
+	const hidden = view.hidden.filter((id) => id !== title?.id)
+	const place = ({ id }: TableField) => {
+		const at = view.order.indexOf(id)
+		return at < 0 ? view.order.length : at
+	}
+	const shown = [
+		...(title === undefined ? [] : [title]),
+		...fields
+			.filter((field) => !field.retired && field !== title && !hidden.includes(field.id))
+			.toSorted((a, b) => place(a) - place(b)),
+	]
+	return { shown, hidden }
+}
 
 /** The view a table has before anyone arranges it. */
 export const FIRST_VIEW: TableView = {

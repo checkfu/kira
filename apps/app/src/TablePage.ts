@@ -19,7 +19,7 @@ import { choiceColorList, choiceOptions } from "./table/Choices.ts"
 import { linkSaid, passesFilters, rowOrder } from "@kira/board/RowsAsked"
 import type { DataRow, DataTable, TableField } from "@kira/board/DataTables"
 import { FilterOp, ViewFilter } from "@kira/board/TableFilters"
-import { ViewChange } from "@kira/board/TableViews"
+import { titleFieldOf, ViewChange } from "@kira/board/TableViews"
 import {
 	AddField,
 	AddRow,
@@ -130,7 +130,6 @@ import {
 	rowCellsOf,
 	settled,
 	shown,
-	titleFieldOf,
 	writeOf,
 } from "./table/Cells.ts"
 import { lostCellToast, sendCell } from "./table/CellWrite.ts"

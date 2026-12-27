@@ -2,6 +2,7 @@ import { lookingOf, lookingSource } from "./Looking.ts"
 import { lockedWords } from "./ArchivedBanner.ts"
 import { GridAttempt, GridReply } from "./kira/Tables.ts"
 import { passesFilters, rowOrder } from "@kira/board/RowsAsked"
+import { titleFieldOf } from "@kira/board/TableViews"
 import type { TableView } from "@kira/board/TableViews"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema, Stream } from "effect"
@@ -47,7 +48,6 @@ import {
 	ROWS_TOO_LONG,
 	rowCellsOf,
 	settled,
-	titleFieldOf,
 	writeOf,
 } from "./table/Cells.ts"
 import { lostCellToast, sendCell } from "./table/CellWrite.ts"
