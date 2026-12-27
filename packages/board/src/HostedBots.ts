@@ -676,6 +676,9 @@ export const makeHostedBots = (
 				}
 				// its person changes all of it; any other member, what a shared bot is and is told
 				const before = mayEdit(id, actor, edit)
+				if ((edit.publish === true || edit.discard === true) && edit.wasDraft !== before.draft) {
+					throw refusal("Changed", "This draft changed. Reload and review it again.")
+				}
 				const set = (
 					field: "name" | "emoji" | "model" | "effort" | "mode" | "backups" | "engine",
 					was: string | null,

@@ -161,11 +161,11 @@ describe("a shared bot's instructions and what it is for", () => {
 		)
 		// teammates still get what was published
 		assert.strictEqual(board.hosted.get(MAX)?.instructions, "Be brief.")
-		const published = edit({ publish: true }, 6)
+		const published = edit({ publish: true, wasDraft: "Be brief, and kind." }, 6)
 		assert.deepStrictEqual([published.instructions, published.draft], ["Be brief, and kind.", null])
 		// a draft let go of changes nothing
 		edit({ instructions: "Something else." }, 7)
-		assert.strictEqual(edit({ discard: true }, 8).draft, null)
+		assert.strictEqual(edit({ discard: true, wasDraft: "Something else." }, 8).draft, null)
 		assert.strictEqual(board.hosted.get(MAX)?.instructions, "Be brief, and kind.")
 		// not shared: at once
 		edit({ shared: false }, 9)

@@ -256,7 +256,7 @@ describe("where a bot runs", () => {
 		const byBob = (text: string, at: number) => {
 			board.hosted.edit(MAX, { shared: true }, ada(at))
 			board.hosted.edit(MAX, { instructions: text }, bob(at + 1))
-			board.hosted.edit(MAX, { publish: true }, bob(at + 2))
+			board.hosted.edit(MAX, { publish: true, wasDraft: text }, bob(at + 2))
 			board.hosted.edit(MAX, { shared: false }, ada(at + 3))
 		}
 		const others = () =>

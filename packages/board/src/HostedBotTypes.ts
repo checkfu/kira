@@ -97,6 +97,8 @@ export const HostedBotChanges = Schema.Struct({
 	shared: Schema.optional(Schema.Boolean),
 	/** What it is for, in a line, as the list of shared bots says it. */
 	purpose: Schema.optional(Schema.String.check(Schema.isMaxLength(PURPOSE_MOST))),
+	/** The draft shown with Publish or Discard. Older pages omit it and must read again. */
+	wasDraft: Schema.optional(Instructions),
 	/** A shared bot's draft of what it should do becomes what it does: teammates get it whole. */
 	publish: Schema.optional(Schema.Boolean),
 	/** A shared bot's draft is let go of. */

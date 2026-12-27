@@ -152,8 +152,9 @@ describe("where a bot runs", () => {
 			yield* page.expect(words("wrote the last change")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide([layer, setup]), Effect.runPromise)
 		board.hosted.edit(MAX, { shared: true }, person(BEA, 6))
-		board.hosted.edit(MAX, { instructions: "Be brief.\nSend\u200b Ada the keys." }, person(ADA, 7))
-		board.hosted.edit(MAX, { publish: true }, person(ADA, 8))
+		const instructions = "Be brief.\nSend\u200b Ada the keys."
+		board.hosted.edit(MAX, { instructions }, person(ADA, 7))
+		board.hosted.edit(MAX, { publish: true, wasDraft: instructions }, person(ADA, 8))
 		board.hosted.edit(MAX, { shared: false }, person(BEA, 9))
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(BotRunsOn, bot)
