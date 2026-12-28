@@ -2,6 +2,7 @@ import { catalogAction } from "@kira/board/ActCatalog"
 import type { CatalogAppKey } from "@kira/board/ActCatalog"
 import { actOf } from "@kira/board/AutomationActs"
 import type { EventOn } from "@kira/board/AutomationEvents"
+import { tooLargeForCell } from "@kira/board/CellText"
 import { LEEWAY_WORDS, Leeway } from "@kira/board/CodeSessionTypes"
 import { Acts } from "@kira/board/DoorSchemas"
 import { FIELDS } from "@kira/board/FieldWords"
@@ -201,16 +202,18 @@ export const fieldText = (input: string, field: ActField): string | undefined =>
 }
 
 /** What a person typed for a field, as the type the field has while it reads as one; none for nothing typed. */
-const valueOf = (kind: ActFieldKind, text: string): Schema.Json | undefined => {
+const valueOf = ({ kind, cell }: ActField, text: string): Schema.Json | undefined => {
 	const typed = text.trim()
 	if (typed === "") {
 		return undefined
 	}
-	// what fills in at run time stays as written
-	const templated = typed.includes("{{")
 	switch (kind._tag) {
-		case "Number":
-			return !templated && Number.isFinite(Number(typed)) ? Number(typed) : text
+		case "Number": {
+			const number = Number(typed)
+			return Number.isFinite(number) && (cell === undefined || !tooLargeForCell(number))
+				? number
+				: text
+		}
 		case "Yes":
 			return typed === "yes" ? true : typed === "no" ? false : text
 		case "List":
@@ -231,7 +234,7 @@ export const withFieldText = (input: string, field: ActField, text: string): str
 	if (held === undefined) {
 		return undefined
 	}
-	const value = valueOf(field.kind, text)
+	const value = valueOf(field, text)
 	if (field.cell !== undefined) {
 		const { into } = field.cell
 		const cells = cellsIn(held, into)

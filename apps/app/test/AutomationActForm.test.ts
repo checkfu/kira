@@ -64,6 +64,20 @@ describe("a step that does something in kira, as a form", () => {
 		})
 	})
 
+	it("keeps every digit of an unsafe amount for correction in Add a row and Set cells", () => {
+		for (const [into, input] of [
+			["rows", '{"table":"t1","rows":[{}]}'],
+			["set", '{"row":"r1","set":{}}'],
+		] as const) {
+			const amount = cellField({ id: "f1", name: "Amount", kind: "number", choices: [], into })
+			for (const typed of ["9007199254740993", "-9007199254740993", "9.007199254740993e15"]) {
+				const changed = withFieldText(input, amount, typed) ?? ""
+				assert.strictEqual(fieldText(changed, amount), typed)
+				assert.strictEqual(fieldText(withFieldText(changed, amount, "1.25") ?? "", amount), "1.25")
+			}
+		}
+	})
+
 	it("asks first for what a command needs", () => {
 		assert.strictEqual(actFieldsOf("MessagePost")[0]?.name, "body")
 		for (const { command } of CATALOG) {

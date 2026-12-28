@@ -1,5 +1,5 @@
 import type { Schema } from "effect"
-import { cellGiven } from "./CellText.ts"
+import { cellGiven, tooLargeForCell } from "./CellText.ts"
 import { linkedCell } from "./DataTables.ts"
 import type { DataRow, DataTable, TableField } from "./DataTables.ts"
 import { isList, isRecord } from "./JsonValues.ts"
@@ -141,6 +141,13 @@ export const rowStepProblem = (
 			return `${table === undefined ? "No table" : table.title} has ${table === undefined ? "a" : "no"} column ${gone}. Pick another, or take it out.`
 		}
 		if (table !== undefined && !templated(value) && !takes(field, value)) {
+			if (
+				field.kind === "number" &&
+				(typeof value === "number" || typeof value === "string") &&
+				tooLargeForCell(value)
+			) {
+				return `The value for ${field.name} is too large to store reliably as a number. Use a text column to keep every digit.`
+			}
 			return `${field.name} can't hold ${typeof value === "string" ? value : JSON.stringify(value)}: it is a ${field.kind} column.`
 		}
 	}

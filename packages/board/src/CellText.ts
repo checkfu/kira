@@ -18,7 +18,10 @@ export const numberIn = (text: string): number | undefined => {
 }
 
 /** Adjacent integers outside this range can become the same numeric cell. */
-export const tooLargeForCell = (value: number) => Math.abs(value) > Number.MAX_SAFE_INTEGER
+export const tooLargeForCell = (value: number | string) => {
+	const number = typeof value === "string" ? numberIn(value) : value
+	return number !== undefined && Math.abs(number) > Number.MAX_SAFE_INTEGER
+}
 
 /** Whether a text says a checkbox is checked; undefined when it says neither. */
 export const checkIn = (text: string): boolean | undefined => {
@@ -51,7 +54,9 @@ export const cellGiven = (field: TableField, value: Schema.Json): Schema.Json =>
 		)
 	}
 	if (typeof value !== "string") {
-		return value
+		return field.kind === "number" && typeof value === "number" && tooLargeForCell(value)
+			? String(value)
+			: value
 	}
 	if (value.trim() === "") {
 		return null

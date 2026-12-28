@@ -148,6 +148,42 @@ describe("an automation's row steps", () => {
 		}
 	})
 
+	it("flags unsafe fixed amounts at save and accepts numbers within range", () => {
+		const made = board()
+		made.tables.addRow({ id: "row_1", table: "t1", cells: { f_size: 7 } }, ada(5), "r1")
+		for (const Amount of [
+			Number.MAX_SAFE_INTEGER + 1,
+			"-9007199254740993",
+			"9,007,199,254,740,993",
+		]) {
+			for (const why of [
+				problems(made, "RowAdd", { table: "t1", rows: [{ Amount }] }),
+				problems(made, "RowSet", { row: "row_1", set: { Amount } }),
+			]) {
+				assert.match(why[0] ?? "", /Amount.*too large.*text column/u)
+			}
+		}
+		assert.deepStrictEqual(
+			problems(made, "RowAdd", {
+				table: "t1",
+				rows: [{ Amount: Number.MAX_SAFE_INTEGER, Name: "9007199254740993" }, { Amount: -1.25 }],
+			}),
+			[],
+		)
+	})
+
+	it("refuses unsafe numeric literals when only the run knows the table", () => {
+		const made = board()
+		made.tables.addRow({ id: "row_1", table: "t1", cells: { f_size: 7 } }, ada(5), "r1")
+		const Amount = Number.MIN_SAFE_INTEGER - 1
+		const add = { table: "{{trigger.body.table}}", rows: [{ Amount: 2 }, { Amount }] }
+		const set = { row: "{{trigger.body.id}}", set: { Amount } }
+		assert.strictEqual(ran(made, "RowAdd", add, ["t1"])?._tag, "Refused")
+		assert.strictEqual(ran(made, "RowSet", set, ["row_1"])?._tag, "Refused")
+		assert.lengthOf(made.tables.rows("t1", { take: 10 }).rows, 1)
+		assert.deepStrictEqual(cells(made), { f_size: 7 })
+	})
+
 	it("name a column taken away since the step was saved", () => {
 		const made = board()
 		const door = makeDoor(made)
