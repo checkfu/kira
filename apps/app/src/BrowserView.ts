@@ -264,7 +264,10 @@ const keepLine = (at: string, node: HTMLCanvasElement, said: (words: BrowserSaid
 		let line: WebSocket | null = null
 		let has = false
 		const say = (words: FromViewer) => {
-			if (line?.readyState === WebSocket.OPEN) {
+			if (
+				line?.readyState === WebSocket.OPEN &&
+				(has || words._tag === "Take" || words._tag === "GiveBack" || words._tag === "Drew")
+			) {
 				line.send(writeFromViewer(words))
 			}
 		}
@@ -360,6 +363,78 @@ export const ShowBrowser = Mount.makeStream(
 
 /** The canvas a session's browser is drawn on. */
 export const BrowserCanvas = Html.ref("BrowserView.canvas", "canvas")
+
+/** A canvas cannot open a phone keyboard. Forward committed text without keeping it in the model. */
+export const BrowserKeyboard = Mount.make("BrowserKeyboard", {}, (field: HTMLInputElement) =>
+	Effect.flatMap(
+		Renderer.Refs.use((refs) => refs.lookup(BrowserCanvas)),
+		(canvas) =>
+			Effect.callback<never>(() => {
+				if (Option.isNone(canvas)) {
+					return
+				}
+				const controller = new AbortController()
+				const on = <K extends keyof HTMLElementEventMap>(
+					name: K,
+					listen: (event: HTMLElementEventMap[K]) => void,
+				) => field.addEventListener(name, listen, { signal: controller.signal })
+				const send = (input: BrowserInput) => lines.get(canvas.value)?.(input)
+				const text = (value: string) => {
+					for (const piece of textsOf(value)) {
+						send({ _tag: "Text", text: piece })
+					}
+				}
+				const flush = () => {
+					const value = field.value
+					field.value = ""
+					text(value)
+				}
+				let composing = false
+				on("compositionstart", () => {
+					composing = true
+				})
+				on("compositionend", () => {
+					composing = false
+					flush()
+				})
+				on("input", () => {
+					if (!composing) {
+						flush()
+					}
+				})
+				on("paste", (event) => {
+					event.preventDefault()
+					event.stopPropagation()
+					text(event.clipboardData?.getData("text/plain") ?? "")
+				})
+				const press = (key: string, modifiers = 0) => {
+					for (const down of [true, false]) {
+						send({ _tag: "Key", key, code: key, down, modifiers, repeat: false })
+					}
+				}
+				on("keydown", (event) => {
+					if (!composing && !event.isComposing && (EDITS.has(event.key) || event.key === "Enter")) {
+						event.preventDefault()
+						event.stopPropagation()
+						press(event.key, modifiersOf(event))
+					}
+				})
+				on("beforeinput", (event) => {
+					if (event.isComposing || composing) {
+						return
+					}
+					if (
+						event.inputType === "deleteContentBackward" ||
+						event.inputType === "insertLineBreak"
+					) {
+						event.preventDefault()
+						press(event.inputType === "deleteContentBackward" ? "Backspace" : "Enter")
+					}
+				})
+				return Effect.sync(() => controller.abort())
+			}),
+	),
+)
 
 /** Takes the browser over, or gives it back. How it stands after is said on its line. */
 export const HandBrowser = AppCommand.make(
