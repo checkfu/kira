@@ -395,6 +395,10 @@ export const makeSegmentField = (name: string, kind: FieldKind) =>
 				buffer: string,
 				options: { readonly announce?: boolean; readonly moveTo?: SegmentKind | null } = {},
 			) => {
+				// A date can already be valid while its day or month is only half typed.
+				if (kind === "date" && buffer !== "") {
+					return $.evolve({ draft: next, base: p.value, buffer, problem: null })
+				}
 				const value = valueOf(kind, next, hour12)
 				const count = filled(kinds, next)
 				// every part filled but no such day (Feb 30): say so at once
@@ -498,6 +502,9 @@ export const makeSegmentField = (name: string, kind: FieldKind) =>
 					}
 					if (locked) {
 						return m
+					}
+					if (key === "Enter") {
+						return edited(settle(draft, segment, m.buffer), "", { announce: true })
 					}
 					if (key === "Escape") {
 						return m.draft === null
@@ -729,14 +736,12 @@ export const makeSegmentField = (name: string, kind: FieldKind) =>
 									? SegmentFieldMessage.PressedKey({ segment: k, key: "AltArrowDown", shift })
 									: undefined
 							}
-							if (key === "Tab" || key === "Enter" || key === "Unidentified" || key === "Process") {
-								return undefined
-							}
 							if (key === "Escape" && model.draft === null) {
 								return undefined
 							}
 							return key.length === 1 ||
 								key.startsWith("Arrow") ||
+								(key === "Enter" && kind === "date" && model.buffer !== "") ||
 								["Backspace", "Delete", "Home", "End", "PageUp", "PageDown", "Escape"].includes(key)
 								? SegmentFieldMessage.PressedKey({ segment: k, key, shift })
 								: undefined
