@@ -1164,7 +1164,10 @@ export const CodeInFull = Schema.Struct({
 	machine: Schema.NullOr(Schema.String).annotate({
 		description: "The name of the machine it runs on, one of its person's own; null on kira's host",
 	}),
-	tool: Schema.String,
+	tool: Schema.String.annotate({
+		description:
+			"The coding tool's name on the machine, or the session's harness when no name was saved",
+	}),
 	startedBy: Schema.String.annotate({
 		description: "The person, and the agent that asked if one did",
 	}),

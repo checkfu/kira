@@ -10,6 +10,7 @@ import { reposOf } from "./ProjectRepos.ts"
 import type { ProjectListed } from "./Projects.ts"
 import type { PullRequest } from "./PullRequests.ts"
 import { stateIn } from "./CodeSessions.ts"
+import type { CodeSession } from "./CodeSessions.ts"
 import { UNSURE_AFTER } from "./CodeWaiting.ts"
 import { refusal } from "./Refused.ts"
 import { labelOf } from "./ModelProviders.ts"
@@ -83,6 +84,9 @@ const didOf = (line: Change, did: string): string => {
 	const along = line.along === null ? did : `${did}, to match the ${line.along}`
 	return line.undoes === null ? along : `${along}, undoing change ${line.undoes}`
 }
+
+const codeTool = ({ harness, agentName }: Pick<CodeSession, "harness" | "agentName">) =>
+	harness === "acp" ? (agentName ?? harness) : harness
 
 /** A model key's provider as a line of it holds it: none said when the line names no provider. */
 const keyProviderOf = (value: Schema.Json): string =>
@@ -1043,7 +1047,7 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 					state: stateIn(session.life),
 					...unreadIn(session.id, call),
 					machine: session.machine === null ? null : (machines.get(session.machine) ?? null),
-					tool: session.harness === "acp" ? (session.agentName ?? "acp") : session.harness,
+					tool: codeTool(session),
 					...(project === undefined ? {} : { project }),
 					startedAt: new Date(session.createdAt).toISOString(),
 					url: call.link(`/code/${session.id}`),
@@ -1454,7 +1458,7 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 					board.machines
 						.of(session.owner, { revoked: true })
 						.find((machine) => machine.id === session.machine)?.name ?? null,
-				tool: session.harness,
+				tool: codeTool(session),
 				startedBy: via === undefined ? person : `${person} via ${via}`,
 				askedIn:
 					asking?.place === undefined
