@@ -121,6 +121,20 @@ const recordSaid = (field: string, now: Schema.Json, one: string): string => {
 	return said.get(field) ?? `changed the ${field.replaceAll("_", " ")} of ${one}`
 }
 
+const milestoneChange = (line: Change, called: string | null) => {
+	if (line.field === "name" && typeof line.was === "string") {
+		return `renamed milestone ${line.was}`
+	}
+	const one = called === null ? "the milestone" : `milestone ${called}`
+	if (line.field === "created") {
+		return `created ${one}`
+	}
+	if (line.field === "archived") {
+		return line.now === true ? `removed ${one}` : `restored ${one}`
+	}
+	return recordSaid(line.field, line.now, one)
+}
+
 /** Every kind a doc comes in, as an issue's or project's docs list them. */
 const DOC_KINDS = ["doc", "design", "whiteboard"] as const
 
@@ -709,8 +723,13 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 				? `unlinked: ${what}`
 				: `linked: ${what}`
 		}
-		return (line: Change): ActivityLine => {
-			const did = line.type === "link" ? linkSaid(line) : said(line)
+		return (line: Change & { readonly called: string | null }): ActivityLine => {
+			const did =
+				line.type === "milestone"
+					? milestoneChange(line, line.called)
+					: line.type === "link"
+						? linkSaid(line)
+						: said(line)
 			const bare = line.type === "link" || line.field === "created" || line.field === "archived"
 			return {
 				change: line.seq,
@@ -725,7 +744,7 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 
 	/** What get shows of what happened: the newest lines, and whether there were more. */
 	const newestOf = (type: "issue" | "project", id: string) => {
-		const { history, earlier } = board.activityPage(type, id, null)
+		const { history, earlier } = board.activityPage(type, id, null, "with milestones")
 		return {
 			activity: history.map(activityLine(type, id, "Left")),
 			...(earlier === null ? {} : { moreActivity: true as const }),

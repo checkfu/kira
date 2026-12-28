@@ -4962,6 +4962,38 @@ describe("the door", () => {
 		)
 	})
 
+	it("project activity follows milestone names across pages and removal", () => {
+		const { board, activity, get, call } = door()
+		board.projects.create({ id: "p1", title: "Launch" }, person(ADA, 1), "p1")
+		const project = "Launch"
+		const after = activity({ project }, call).position
+		board.projects.create({ id: "p2", title: "Other" }, person(ADA, 2), "p2")
+		board.milestones.create({ id: "m2", project: "p2", name: "Other" }, person(ADA, 3), "m2")
+		board.milestones.create({ id: "m1", project: "p1", name: "Alpha" }, person(ADA, 4), "m1")
+		board.milestones.edit("m1", "target", null, 20_270_201, person(ADA, 5), "e1")
+		board.milestones.edit("m1", "name", "Alpha", "Beta", person(ADA, 6), "e2")
+		board.milestones.edit("m1", "archived", false, true, person(ADA, 7), "e3")
+		const first = activity({ project, after, take: 1 }, call)
+		assert.isTrue(first.more)
+		const rest = activity({ project, after: first.position }, call)
+		const changes = [...first.lines, ...rest.lines]
+		assert.deepStrictEqual(
+			changes.map(({ did, from, to }) => [did, from, to]),
+			[
+				["created milestone Alpha", null, null],
+				["changed the target of milestone Alpha", null, "2027-02-01"],
+				["renamed milestone Alpha", "Alpha", "Beta"],
+				["removed milestone Beta", null, null],
+			],
+		)
+		assert.deepStrictEqual(
+			get({ project }, call)
+				.project?.activity.slice(1)
+				.map((line) => line.did),
+			changes.map((line) => line.did),
+		)
+	})
+
 	it("activity answers what changed after a position: everywhere, on one issue, or in the caller's session", () => {
 		const { act, activity, call } = door()
 		act({ command: "IssueFile", input: { title: "One" } }, call)

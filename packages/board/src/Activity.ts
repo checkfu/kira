@@ -87,30 +87,40 @@ export const makeActivity = (
 	const partsOf = (
 		type: Subject,
 		id: string,
+		of: "itself" | "with milestones",
 	): ReadonlyArray<{ readonly type: string; readonly record: string }> => [
 		{ type, record: id },
 		// links join issues and projects; a doc has none, and what was suggested for it is part of it
 		...(type === "doc"
 			? suggestions.forDoc(id).map((each) => ({ type: "suggestion", record: each.id }))
 			: links.of(type, id).map((link) => ({ type: "link", record: link.id }))),
+		...(type === "project" && of === "with milestones"
+			? milestones.everOf(id).map((record) => ({ type: "milestone", record }))
+			: []),
 	]
 	/** Each milestone's line with what it was called then. */
-	const withNames = (lines: ReadonlyArray<Change>): ReadonlyArray<ChangeListed> => {
+	const milestoneNames = () => {
 		const names = new Map<string, string | null>()
+		return (line: Change) => {
+			if (line.type !== "milestone") {
+				return null
+			}
+			let called = nameGiven(line) ?? names.get(line.record)
+			if (called === undefined) {
+				const earlier = records.lineBefore("milestone", line.record, ["name", "created"], line.seq)
+				called = earlier === undefined ? null : nameGiven(earlier)
+			}
+			names.set(line.record, called)
+			return called
+		}
+	}
+	const withNames = (lines: ReadonlyArray<Change>): ReadonlyArray<ChangeListed> => {
+		const called = milestoneNames()
 		return records.withUndo(lines).map((line) => {
 			const was = listed(line.was)
 			const now = listed(line.now)
 			const cut = JSON.stringify([was, now]).length < JSON.stringify([line.was, line.now]).length
-			if (line.type !== "milestone") {
-				return { ...line, was, now, cut, called: null }
-			}
-			const earlier = records.lineBefore("milestone", line.record, ["name", "created"], line.seq)
-			const called =
-				nameGiven(line) ??
-				names.get(line.record) ??
-				(earlier === undefined ? null : nameGiven(earlier))
-			names.set(line.record, called)
-			return { ...line, was, now, cut, called }
+			return { ...line, was, now, cut, called: called(line) }
 		})
 	}
 	return {
@@ -122,17 +132,20 @@ export const makeActivity = (
 		/** All that happened to a record, whole. */
 		whole: (type: Subject, id: string): ReadonlyArray<Change> =>
 			collapseImports(
-				partsOf(type, id)
+				partsOf(type, id, "itself")
 					.flatMap((part) => records.history(part.type, part.record))
 					.toSorted((a, b) => a.seq - b.seq),
 			),
 		/** A cursor read keeps the full words of the selected lines, without list or undo metadata. */
-		since: (type: Subject, id: string, after: number | undefined, take: number) =>
-			records.historyPage(
-				partsOf(type, id),
+		since: (type: Subject, id: string, after: number | undefined, take: number) => {
+			const page = records.historyPage(
+				partsOf(type, id, "with milestones"),
 				after === undefined ? { before: null } : { after },
 				take,
-			),
+			)
+			const called = milestoneNames()
+			return { ...page, lines: page.lines.map((line) => ({ ...line, called: called(line) })) }
+		},
 		/**
 		 * The newest lines of what happened to a record, or the newest before a line. A project's page
 		 * has its milestones' lines too, deleted ones' as well, so a delete is there to undo.
@@ -144,16 +157,7 @@ export const makeActivity = (
 			of: "itself" | "with milestones" = "itself",
 			take: number = LINES_A_PAGE,
 		): ActivityPage => {
-			const { lines, more } = records.historyPage(
-				[
-					...partsOf(type, id),
-					...(type === "project" && of === "with milestones"
-						? milestones.everOf(id).map((record) => ({ type: "milestone", record }))
-						: []),
-				],
-				{ before },
-				take,
-			)
+			const { lines, more } = records.historyPage(partsOf(type, id, of), { before }, take)
 			return { history: withNames(lines), earlier: more ? (lines[0]?.seq ?? null) : null }
 		},
 	}
