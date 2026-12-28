@@ -229,7 +229,11 @@ type SegmentFieldMessage = typeof SegmentFieldMessage.Type
 
 export const SegmentFieldEvents = UiSchema.TaggedEnum({
 	/** the parts make a new value (null when cleared): store it and pass it back as `value` */
-	Committed: { value: Schema.NullOr(Schema.String) },
+	Committed: {
+		value: Schema.NullOr(Schema.String),
+		/** A form may accept a deliberate clear but not an unfinished date. */
+		incomplete: Schema.optional(Schema.Literal(true)),
+	},
 	/** Alt+ArrowDown: a picker around the field opens its calendar or list */
 	RequestedOpen: {},
 })
@@ -393,8 +397,11 @@ export const makeSegmentField = (name: string, kind: FieldKind) =>
 			const incomplete = (next: Draft, problem: string | null, buffer = "") => {
 				const base = p.reportIncomplete === true ? null : p.value
 				const step = $.evolve({ draft: next, base, buffer, problem })
-				return base === p.value ? step : step.emit(SegmentFieldEvents.Committed({ value: null }))
+				return p.reportIncomplete === true
+					? step.emit(SegmentFieldEvents.Committed({ value: null, incomplete: true }))
+					: step
 			}
+			const alreadyClear = p.value === null && (p.reportIncomplete !== true || m.draft === null)
 
 			// After an edit: commit a value the parts make, or keep the draft and say what's wrong.
 			const edited = (
@@ -424,8 +431,7 @@ export const makeSegmentField = (name: string, kind: FieldKind) =>
 						problem,
 						edited: true,
 					})
-					const out =
-						p.value === null ? step : step.emit(SegmentFieldEvents.Committed({ value: null }))
+					const out = alreadyClear ? step : step.emit(SegmentFieldEvents.Committed({ value: null }))
 					return move === null ? out : out.run(focusSegment(move))
 				}
 				if (value !== null && problem === null) {
@@ -656,7 +662,7 @@ export const makeSegmentField = (name: string, kind: FieldKind) =>
 						edited: true,
 					})
 					const step = first === undefined ? cleared : cleared.run(focusSegment(first))
-					return p.value === null ? step : step.emit(SegmentFieldEvents.Committed({ value: null }))
+					return alreadyClear ? step : step.emit(SegmentFieldEvents.Committed({ value: null }))
 				}
 			}
 		},

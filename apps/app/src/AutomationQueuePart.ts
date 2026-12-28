@@ -163,7 +163,12 @@ const filterValue = <M>(
 		case "from":
 			return DateField(h, {
 				key: label,
-				props: { label, hideLabel: true, value: filter.value === "" ? null : filter.value },
+				props: {
+					label,
+					hideLabel: true,
+					reportIncomplete: true,
+					value: filter.value === "" ? null : filter.value,
+				},
 				onEmit: { Committed: ({ value }) => set(value ?? ""), RequestedOpen: () => undefined },
 			})
 		case "is":

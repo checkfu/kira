@@ -22,11 +22,17 @@ export const pickedIn = (value: ConditionValue): ReadonlyArray<string> =>
 /** What a condition still waits for ("pick a person"), as the board asks it; undefined once given. */
 export const waitsFor = (
 	on: EventOn,
-	{ field, op, value }: FormCondition,
+	{ field, op, value, incompleteDate }: FormCondition,
 	/** a table's columns, where the page knows them */
 	columns: ReadonlyArray<FieldWords> = [],
 ): string | undefined =>
-	stillToGive(fieldAsked(on, field, columns).words.holds, op, op === "in" ? pickedIn(value) : value)
+	incompleteDate === true
+		? "pick a day"
+		: stillToGive(
+				fieldAsked(on, field, columns).words.holds,
+				op,
+				op === "in" ? pickedIn(value) : value,
+			)
 
 /** What a control gives back for a field, as the board keeps it. */
 const valueRead = (holds: Holds, text: string): ConditionValue => {
@@ -76,10 +82,13 @@ export const conditionWith = (
 	on: EventOn,
 	condition: FormCondition,
 	part: "field" | "op" | "value",
-	text: string,
+	text: string | null,
 	/** the kind of column the field is, after the change: a table's is not known here */
 	column?: FieldKind,
 ): FormCondition => {
+	if (text === null) {
+		return { ...condition, value: "", incompleteDate: true }
+	}
 	const holds = holdsOf(on, condition.field, column)
 	switch (part) {
 		case "field":
@@ -98,9 +107,13 @@ export const conditionWith = (
 					: first === undefined
 						? unpicked(holds)
 						: valueRead(holds, first)
-			return { ...condition, op, value }
+			return takesValue(op) ? { ...condition, op, value } : { field: condition.field, op, value }
 		}
 		case "value":
-			return { ...condition, value: condition.op === "in" ? text : valueRead(holds, text) }
+			return {
+				field: condition.field,
+				op: condition.op,
+				value: condition.op === "in" ? text : valueRead(holds, text),
+			}
 	}
 }

@@ -13,6 +13,24 @@ import { BEA, world } from "./world.ts"
 const HOUR = 60 * 60_000
 
 describe("SLAs", () => {
+	it("distinguishes a partly typed due date from an explicit empty-date condition", async () => {
+		const { board, layer } = world()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(SlaRules, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Add an SLA" }))
+			yield* page.change(HtmlLocator.label("Field for condition 1"), "due")
+			const month = HtmlLocator.role("spinbutton", { name: "Month" })
+			const save = HtmlLocator.role("button", { name: "Save SLA" })
+			yield* page.focus(month)
+			yield* page.keydown(month, "2")
+			yield* page.click(save)
+			assert.deepStrictEqual(board.slas.shown(), [])
+			yield* page.click(HtmlLocator.role("button", { name: "Clear value for condition 1" }))
+			yield* page.click(save)
+			assert.deepStrictEqual(board.slas.shown()[0]?.conditions, [{ field: "due", is: null }])
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("is written with its conditions, reads back as a sentence, and is taken away", async () => {
 		const { board, layer } = world()
 		await Effect.gen(function* () {

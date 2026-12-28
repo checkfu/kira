@@ -97,6 +97,9 @@ const slaWritten = (
 	if (!Number.isInteger(amount) || hours < 1 || hours > SLA_HOURS_MOST) {
 		return { why: "Say how long as a whole number, a year at most." }
 	}
+	if (form.conditions.some((condition) => condition.incompleteDate === true)) {
+		return { why: "Pick a complete date for the condition." }
+	}
 	return {
 		sla: {
 			project: form.project === "" ? null : form.project,

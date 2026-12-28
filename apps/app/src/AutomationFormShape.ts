@@ -164,6 +164,7 @@ export const FormCondition = Schema.Struct({
 	field: Schema.String,
 	op: Schema.Literals(OPS),
 	value: EventValue,
+	incompleteDate: Schema.optional(Schema.Literal(true)),
 })
 
 export type FormCondition = typeof FormCondition.Type

@@ -225,7 +225,8 @@ export const FormEdit = Schema.Union([
 		group: Schema.optional(Schema.Literal("any")),
 		index: Schema.Int,
 		field: Schema.Literals(CONDITION_FIELDS),
-		value: Schema.String,
+		/** null while a date is unfinished; an empty string when explicitly cleared */
+		value: Schema.NullOr(Schema.String),
 		/** the kind of column the field is, for one of a table's */
 		column: Schema.optional(FieldKind),
 	}),
