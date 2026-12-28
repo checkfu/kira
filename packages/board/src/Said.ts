@@ -131,6 +131,10 @@ export const MAY_HOLD_OUTSIDE = `(EXISTS (SELECT 1 FROM session_marks AS k WHERE
 	OR EXISTS (SELECT 1 FROM connections AS c WHERE c.owner = s.bot AND c.brings_outside = 1 AND c.created_at <= s.updated_at)
 	OR EXISTS (SELECT 1 FROM bot_programs AS p WHERE p.bot = s.bot AND p.created_at <= s.updated_at))`
 
+/** At a UTF-16 limit keep both halves of a character for the next page. */
+const wholeSlice = (text: string, start: number, length: number) =>
+	text.slice(start, start + length).replace(/[\uD800-\uDBFF]$/u, "")
+
 const EventRow = Schema.Struct({ seq: Schema.Int, payload: Schema.fromJsonString(CodeEvent) })
 
 export const makeSaid = (sql: Sql) => {
@@ -212,7 +216,7 @@ export const makeSaid = (sql: Sql) => {
 					if (person) {
 						turn = event.id
 					}
-					const text = event.text.trim().slice(0, SAID_MESSAGE_MOST)
+					const text = wholeSlice(event.text.trim(), 0, SAID_MESSAGE_MOST)
 					// comments on its changes are people's words, though kira put them together
 					const ofKira = (event.kira ?? null) !== null && event.kira?.kind !== "comments"
 					if (text === "" || (person && ofKira)) {
@@ -280,7 +284,7 @@ export const makeSaid = (sql: Sql) => {
 						take,
 					).map(({ id, text: said, outside, latest: _, ...hit }) => ({
 						...hit,
-						line: lineHolding(said, text) ?? said.slice(0, LINE_MOST),
+						line: lineHolding(said, text) ?? wholeSlice(said, 0, LINE_MOST),
 						place: `${id}:0`,
 						outside: outside === 1,
 					}))
@@ -297,7 +301,12 @@ export const makeSaid = (sql: Sql) => {
 			most: number,
 			from: string | undefined,
 		) => {
-			const [, id = "0", into = "0"] = from === undefined ? [] : (PLACE.exec(from) ?? [])
+			const place = from === undefined ? undefined : PLACE.exec(from)
+			if (place === null) {
+				return undefined
+			}
+			const id = Number(place?.[1] ?? 0)
+			const into = Number(place?.[2] ?? 0)
 			const said = rows(
 				sql,
 				OwnRow,
@@ -307,24 +316,32 @@ export const makeSaid = (sql: Sql) => {
 				bot,
 				person,
 				session,
-				Number(id),
+				id,
 				PAGE_MESSAGES + 1,
 			)
 			const [first] = said
-			if (first === undefined) {
+			if (
+				first === undefined ||
+				(place !== undefined &&
+					(first.id !== id ||
+						into >= first.text.length ||
+						/[\uDC00-\uDFFF]/u.test(first.text.charAt(into))))
+			) {
 				return undefined
 			}
 			const lines: Array<Pick<typeof OwnRow.Type, "by" | "at" | "text">> = []
 			let room = most
 			let next: string | null = null
 			for (const { id: message, by, at, text } of said) {
-				const start = message === Number(id) ? Number(into) : 0
+				const start = message === id ? into : 0
 				if (room === 0 || lines.length === PAGE_MESSAGES) {
 					next = `${message}:${start}`
 					break
 				}
-				const part = text.slice(start, start + room)
-				lines.push({ by, at, text: part })
+				const part = wholeSlice(text, start, room)
+				if (part !== "") {
+					lines.push({ by, at, text: part })
+				}
 				room -= part.length
 				if (start + part.length < text.length) {
 					next = `${message}:${start + part.length}`
@@ -381,7 +398,7 @@ export const makeSaid = (sql: Sql) => {
 				...hit,
 				bot: bot === null ? null : { id: bot, name: name ?? "" },
 				archived: archived === 1,
-				line: lineHolding(said, text) ?? said.slice(0, LINE_MOST),
+				line: lineHolding(said, text) ?? wholeSlice(said, 0, LINE_MOST),
 			}))
 		},
 	}

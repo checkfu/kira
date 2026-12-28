@@ -95,6 +95,34 @@ describe("the Skills page", () => {
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, read)), Effect.runPromise)
 	})
 
+	it("keeps a version check from replacing an edit started while it was pending", async () => {
+		const { layer } = seeded((made) => {
+			const address = "https://git.example.com/team/skills"
+			made.skills.bring(
+				{ id: "s1", ...REPORT },
+				{ source: address, origin: { address, commit: "d1", folder: "" }, files: [] },
+				person(BEA, 5),
+				"repo",
+			)
+			made.skills.save({ id: "s1", was: REPORT, to: REPORT }, person(BEA, 6), "save")
+		})
+		const answer = Deferred.makeUnsafe<{ found: null; error: string }>()
+		const read = ImportSkills.toLayer(Effect.succeed(() => Deferred.await(answer)))
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(SkillsStage, {})
+			yield* TestHost.settle
+			yield* page.click(button(`weekly-report ${REPORT.when}`))
+			yield* TestHost.settle
+			yield* page.click(button("Check for a newer version"))
+			yield* page.expect(button("Change")).toBeDisabled()
+			yield* page.expect(button("Close")).toBeDisabled()
+			yield* Deferred.succeed(answer, { found: null, error: "Offline" })
+			yield* TestHost.settle
+			yield* page.click(button("Change"))
+			yield* page.expect(field("Name")).toHaveValue(REPORT.name)
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, read)), Effect.runPromise)
+	})
+
 	it("holds the skill during save and returns the draft on failure", async () => {
 		const { layer } = seeded(() => undefined)
 		const answer = Deferred.makeUnsafe<never, Refused>()

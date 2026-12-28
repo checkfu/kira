@@ -621,6 +621,8 @@ const ThreadPanelShown = Html.component({
 		order: Schema.optional(Schema.Array(Schema.String)),
 		/** in a design: a search over the comments, and which of them show: open, settled or all */
 		finds: Schema.optional(Schema.Boolean),
+		/** in a design: presses on open comments pinned to the canvas */
+		pinPresses: Schema.optional(Schema.Int),
 		/** in a doc: the comment whose words are shown in the text now */
 		open: Schema.optional(Schema.NullOr(Schema.String)),
 		/**
@@ -780,7 +782,11 @@ const ThreadPanelShown = Html.component({
 		landed: null,
 	}),
 	onPropsChange: (props, before) =>
-		props.thread !== before.thread ? ThreadMessage.ChangedThread() : undefined,
+		props.thread !== before.thread
+			? ThreadMessage.ChangedThread()
+			: (props.pinPresses ?? 0) > 0 && props.pinPresses !== before.pinPresses
+				? ThreadMessage.PressedCommentPin()
+				: undefined,
 	subscriptions: ($) => {
 		const home = $.props.home
 		const read = channelRead($.model.from, $.queries.older, $.queries.newer)
@@ -798,7 +804,11 @@ const ThreadPanelShown = Html.component({
 		const landing =
 			$.props.homeType !== "channel" &&
 			Subscription.make("landed", home, () =>
-				linkedMessage.pipe(Stream.map((message) => ThreadMessage.Landed({ message }))),
+				linkedMessage.pipe(
+					// A pin opened this panel after the current address. Follow only later links.
+					Stream.drop(($.props.pinPresses ?? 0) > 0 ? 1 : 0),
+					Stream.map((message) => ThreadMessage.Landed({ message })),
+				),
 			)
 		return $.props.archived
 			? [landing]
@@ -1031,6 +1041,7 @@ const ThreadPanelShown = Html.component({
 				),
 			ToggledAlso: ({ box, on }) => $.evolve({ boxes: boxesWith(box, { also: on }) }),
 			PickedShowing: ({ showing }) => $.evolve({ showing }),
+			PressedCommentPin: () => $.evolve({ landed: null, showing: "open", sought: "" }),
 			TypedSought: ({ words }) => $.evolve({ sought: words }),
 			AskedEarlier: () =>
 				asksFor(leftOf($.queries.thread)) ? $.set($.model).loadMore("thread") : $.model,

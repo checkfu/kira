@@ -609,7 +609,12 @@ export const Skills = Html.component({
 					bot.id === skill.by && !bot.skills.includes(skill.id) && bot.skills.length < A_BOT_MOST,
 			)
 			const brought = skill.imported
-			return h.section.attrs({ "aria-label": skill.name, ...sx(styles.open) }).children(
+			const section = {
+				"aria-label": skill.name,
+				"aria-busy": busy === undefined ? undefined : ("true" as const),
+				...sx(styles.open),
+			}
+			return h.section.attrs(section).children(
 				h.h2.attrs(sx(styles.title)).children(skill.name),
 				h.p.attrs(sx(part.hint)).children(skill.when),
 				skill.saved === null &&
@@ -684,6 +689,7 @@ export const Skills = Html.component({
 						!skill.archived &&
 						over === null &&
 						Button(h, { size: "sm", emphasis: "ghost" })
+							.attrs({ disabled: busy })
 							.on("click", SkillsMessage.ClickedChange({ was: wordsOf(skill) }))
 							.children("Change"),
 					!looking &&
@@ -706,6 +712,7 @@ export const Skills = Html.component({
 							)
 							.children(skill.archived ? "Bring back" : "Put away"),
 					Button(h, { size: "sm", emphasis: "ghost" })
+						.attrs({ disabled: busy })
 						.on("click", SkillsMessage.ClickedClose())
 						.children("Close"),
 				),
