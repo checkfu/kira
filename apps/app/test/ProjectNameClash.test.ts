@@ -1,7 +1,7 @@
 import { asking, refusal } from "@kira/board/Refused"
 import type { Refused } from "@kira/board/Refused"
 import { person } from "@kira/board/Values"
-import { Deferred, Effect, Schema } from "effect"
+import { Deferred, Effect, Layer, Schema } from "effect"
 import { TestClock } from "effect/testing"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
@@ -76,7 +76,11 @@ const slowFirstEdit = () => {
 			return n === 1 ? Effect.andThen(Deferred.await(first), edit) : edit
 		}),
 	)
-	return { board, first, layers: [layer, sampleFilePicker(), TestClock.layer(), edits] as const }
+	return {
+		board,
+		first,
+		layers: Layer.mergeAll(layer, sampleFilePicker(), TestClock.layer(), edits),
+	}
 }
 
 describe("a project edit that comes back late", () => {
