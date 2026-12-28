@@ -162,6 +162,34 @@ describe("a table's filters", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("keeps a saved number filter while invalid text is corrected and lets a blank clear it", async () => {
+		const { board, layer } = launch()
+		const saved = () => board.tables.get("t1")?.views[0].filters
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheTable, {})
+			const rows = () => shownRows(page.root.container)
+			const size = HtmlLocator.role("textbox", { name: "Size is" })
+			const alert = HtmlLocator.role("alert")
+			yield* filterBy(page, "Size")
+			yield* page.change(size, "10")
+			const before = saved()
+			assert.deepStrictEqual(rows(), [RECORD])
+			yield* page.type(size, "1O")
+			yield* page.change(size, "1O")
+			assert.deepStrictEqual(saved(), before)
+			assert.deepStrictEqual(rows(), [RECORD])
+			yield* page.expect(size).toHaveValue("1O")
+			yield* page.expect(size).toHaveAttribute("aria-invalid", "true")
+			yield* page.expect(alert).toHaveText("Enter a number to apply this filter.")
+			yield* page.change(size, "3")
+			yield* page.expect(alert).toBeAbsent()
+			assert.deepStrictEqual(rows(), [WRITE])
+			yield* page.change(size, "")
+			assert.deepStrictEqual(saved(), [])
+			assert.deepStrictEqual(rows(), [WRITE, RECORD, BOOK])
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	// SEEN 2026-12-19 (KIR-1310): a number column's chip wore the text mark; a column has one mark
 	// wherever it is named, the header's
 	it("names each column by the mark its header has", async () => {
@@ -180,6 +208,31 @@ describe("a table's filters", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("keeps two filters started in separate tabs on the same column", async () => {
+		const { board, layer } = launch()
+		await Effect.gen(function* () {
+			const first = yield* HtmlPlay.make(TheTable, {})
+			const second = yield* HtmlPlay.make(TheTable, {})
+			yield* filterBy(first, "Name")
+			yield* filterBy(second, "Name")
+			yield* ask(second, "Name", "contains", "doesn't contain")
+			yield* first.change(HtmlLocator.role("textbox", { name: "Name contains" }), "m")
+			yield* second.change(HtmlLocator.role("textbox", { name: "Name doesn't contain" }), "demo")
+			const saved = board.tables.get("t1")?.views[0].filters ?? []
+			assert.deepStrictEqual(
+				saved.map(({ op, value }) => [op, value]),
+				[
+					["contains", "m"],
+					["notContains", "demo"],
+				],
+			)
+			assert.notStrictEqual(saved[0]?.id, saved[1]?.id)
+			const reopened = yield* HtmlPlay.make(TheTable, {})
+			yield* TestHost.settle
+			assert.deepStrictEqual(shownRows(reopened.root.container), [BOOK])
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("words in a column: nothing is held back until there are some, then the table keeps them", async () => {
 		const { board, layer } = launch()
 		const kept = () => board.tables.get("t1")?.views[0].filters
@@ -192,10 +245,11 @@ describe("a table's filters", () => {
 			assert.deepStrictEqual(kept(), [], "a filter with nothing to look for is not the table's")
 			yield* page.change(HtmlLocator.role("textbox", { name: "Name contains" }), "the R")
 			assert.deepStrictEqual(shownRows(root), [BOOK])
-			assert.deepStrictEqual(kept(), [
-				{ id: "f_name.1", field: "f_name", op: "contains", value: "the R" },
-			])
+			const id = kept()?.[0]?.id
+			assert.isDefined(id)
+			assert.deepStrictEqual(kept(), [{ id, field: "f_name", op: "contains", value: "the R" }])
 			yield* ask(page, "Name", "contains", "doesn't contain")
+			assert.deepStrictEqual(kept(), [{ id, field: "f_name", op: "notContains", value: "the R" }])
 			assert.deepStrictEqual(shownRows(root), [WRITE, RECORD])
 			yield* page.expect(Locator.text("2 of 3 rows")).toExist()
 			yield* page.click(button("Remove the name filter"))
@@ -248,12 +302,17 @@ describe("a table's filters", () => {
 			yield* page
 				.expect(Locator.inside(pill("Due"), button(/Due is before: .*Dec 2|10/u)))
 				.toExist()
-			yield* page.change(HtmlLocator.role("textbox", { name: "Size is more than" }), "twenty")
+			const size = HtmlLocator.role("textbox", { name: "Size is more than" })
+			const before = board.tables.get("t1")?.views[0].filters
+			yield* page.change(size, "twenty")
+			assert.deepStrictEqual(board.tables.get("t1")?.views[0].filters, before)
+			yield* page.expect(size).toHaveValue("twenty")
+			yield* page.change(size, "")
 			assert.deepStrictEqual(
 				board.tables.get("t1")?.views[0].filters.map(({ id }) => id),
 				["b"],
 			)
-			yield* page.change(HtmlLocator.role("textbox", { name: "Size is more than" }), "10")
+			yield* page.change(size, "10")
 			assert.deepStrictEqual(shownRows(root), [])
 			yield* page.expect(Locator.text("No rows match")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
