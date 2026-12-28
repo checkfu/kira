@@ -727,9 +727,13 @@ export const makeBotWatches = (
 		pause: (id: string, paused: boolean, actor: Actor): BotWatch =>
 			sql.atomically(() => {
 				const found = ownWatch(id, actor)
+				const next = paused ? 1 : 0
+				if (found.paused === next) {
+					return shown(found)
+				}
 				sql.run(
 					"UPDATE bot_watches SET paused = ?, seen_at = MAX(seen_at, ?), updated_at = ? WHERE id = ?",
-					paused ? 1 : 0,
+					next,
 					actor.at,
 					actor.at,
 					id,
