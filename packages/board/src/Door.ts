@@ -53,7 +53,7 @@ import {
 	saidOf,
 } from "./DoorSchemas.ts"
 
-import { csvPage, issuesSheet, ROWS_IN_A_SHEET } from "./Csv.ts"
+import { csvPage, issuesCsv, issuesSheet, ROWS_IN_A_SHEET } from "./Csv.ts"
 import { makeDoorFinders } from "./DoorFinders.ts"
 import { WHY_IT_ASKS } from "./ApprovalWords.ts"
 import { asksMore, asksMoreWords } from "./AsksMore.ts"
@@ -1765,6 +1765,16 @@ export const makeDoor = (board: Board, hosted = false) => {
 					: { delegate: given.delegate === "none" ? null : botNamed(given.delegate, call) }),
 				...(given.archived === true ? { archived: true } : {}),
 			}
+			const csvNames = given.format === "csv" ? issueNames() : undefined
+			// Only the first page has a header. The Cycle column can appear or disappear between pages.
+			const csvPrefix =
+				csvNames === undefined ? "" : `csv:${digestOf(issuesCsv([], [], csvNames))}:`
+			if (given.after !== undefined && !given.after.startsWith(csvPrefix)) {
+				throw refusal(
+					"BadInput",
+					"The cursor doesn't match the columns in this issue CSV. Leave it out to restart the export.",
+				)
+			}
 			const { entries, cursor } =
 				channelAfter !== undefined
 					? { entries: [], cursor: null }
@@ -1773,7 +1783,9 @@ export const makeDoor = (board: Board, hosted = false) => {
 							{
 								namedFirst: true,
 								take: given.limit ?? (given.format === "csv" ? ROWS_IN_A_SHEET : 50),
-								...(given.after === undefined ? {} : { after: given.after }),
+								...(given.after === undefined
+									? {}
+									: { after: given.after.slice(csvPrefix.length) }),
 							},
 						)
 			const messages = onlyWords ? messagesWith(words, call) : []
@@ -1797,17 +1809,17 @@ export const makeDoor = (board: Board, hosted = false) => {
 					: []
 			const outsideIssue = entries.find((issue) => shownOutside("issue", issue.id, "title"))
 			const answer = {
-				issues: given.format === "csv" ? [] : entries.map((issue) => summaryOf(issue, call)),
-				...(given.format === "csv"
+				issues: csvNames === undefined ? entries.map((issue) => summaryOf(issue, call)) : [],
+				...(csvNames !== undefined
 					? {
 							csv: {
-								text: csvPage(issuesSheet(entries, [], issueNames()), given.after === undefined),
+								text: csvPage(issuesSheet(entries, [], csvNames), given.after === undefined),
 								...(outsideIssue === undefined ? {} : { outside: true as const }),
 							},
 						}
 					: {}),
 				more: cursor !== null,
-				cursor,
+				cursor: cursor === null ? null : `${csvPrefix}${cursor}`,
 				projects: onlyWords
 					? board.projects
 							.list(
