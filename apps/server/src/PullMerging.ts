@@ -1,15 +1,9 @@
 import type { Board } from "@kira/board/Board"
 import type { CodeSession } from "@kira/board/CodeSessions"
 import { AGENT_HEADER } from "@kira/board/Handlers"
-import {
-	checksSentence,
-	Commit,
-	Doubt,
-	doubtOf,
-	STANDARD_MERGE,
-	unmergeable,
-} from "@kira/board/PullMerge"
-import type { PullNow } from "@kira/board/PullMerge"
+import { checksSentence, doubtOf, STANDARD_MERGE, unmergeable } from "@kira/board/PullMerge"
+import type { MergeMethod, PullNow } from "@kira/board/PullMerge"
+import { MergeAsked } from "@kira/wire/PullApi"
 import * as Effect from "effect/Effect"
 import * as Headers from "effect/http/Headers"
 import { HttpServerRequest } from "effect/http/HttpServerRequest"
@@ -29,10 +23,8 @@ const PULL_MOVED =
 
 const MergeRequest = Schema.Struct({
 	pull: Schema.String.check(Schema.isMaxLength(300)),
-	/** the commit its owner was shown */
-	head: Commit,
-	/** how its checks stood when its owner said to merge it all the same: a yes to that and no worse */
-	anyway: Schema.optional(Schema.NullOr(Doubt)),
+	...MergeAsked.fields,
+	anyway: Schema.optional(MergeAsked.fields.anyway),
 })
 
 /** A person's press alone: no app's sign-in, whoever's it is. */
@@ -46,7 +38,8 @@ export const personsPress = (message: string) =>
 /** Refuses a merge of a pull request, read just now, that is not what the person said yes to. */
 export const mayMerge = (
 	now: PullNow,
-	yes: { readonly head: string; readonly anyway?: Doubt | null | undefined },
+	yes: Omit<typeof MergeRequest.Type, "pull">,
+	method: MergeMethod,
 ) =>
 	Effect.gen(function* () {
 		const nothing = unmergeable(now)
@@ -55,6 +48,15 @@ export const mayMerge = (
 		}
 		if (now.head !== yes.head) {
 			return yield* new Answered({ status: 409, message: PULL_MOVED })
+		}
+		if (
+			(yes.into !== undefined && now.into !== yes.into) ||
+			(yes.method !== undefined && method !== yes.method)
+		) {
+			return yield* new Answered({
+				status: 409,
+				message: "The destination branch or merge method changed. Press Merge to review it again.",
+			})
 		}
 		const doubt = doubtOf(now)
 		if (doubt !== null && yes.anyway !== doubt) {
@@ -103,17 +105,18 @@ export const makePullMerging = (
 			Effect.gen(function* () {
 				yield* personsPress("Only a person merges from kira.")
 				const request = yield* HttpServerRequest
-				const { pull, head, anyway } = yield* Effect.mapError(
+				const { pull, ...yes } = yield* Effect.mapError(
 					Effect.flatMap(request.json, Schema.decodeUnknownEffect(MergeRequest)),
 					() => new Answered({ status: 400, message: "Say which pull request to merge" }),
 				)
 				const session = yield* mine
 				const now = yield* pullNow(session.id, pull)
-				yield* mayMerge(now, { head, anyway })
 				const picked = yield* askBoard(() =>
 					session.project === null ? undefined : board.projects.get(session.project)?.merge_method,
 				)
-				return { session, now, method: picked ?? STANDARD_MERGE }
+				const method = picked ?? STANDARD_MERGE
+				yield* mayMerge(now, yes, method)
+				return { session, now, method }
 			}),
 	}
 }

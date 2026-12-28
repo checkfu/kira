@@ -409,7 +409,7 @@ describe("a pull request's own page", { timeout: 60_000 }, () => {
 			}),
 		)
 		assert.deepStrictEqual(made.wrote, [
-			{ path: `${AT}/merge`, body: { head: HEAD, anyway: null } },
+			{ path: `${AT}/merge`, body: { head: HEAD, into: "main", method: "squash", anyway: null } },
 		])
 	})
 
@@ -425,7 +425,10 @@ describe("a pull request's own page", { timeout: 60_000 }, () => {
 			}),
 		)
 		assert.deepStrictEqual(made.wrote, [
-			{ path: `${AT}/merge`, body: { head: HEAD, anyway: "failing" } },
+			{
+				path: `${AT}/merge`,
+				body: { head: HEAD, into: "main", method: "squash", anyway: "failing" },
+			},
 		])
 	})
 

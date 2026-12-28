@@ -675,6 +675,18 @@ describe("Code's routes", () => {
 		}),
 	)
 
+	it.effect("refuses a different destination or merge method even at the same commit", () =>
+		Effect.gen(function* () {
+			const { ask, path, sent } = toMerge()
+			const press = (into: string, method: string) =>
+				ask(ADA, "POST", path, { pull: PULL, head: HEAD, into, method })
+			assert.strictEqual(yield* press("release", "squash"), 409)
+			assert.strictEqual(yield* press("main", "rebase"), 409)
+			assert.deepStrictEqual(sent, [])
+			assert.strictEqual(yield* press("main", "squash"), 204)
+		}),
+	)
+
 	it.effect("merge nothing when somebody pushed since its owner looked", () =>
 		Effect.gen(function* () {
 			const { ask, host, path, sent } = toMerge()
