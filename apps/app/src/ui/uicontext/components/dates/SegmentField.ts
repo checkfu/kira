@@ -408,10 +408,10 @@ export const makeSegmentField = (name: string, kind: FieldKind) =>
 				}
 				const value = valueOf(kind, next, hour12)
 				const count = filled(kinds, next)
-				// every part filled but no such day (Feb 30): say so at once
+				// Waiting for blur can move Save and Cancel under the pointer during the click.
 				const problem =
 					value === null
-						? count === kinds.length && buffer === ""
+						? (count === kinds.length || p.reportIncomplete === true) && buffer === ""
 							? problemOf(kind, next, p)
 							: null
 						: problemOf(kind, next, p)
@@ -421,7 +421,7 @@ export const makeSegmentField = (name: string, kind: FieldKind) =>
 						draft: null,
 						base: null,
 						buffer: "",
-						problem: null,
+						problem,
 						edited: true,
 					})
 					const out =
@@ -433,7 +433,6 @@ export const makeSegmentField = (name: string, kind: FieldKind) =>
 					const out = value === p.value ? step : step.emit(SegmentFieldEvents.Committed({ value }))
 					return move === null ? out : out.run(focusSegment(move))
 				}
-				// a problem with a complete value shows at once; an unfinished one waits for the person to leave
 				const step = incomplete(
 					next,
 					problem ?? (options.announce === true ? problemOf(kind, next, p) : null),

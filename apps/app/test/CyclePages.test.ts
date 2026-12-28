@@ -107,6 +107,18 @@ const last = Locator.inside(
 const saveDays = HtmlLocator.role("button", { name: "Save days" })
 
 describe("a cycle's page", () => {
+	it("shows the incomplete date before leaving the field to press Cancel", async () => {
+		const { layer } = over()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheCycles, { shows: "one" })
+			yield* page.focus(last)
+			yield* page.keydown(last, "Delete")
+			yield* page.expect(Locator.text("Enter a full date", { exact: false })).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Cancel" }))
+			yield* page.expect(last).toHaveValue("18")
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+
 	it("lets Cancel restore a date after an impossible day", async () => {
 		const { board, layer } = over()
 		await Effect.gen(function* () {
