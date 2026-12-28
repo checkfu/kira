@@ -180,12 +180,12 @@ describe("sharing with people who aren't members", () => {
 			yield* page.click(button("Public"))
 			yield* page.click(button("Update Public link"))
 			yield* page.click(button("Make another link"))
-			const chartTime = {
-				offset: -new Date().getTimezoneOffset() || 0,
-				zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-			}
-			expect(sent).toMatchObject([{ chartTime }, { item, chartTime }])
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, sharing)), Effect.runPromise)
+		const chartTime = {
+			offset: -new Date().getTimezoneOffset() || 0,
+			zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+		}
+		expect(sent).toMatchObject([{ chartTime }, { item, chartTime }])
 	})
 
 	it("shows a doc as it was until it is updated, and its doubtful charts only when told to", async () => {
