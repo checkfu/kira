@@ -10,6 +10,7 @@ import { AppCommand } from "./AppCommand.ts"
 import { call, readFrom, Unread } from "./CodeRun.ts"
 import { ago } from "./Dates.ts"
 import { nameOf } from "./Kira.ts"
+import { chartTimeHere } from "./kira/Dashboards.ts"
 import { part, row } from "./settings/parts.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
@@ -56,6 +57,7 @@ export class LinkHidesOf extends Query.Service<LinkHidesOf>()("kira/LinkHidesOf"
 }
 
 const DAY = 86_400_000
+const forCharts = (kind: LinkItem["kind"]) => (kind === "doc" ? { chartTime: chartTimeHere() } : {})
 
 /** Makes a link to an item, ending in so many days or never, and answers its address: only this once. */
 export class MakePublicLink extends AppCommand.Service<MakePublicLink>()("kira/MakePublicLink", {
@@ -87,6 +89,7 @@ export class MakePublicLink extends AppCommand.Service<MakePublicLink>()("kira/M
 							confirmed,
 							keys,
 							expiresAt: days === null ? null : now + days * DAY,
+							...forCharts(item.kind),
 						}
 						const { address } = yield* call(
 							http,
@@ -105,6 +108,7 @@ export class RefreshPublicLink extends AppCommand.Service<RefreshPublicLink>()(
 	{
 		args: {
 			id: Schema.String,
+			kind: LinkItem.fields.kind,
 			confirmed: Schema.NullOr(Schema.String),
 			keys: Schema.NullOr(Schema.String),
 		},
@@ -117,11 +121,11 @@ export class RefreshPublicLink extends AppCommand.Service<RefreshPublicLink>()(
 		Effect.map(
 			Effect.service(HttpClient.HttpClient),
 			(http) =>
-				({ id, confirmed, keys }) =>
+				({ id, kind, confirmed, keys }) =>
 					call(
 						http,
 						HttpClientRequest.post(`/api/links/${id}/refresh`).pipe(
-							HttpClientRequest.bodyJsonUnsafe({ confirmed, keys }),
+							HttpClientRequest.bodyJsonUnsafe({ confirmed, keys, ...forCharts(kind) }),
 						),
 						Schema.Unknown,
 					),

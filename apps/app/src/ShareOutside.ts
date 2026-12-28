@@ -201,6 +201,7 @@ export const ShareOutside = Html.component({
 				$.evolve({ error: null }).run(
 					RefreshPublicLink.make({
 						id,
+						kind: $.props.item.kind,
 						confirmed: $.model.confirmed,
 						keys: $.model.keys,
 					}).pipe(

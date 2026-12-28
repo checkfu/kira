@@ -20,7 +20,7 @@ const DOOR = "https://door.example"
 const Made = Schema.fromJsonString(Schema.Struct({ id: Schema.String, address: Schema.String }))
 
 /** The whole way of a link: a member's calls, and a guest's request as the door takes it. */
-const setUp = () => {
+const setUp = (kind: "design" | "doc" = "design") => {
 	const sql = memory()
 	const kira = makeBoard(sql)
 	let edits = 0
@@ -51,7 +51,7 @@ const setUp = () => {
 		)
 		sql.run("UPDATE files SET home_type = 'doc', home = ? WHERE id = ?", id, `picture_${id}`)
 	}
-	const board = { bots: kira.bots, publicLinks }
+	const board = kind === "doc" ? kira : { bots: kira.bots, publicLinks }
 	const calls = builtOf(makeLinkRoutes(board))
 	const guests = makeGuestRoutes(makeGuestGate(board), (key) =>
 		Effect.succeed({ body: Stream.make(new TextEncoder().encode(key)) }),
@@ -72,6 +72,7 @@ const setUp = () => {
 	const sent: Array<Request> = []
 	return {
 		sql,
+		board: kira,
 		sent,
 		drawn,
 		edit: () => {
@@ -130,6 +131,59 @@ const shared = (kira: ReturnType<typeof setUp>, id: string) =>
 const textOf = (answer: Response) => Effect.promise(() => answer.text())
 
 describe("a public link", () => {
+	it.effect("freezes a chart in the calendar of the member who makes or updates that copy", () =>
+		Effect.gen(function* () {
+			const kira = setUp("doc")
+			const bea = "bea@example.com"
+			kira.board.people.invite(bea, person(ADA, 1))
+			kira.board.people.join(bea, "Bea", person(bea, 2))
+			const text = [
+				"```kira-chart",
+				JSON.stringify({ title: "Filed", view: "lake_issues", bucket: "day", shape: "table" }),
+				"```",
+			].join("\n")
+			kira.board.docs.create({ id: "doc_a", title: "Status", text }, person(ADA, 3), "k1")
+			// Either side of midnight in New York in July, both Sunday in Los Angeles.
+			for (const hour of [2, 4]) {
+				kira.board.issues.file(
+					{ id: `issue_${hour}`, title: "One" },
+					person(ADA, Date.UTC(2026, 6, 6, hour, 30)),
+					`file_${hour}`,
+				)
+			}
+			const given = { item: { kind: "doc", id: "doc_a" }, version: null, expiresAt: null }
+			const first = yield* kira.member("POST", "/api/links", {
+				...given,
+				chartTime: { zone: "America/New_York", offset: -300 },
+			})
+			const { address, id } = yield* Schema.decodeEffect(Made)(first.said)
+			const other = yield* kira.member("POST", "/api/links", given)
+			const legacy = yield* Schema.decodeEffect(Made)(other.said)
+			const dates = (page: Response) =>
+				Effect.map(textOf(page), (html) => html.match(/2026-07-0[56]/gu))
+			const page = yield* kira.opened(address)
+			const before = yield* dates(page)
+			const changed = yield* kira.member(
+				"POST",
+				`/api/links/${id}/refresh`,
+				{
+					chartTime: { zone: "America/Los_Angeles", offset: -480 },
+				},
+				bea,
+			)
+			assert.strictEqual(changed.status, 200)
+			const after = yield* kira.opened(address)
+			assert.deepStrictEqual(
+				[before, yield* dates(after), yield* dates(yield* kira.opened(legacy.address))],
+				[["2026-07-05", "2026-07-06"], ["2026-07-05"], ["2026-07-06"]],
+			)
+			assert.notStrictEqual(
+				after.headers.get(GUEST_MARK_HEADER),
+				page.headers.get(GUEST_MARK_HEADER),
+			)
+		}),
+	)
+
 	it.effect("shows a stranger its item and that item's pictures, and refuses another item's", () =>
 		Effect.gen(function* () {
 			const kira = setUp()

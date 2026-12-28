@@ -43,9 +43,16 @@ interface SharedItem {
 	readonly kept: string | null
 }
 
+/** The sharing member's calendar for a frozen chart, just as they read it in the doc. */
+export const LinkChartTime = Schema.Struct({
+	offset: Schema.Int,
+	zone: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(64))),
+})
+
 /** How an item is copied for its guests. */
 export interface Keeping {
 	readonly at: number
+	readonly chartTime?: typeof LinkChartTime.Type
 	/** the workspace's own address, as the member who shares it has it open */
 	readonly site: string | null
 	/** the digest of the text whose doubtful parts the member looked at and lets a guest see; null for none */
@@ -102,15 +109,12 @@ export const PublicLink = Schema.Struct({
 export type PublicLink = typeof PublicLink.Type
 
 /** A link as it is made: the digest of its secret, which the maker alone is given. */
-export interface NewPublicLink {
+export interface NewPublicLink extends Omit<Keeping, "at"> {
 	readonly id: string
 	readonly digest: string
 	readonly item: LinkItem
 	readonly version: string | null
 	readonly expiresAt: number | null
-	readonly site: string | null
-	readonly confirmed: string | null
-	readonly keys: string | null
 }
 
 /** The most links that are open at once: past it, some are to be turned off. */

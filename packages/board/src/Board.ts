@@ -764,7 +764,7 @@ export const makeBoard = (
 		// a copy, made when it is shared: a guest's look never asks the workspace a chart's question
 		doc: {
 			title: (id) => openDoc(id)?.title,
-			keep: (id, { at, site, confirmed, keys }) => {
+			keep: (id, { at, site, confirmed, keys, chartTime }) => {
 				const doc = openDoc(id)
 				if (doc === undefined) {
 					throw refusal("NotFound")
@@ -783,7 +783,7 @@ export const makeBoard = (
 				return guestCopy(doc, {
 					at,
 					site,
-					ask: (question) => ask(sql, question, at),
+					ask: (question) => ask(sql, question, at, chartTime?.offset, chartTime?.zone),
 					titleOf: guestTitleOf,
 					cycles: cycles.list().map((cycle) => cycle.id),
 					charts: confirmed !== null || wordsFromOutside(sql, "doc", id, ["body"]).length === 0,

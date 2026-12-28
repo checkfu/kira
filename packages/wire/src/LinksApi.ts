@@ -1,6 +1,6 @@
 import { Effect, Schema } from "effect"
 import { HttpApi, HttpApiEndpoint, HttpApiGroup } from "effect/http-api"
-import { LinkItem, PublicLink } from "@kira/board/PublicLinks"
+import { LinkChartTime, LinkItem, PublicLink } from "@kira/board/PublicLinks"
 import { CodeRefused, listOf } from "./CodeApi.ts"
 
 /**
@@ -22,20 +22,23 @@ const LinkConfirmed = Schema.NullOr(Schema.String.check(Schema.isMaxLength(200))
 	Schema.withDecodingDefaultKey(Effect.succeed(null)),
 )
 
+/** What goes into the copy when a member makes or updates a link. */
+const LinkRefreshed = Schema.Struct({
+	confirmed: LinkConfirmed,
+	/** the same, of a text with what looks like a key in it, or the digest `LinkHides` gave of a design */
+	keys: LinkConfirmed,
+	chartTime: Schema.optionalKey(LinkChartTime),
+})
+export type LinkRefreshed = typeof LinkRefreshed.Type
+
 /** A link to make. */
 export const LinkGiven = Schema.Struct({
 	item: LinkItem,
 	version: Schema.NullOr(Schema.String.check(Schema.isMaxLength(200))),
 	expiresAt: Schema.NullOr(Schema.Int),
-	confirmed: LinkConfirmed,
-	/** the same, of a text with what looks like a key in it, or the digest `LinkHides` gave of a design */
-	keys: LinkConfirmed,
+	...LinkRefreshed.fields,
 })
 export type LinkGiven = typeof LinkGiven.Type
-
-/** What a member lets guests see as a link is brought up to date, as in `LinkGiven`. */
-const LinkRefreshed = Schema.Struct({ confirmed: LinkConfirmed, keys: LinkConfirmed })
-export type LinkRefreshed = typeof LinkRefreshed.Type
 
 /** What guests of a design would see as "…" unless a member lets them, each line so, and what a yes names. */
 export const LinkHides = Schema.Struct({ lines: listOf(Schema.String), digest: Schema.String })

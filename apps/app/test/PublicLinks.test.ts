@@ -1,6 +1,7 @@
 import type { LinksListed } from "@kira/wire/LinksApi"
 import { person } from "@kira/board/Values"
 import { Effect, Layer, Schema } from "effect"
+import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
 import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
@@ -156,6 +157,35 @@ describe("sharing with people who aren't members", () => {
 			yield* page.click(button("Share"))
 			yield* page.expect(button("Make a link")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("sends the reader’s calendar when making and updating a doc link", async () => {
+		const item = { kind: "doc" as const, id: "doc_a" }
+		const copied = { ...link("copy"), item, keptAt: 1 }
+		const { layer } = kira({ on: true, offers: ["doc"], links: [copied] })
+		const sent: Array<unknown> = []
+		const http = HttpClient.make((request) =>
+			Effect.sync(() => {
+				if (request.body._tag === "Uint8Array") {
+					sent.push(JSON.parse(new TextDecoder().decode(request.body.body)))
+				}
+				return HttpClientResponse.fromWeb(request, Response.json({ address: ADDRESS }))
+			}),
+		).pipe(HttpClient.mapRequest(HttpClientRequest.prependUrl("http://kira")))
+		const sharing = Layer.fresh(Layer.merge(MakePublicLink.layer, RefreshPublicLink.layer)).pipe(
+			Layer.provide(Layer.succeed(HttpClient.HttpClient, http)),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(ShareMenu, { rows: [], outside: item })
+			yield* page.click(button("Public"))
+			yield* page.click(button("Update Public link"))
+			yield* page.click(button("Make another link"))
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, sharing)), Effect.runPromise)
+		const chartTime = {
+			offset: -new Date().getTimezoneOffset() || 0,
+			zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+		}
+		expect(sent).toMatchObject([{ chartTime }, { item, chartTime }])
 	})
 
 	it("shows a doc as it was until it is updated, and its doubtful charts only when told to", async () => {
