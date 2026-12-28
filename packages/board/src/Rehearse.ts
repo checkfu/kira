@@ -7,6 +7,7 @@ import type { RpcClient, RpcGroup } from "effect/rpc"
 import { RpcTest } from "effect/rpc"
 import { Api } from "./Api.ts"
 import type { Backup } from "./Backup.ts"
+import { restoringLines } from "./BackupLines.ts"
 import { makeBoard } from "./Board.ts"
 import { TIMELINE_MOST } from "./BotTimeline.ts"
 import { answering, makeDoor } from "./Door.ts"
@@ -968,12 +969,24 @@ const doorFindings = (sql: Sql, held: Held, me: string, at: number): ReadonlyArr
  */
 export const rehearse = (
 	sql: Sql,
-	backup: Backup,
+	backup: Backup | Iterable<string>,
 	at: number,
 ): Effect.Effect<{ readonly reads: number; readonly findings: ReadonlyArray<Finding> }> =>
 	Effect.gen(function* () {
 		const board = makeBoard(sql)
-		const unrestored = tried("restore", "", () => board.restore(backup))
+		const unrestored = tried("restore", "", () => {
+			if ("version" in backup) {
+				board.restore(backup)
+				return
+			}
+			sql.atomically(() => {
+				const into = restoringLines(sql)
+				for (const line of backup) {
+					into.take(line)
+				}
+				into.done()
+			})
+		})
 		if (unrestored.length > 0) {
 			return { reads: 0, findings: unrestored }
 		}

@@ -1,5 +1,6 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Effect } from "effect"
+import { backupLines } from "../src/BackupLines.ts"
 import { makeBoard } from "../src/Board.ts"
 import { rehearse } from "../src/Rehearse.ts"
 import { person } from "../src/Values.ts"
@@ -106,6 +107,31 @@ describe("what goes with a message yet to be sent", () => {
 })
 
 describe("a deploy rehearsed against a backup", () => {
+	it.effect(
+		"rehearses the current download and rejects a missing trailer without leaving rows",
+		() =>
+			Effect.gen(function* () {
+				const { sql, made } = workspace()
+				const outgoing = backupLines(sql)
+				const lines: Array<string> = []
+				try {
+					for (let part = outgoing.next(); part !== undefined; part = outgoing.next()) {
+						lines.push(...part.trimEnd().split("\n"))
+					}
+				} finally {
+					outgoing.close()
+				}
+				const target = memory()
+				const failed = yield* rehearse(target, lines.slice(0, -1), 100)
+				assert.strictEqual(failed.reads, 0)
+				assert.strictEqual(failed.findings[0]?.read, "restore")
+				assert.deepStrictEqual(
+					yield* rehearse(target, lines, 100),
+					yield* rehearse(memory(), made.backup(), 100),
+				)
+			}),
+	)
+
 	it.effect("reads everything a made-up workspace holds, and finds nothing wrong", () =>
 		Effect.gen(function* () {
 			const { made } = workspace()
