@@ -1,5 +1,6 @@
+import { digestOf } from "@kira/board/TextDigest"
 import type { PullComment } from "@kira/board/PullComments"
-import { Option, Schema } from "effect"
+import { Option, Record, Schema } from "effect"
 import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
@@ -120,8 +121,8 @@ export const PullCommentBody = <M>(h: Html.H<M>, { body }: PullComment) =>
 	body !== "" && h.p.attrs(sx(styles.body)).children(body)
 
 const Message = UiSchema.TaggedEnum({
-	Ticked: { id: Schema.String, on: Schema.Boolean },
-	ClickedSend: {},
+	Ticked: { id: Schema.String, base: Schema.String, on: Schema.Boolean },
+	ClickedSend: { reviewed: Schema.Record(Schema.String, Schema.String) },
 	Settled: { reason: Schema.NullOr(Schema.String) },
 })
 
@@ -135,35 +136,37 @@ export const PullComments = Html.component({
 		/** only those on this line of the changed file */
 		on: Schema.NullOr(Schema.Struct({ path: Schema.String, line: Schema.Int })),
 	}),
-	model: Schema.Struct({ ticked: Schema.Array(Schema.String), asked: Asked }),
+	model: Schema.Struct({
+		ticked: Schema.Record(Schema.String, Schema.String),
+		asked: Asked,
+	}),
 	message: Message,
 	restore: (model) => ({ ...model, asked: askedAtRest(model.asked) }),
 	queries: {
 		read: { query: PullCommentsOf, args: ({ props }) => ({ session: props.session }) },
 	},
 }).make({
-	init: () => ({ ticked: [], asked: IDLE }),
+	init: () => ({ ticked: {}, asked: IDLE }),
 	update: ($, message) =>
 		Message.match(message, {
-			Ticked: ({ id, on }) =>
+			Ticked: ({ id, base, on }) =>
 				$.evolve({
-					ticked: on
-						? [...$.model.ticked.filter((each) => each !== id), id]
-						: $.model.ticked.filter((each) => each !== id),
+					ticked: on ? Record.set($.model.ticked, id, base) : Record.remove($.model.ticked, id),
 				}),
-			ClickedSend: () =>
-				isBusy($.model.asked) || $.model.ticked.length === 0
+			ClickedSend: ({ reviewed }) => {
+				return isBusy($.model.asked) || Record.isEmptyRecord(reviewed)
 					? $.model
 					: $.evolve({ asked: BUSY }).run(
-							SendPullComments.make({ id: $.props.session, comments: $.model.ticked }).pipe(
+							SendPullComments.make({ id: $.props.session, reviewed }).pipe(
 								Command.match({
 									onSuccess: () => Message.Settled({ reason: null }),
 									onFailure: (reason: string) => Message.Settled({ reason }),
 								}),
 							),
-						),
+						)
+			},
 			Settled: ({ reason }) =>
-				$.evolve({ asked: ended(reason), ...(reason === null ? { ticked: [] } : {}) }),
+				$.evolve({ asked: ended(reason), ...(reason === null ? { ticked: {} } : {}) }),
 		}),
 	view: (h, model) => {
 		const { sends, on } = h.props
@@ -176,10 +179,13 @@ export const PullComments = Html.component({
 		const now = nowOf(h)
 		const busy = isBusy(model.asked)
 		const failure = failureOf(model.asked)
-		// one sent, or taken back at the code host, since it was ticked goes no more
-		const ticked = comments.filter(
-			({ id, state }) => state._tag !== "Sent" && model.ticked.includes(id),
+		const reviewed = Record.filter(model.ticked, (base, id) =>
+			comments.some(
+				(comment) =>
+					comment.id === id && comment.state._tag !== "Sent" && digestOf(comment.body) === base,
+			),
 		)
+		const count = Object.keys(reviewed).length
 		const item = (comment: PullComment) => {
 			const words = STATE_WORDS[comment.state._tag]
 			return h.li
@@ -191,10 +197,11 @@ export const PullComments = Html.component({
 							comment.state._tag !== "Sent" &&
 							Checkbox(h, {
 								key: `tick:${comment.id}`,
-								checked: model.ticked.includes(comment.id),
+								checked: Object.hasOwn(reviewed, comment.id),
 								disabled: busy,
 								ariaLabel: `Pick ${comment.author}'s comment`,
-								onToggle: (picked) => Message.Ticked({ id: comment.id, on: picked }),
+								onToggle: (picked) =>
+									Message.Ticked({ id: comment.id, base: digestOf(comment.body), on: picked }),
 							}),
 						PullCommentHead(h, comment, { placed: on === null, now }),
 					),
@@ -215,11 +222,11 @@ export const PullComments = Html.component({
 					.children(
 						h.h3.attrs(sx(quietList.heading)).children(heading),
 						sends &&
-							ticked.length > 0 &&
+							count > 0 &&
 							Button(h, { size: "sm" })
 								.disabled(busy)
-								.on("click", Message.ClickedSend())
-								.children(`Send ${ticked.length} to the agent`),
+								.on("click", Message.ClickedSend({ reviewed }))
+								.children(`Send ${count} to the agent`),
 					),
 				failure !== null && InlineNotice(h, { tone: "danger", text: failure }),
 				people.length > 0 && list(people),

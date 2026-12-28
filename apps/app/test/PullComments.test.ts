@@ -4,7 +4,9 @@ import { person } from "@kira/board/Values"
 import { Clock, Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { Locator } from "effect/ui/testing"
+import { LiveIssues } from "../src/LiveIssues.ts"
+import { TestClock } from "effect/testing"
+import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { NowProvider } from "../src/Now.ts"
 import { SendPullComments } from "../src/CodeRun.ts"
@@ -34,10 +36,13 @@ const List = Html.component({
 				NowProvider(h, {
 					key: "now",
 					view: () =>
-						PullComments(h, {
-							key: "list",
-							props: { session: "code_1", ...h.props },
-						}),
+						h.div.children(
+							LiveIssues(h, { key: "live" }),
+							PullComments(h, {
+								key: "list",
+								props: { session: "code_1", ...h.props },
+							}),
+						),
 				}),
 		}),
 })
@@ -113,14 +118,38 @@ describe("what was written on a session's pull request", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("requires a new pick after the selected comment is edited", async () => {
+		const { board, layer, pulse } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(List, { sends: true, on: null })
+			yield* page.click(pick("grace"))
+			yield* page.expect(button("Send 1 to the agent")).toExist()
+			said(board, "line:1", {
+				writer: "member",
+				author: "grace",
+				did: "edited",
+				body: "Change the endpoint",
+			})
+			yield* pulse
+			yield* TestHost.settle
+			yield* TestClock.adjust("2 seconds")
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("Change the endpoint")).toExist()
+			yield* page.expect(button(/to the agent$/u)).toBeAbsent()
+			yield* page.click(pick("grace"))
+			yield* page.expect(button("Send 1 to the agent")).toExist()
+		}).pipe(Effect.scoped, Effect.provide([layer, TestClock.layer()]), Effect.runPromise)
+	})
+
 	it("sends the ones its owner picked, and no other, and says so", async () => {
 		const { board, layer } = seeded()
 		const sent: Array<ReadonlyArray<string>> = []
 		const sends = SendPullComments.toLayer(
-			Effect.succeed(({ comments }: { readonly comments: ReadonlyArray<string> }) =>
+			Effect.succeed(({ reviewed }: { readonly reviewed: Readonly<Record<string, string>> }) =>
 				Effect.map(Clock.currentTimeMillis, (now) => {
+					const comments = Object.keys(reviewed)
 					sent.push(comments)
-					const batch = board.pullComments.claim("code_1", comments, person(BEA, now))
+					const batch = board.pullComments.claim("code_1", comments, person(BEA, now), reviewed)
 					board.pullComments.sent(batch?.batch ?? "", now)
 				}),
 			),

@@ -1,3 +1,4 @@
+import { digestOf } from "./TextDigest.ts"
 import { Schema } from "effect"
 import { branchOf } from "./CodeSessions.ts"
 import type { CodeSession } from "./CodeSessions.ts"
@@ -348,7 +349,12 @@ export const makePullComments = (
 		 * The next of these comments to send, at its owner's press, as one message; nothing once all
 		 * went. One of them sent before without word of how it went goes first, whole, under its name.
 		 */
-		claim: (session: string, ids: ReadonlyArray<string>, actor: Actor): PullBatch | undefined =>
+		claim: (
+			session: string,
+			ids: ReadonlyArray<string>,
+			actor: Actor,
+			reviewed?: Readonly<Record<string, string>>,
+		): PullBatch | undefined =>
 			sql.atomically(() => {
 				const its = board.sessionOf(session)
 				if (its === undefined || its.owner !== personFor(actor)) {
@@ -366,7 +372,17 @@ export const makePullComments = (
 					`${SELECT} WHERE p.session = ? AND c.sent_at IS NULL ORDER BY c.at, c.id`,
 					session,
 				).map(inSession(its))
-				const first = waiting.find((row) => asked.has(row.id) && row.batch !== null)
+				const picked = waiting.filter((row) => asked.has(row.id))
+				if (
+					reviewed !== undefined &&
+					picked.some((row) => reviewed[row.id] !== digestOf(row.body))
+				) {
+					throw refusal(
+						"Changed",
+						"A selected comment changed. Read it again and pick what to send.",
+					)
+				}
+				const first = picked.find((row) => row.batch !== null)
 				if (first !== undefined && first.batch !== null) {
 					return {
 						batch: first.batch,
@@ -377,7 +393,6 @@ export const makePullComments = (
 						note: pullNote(of(first)),
 					}
 				}
-				const picked = waiting.filter((row) => asked.has(row.id))
 				const lead = picked[0]
 				if (lead === undefined) {
 					return undefined
