@@ -42,6 +42,10 @@ import { refusedAs, stillOpen } from "./StillOpen.ts"
 // (the reader's own first of those), then a folded list of the archived ones.
 // An empty project says so, and points at starting one.
 
+const Field = Schema.Literals(["title", "repo"])
+const Draft = Schema.Struct({ text: Schema.String, was: Schema.NullOr(Schema.String) })
+const Drafts = Schema.Struct({ title: Schema.NullOr(Draft), repo: Schema.NullOr(Draft) })
+
 const Message = UiSchema.TaggedEnum({
 	ToggledArchived: { open: Schema.Boolean },
 	Opened: { id: Schema.String },
@@ -54,12 +58,16 @@ const Message = UiSchema.TaggedEnum({
 	Restored: { said: Schema.NullOr(Schema.String) },
 	Deleted: { said: Schema.NullOr(Schema.String) },
 	AskedSettings: { open: Schema.Boolean },
-	TypedTitle: { text: Schema.String },
-	TypedRepo: { text: Schema.String },
+	Typed: { field: Field, text: Schema.String, held: Schema.NullOr(Schema.String) },
 	ChangedTitle: { was: Schema.String, text: Schema.String },
 	ChangedRepo: { was: Schema.NullOr(Schema.String), text: Schema.String },
 	/** the board has it: the field shows what the board holds again, unless more was typed since */
-	Kept: { field: Schema.Literals(["title", "repo"]), text: Schema.String },
+	Kept: {
+		field: Field,
+		text: Schema.String,
+		was: Schema.NullOr(Schema.String),
+		to: Schema.NullOr(Schema.String),
+	},
 	AskedArchive: {},
 	KeptProject: {},
 	ConfirmedArchive: {},
@@ -174,7 +182,7 @@ const settings = (
 	model: {
 		readonly settings: boolean
 		readonly ending: typeof Ending.Type
-		readonly typed: { readonly title: string | null; readonly repo: string | null }
+		readonly typed: typeof Drafts.Type
 		readonly said: string | null
 	},
 	project: {
@@ -190,8 +198,10 @@ const settings = (
 			h.label.attrs({ for: `name-${project.id}` }).children("Name"),
 			Input(h, { size: "sm" })
 				.attrs({ id: `name-${project.id}` })
-				.value(model.typed.title ?? project.title)
-				.on("input", ({ value }) => Message.TypedTitle({ text: value }))
+				.value(model.typed.title?.text ?? project.title)
+				.on("input", ({ value }) =>
+					Message.Typed({ field: "title", text: value, held: project.title }),
+				)
 				.on("change", ({ value }) => Message.ChangedTitle({ was: project.title, text: value })),
 		),
 		h.div.attrs(sx(styles.field)).children(
@@ -205,8 +215,10 @@ const settings = (
 					spellcheck: "false",
 					placeholder: "https://github.com/owner/repo",
 				})
-				.value(model.typed.repo ?? project.repo ?? "")
-				.on("input", ({ value }) => Message.TypedRepo({ text: value }))
+				.value(model.typed.repo?.text ?? project.repo ?? "")
+				.on("input", ({ value }) =>
+					Message.Typed({ field: "repo", text: value, held: project.repo }),
+				)
 				.on("change", ({ value }) => Message.ChangedRepo({ was: project.repo, text: value })),
 		),
 		// where a Local session of it runs, on each of their machines
@@ -255,10 +267,7 @@ export const CodeProjectPage = Html.component({
 		starting: Schema.Boolean,
 		settings: Schema.Boolean,
 		/** the name and the repository as typed, until each is saved */
-		typed: Schema.Struct({
-			title: Schema.NullOr(Schema.String),
-			repo: Schema.NullOr(Schema.String),
-		}),
+		typed: Drafts,
 		said: Schema.NullOr(Schema.String),
 		/** the delete being asked or run: a session's removal can't be undone */
 		deleting: Deleting.pipe(Schema.withDecodingDefaultKey(Effect.succeed(IDLE))),
@@ -292,15 +301,36 @@ export const CodeProjectPage = Html.component({
 	update: ($, message) => {
 		const kept = (field: "title" | "repo", text: string) =>
 			$.evolve({
-				typed: (typed) => (typed[field] === text ? { ...typed, [field]: null } : typed),
+				typed: (typed) => (typed[field]?.text === text ? { ...typed, [field]: null } : typed),
 				said: null,
 			})
-		const settled = (field: "title" | "repo", text: string) =>
-			Command.match({
-				onSuccess: () => Message.Kept({ field, text }),
-				onFailure: (failure: Parameters<typeof failureText>[0]) =>
-					Message.Said({ said: failureText(failure) }),
-			})
+		const save = (
+			field: typeof Field.Type,
+			text: string,
+			was: string | null,
+			to: string | null,
+		) => {
+			if (to === was) {
+				return kept(field, text)
+			}
+			const draft = $.model.typed[field]
+			if (draft !== null && draft.was !== was) {
+				const current =
+					was === null ? "There is no repository now." : `The current value is “${was}”.`
+				return $.evolve({
+					typed: { ...$.model.typed, [field]: { text, was } },
+					said: `The ${field === "title" ? "name" : "repository"} changed while you were typing. ${current} Your edit is still in the field. Change it and leave the field to save.`,
+				})
+			}
+			return $.evolve({ said: null }).run(
+				EditProject.make({ id: $.props.project, field, was, to }).pipe(
+					Command.match({
+						onSuccess: () => Message.Kept({ field, text, was, to }),
+						onFailure: (failure) => Message.Said({ said: failureText(failure) }),
+					}),
+				),
+			)
+		}
 		return Message.match(message, {
 			AskedNew: () => $.evolve({ starting: true }),
 			CanceledNew: () => $.evolve({ starting: false }),
@@ -333,33 +363,26 @@ export const CodeProjectPage = Html.component({
 				),
 			Restored: ({ said }) => $.evolve({ said }),
 			AskedSettings: ({ open }) => $.evolve({ settings: open, said: null }),
-			TypedTitle: ({ text }) => $.evolve({ typed: { ...$.model.typed, title: text } }),
-			TypedRepo: ({ text }) => $.evolve({ typed: { ...$.model.typed, repo: text } }),
+			Typed: ({ field, text, held }) => {
+				const draft = $.model.typed[field]
+				return $.evolve({
+					typed: { ...$.model.typed, [field]: { text, was: draft === null ? held : draft.was } },
+				})
+			},
 			ChangedTitle: ({ was, text }) => {
 				const to = oneLine(text)
-				return to === "" || to === was
-					? kept("title", text)
-					: $.evolve({ said: null }).run(
-							EditProject.make({ id: $.props.project, field: "title", was, to }).pipe(
-								settled("title", text),
-							),
-						)
+				return to === "" ? kept("title", text) : save("title", text, was, to)
 			},
-			// what is no address stays in the field, to be put right
 			ChangedRepo: ({ was, text }) => {
 				const to = text.trim() === "" ? null : repoFrom(text)
-				if (to === undefined) {
-					return $.evolve({ said: NOT_A_REPO })
-				}
-				return to === was
-					? kept("repo", text)
-					: $.evolve({ said: null }).run(
-							EditProject.make({ id: $.props.project, field: "repo", was, to }).pipe(
-								settled("repo", text),
-							),
-						)
+				return to === undefined ? $.evolve({ said: NOT_A_REPO }) : save("repo", text, was, to)
 			},
-			Kept: ({ field, text }) => kept(field, text),
+			Kept: ({ field, text, was, to }) => {
+				const draft = $.model.typed[field]
+				return draft !== null && draft.text !== text && draft.was === was
+					? $.evolve({ typed: { ...$.model.typed, [field]: { ...draft, was: to } } })
+					: kept(field, text)
+			},
 			AskedArchive: () => $.evolve({ ending: { _tag: "Asking" }, said: null }),
 			KeptProject: () => $.evolve({ ending: IDLE }),
 			ConfirmedArchive: () =>

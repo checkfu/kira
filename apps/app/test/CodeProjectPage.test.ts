@@ -1,5 +1,9 @@
 import { person } from "@kira/board/Values"
-import { Effect, Schema } from "effect"
+import { asking } from "@kira/board/Refused"
+import { EditProject } from "../src/Kira.ts"
+import { Deferred, Effect, Schema } from "effect"
+import { LiveIssues } from "../src/LiveIssues.ts"
+import { TestClock } from "effect/testing"
 import { Router } from "effect/ui"
 import { ToastProvider } from "effect/ui/kit"
 import { Html } from "effect/ui/html"
@@ -40,7 +44,11 @@ const Stage = Html.component({
 							view: () =>
 								LookingProvider(h, {
 									key: "looking",
-									view: () => CodeProjectPage(h, { key: "page", props: { project: "p1" } }),
+									view: () =>
+										h.div.children(
+											LiveIssues(h, { key: "live" }),
+											CodeProjectPage(h, { key: "page", props: { project: "p1" } }),
+										),
 								}),
 						}),
 				}),
@@ -278,6 +286,72 @@ describe("a Code project's page", () => {
 			yield* page.expect(HtmlLocator.role("group", { name: "Folders on your machines" })).toExist()
 			yield* page.expect(HtmlLocator.role("group", { name: "Folder on Studio" })).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it.each([
+		["title", "Name", "Web", "Spring", "Summer"],
+		["repo", "Repository", null, "https://github.com/acme/web", "https://github.com/acme/mobile"],
+	] as const)(
+		"keeps an intervening %s edit when Settings refreshes during typing",
+		async (field, label, original, theirs, mine) => {
+			const { layer, board, pulse } = world((made) => {
+				made.projects.create({ id: "p1", title: "Web", code: true }, person(BEA, 2), "k1")
+			})
+			const input = HtmlLocator.label(label)
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(Stage, {})
+				yield* page.click(HtmlLocator.role("button", { name: "Settings" }))
+				yield* page.type(input, mine)
+				board.projects.edit("p1", field, original, theirs, person(BEA, 3), "second")
+				yield* pulse
+				yield* TestHost.settle
+				yield* TestClock.adjust("2 seconds")
+				yield* TestHost.settle
+				yield* page.type(input, mine + "2")
+				yield* page.change(input, mine + "2")
+				assert.strictEqual(board.projects.get("p1")?.[field], theirs)
+				yield* page.expect(input).toHaveValue(mine + "2")
+				yield* page
+					.expect(Locator.text("changed while you were typing", { exact: false }))
+					.toExist()
+				yield* page.type(input, mine + "3")
+				yield* page.change(input, mine + "3")
+				assert.strictEqual(board.projects.get("p1")?.[field], mine + "3")
+			}).pipe(Effect.scoped, Effect.provide([layer, TestClock.layer()]), Effect.runPromise)
+		},
+	)
+
+	it("keeps typing over its own delayed save", async () => {
+		const { layer, board } = world((made) => {
+			made.projects.create({ id: "p1", title: "Web", code: true }, person(BEA, 2), "k1")
+		})
+		const input = HtmlLocator.label("Name")
+		const held = Deferred.makeUnsafe<void>()
+		const edits = EditProject.toLayer(
+			Effect.succeed(({ id, was, to }) =>
+				Effect.andThen(
+					Deferred.await(held),
+					asking(() => {
+						if (typeof was !== "string" || typeof to !== "string")
+							throw new Error("Expected a name")
+						return board.projects.edit(id, "title", was, to, person(BEA, 3), to)
+					}),
+				),
+			),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Settings" }))
+			yield* page.type(input, "Spring")
+			yield* page.change(input, "Spring")
+			yield* page.type(input, "Spring launch")
+			yield* Deferred.succeed(held, undefined)
+			yield* TestHost.settle
+			assert.strictEqual(board.projects.get("p1")?.title, "Spring")
+			yield* page.expect(input).toHaveValue("Spring launch")
+			yield* page.change(input, "Spring launch")
+			assert.strictEqual(board.projects.get("p1")?.title, "Spring launch")
+		}).pipe(Effect.scoped, Effect.provide([layer, edits]), Effect.runPromise)
 	})
 
 	it("its Settings keep a repository's address, and what is none stays to be put right", async () => {
