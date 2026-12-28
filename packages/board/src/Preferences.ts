@@ -52,7 +52,9 @@ const Row = Schema.Struct({
 	theme: Schema.NullOr(Schema.fromJsonString(OwnTheme)),
 })
 
-export const makePreferences = (sql: Sql) => {
+const same = Schema.toEquivalence(Preferences)
+
+export const makePreferences = (sql: Sql, beat: () => void) => {
 	const of = (person: string): Preferences => {
 		const [row] = rows(sql, Row, "SELECT keys, theme FROM person_settings WHERE person = ?", person)
 		const theme = row?.theme ?? null
@@ -74,6 +76,10 @@ export const makePreferences = (sql: Sql) => {
 			if (Object.keys(keys).length > KEYS_MOST) {
 				throw refusal("TooMany")
 			}
+			const next = theme === undefined ? { keys } : { keys, theme }
+			if (same(before, next)) {
+				return before
+			}
 			sql.run(
 				`INSERT INTO person_settings (person, keys, theme) VALUES (?, ?, ?)
 				ON CONFLICT DO UPDATE SET keys = excluded.keys, theme = excluded.theme`,
@@ -81,7 +87,8 @@ export const makePreferences = (sql: Sql) => {
 				JSON.stringify(keys),
 				theme === undefined ? null : JSON.stringify(theme),
 			)
-			return of(person)
+			beat()
+			return next
 		},
 	}
 }
