@@ -1,9 +1,8 @@
+import { codeRuns, ticksAt } from "./CodeRuns.ts"
+
 /** Keep literal words in Markdown, including inside a link label. */
 export const escapeMarkdown = (text: string) =>
 	text.replaceAll(/([\\`*_[\]~<>#|])/gu, String.raw`\$1`)
-
-/** A picture caption ends at the first unescaped closing bracket. */
-export const CAPTION = String.raw`(?:[^\]\\\r\n]|\\.)*`
 
 // An address in markdown keeps a ")" that closes a "(" inside it ("…/Venus_(planet)"), as markdown
 // reads it: the first ")" with none open ends it. One reading for docs, descriptions and messages.
@@ -31,4 +30,51 @@ export const bareAddress = (address: string): string => {
 		end -= 1
 	}
 	return address.slice(0, end)
+}
+
+/** A link's address, from the "]" that ends its words. */
+const LINK_TARGET = new RegExp(String.raw`\]\((${ADDRESS})\)`, "uy")
+
+/** Pair brackets once, skipping code and escapes. A link cannot contain another link. */
+export const linksIn = (source: string, codeEnd: ReturnType<typeof codeRuns>) => {
+	const links = new Map<number, { at: number; address: string }>()
+	if (!source.includes("](")) {
+		return links
+	}
+	const open: Array<number> = []
+	for (let i = 0; i < source.length; i += 1) {
+		const ch = source[i]
+		if (ch === "\\") {
+			i += 1
+		} else if (ch === "`") {
+			const length = ticksAt(source, i)
+			i = (codeEnd(length, i + length) ?? i) + length - 1
+		} else if (ch === "[") {
+			open.push(i)
+		} else if (ch === "]") {
+			const start = open.pop()
+			if (start === undefined || source[i + 1] !== "(") {
+				continue
+			}
+			LINK_TARGET.lastIndex = i
+			const address = LINK_TARGET.exec(source)?.[1]
+			if (address !== undefined) {
+				links.set(start, { at: i, address })
+				open.length = 0
+				i = LINK_TARGET.lastIndex - 1
+			}
+		}
+	}
+	return links
+}
+
+/** A picture alone on a line, using the same bracket pairs as an inline link. */
+export const pictureOf = (line: string) => {
+	if (!line.startsWith("![") || !line.endsWith(")") || /[\r\n]/u.test(line)) {
+		return undefined
+	}
+	const link = linksIn(line, codeRuns(line)).get(1)
+	return link !== undefined && link.at + link.address.length + 3 === line.length
+		? { caption: line.slice(2, link.at), address: link.address }
+		: undefined
 }

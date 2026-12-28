@@ -1,6 +1,6 @@
 import { Schema } from "effect"
-import { codeRuns } from "./CodeRuns.ts"
-import { ADDRESS, bareAddress, CAPTION } from "./LinkAddress.ts"
+import { codeRuns, ticksAt } from "./CodeRuns.ts"
+import { bareAddress, linksIn, pictureOf } from "./LinkAddress.ts"
 
 // The blocks a doc's markdown says, and the one reader of it (`fromMarkdown`): the editor reads a doc
 // with it, and so does the page a guest is given (DocGuest.ts). It never fails, and passes no markup
@@ -388,15 +388,6 @@ const closings = (source: string, codeEnd: ReturnType<typeof codeRuns>) => {
 	}
 }
 
-/** How many backticks there are together from here. */
-const ticksAt = (source: string, from: number): number => {
-	let end = from
-	while (source[end] === "`") {
-		end += 1
-	}
-	return end - from
-}
-
 /** What a tag at a place says of the runs inside it, and where what follows it begins. */
 const readTag = (
 	source: string,
@@ -527,42 +518,6 @@ const pairs = (opener: Run, closer: Run) => {
 	)
 }
 
-/** A link's address, from the "]" that ends its words. */
-const LINK_TARGET = new RegExp(String.raw`\]\((${ADDRESS})\)`, "uy")
-
-/** Pair brackets once, skipping code and escapes. A link cannot contain another link. */
-const linksIn = (source: string, codeEnd: ReturnType<typeof codeRuns>) => {
-	const links = new Map<number, { at: number; address: string }>()
-	if (!source.includes("](")) {
-		return links
-	}
-	const open: Array<number> = []
-	for (let i = 0; i < source.length; i += 1) {
-		const ch = source[i]
-		if (ch === "\\") {
-			i += 1
-		} else if (ch === "`") {
-			const length = ticksAt(source, i)
-			i = (codeEnd(length, i + length) ?? i) + length - 1
-		} else if (ch === "[") {
-			open.push(i)
-		} else if (ch === "]") {
-			const start = open.pop()
-			if (start === undefined || source[i + 1] !== "(") {
-				continue
-			}
-			LINK_TARGET.lastIndex = i
-			const address = LINK_TARGET.exec(source)?.[1]
-			if (address !== undefined) {
-				links.set(start, { at: i, address })
-				open.length = 0
-				i = LINK_TARGET.lastIndex - 1
-			}
-		}
-	}
-	return links
-}
-
 /**
  * The marks between pairs of delimiters, for each part of a line: each closer pairs with the nearest
  * opener that may, and nothing between the two pairs across them after. An opener is looked at once
@@ -615,9 +570,6 @@ const paired = (parts: ReadonlyArray<Reading>): ReadonlyArray<ReadonlyArray<Mark
 		return Mark.literals.filter((mark) => open[mark] > 0)
 	})
 }
-
-/** A line that is a picture alone: `![words](address)`. */
-const PICTURE = new RegExp(String.raw`^!\[(${CAPTION})\]\((${ADDRESS})\)$`, "u")
 
 /** A web address on its own in markdown, `<…>` around it or not: the start of what is left to read. */
 const AUTOLINK = /^<(https?:\/\/[^\s<>]+)>/iu
@@ -849,7 +801,7 @@ export const fromMarkdown = (source: string, makeId: MakeId): ReadonlyArray<Bloc
 		const trimmed = line.trim()
 		// one with no words yet is its sign alone: the space after it doesn't outlast a save
 		const heading = /^(#{1,6})(?:\s+(?!\s)(.*))?$/u.exec(trimmed)
-		const picture = PICTURE.exec(trimmed)
+		const picture = pictureOf(trimmed)
 		const task = /^[-*+]\s+\[([ xX])\](?:\s+(?!\s)(.*))?$/u.exec(trimmed)
 		const bullet = /^(?:[-*+]\s+(?!\s)(.*)|-)$/u.exec(trimmed)
 		const numbered = /^(\d+)(?:[.)]\s+(?!\s)(.*)|\.)$/u.exec(trimmed)
@@ -937,14 +889,14 @@ export const fromMarkdown = (source: string, makeId: MakeId): ReadonlyArray<Bloc
 		} else if (/^(?:-{3,}|\*{3,}|_{3,})$/u.test(trimmed)) {
 			flush()
 			out.push(noted({ id: makeId(), type: "divider", content: [] }, note))
-		} else if (picture !== null) {
+		} else if (picture !== undefined) {
 			flush()
 			// an address the page can't show (a file beside the one imported) keeps its place: the block
 			// offers to choose a picture, and the address is written back as it came
 			out.push(
 				noted(
-					makeBlock(makeId(), "image", parseInline(picture[1] ?? ""), {
-						image: { src: (picture[2] ?? "").trim() },
+					makeBlock(makeId(), "image", parseInline(picture.caption), {
+						image: { src: picture.address },
 						indent: indent > 0 ? indent : undefined,
 					}),
 					note,
