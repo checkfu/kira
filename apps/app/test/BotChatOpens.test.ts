@@ -83,7 +83,9 @@ describe("a conversation of many turns", () => {
 		["48", null, "missing"],
 		["48", "reply-e46", undefined],
 		["47", null, undefined],
-	] as const)("opens only a matched terminal event %s", (reply, openAt, turn) => {
+		["45", null, undefined],
+		[undefined, "reply-e43", "e43"],
+	] as const)("opens the requested turn or completed reply %s", (reply, openAt, turn) => {
 		const board = makeBoard(memory())
 		board.people.join(BEA, "Bea", person(BEA, 1))
 		board.hosted.make({ id: MAX, name: "Max", emoji: "🦊", instructions: "" }, person(BEA, 3), null)
@@ -94,7 +96,9 @@ describe("a conversation of many turns", () => {
 		const turns = 32
 		const all = Array.from({ length: turns }, (_, at) => at + 1).flatMap((turn) => [
 			event(turn * 3 - 2, "user.message", turn * 2, `Question ${turn}`),
-			event(turn * 3 - 1, "agent.message", turn * 2 + 1, `Answer ${turn}`),
+			...(turn === 15
+				? []
+				: [event(turn * 3 - 1, "agent.message", turn * 2 + 1, `Answer ${turn}`)]),
 			event(turn * 3, "session.status_idle", turn * 2 + 1, "end_turn"),
 		])
 		Effect.runSync(
@@ -126,7 +130,13 @@ describe("a conversation of many turns", () => {
 						s.expect(Locator.text("This reply is unavailable.")).toExist()
 					}
 					s.expect(HtmlLocator.role("button", { name: "Unpin reply" })).toExist()
-					if (reply === undefined) {
+					if (turn === "e43") {
+						s.expect(Locator.text("Question 15"))
+							.toExist()
+							.expect(Locator.text("This reply is unavailable."))
+							.toBeAbsent()
+					}
+					if (reply === undefined && turn === undefined) {
 						const button = (name: string) => HtmlLocator.role("button", { name })
 						const field = HtmlLocator.role("textbox", { name: "Find in conversation" })
 						s.click(button("Find in conversation"))
