@@ -1949,6 +1949,41 @@ describe("a design file's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("reveals a comment hidden by search or Resolved when its pin is pressed again", async () => {
+		const { board, layer } = seeded()
+		board.messages.post(
+			{
+				id: "c1",
+				homeType: "doc",
+				home: "f",
+				body: "Make room for a footer",
+				spot: { quote: "Page 1", at: 0, place: { page: FIRST_PAGE, x: 40, y: 24 } },
+			},
+			person(BEA, 9),
+			"k9",
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			const pin = HtmlLocator.role("button", { name: /^Open comment at a point on/ })
+			const message = Locator.text("Make room for a footer")
+			const search = HtmlLocator.label("Search comments")
+			const draft = HtmlLocator.role("combobox", { name: "Leave a comment" })
+			yield* page.click(pin)
+			yield* page.expect(message).toExist()
+			yield* page.type(draft, "In progress")
+			yield* page.type(search, "absent")
+			yield* page.expect(message).toBeAbsent()
+			yield* page.click(pin)
+			yield* page.expect(message).toExist()
+			yield* page.expect(search).toHaveValue("")
+			yield* page.click(HtmlLocator.role("radio", { name: "Resolved" }))
+			yield* page.expect(message).toBeAbsent()
+			yield* page.click(pin)
+			yield* page.expect(message).toExist()
+			yield* page.expect(draft).toHaveValue("In progress")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("pins a comment to the layer clicked with the comment tool, or to a point of the page", async () => {
 		const { board, layer } = seeded()
 		await Effect.gen(function* () {

@@ -6,7 +6,7 @@ import { UiSchema } from "effect/ui"
 
 export const Side = UiSchema.TaggedEnum({
 	Inspector: {},
-	Comments: { open: Schema.NullOr(Schema.String) },
+	Comments: { open: Schema.NullOr(Schema.String), pinPresses: Schema.optional(Schema.Int) },
 })
 export type Side = typeof Side.Type
 
@@ -37,3 +37,12 @@ export const shown = (side: Side): Side =>
 /** The comment that is open, if the comments show and one is. */
 export const openComment = (side: Side): string | null =>
 	Side.match(side, { Inspector: () => null, Comments: ({ open }) => open })
+
+/** A second press on the same pin still asks to reveal its comment. */
+export const fromPin =
+	(before: Side) =>
+	(side: Side): Side =>
+		Side.Comments({
+			open: openComment(side),
+			pinPresses: before._tag === "Comments" ? (before.pinPresses ?? 0) + 1 : 1,
+		})
