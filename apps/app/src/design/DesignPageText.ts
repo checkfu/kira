@@ -236,9 +236,10 @@ export const textUpdates = {
 		const changes = restyledAll((layer) => oriented(layer.styles, how))
 		return changes.length === 0 ? $.model : edit(changes)
 	}),
-	Edited: DesignPageSpec.update("Edited", ($, { reason, added: heard = [], gone = [] }) => {
+	Edited: DesignPageSpec.update("Edited", ($, event) => {
+		const { reason, added: heard = [], gone = [], renamedMode } = event
 		const { layers } = scopeOf($)
-		const next =
+		const answered =
 			reason !== null && waitingText($.model.mode, layers)
 				? $.evolve({
 						error:
@@ -259,6 +260,10 @@ export const textUpdates = {
 								}
 							: { error: reason, ...NOT_DRAGGED },
 					)
+		const next =
+			reason !== null && renamedMode !== undefined && $.model.themeMode === renamedMode.to
+				? answered.evolve({ themeMode: renamedMode.from })
+				: answered
 		if (gone.length === 0) {
 			return next
 		}

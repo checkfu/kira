@@ -521,7 +521,11 @@ export const scopeOf = ($: PageUpdate) => {
 			: enter(Mode.Armed({ shape: kind }))
 	// an edit sent, and its answer: refused or not, and the layers it added, if any
 	const editing = (changes: ReadonlyArray<Change>, asked: ReadonlyArray<string>) => {
-		const added = asked.length === 0 ? {} : { added: asked }
+		const rename = changes.find((each) => each._tag === "RenameMode")
+		const submitted = {
+			...(asked.length > 0 && { added: asked }),
+			...(rename !== undefined && { renamedMode: { from: rename.from, to: rename.to } }),
+		}
 		const answered = {
 			onSuccess: ({
 				outcomes,
@@ -534,12 +538,12 @@ export const scopeOf = ($: PageUpdate) => {
 				return DesignPageMessage.Edited({
 					reason:
 						refused === undefined ? null : (REFUSED.get(refused) ?? "That could not be done."),
-					...added,
+					...submitted,
 					gone: goneUnder(changes, canvas?.layers ?? [], there),
 				})
 			},
 			onFailure: (failure: Parameters<typeof failureText>[0]) =>
-				DesignPageMessage.Edited({ reason: failureText(failure), ...added }),
+				DesignPageMessage.Edited({ reason: failureText(failure), ...submitted }),
 		}
 		return EditCanvas.make({ id: $.props.id, changes }).pipe(Command.match(answered))
 	}
