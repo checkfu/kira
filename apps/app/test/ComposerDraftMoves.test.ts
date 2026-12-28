@@ -71,3 +71,23 @@ describe("words half written in a box that is told of another place", () => {
 			assert.deepStrictEqual([...kept.keys()], ["composer-draft:ada:web"])
 		}).pipe(Effect.scoped, Effect.provide(world().layer), Effect.runPromise))
 })
+
+it("keeps the latest words on reload before typing rests, and never revives a cleared draft", () =>
+	Effect.gen(function* () {
+		const tab = new EventTarget()
+		vi.stubGlobal("addEventListener", tab.addEventListener.bind(tab))
+		vi.stubGlobal("removeEventListener", tab.removeEventListener.bind(tab))
+		const page = yield* HtmlPlay.make(Page, { draftKey: "ada:web" })
+		yield* page.type(field, "Compare")
+		yield* page.type(field, "Compare both replies")
+		yield* TestHost.settle
+		tab.dispatchEvent(new Event("pagehide"))
+		assert.strictEqual(
+			kept.get("composer-draft:ada:web"),
+			JSON.stringify({ text: "Compare both replies" }),
+		)
+		yield* page.type(field, "")
+		yield* TestHost.settle
+		tab.dispatchEvent(new Event("pagehide"))
+		assert.strictEqual(kept.size, 0)
+	}).pipe(Effect.scoped, Effect.provide(world().layer), Effect.runPromise))

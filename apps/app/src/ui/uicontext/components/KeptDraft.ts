@@ -80,7 +80,7 @@ export class KeepDraft extends Command.Service<KeepDraft>()("uicontext/KeptDraft
 }) {
 	static readonly layer = this.toLayer(({ key, now, ...draft }) => {
 		const { text, refusal, consumes } = draft
-		const write = Effect.sync(() => {
+		const write = () => {
 			try {
 				if (refusal === undefined && text.trim() === "") {
 					sessionStorage.removeItem(storedAt(key))
@@ -93,10 +93,26 @@ export class KeepDraft extends Command.Service<KeepDraft>()("uicontext/KeptDraft
 			} catch {
 				// nothing to keep it in
 			}
-		})
+		}
+		const hidden = () => {
+			if (globalThis.document?.hidden) {
+				write()
+			}
+		}
 		return consumes !== undefined || refusal !== undefined || text.trim() === "" || now === true
-			? write
-			: Effect.andThen(Effect.sleep(KEEP_AFTER), write)
+			? Effect.sync(write)
+			: Effect.acquireUseRelease(
+					Effect.sync(() => {
+						globalThis.addEventListener?.("pagehide", write)
+						globalThis.document?.addEventListener?.("visibilitychange", hidden)
+					}),
+					() => Effect.andThen(Effect.sleep(KEEP_AFTER), Effect.sync(write)),
+					() =>
+						Effect.sync(() => {
+							globalThis.removeEventListener?.("pagehide", write)
+							globalThis.document?.removeEventListener?.("visibilitychange", hidden)
+						}),
+				)
 	})
 }
 
