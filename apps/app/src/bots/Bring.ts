@@ -127,7 +127,7 @@ export const Bring = Html.component({
 				return opened === null || isBusy(asked)
 					? $.model
 					: $.evolve({ asked: BUSY }).run(
-							BringBots.make({ file: opened.file, time: opened.looked.times + 1 }).pipe(
+							BringBots.make({ file: opened.file, review: opened.looked }).pipe(
 								Command.match({
 									onSuccess: ({ bots, group }: BotsBrought) =>
 										BringMessage.Brought({ bot: bots[0] ?? "", group }),

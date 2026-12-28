@@ -53,7 +53,7 @@ import { makeBotMachines, NO_FILES_THERE } from "./BotMachines.ts"
 import { makeBotPrograms } from "./BotPrograms.ts"
 import { makeBotDelegations } from "./BotDelegations.ts"
 import { makeChatMade } from "./ChatMade.ts"
-import { makeBotFiles } from "./BotFile.ts"
+import { GROUP_SKILLS_MOST, makeBotFiles } from "./BotFile.ts"
 import type { StartsWith } from "./BotFile.ts"
 import { botGroupType, makeBotGroups } from "./BotGroups.ts"
 import { makeBotSuggestions } from "./BotSuggestions.ts"
@@ -667,7 +667,7 @@ export const makeBoard = (
 	const views = makeViews(sql, records)
 	const issueTemplates = makeIssueTemplates(sql, records)
 	const dashboards = makeDashboards(sql, records)
-	const skills = makeSkills(sql, records)
+	const skills = makeSkills(sql, records, GROUP_SKILLS_MOST)
 	const sharedNotes = makeSharedNotes(sql, records)
 	// a bot an automation runs as acts only while connected, not paused, and allowed to write
 	const hostHook = makeHostHook(sql)

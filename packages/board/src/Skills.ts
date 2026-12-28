@@ -161,6 +161,7 @@ const nameTaken = (name: string) =>
 	)
 
 const Count = Schema.Struct({ n: Schema.Int })
+const ActiveSkills = Schema.Struct({ total: Schema.Int, drafts: Schema.Int })
 
 export const skillType = (sql: Sql): RecordType => ({
 	name: "skill",
@@ -280,7 +281,7 @@ const originText = (origin: SkillOrigin | null): string | null =>
 		? null
 		: JSON.stringify({ address: origin.address, commit: origin.commit, folder: origin.folder })
 
-export const makeSkills = (sql: Sql, records: Records) => {
+export const makeSkills = (sql: Sql, records: Records, groupDraftsMost: number) => {
 	const get = (id: string): Skill | undefined =>
 		rows(sql, Row, `SELECT ${LINE}, ${WHOLE} FROM skills WHERE id = ?`, id).map(shown)[0]
 	const existing = (id: string): Skill => {
@@ -330,6 +331,31 @@ export const makeSkills = (sql: Sql, records: Records) => {
 					`SELECT ${LINE}, ${WHOLE} FROM skills WHERE name = ? AND archived = 0 AND saved IS NOT NULL`,
 					skill.name,
 				).map(shown)[0]
+	const checkRoom = (needed: number, kind: "saved" | "draft" | "group") => {
+		if (needed === 0) {
+			return
+		}
+		const [active] = rows(
+			sql,
+			ActiveSkills,
+			"SELECT COUNT(*) AS total, COUNT(*) FILTER (WHERE saved IS NULL) AS drafts FROM skills WHERE archived = 0",
+		)
+		const over = (active?.total ?? 0) + needed - SKILLS_MOST
+		if (over > 0) {
+			throw refusal(
+				"TooMany",
+				`A workspace keeps ${SKILLS_MOST} skills. Put away ${over} skill${over === 1 ? "" : "s"} first.`,
+			)
+		}
+		const limit = kind === "group" ? groupDraftsMost : DRAFTS_MOST
+		const excess = (active?.drafts ?? 0) + needed - limit
+		if (kind !== "saved" && excess > 0) {
+			throw refusal(
+				"TooMany",
+				`Save or put away ${excess} skill draft${excess === 1 ? "" : "s"} first. The limit for ${kind === "group" ? "a group import" : "individual drafts"} is ${limit} waiting drafts.`,
+			)
+		}
+	}
 	const add = (
 		given: NewSkill,
 		standing: {
@@ -337,6 +363,7 @@ export const makeSkills = (sql: Sql, records: Records) => {
 			readonly source: string | null
 			readonly files?: string
 			readonly origin?: string
+			readonly botGroup?: boolean
 		},
 		actor: Actor,
 		key: string,
@@ -361,18 +388,10 @@ export const makeSkills = (sql: Sql, records: Records) => {
 				) {
 					throw nameTaken(given.name)
 				}
-				const count = (where: string) =>
-					rows(sql, Count, `SELECT COUNT(*) AS n FROM skills WHERE archived = 0 ${where}`)[0]?.n ??
-					0
-				if (count("") >= SKILLS_MOST) {
-					throw refusal("TooMany", `A workspace keeps ${SKILLS_MOST} skills. Put one away first.`)
-				}
-				if (standing.saved === null && count("AND saved IS NULL") >= DRAFTS_MOST) {
-					throw refusal(
-						"TooMany",
-						`${DRAFTS_MOST} drafts wait: a person saves or puts away some first.`,
-					)
-				}
+				checkRoom(
+					1,
+					standing.saved !== null ? "saved" : standing.botGroup === true ? "group" : "draft",
+				)
 				sql.run(
 					`INSERT INTO skills (id, name, use_when, text, saved, source, files, origin, created_at, updated_at)
 					VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -421,6 +440,9 @@ export const makeSkills = (sql: Sql, records: Records) => {
 		seenBy: seen,
 		over,
 
+		checkDrafts: (needed: number, botGroup: boolean) =>
+			checkRoom(needed, botGroup ? "group" : "draft"),
+
 		/** A person writes a skill: saved as it is made. */
 		make: (given: NewSkill, actor: Actor, key: string): Skill => {
 			personOnly("Skill", actor)
@@ -453,6 +475,7 @@ export const makeSkills = (sql: Sql, records: Records) => {
 			given: NewSkill,
 			from: {
 				readonly source: string
+				readonly botGroup?: boolean
 				readonly origin: SkillOrigin | null
 				readonly files: ReadonlyArray<SkillFileHeld & { readonly path: string }>
 			},
@@ -498,6 +521,7 @@ export const makeSkills = (sql: Sql, records: Records) => {
 					{
 						saved: null,
 						source: from.source,
+						botGroup: from.botGroup === true,
 						files: filesText(files),
 						...(from.origin === null ? {} : { origin: originText(from.origin) ?? "" }),
 					},

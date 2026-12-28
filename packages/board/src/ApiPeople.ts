@@ -453,6 +453,8 @@ export class BotFileBring extends Rpc.make("BotFileBring", {
 		zone: Schema.String,
 		/** which time of this same file it is, 1 the first: sent again, it is the same bots */
 		time: Schema.Int,
+		/** Older pages sent only the import number with the file. */
+		review: Schema.optionalKey(BotFileLooked),
 	},
 	success: BotsBrought,
 	error: Refused,

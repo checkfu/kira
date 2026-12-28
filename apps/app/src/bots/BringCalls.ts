@@ -49,9 +49,9 @@ export class LookAtBotFile extends AppCommand.Service<LookAtBotFile>()("kira/Loo
 	)
 }
 
-/** Makes a file's bots the caller's own. Sent again with the same `time`, they are the same bots. */
+/** Confirm exactly the review shown. Retrying it returns the same bots. */
 export class BringBots extends AppCommand.Service<BringBots>()("kira/BringBots", {
-	args: { file: BotFile, time: Schema.Int },
+	args: { file: BotFile, review: BotFileLooked },
 	success: BotsBrought,
 	error: Schema.String,
 	invalidates: () => [HostedBots, Bots, BotNames, SkillsOf, GroupsOf],
@@ -59,9 +59,9 @@ export class BringBots extends AppCommand.Service<BringBots>()("kira/BringBots",
 	static readonly layer = this.toLayer(
 		withClient(
 			(client) =>
-				({ file, time }) =>
+				({ file, review }) =>
 					Effect.mapError(
-						UiRpc.wrap(client.BotFileBring({ file, time, zone: zone() })),
+						UiRpc.wrap(client.BotFileBring({ file, review, time: review.times + 1, zone: zone() })),
 						failureText,
 					),
 		),

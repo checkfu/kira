@@ -256,6 +256,107 @@ describe("a file of bots, brought in", () => {
 	}
 	const first = { time: 1, zone: "Asia/Tokyo" }
 
+	const skill = (index: number) => ({
+		id: `skill_${index}`,
+		name: `report-${index}`,
+		when: "Writing a report",
+		text: "Be brief.",
+	})
+	const crewWith = (count: number) => {
+		const source = bobs()
+		const actor = person(BOB, NOW)
+		const bots: Array<string> = []
+		for (let start = 0; start < count; start += 16) {
+			const id = `agent_${start.toString(16).padStart(32, "0")}`
+			source.hosted.make(
+				{ id, name: `Bot ${start}`, emoji: "drop-blue", instructions: "" },
+				actor,
+				null,
+			)
+			const skills = Array.from({ length: Math.min(16, count - start) }, (_, offset) => {
+				const words = skill(start + offset)
+				return source.skills.make(words, actor, words.id).id
+			})
+			source.skills.give(id, [], skills, actor, `give:${id}`)
+			bots.push(id)
+		}
+		source.botGroups.create({ id: GROUP, title: "Crew", bots, lead: bots[0] }, actor, "group")
+		const made = source.botFiles.of({ _tag: "Group", id: GROUP }, actor)
+		assert.deepStrictEqual(made.left, [])
+		const read = readBotFile(JSON.stringify(made.file))
+		if ("why" in read) {
+			throw new Error(read.why)
+		}
+		return read.file
+	}
+	const draft = (b: ReturnType<typeof bobs>, index: number) =>
+		b.skills.bring(
+			skill(index),
+			{ source: "A ZIP", origin: null, files: [] },
+			person(BOB, NOW),
+			`zip:${index}`,
+		)
+
+	it.each([50, 51, 96])("imports a group with %i skills as private, undoable drafts", (count) => {
+		const file = crewWith(count)
+		const b = bobs()
+		const actor = person(BOB, NOW)
+		const review = b.botFiles.look(file, first.zone, actor)
+		assert.lengthOf(
+			review.skills.filter(({ stands }) => stands === "draft"),
+			count,
+		)
+		assert.lengthOf(b.skills.list(false, BOB), 0)
+		const made = b.botFiles.bring(file, first, actor, null)
+		assert.lengthOf(b.botGroups.get(made.group ?? "")?.members ?? [], file.bots.length)
+		assert.isTrue(made.bots.every((bot) => b.hosted.get(bot)?.skills.length === 0))
+		const drafts = b.skills.list(false, BOB)
+		assert.lengthOf(drafts, count)
+		assert.isTrue(drafts.every(({ saved }) => saved === null))
+		assert.lengthOf(b.skills.list(false, ADA), 0)
+		assert.deepStrictEqual(b.botFiles.bring(file, first, actor, null), made)
+		assert.throws(() => draft(b, 100), /draft/i)
+		const created = b.history("skill", drafts[0]?.id ?? "").find(({ field }) => field === "created")
+		b.undo(created?.seq ?? 0, actor, "undo")
+		assert.lengthOf(b.skills.list(false, BOB), count - 1)
+	})
+
+	it("counts only new drafts at review and refuses the whole group if there is no room", () => {
+		const file = crewWith(96)
+		const b = bobs()
+		const actor = person(BOB, NOW)
+		draft(b, 100)
+		assert.throws(() => b.botFiles.look(file, first.zone, actor), /Save or put away 1 skill draft/u)
+		assert.throws(
+			() => b.botFiles.bring(file, first, actor, null),
+			/Save or put away 1 skill draft/u,
+		)
+		assert.lengthOf(b.hosted.of(BOB), 0)
+		assert.lengthOf(b.skills.list(false, BOB), 1)
+		b.skills.make(skill(0), actor, "local")
+		const review = b.botFiles.look(file, first.zone, actor)
+		assert.lengthOf(
+			review.skills.filter(({ stands }) => stands === "draft"),
+			95,
+		)
+		const { bots } = b.botFiles.bring(file, first, actor, null)
+		assert.deepStrictEqual(b.hosted.get(bots[0] ?? "")?.skills, [skill(0).id])
+		assert.lengthOf(b.skills.list(false, BOB), 97)
+	})
+
+	it("checks the workspace skill limit before confirming a group import", () => {
+		const b = bobs()
+		const actor = person(BOB, NOW)
+		for (let index = 100; index < 550; index++) {
+			b.skills.make(skill(index), actor, `add:${index}`)
+		}
+		const file = crewWith(51)
+		assert.throws(() => b.botFiles.look(file, first.zone, actor), /Put away 1 skill/u)
+		assert.throws(() => b.botFiles.bring(file, first, actor, null), /Put away 1 skill/u)
+		assert.lengthOf(b.skills.list(false, BOB), 450)
+		assert.lengthOf(b.hosted.of(BOB), 0)
+	})
+
 	it("can carry paused work through a second move without turning anything on", () => {
 		const original = crew()
 		const b = bobs()
@@ -413,6 +514,43 @@ describe("a file of bots, brought in", () => {
 		assert.lengthOf(b.skills.get(id)?.files ?? [], 1)
 		const draft = b.skills.list(false, BOB).find((skill) => skill.saved === null)
 		assert.deepStrictEqual(b.skills.get(draft?.id ?? "")?.files, [])
+	})
+
+	it.effect("refuses changed skill assignments before import but honors a completed retry", () => {
+		const b = bobs()
+		const file = crew()
+		const words = file.skills[0]
+		assert.isDefined(words)
+		b.people.invite(ADA, person(BOB, 2))
+		b.people.join(ADA, "Ada", person(ADA, 3))
+		return Effect.gen(function* () {
+			const client = yield* RpcTest.makeClient(Api)
+			const look = () => client.BotFileLook({ file, zone: first.zone }, as(BOB))
+			const review = yield* look()
+			const asked = { file, ...first, review }
+			assert.strictEqual(review.skills[0]?.stands, "draft")
+			b.skills.make({ id: "local", ...words }, person(ADA, NOW), "save")
+			assert.strictEqual((yield* Effect.flip(client.BotFileBring(asked, as(BOB)))).tag, "Changed")
+			const saved = yield* look()
+			assert.strictEqual(saved.skills[0]?.stands, "here")
+			b.skills.archive("local", true, person(ADA, NOW + 1), "archive")
+			const newReview = { ...asked, review: saved }
+			assert.strictEqual(
+				(yield* Effect.flip(client.BotFileBring(newReview, as(BOB)))).tag,
+				"Changed",
+			)
+			assert.lengthOf(b.hosted.of(BOB), 0)
+			assert.lengthOf(b.skills.list(false, BOB), 0)
+
+			b.skills.make(skill(100), person(ADA, NOW + 2), "unrelated")
+			const made = yield* client.BotFileBring(asked, as(BOB))
+			assert.strictEqual((yield* look()).skills[0]?.stands, "waiting")
+			assert.deepStrictEqual(yield* client.BotFileBring(asked, as(BOB)), made)
+			assert.lengthOf(b.hosted.of(BOB), 2)
+			// A page from before reviews were sent can still import another copy.
+			yield* client.BotFileBring({ file, zone: first.zone, time: 2 }, as(BOB))
+			assert.lengthOf(b.hosted.of(BOB), 4)
+		}).pipe(Effect.scoped, called(b))
 	})
 
 	it("makes nothing twice when it is sent again, and says how often it was brought in", () => {

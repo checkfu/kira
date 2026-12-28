@@ -38,6 +38,8 @@ import { PageAsked } from "./WatchedPages.ts"
 
 /** The most a file holds, in characters of its JSON. */
 const BOT_FILE_MOST = 512 * 1024
+/** One full group must be able to arrive as drafts in an empty workspace. */
+export const GROUP_SKILLS_MOST = GROUP_MEMBERS_MOST * A_BOT_MOST
 
 const Hosts = Schema.Array(Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(253)))
 
@@ -101,7 +103,7 @@ export const BotFile = Schema.Struct({
 	"kira-bots": Schema.Literal(1),
 	bots: Schema.Array(FileBot).check(Schema.isMinLength(1), Schema.isMaxLength(GROUP_MEMBERS_MOST)),
 	skills: Schema.Array(SkillWords)
-		.check(Schema.isMaxLength(GROUP_MEMBERS_MOST * A_BOT_MOST))
+		.check(Schema.isMaxLength(GROUP_SKILLS_MOST))
 		.pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 	/** the group they are in, all of them; absent for one bot */
 	group: Schema.optionalKey(FileGroup),
@@ -149,6 +151,7 @@ export const BotFileLooked = Schema.Struct({
 	left: Schema.Array(Schema.String),
 })
 export type BotFileLooked = typeof BotFileLooked.Type
+const sameReview = Schema.toEquivalence(BotFileLooked)
 
 /** What a file became: its bots, in its order, and the group they are in. */
 export const BotsBrought = Schema.Struct({
@@ -185,7 +188,7 @@ interface Parts {
 		readonly of: (bot: string, person: string) => ReadonlyArray<BotWatch>
 		readonly cannotWatch: (asked: WatchAsked) => string | undefined
 	}
-	readonly skills: Pick<Skills, "given" | "list" | "get" | "bring" | "give">
+	readonly skills: Pick<Skills, "given" | "list" | "get" | "bring" | "give" | "checkDrafts">
 	readonly connections: { readonly listForBot: (bot: string) => ReadonlyArray<Connection> }
 	readonly groups: Pick<BotGroups, "get" | "create" | "edit">
 	readonly startsWith: (bot: string, what: StartsWith, off: boolean, actor: Actor) => void
@@ -454,6 +457,10 @@ export const makeBotFiles = ({
 			const drafted = listed.some(({ name, saved }) => name === words.name && saved === null)
 			return { words, stands: drafted ? ("waiting" as const) : ("draft" as const), id: null }
 		})
+		skills.checkDrafts(
+			plan.filter(({ stands }) => stands === "draft").length,
+			file.group !== undefined,
+		)
 		const bots = file.bots.map((bot) => {
 			const tasks = bot.tasks.filter(
 				({ through }) => through === undefined || !scheduleEnded(through, zone, actor.at),
@@ -480,16 +487,15 @@ export const makeBotFiles = ({
 		}
 		return times
 	}
+	const reviewOf = (plan: ReturnType<typeof planOf>, times: number): BotFileLooked => ({
+		times,
+		skills: plan.skills.map(({ words: { name }, stands }) => ({ name, stands })),
+		left: plan.left,
+	})
 	return {
 		/** What bringing a file in would do: read before a person says yes to it. */
-		look: (file: BotFile, zone: string, actor: Actor): BotFileLooked => {
-			const plan = planOf(file, zone, actor)
-			return {
-				times: timesOf(file, personFor(actor)),
-				skills: plan.skills.map(({ words: { name }, stands }) => ({ name, stands })),
-				left: plan.left,
-			}
-		},
+		look: (file: BotFile, zone: string, actor: Actor): BotFileLooked =>
+			reviewOf(planOf(file, zone, actor), timesOf(file, personFor(actor))),
 
 		/**
 		 * Makes a file's bots the caller's own, and their group, all of it or none. `time` says which time
@@ -498,7 +504,11 @@ export const makeBotFiles = ({
 		 */
 		bring: (
 			file: BotFile,
-			{ time, zone }: { readonly time: number; readonly zone: string },
+			{
+				time,
+				zone,
+				review,
+			}: { readonly time: number; readonly zone: string; readonly review?: BotFileLooked },
 			actor: Actor,
 			door: string | null,
 		): BotsBrought =>
@@ -509,16 +519,28 @@ export const makeBotFiles = ({
 				if (hosted.nameOf(ids.bots[0] ?? "") !== undefined) {
 					return made
 				}
-				if (time !== timesOf(file, person) + 1) {
+				const times = timesOf(file, person)
+				if (time !== times + 1) {
 					throw refusal("Changed", "Look at the file again before bringing it in.")
 				}
 				const plan = planOf(file, zone, actor)
+				if (review !== undefined && !sameReview(review, reviewOf(plan, times))) {
+					throw refusal(
+						"Changed",
+						"What the file would bring in has changed. Close this review and choose the file again.",
+					)
+				}
 				for (const { words, stands } of plan.skills) {
 					if (stands === "draft") {
 						const id = ids.skill(words.name)
 						skills.bring(
 							{ id, ...words },
-							{ source: "a file of bots", origin: null, files: [] },
+							{
+								source: "a file of bots",
+								origin: null,
+								files: [],
+								botGroup: file.group !== undefined,
+							},
 							actor,
 							id,
 						)

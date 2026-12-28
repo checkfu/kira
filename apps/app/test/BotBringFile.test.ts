@@ -1,3 +1,4 @@
+import { person } from "@kira/board/Values"
 import { Effect, Layer, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay, TestFiles } from "effect/ui/html/testing"
@@ -86,6 +87,51 @@ describe("bringing in a file of bots", () => {
 			yield* stage.expect(said("led by Ivy")).toExist()
 			yield* stage.expect(said("Every bot answers, in turn")).toExist()
 			yield* stage.expect(said("what Ivy is told holds characters that can't be seen")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestFiles.layer)), Effect.runPromise)
+	})
+
+	it("asks for another review if a teammate has since saved a skill in the file", async () => {
+		const { layer, board } = world(() => {}, HOST)
+		const skill = { name: "report", when: "Writing a report", text: "Be brief." }
+		const file = { "kira-bots": 1, bots: [{ ...MAX, skills: [skill.name] }], skills: [skill] }
+		const ada = "ada@example.com"
+		board.people.invite(ada, person(BEA, 2))
+		board.people.join(ada, "Ada", person(ada, 3))
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, {})
+			yield* page.change(input, { files: [picked(file)] })
+			yield* page.expect(said("comes as a draft")).toExist()
+			board.skills.make({ id: "local", ...skill }, person(ada, 4), "save")
+			const confirm = HtmlLocator.role("button", { name: "Bring in" })
+			yield* page.click(confirm)
+			yield* page.expect(said("Close this review and choose the file again")).toExist()
+			assert.lengthOf(board.hosted.of(BEA), 0)
+			yield* page.click(HtmlLocator.role("button", { name: "Cancel" }))
+			yield* page.change(input, { files: [picked(file)] })
+			yield* page.expect(said("saved here already")).toExist()
+			yield* page.click(confirm)
+			assert.deepStrictEqual(board.hosted.of(BEA)[0]?.skills, ["local"])
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestFiles.layer)), Effect.runPromise)
+	})
+
+	it("explains how to make room for skills before offering to bring in the file", async () => {
+		const { layer, board } = world(() => {}, HOST)
+		const skill = { name: "report", when: "Writing a report", text: "Be brief." }
+		for (let i = 0; i < 50; i++) {
+			board.skills.bring(
+				{ ...skill, id: `skill_${i}`, name: `draft-${i}` },
+				{ source: "A ZIP", origin: null, files: [] },
+				person(BEA, 3),
+				`zip:${i}`,
+			)
+		}
+		const file = { "kira-bots": 1, bots: [{ ...MAX, skills: [skill.name] }], skills: [skill] }
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, {})
+			yield* page.change(input, { files: [picked(file)] })
+			yield* page.expect(said("Save or put away 1 skill draft first.")).toExist()
+			yield* page.expect(HtmlLocator.role("button", { name: "Bring in" })).toBeAbsent()
+			assert.lengthOf(board.hosted.of(BEA), 0)
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestFiles.layer)), Effect.runPromise)
 	})
 
