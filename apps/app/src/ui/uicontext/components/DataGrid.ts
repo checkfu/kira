@@ -1,3 +1,4 @@
+import { tooLargeForCell } from "@kira/board/CellText"
 import { Command, Component, Mount, UiSchema } from "effect/ui"
 import { browserClipboardLayer } from "./BrowserClipboard.ts"
 import { writeClipboard } from "./Clipboard.ts"
@@ -932,7 +933,10 @@ const pastedValue = (property: Property, text: string): Value => {
 }
 
 /** What a field takes, for a paste it couldn't: "Estimate takes a number." */
-const takesText = (property: Property): string => {
+const takesText = (property: Property, value: Value): string => {
+	if (property.kind === "number" && typeof value === "string" && tooLargeForCell(value)) {
+		return `${property.label} is too large. Use a text column to keep every digit.`
+	}
 	const takes: Partial<Record<Property["kind"], string>> = {
 		number: "a number",
 		date: "a date, like 2026-12-04",
@@ -2490,7 +2494,7 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 								bad
 									.filter((b) => b.property.label === label)
 									.slice(0, 1)
-									.map((b) => takesText(b.property)),
+									.map((b) => takesText(b.property, b.value)),
 							)
 							.join(" ")
 						const row = layout.byId.get(first.item)
@@ -3017,20 +3021,17 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 						if (property === undefined) {
 							return $.evolve({ editing: null })
 						}
-						// a value the field can't take keeps the editor open and says what it takes
-						if (
-							key !== TITLE &&
-							invalidValue(property, parseInput(property, model.draft)) !== undefined
-						) {
-							return $.evolve({ said: takesText(property) })
+						const value = parseInput(property, model.draft)
+						if (key !== TITLE && invalidValue(property, value) !== undefined) {
+							return $.evolve({ said: takesText(property, value) })
 						}
 						// Enter saves and moves down a row, as a spreadsheet does. On the last row there is none
 						// below: it saves and stays. Only New row makes a row, never Enter
 						if (left !== undefined) {
-							return leftWords(left, parseInput(property, model.draft))
+							return leftWords(left, value)
 						}
 						const below = layout.visible[(layout.row.get(item) ?? -2) + 1]
-						const saved = commit(item, key, parseInput(property, model.draft), below === undefined)
+						const saved = commit(item, key, value, below === undefined)
 						return below === undefined
 							? saved
 							: saved

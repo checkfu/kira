@@ -12,13 +12,16 @@ const NUMBER = /^[+-]?(?:(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d*)?|\.\d+)(?:[eE][+-]?
 
 /** The number a text says; undefined when it says none. */
 export const numberIn = (text: string): number | undefined => {
-	const trimmed = text.trim()
+	const trimmed = text.trim().replaceAll(/[ \u00a0\u202f]/gu, ",")
 	const number = NUMBER.test(trimmed) ? Number(trimmed.replaceAll(",", "")) : Number.NaN
 	return Number.isFinite(number) ? number : undefined
 }
 
 /** Adjacent integers outside this range can become the same numeric cell. */
-export const tooLargeForCell = (value: number) => Math.abs(value) > Number.MAX_SAFE_INTEGER
+export const tooLargeForCell = (value: number | string) => {
+	const number = typeof value === "string" ? numberIn(value) : value
+	return number !== undefined && Math.abs(number) > Number.MAX_SAFE_INTEGER
+}
 
 /** Whether a text says a checkbox is checked; undefined when it says neither. */
 export const checkIn = (text: string): boolean | undefined => {

@@ -245,8 +245,11 @@ describe("the recipes a new automation can start from", () => {
 			yield* page.change(HtmlLocator.label("Column for what was sent"), "f1")
 			yield* page.click(use)
 			yield* page.click(stepCard("Add row"))
-			// the columns of the table picked
-			yield* page.expect(HtmlLocator.label("Amount")).toExist()
+			const amount = HtmlLocator.label("Amount")
+			yield* page.expect(amount).toExist()
+			yield* page.type(amount, "9007199254740993")
+			yield* page.expect(amount).toHaveValue("9007199254740993")
+			yield* page.type(amount, "1.25")
 			yield* page.click(HtmlLocator.role("button", { name: "Save draft" }))
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		const saved = board.automations.version(board.automations.list()[0]?.id ?? "", 1)
@@ -255,7 +258,7 @@ describe("the recipes a new automation can start from", () => {
 			add_row: {
 				kind: "act",
 				command: "RowAdd",
-				input: { table: "t1", rows: [{ f1: "{{trigger.body}}" }] },
+				input: { table: "t1", rows: [{ f1: "{{trigger.body}}", f2: 1.25 }] },
 				next: null,
 			},
 		})

@@ -222,6 +222,28 @@ describe("a table's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("keeps the old number instead of rounding or joining mistyped digits", async () => {
+		const { board, layer } = launch()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheTable, {})
+			const editor = HtmlLocator.role("textbox", { name: /Size/u })
+			yield* page.click(HtmlLocator.role("gridcell", { name: /^3$/u }))
+			yield* page.press("Enter")
+			for (const words of ["9007199254740993", "1,5", "1 2", "0x10"]) {
+				yield* page.type(editor, words)
+				yield* page.submit(editor)
+				assert.strictEqual(board.tables.row("r1")?.cells["f_size"], 3)
+				yield* page.expect(editor).toHaveValue(words)
+				yield* page
+					.expect(HtmlLocator.role("alert"))
+					.toHaveText(words === "9007199254740993" ? /text column/u : /Size takes a number/u)
+			}
+			yield* page.type(editor, "1,250.5")
+			yield* page.submit(editor)
+			assert.strictEqual(board.tables.row("r1")?.cells["f_size"], 1250.5)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("writes a cell typed without Enter when its field is left; Escape throws it away", async () => {
 		const { board, layer } = launch()
 		await Effect.gen(function* () {

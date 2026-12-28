@@ -1,3 +1,4 @@
+import { numberIn, tooLargeForCell } from "@kira/board/CellText"
 import { Schema } from "effect"
 import { parseDate } from "../dates/DateMath.ts"
 import type { Glyph } from "./Glyph.ts"
@@ -370,15 +371,13 @@ export const parseInput = (property: Property, text: string): Value => {
 	switch (property.kind) {
 		case "number":
 		case "rating": {
-			const n = Number(
-				property.format?.style === "percent"
-					? trimmed.replace(/%$/u, "")
-					: trimmed.replaceAll(/[,\s]/gu, ""),
-			)
-			if (!Number.isFinite(n)) {
+			const percent = property.format?.style === "percent" && trimmed.endsWith("%")
+			const words = percent ? trimmed.slice(0, -1) : trimmed
+			const n = numberIn(words)
+			if (n === undefined || tooLargeForCell(n)) {
 				return trimmed
 			}
-			return property.format?.style === "percent" && trimmed.endsWith("%") ? n / 100 : n
+			return percent ? n / 100 : n
 		}
 		case "attachment":
 			return trimmed.split(/[\s,]+/u).filter((part) => part !== "")

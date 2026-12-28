@@ -1,3 +1,4 @@
+import { tooLargeForCell } from "./CellText.ts"
 import { openDoc } from "./DocOpen.ts"
 import { searchFold, termsWithin } from "./SearchTerms.ts"
 import { Effect, Schema, SchemaTransformation } from "effect"
@@ -655,7 +656,12 @@ const misfit = (
 		case "text":
 			return typeof value === "string" ? undefined : wrong
 		case "number":
-			return typeof value === "number" && Number.isFinite(value) ? undefined : wrong
+			if (typeof value !== "number" || !Number.isFinite(value)) {
+				return wrong
+			}
+			return tooLargeForCell(value)
+				? `${field.name} is too large to store reliably as a number. Use a text column to keep every digit.`
+				: undefined
 		case "date":
 			return typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/u.test(value) && isCalendarDay(value)
 				? undefined
