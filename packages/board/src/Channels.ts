@@ -387,8 +387,21 @@ export const channelType = (sql: Sql): RecordType => ({
 		}
 	},
 	// a person's to change, and to erase: never a bot's
-	mayChange: (channel, actor, field, _undoing, to) => {
+	mayChange: (channel, actor, field, undoing, to) => {
 		personOnly("Channel", actor)
+		if (
+			undoing &&
+			actor.door === "import" &&
+			field === "archived" &&
+			to === true &&
+			any(
+				sql,
+				"SELECT 1 FROM messages WHERE home_type = 'channel' AND home = ? AND archived = 0",
+				String(channel["id"]),
+			)
+		) {
+			throw refusal("Changed", "This channel still has messages, so it stays open.")
+		}
 		// an undo that puts a bot back chooses it as the picker does; a connected app is only its person's
 		if (
 			field === "listener" &&

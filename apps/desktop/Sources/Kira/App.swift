@@ -219,19 +219,25 @@ import WebKit
 
 	@objc private func startConnector() {
 		Task {
-			switch await pages?.door() ?? .unreachable {
-			case .at(let door): await running.start(door: door, folder: kept.folder)
-			case .unnamed:
-				guard let door = kept.door ?? askDoor() else { return }
-				kept.door = door
-				await running.start(door: door, folder: kept.folder)
-			case .unreachable:
-				let alert = NSAlert()
-				alert.messageText = "Open your workspace first"
-				alert.informativeText = "The connector signs in to the workspace this window shows."
-				openWindow()
-				alert.runModal()
-			}
+			await running.start(
+				folder: kept.folder, lookup: { await pages?.door() ?? .unreachable }, choose: connectorDoor)
+		}
+	}
+
+	private func connectorDoor(_ found: Pages.Door) -> Address? {
+		switch found {
+		case .at(let door): return door
+		case .unnamed:
+			guard let door = kept.door ?? askDoor() else { return nil }
+			kept.door = door
+			return door
+		case .unreachable:
+			let alert = NSAlert()
+			alert.messageText = "Open your workspace first"
+			alert.informativeText = "The connector signs in to the workspace this window shows."
+			openWindow()
+			alert.runModal()
+			return nil
 		}
 	}
 

@@ -1,4 +1,4 @@
-import { CodeEffort } from "@kira/board/SpendLimits"
+import { CodeEffort, SpendLimit } from "@kira/board/SpendLimits"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { Command, UiSchema } from "effect/ui"
@@ -27,7 +27,11 @@ import { stillOpen } from "./StillOpen.ts"
 
 const Writing = Schema.Union([
 	Schema.TaggedStruct("Nothing", {}),
-	Schema.TaggedStruct("Writing", { limit: Schema.String, effort: Schema.NullOr(CodeEffort) }),
+	Schema.TaggedStruct("Writing", {
+		was: Schema.Struct({ limit: Schema.NullOr(SpendLimit), effort: Schema.NullOr(CodeEffort) }),
+		limit: Schema.String,
+		effort: Schema.NullOr(CodeEffort),
+	}),
 ])
 const NOTHING: typeof Writing.Type = { _tag: "Nothing" }
 
@@ -102,7 +106,12 @@ export const ProjectSpend = Html.component({
 		return ProjectSpendMessage.match(message, {
 			ClickedEdit: () =>
 				$.evolve({
-					writing: { _tag: "Writing", limit: limitText(kept.limit), effort: kept.effort },
+					writing: {
+						_tag: "Writing",
+						was: kept,
+						limit: limitText(kept.limit),
+						effort: kept.effort,
+					},
 					error: null,
 				}).run(HtmlCommand.Focus.make({ ref: Limit }).pipe(Command.asNoop)),
 			ClickedCancel: closed,
@@ -127,20 +136,23 @@ export const ProjectSpend = Html.component({
 				const limit = read._tag === "None" ? null : read.micros
 				const id = $.props.project
 				const changes = [
-					...(limit === kept.limit
+					...(limit === writing.was.limit || limit === kept.limit
 						? []
 						: [
-								EditProject.make({ id, field: "spend_limit", was: kept.limit, to: limit }).pipe(
-									saved,
-								),
+								EditProject.make({
+									id,
+									field: "spend_limit",
+									was: writing.was.limit,
+									to: limit,
+								}).pipe(saved),
 							]),
-					...(writing.effort === kept.effort
+					...(writing.effort === writing.was.effort || writing.effort === kept.effort
 						? []
 						: [
 								EditProject.make({
 									id,
 									field: "effort",
-									was: kept.effort,
+									was: writing.was.effort,
 									to: writing.effort,
 								}).pipe(saved),
 							]),
@@ -196,7 +208,7 @@ export const ProjectSpend = Html.component({
 				.children(
 					"For sessions on the agent service started from now on. Whoever starts one can change it for that session.",
 				),
-			writing._tag === "Writing"
+			!archived && writing._tag === "Writing"
 				? h.form
 						.attrs(sx(styles.form))
 						.on("submit", ProjectSpendMessage.Submitted(), { preventDefault: true })
@@ -206,14 +218,19 @@ export const ProjectSpend = Html.component({
 									LIMIT_LABEL,
 									Input(h)
 										.ref(Limit)
-										.attrs({ inputmode: "decimal", autocomplete: "off", placeholder: "No limit" })
+										.attrs({
+											disabled: model.saving > 0 ? "" : undefined,
+											inputmode: "decimal",
+											autocomplete: "off",
+											placeholder: "No limit",
+										})
 										.value(writing.limit)
 										.on("input", ({ value }) => ProjectSpendMessage.TypedLimit({ text: value })),
 								),
 								h.label.attrs(sx(styles.label)).children(
 									"Effort",
 									Select(h)
-										.attr("aria-label", "Effort")
+										.attrs({ "aria-label": "Effort", disabled: model.saving > 0 ? "" : undefined })
 										.on("change", ({ value }) => ProjectSpendMessage.PickedEffort({ value }))
 										.children(
 											(["default", ...CodeEffort.literals] as const).map((level) =>
@@ -236,6 +253,7 @@ export const ProjectSpend = Html.component({
 									.disabled(model.saving > 0)
 									.children("Save"),
 								Button(h, { size: "sm", emphasis: "ghost" })
+									.disabled(model.saving > 0)
 									.on("click", ProjectSpendMessage.ClickedCancel())
 									.children("Cancel"),
 							),

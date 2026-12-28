@@ -19,7 +19,11 @@ import { stillOpen } from "./StillOpen.ts"
 
 const Writing = Schema.Union([
 	Schema.TaggedStruct("Nothing", {}),
-	Schema.TaggedStruct("Writing", { text: Schema.String, saving: Schema.Boolean }),
+	Schema.TaggedStruct("Writing", {
+		was: Schema.NullOr(Schema.String),
+		text: Schema.String,
+		saving: Schema.Boolean,
+	}),
 ])
 const NOTHING: typeof Writing.Type = { _tag: "Nothing" }
 
@@ -67,7 +71,7 @@ export const ProjectRepos = Html.component({
 		return ProjectReposMessage.match(message, {
 			ClickedEdit: () =>
 				$.evolve({
-					writing: { _tag: "Writing", text: held ?? "", saving: false },
+					writing: { _tag: "Writing", was: held, text: held ?? "", saving: false },
 					error: null,
 				}).run(HtmlCommand.Focus.make({ ref: Field }).pipe(Command.asNoop)),
 			ClickedCancel: closed,
@@ -83,7 +87,7 @@ export const ProjectRepos = Html.component({
 							EditProject.make({
 								id: $.props.project,
 								field: "more_repos",
-								was: held,
+								was: writing.was,
 								to: writing.text.trim() === "" ? null : writing.text.trim(),
 							}).pipe(settledAs((reason) => ProjectReposMessage.Saved({ reason }))),
 						)
@@ -103,7 +107,7 @@ export const ProjectRepos = Html.component({
 		}
 		const { archived } = h.props
 		const { writing } = model
-		if (writing._tag === "Writing") {
+		if (!archived && writing._tag === "Writing") {
 			return h.form
 				.key("form")
 				.attrs(sx(styles.box))
@@ -118,6 +122,7 @@ export const ProjectRepos = Html.component({
 					Textarea(h)
 						.ref(Field)
 						.attrs({
+							disabled: writing.saving ? "" : undefined,
 							"aria-label": "Other repositories",
 							placeholder: "https://github.com/owner/api\nhttps://github.com/owner/docs next",
 							rows: "4",
@@ -132,6 +137,7 @@ export const ProjectRepos = Html.component({
 								.disabled(writing.saving)
 								.children("Save"),
 							Button(h, { size: "sm", emphasis: "ghost" })
+								.disabled(writing.saving)
 								.on("click", ProjectReposMessage.ClickedCancel())
 								.children("Cancel"),
 						),

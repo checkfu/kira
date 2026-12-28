@@ -2,7 +2,7 @@ import type { BotProgram } from "@kira/board/BotPrograms"
 import { isSameTool, ServerTools } from "@kira/board/ToolServers"
 import type { ServerTool } from "@kira/board/ToolServers"
 import * as stylex from "@stylexjs/stylex"
-import { Option, Schema } from "effect"
+import { Option, Record, Schema } from "effect"
 import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import {
@@ -74,6 +74,8 @@ const labelOf = (
 	return `${name}${changed ? " (changed since you confirmed it)" : ""}${description === "" ? "" : `: ${description}`}`
 }
 
+const keyOf = (tool: ServerTool) => JSON.stringify([tool.name, tool.description])
+
 const Message = UiSchema.TaggedEnum({
 	ClickedAdd: {},
 	Typed: { draft: TypedProgram },
@@ -82,7 +84,7 @@ const Message = UiSchema.TaggedEnum({
 	Added: { reason: Schema.NullOr(Schema.String) },
 	ClickedCheck: { id: Schema.String },
 	ClickedRemove: { id: Schema.String },
-	Chose: { tool: Schema.String, on: Schema.Boolean },
+	Chose: { id: Schema.String, tool: Schema.String, on: Schema.Boolean },
 	ClickedConfirm: { id: Schema.String, tools: ServerTools },
 	Settled: { reason: Schema.NullOr(Schema.String) },
 })
@@ -102,11 +104,11 @@ export const BotPrograms = Html.component({
 		 * the tools their person ticked or unticked here, by program, name and words. Before that only
 		 * one they confirmed in these very words is ticked
 		 */
-		chosen: Schema.Record(Schema.String, Schema.Boolean),
+		chosen: Schema.Record(Schema.String, Schema.Record(Schema.String, Schema.Boolean)),
 		error: Schema.NullOr(Schema.String),
 	}),
 	message: Message,
-	restore: (model) => ({ ...model, busy: null }),
+	restore: (model) => ({ ...model, busy: null, chosen: {} }),
 	queries: {
 		programs: { query: BotProgramsOf, args: ({ props }) => ({ bot: props.bot }) },
 		machines: { query: Machines, args: () => ({}) },
@@ -143,7 +145,7 @@ export const BotPrograms = Html.component({
 					: $.evolve({ busy: null, error: reason }),
 			ClickedCheck: ({ id }) =>
 				$.model.busy === null
-					? $.evolve({ busy: id, chosen: {}, error: null }).run(
+					? $.evolve({ busy: id, error: null }).run(
 							CheckBotProgram.make({ id }).pipe(settledAs((reason) => Message.Settled({ reason }))),
 						)
 					: $.model,
@@ -155,7 +157,8 @@ export const BotPrograms = Html.component({
 							),
 						)
 					: $.model,
-			Chose: ({ tool, on }) => $.evolve({ chosen: { ...$.model.chosen, [tool]: on } }),
+			Chose: ({ id, tool, on }) =>
+				$.evolve({ chosen: { ...$.model.chosen, [id]: { ...$.model.chosen[id], [tool]: on } } }),
 			ClickedConfirm: ({ id, tools }) =>
 				$.model.busy === null
 					? $.evolve({ busy: id, error: null }).run(
@@ -164,7 +167,14 @@ export const BotPrograms = Html.component({
 							),
 						)
 					: $.model,
-			Settled: ({ reason }) => $.evolve({ busy: null, error: reason }),
+			Settled: ({ reason }) => {
+				const { busy, chosen } = $.model
+				return $.evolve({
+					busy: null,
+					error: reason,
+					chosen: reason === null && busy !== null ? Record.remove(chosen, busy) : chosen,
+				})
+			},
 		}),
 	view: (h, { draft, busy, chosen, error }) => {
 		const programs = Option.getOrUndefined(stillOpen(h.queries.programs))
@@ -187,10 +197,10 @@ export const BotPrograms = Html.component({
 				h.ul.attrs(sx(styles.list)).children(
 					programs.map((program) => {
 						const { id, name, command, args, values, found, tools } = program
-						const keyOf = (tool: ServerTool) => JSON.stringify([id, tool.name, tool.description])
 						const isTicked = (tool: ServerTool) =>
-							chosen[keyOf(tool)] ?? tools.some((had) => isSameTool(had, tool))
+							chosen[id]?.[keyOf(tool)] ?? tools.some((had) => isSameTool(had, tool))
 						const picked = (found ?? []).filter(isTicked)
+						const withdraw = tools.length > 0 && picked.length === 0
 						return h.li
 							.key(id)
 							.attrs({ "aria-label": name, ...sx(styles.row) })
@@ -229,8 +239,9 @@ export const BotPrograms = Html.component({
 										Checkbox(h, {
 											key: `${at}:${tool.name}`,
 											checked: isTicked(tool),
+											disabled: busy === id,
 											label: labelOf(tool, tools),
-											onToggle: (on) => Message.Chose({ tool: keyOf(tool), on }),
+											onToggle: (on) => Message.Chose({ id, tool: keyOf(tool), on }),
 										}),
 									),
 									h.div
@@ -238,9 +249,9 @@ export const BotPrograms = Html.component({
 										.attrs(sx(styles.line))
 										.children(
 											Button(h, { size: "sm" })
-												.disabled(busy !== null || picked.length === 0)
+												.disabled(busy !== null || (!withdraw && picked.length === 0))
 												.on("click", Message.ClickedConfirm({ id, tools: picked }))
-												.children("Let the bot have these"),
+												.children(withdraw ? "Remove all tools" : "Let the bot have these"),
 										),
 								],
 							)
@@ -251,12 +262,13 @@ export const BotPrograms = Html.component({
 					.attrs({ "aria-label": "Program", ...sx(styles.form) })
 					.on("submit", Message.Submitted(), { preventDefault: true })
 					.children(
-						programFields(h, draft, (typed) => Message.Typed({ draft: typed })),
+						programFields(h, draft, (typed) => Message.Typed({ draft: typed }), busy === ""),
 						h.div.attrs(sx(styles.line)).children(
 							Button(h, { size: "sm", tone: "accent", type: "submit" })
 								.disabled(busy !== null)
 								.children("Add"),
 							Button(h, { size: "sm", emphasis: "ghost" })
+								.disabled(busy === "")
 								.on("click", Message.Canceled())
 								.children("Cancel"),
 						),

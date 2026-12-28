@@ -1,5 +1,7 @@
 import { assert, describe, it } from "vitest"
 import { actorOf } from "../src/Bots.ts"
+import { withMessageFacts, withNewMentions } from "../src/ChatEvents.ts"
+import { mentionsByEmail } from "../src/Notices.ts"
 import { makeBoard } from "../src/Board.ts"
 import { isRefused } from "../src/Refused.ts"
 import type { RefusalTag } from "../src/Refused.ts"
@@ -156,6 +158,31 @@ describe("channels", () => {
 		refused("BadInput", () => made.notices.follow("channel", "c1", true, bob()))
 	})
 
+	it("keeps a channel broadcast distinct from someone named here", () => {
+		const made = board()
+		const email = "h@example.com"
+		made.people.invite(email, ada(2))
+		made.people.join(email, "here", person(email, 3))
+		made.messages.post(
+			{ id: "call", homeType: "channel", home: "c1", body: "Check @here" },
+			ada(1000),
+			"call",
+		)
+		assert.strictEqual(made.channels.list(email)[0]?.mentions, 0)
+		const members = made.people.list()
+		assert.strictEqual(mentionsByEmail("Check @here", members, true), "Check @here")
+		const record = { home_type: "channel", body: "Check @here" }
+		assert.strictEqual(withMessageFacts(record, members).mentions, "[]")
+		assert.strictEqual(withNewMentions(record, ["Check"], members).mentions, "[]")
+		assert.strictEqual(mentionsByEmail("Check @here", members), "Check @h@example.com")
+		made.messages.post(
+			{ id: "direct", homeType: "channel", home: "c1", body: "Check @h@example.com" },
+			ada(1100),
+			"direct",
+		)
+		assert.strictEqual(made.channels.list(email)[0]?.mentions, 1)
+	})
+
 	it("@channel counts every member, @here those who spoke in it in the last day, never the writer", () => {
 		const made = board()
 		const DAY = 86_400_000
@@ -164,6 +191,8 @@ describe("channels", () => {
 		const mentions = (who: string) =>
 			made.channels.list(who).find((each) => each.id === "c1")?.mentions
 		post("m1", "Lunch?", bob(1000))
+		post("contact", "Ask @channel+help@example.com", ada(1050))
+		assert.deepStrictEqual([mentions(BOB), mentions(CAT)], [0, 0])
 		post("m2", "Heads up: @here the build is red", ada(1100))
 		// Bob spoke a moment ago and is counted; Cat has said nothing here, and is not
 		assert.deepStrictEqual([mentions(BOB), mentions(CAT), mentions(ADA)], [1, 0, 0])

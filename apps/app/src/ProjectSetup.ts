@@ -76,7 +76,12 @@ const FIELDS = {
 
 const Writing = Schema.Union([
 	Schema.TaggedStruct("Nothing", {}),
-	Schema.TaggedStruct("Writing", { field: Field, text: Schema.String, saving: Schema.Boolean }),
+	Schema.TaggedStruct("Writing", {
+		field: Field,
+		was: Schema.NullOr(Schema.String),
+		text: Schema.String,
+		saving: Schema.Boolean,
+	}),
 ])
 type Writing = typeof Writing.Type
 const NOTHING: Writing = { _tag: "Nothing" }
@@ -190,9 +195,12 @@ export const ProjectSetup = Html.component({
 		const project = Option.getOrNull(stillOpen($.queries.detail))?.project
 		const { writing } = $.model
 		const set = (field: Field, to: string | null) =>
-			EditProject.make({ id: $.props.project, field, was: project?.[field] ?? null, to }).pipe(
-				settledAs((reason) => ProjectSetupMessage.Saved({ reason })),
-			)
+			EditProject.make({
+				id: $.props.project,
+				field,
+				was: writing._tag === "Writing" ? writing.was : (project?.[field] ?? null),
+				to,
+			}).pipe(settledAs((reason) => ProjectSetupMessage.Saved({ reason })))
 		const send = (machine: string, confirm?: ScriptReview) =>
 			$.evolve({ busy: true, error: null }).run(
 				ArrangeMachine.make({
@@ -239,7 +247,13 @@ export const ProjectSetup = Html.component({
 				}),
 			ClickedEdit: ({ field }) =>
 				$.evolve({
-					writing: { _tag: "Writing", field, text: project?.[field] ?? "", saving: false },
+					writing: {
+						_tag: "Writing",
+						field,
+						was: project?.[field] ?? null,
+						text: project?.[field] ?? "",
+						saving: false,
+					},
 					error: null,
 				}).run(HtmlCommand.Focus.make({ ref: Script }).pipe(Command.asNoop)),
 			ClickedRemove: ({ field }) => $.evolve({ error: null }).run(set(field, null)),
@@ -306,12 +320,13 @@ export const ProjectSetup = Html.component({
 			Button(h, { size: "sm", emphasis: "ghost" })
 				.key(`add:${field}`)
 				.ref(OPENERS[field])
+				.disabled(writing._tag === "Writing")
 				.on("click", ProjectSetupMessage.ClickedEdit({ field }))
 				.children(words)
 		const row = (field: Field) => {
 			const { label, hint, about } = FIELDS[field]
 			const stored = held(field)
-			if (writing._tag === "Writing" && writing.field === field) {
+			if (!archived && writing._tag === "Writing" && writing.field === field) {
 				return h.form
 					.key(`form:${field}`)
 					.attrs(sx(styles.form))
@@ -322,6 +337,7 @@ export const ProjectSetup = Html.component({
 						Textarea(h)
 							.ref(Script)
 							.attrs({
+								disabled: writing.saving ? "" : undefined,
 								"aria-label": label,
 								placeholder: hint,
 								rows: "6",
@@ -336,6 +352,7 @@ export const ProjectSetup = Html.component({
 									.disabled(writing.saving)
 									.children("Save"),
 								Button(h, { size: "sm", emphasis: "ghost" })
+									.disabled(writing.saving)
 									.on("click", ProjectSetupMessage.ClickedCancel())
 									.children("Cancel"),
 							),
@@ -350,12 +367,14 @@ export const ProjectSetup = Html.component({
 						!archived &&
 							Button(h, { size: "sm", emphasis: "ghost" })
 								.ref(OPENERS[field])
+								.disabled(writing._tag === "Writing")
 								.attr("aria-label", `${stored === null ? "Add" : "Edit"} ${label.toLowerCase()}`)
 								.on("click", ProjectSetupMessage.ClickedEdit({ field }))
 								.children(stored === null ? "Add" : "Edit"),
 						!archived &&
 							stored !== null &&
 							Button(h, { size: "sm", emphasis: "ghost" })
+								.disabled(writing._tag === "Writing")
 								.attr("aria-label", `Remove ${label.toLowerCase()}`)
 								.on("click", ProjectSetupMessage.ClickedRemove({ field }))
 								.children("Remove"),

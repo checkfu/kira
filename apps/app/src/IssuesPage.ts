@@ -97,6 +97,7 @@ import {
 } from "./NewIssue.ts"
 import { closedPicker, openPicker, PickerKey } from "./IssuePickers.ts"
 import { fieldOf, manySettledFields, together } from "./kira/Edits.ts"
+import { valueOr } from "./kira/Selectors.ts"
 import type { ManyEdit } from "./kira/Edits.ts"
 import type { PaletteEntry, PaletteState as PaletteStateType } from "./ActionsPalette.ts"
 import {
@@ -807,10 +808,21 @@ const IssuesPageShown = Html.component({
 						const [value] = chosen[field]
 						return value === undefined || value === NONE || isNot(chosen, field) ? null : value
 					}
+					const milestone = only("milestone")
+					const cycle = only("cycle")
 					const next = openDraft(d, {
 						...fresh,
-						milestone: inProject === null ? fresh.milestone : only("milestone"),
-						cycle: only("cycle"),
+						milestone: valueOr(
+							$.queries.milestones,
+							null,
+							(all) =>
+								all.find((item) => item.id === milestone && item.project === inProject)?.id ?? null,
+						),
+						cycle: valueOr(
+							$.queries.cycles,
+							null,
+							(all) => all.find((item) => item.id === cycle && !item.closed)?.id ?? null,
+						),
 					})
 					return status !== undefined && next._tag === "Writing" ? { ...next, status } : next
 				},
@@ -1297,6 +1309,9 @@ const IssuesPageShown = Html.component({
 		const moreFailed =
 			AsyncResult.isSuccess(h.queries.issues) && h.queries.issues.value.more._tag === "Failed"
 		const cycles = AsyncResult.isSuccess(h.queries.cycles) ? h.queries.cycles.value : []
+		const milestones = valueOr(h.queries.milestones, [], (all) =>
+			inProject === null ? all : all.filter((item) => item.project === inProject),
+		)
 		// what the filter reads its fields and values from: the menu and the chips both
 		const filterData = {
 			chosen: model.chosen,
@@ -1304,7 +1319,7 @@ const IssuesPageShown = Html.component({
 			projects: projectsOf(h.queries.projects),
 			bots: botsOf(h.queries.bots, h.queries.hosted),
 			labels: AsyncResult.isSuccess(h.queries.labels) ? h.queries.labels.value : [],
-			milestones: AsyncResult.isSuccess(h.queries.milestones) ? h.queries.milestones.value : [],
+			milestones,
 			cycles,
 			parents: issues
 				.filter((issue) => issue.subIssues > 0)
@@ -1576,7 +1591,7 @@ const IssuesPageShown = Html.component({
 											botsOf(h.queries.bots, h.queries.hosted),
 											AsyncResult.isSuccess(h.queries.labels) ? h.queries.labels.value : [],
 											issues,
-											AsyncResult.isSuccess(h.queries.milestones) ? h.queries.milestones.value : [],
+											milestones,
 											cycles,
 										),
 										looking,

@@ -50,6 +50,24 @@ const ADA = "ada@example.com"
 const bea = (at: number) => person(BEA, at)
 
 describe("a channel's messages", () => {
+	it("names the member who spoke when two members share a name", async () => {
+		const { layer } = world((board) => {
+			board.people.invite(ADA, bea(1))
+			board.people.join(ADA, "Bea", person(ADA, 2))
+			board.channels.create({ id: "c1", title: "general" }, bea(3), "c1")
+			board.messages.post(
+				{ id: "m1", homeType: "channel", home: "c1", body: "Handoff" },
+				person(ADA, DAY),
+				"m1",
+			)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(stage("channel", "c1"), {})
+			const author = `Bea (${ADA})`
+			yield* page.expect(Locator.text(author)).toExist()
+			yield* page.expect(HtmlLocator.role("article", { name: `${author}'s message` })).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
 	it("read as one under a name while one person goes on, and a line marks each day", async () => {
 		const { layer } = world((board) => {
 			board.people.invite(ADA, bea(1))

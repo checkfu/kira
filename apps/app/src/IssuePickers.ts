@@ -235,15 +235,12 @@ export const IssuePickers = <M>(
 		readonly project: string | null
 		/** where the page offers points: the ones it holds, or none */
 		readonly estimate?: Estimate | null
-		/**
-		 * Where the page offers a milestone: the one the issue is in, and the milestones its project
-		 * has. Left out for a project that has none, as for an issue in no project.
-		 */
+		/** A draft may still hold a milestone or cycle that was deleted while it was open. */
 		readonly milestones?: {
 			readonly milestone: string | null
 			readonly of: ReadonlyArray<MilestoneListed>
 		}
-		/** The cycle the issue is in, and the workspace's cycles: nothing is drawn where it has none. */
+		/** The cycle the issue is in, and the workspace's cycles. */
 		readonly cycles?: {
 			readonly cycle: string | null
 			readonly of: ReadonlyArray<CycleListed>
@@ -360,23 +357,25 @@ export const IssuePickers = <M>(
 					icon: "chart",
 					addLabel: "Estimate",
 				},
-		options.milestones === undefined || options.milestones.of.length === 0
+		options.milestones === undefined ||
+		(options.milestones.of.length === 0 && options.milestones.milestone === null)
 			? undefined
 			: {
 					key: "milestone",
 					field: milestoneField(options.milestones.of),
 					value: options.milestones.milestone ?? "",
-					empty: "Milestone",
+					empty: options.milestones.milestone === null ? "Milestone" : "Unavailable milestone",
 					unset: { _tag: "Icon", name: "flag" },
 					addLabel: "Milestone",
 				},
-		options.cycles === undefined || options.cycles.of.length === 0
+		options.cycles === undefined ||
+		(options.cycles.of.length === 0 && options.cycles.cycle === null)
 			? undefined
 			: {
 					key: "cycle",
 					field: cycleField(options.cycles.of),
 					value: options.cycles.cycle ?? "",
-					empty: "Cycle",
+					empty: options.cycles.cycle === null ? "Cycle" : "Unavailable cycle",
 					unset: { _tag: "Icon", name: "refresh" },
 					addLabel: "Cycle",
 				},

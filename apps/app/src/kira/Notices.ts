@@ -1,5 +1,5 @@
 import { Api } from "@kira/board/Api"
-import { NoticeState } from "@kira/board/Notices"
+import { NoticeChange } from "@kira/board/Notices"
 import { Data, Effect, Schema } from "effect"
 import { UiRpc } from "effect/ui"
 import { AppCommand } from "../AppCommand.ts"
@@ -21,26 +21,15 @@ export class InboxOf extends UiRpc.QueryService<InboxOf>()("kira/Inbox", {
  * the page that asked for it.
  */
 export class MarkNotice extends AppCommand.Service<MarkNotice>()("kira/MarkNotice", {
-	args: {
-		id: Schema.Int,
-		state: NoticeState,
-		/** with a time (ms) it sleeps until then; null wakes it; without, its sleep is as it was */
-		until: Schema.optional(Schema.NullOr(Schema.Int)),
-	},
+	args: NoticeChange.fields,
 	success: Schema.Void,
 	error: Failure,
 }) {
 	static readonly layer = this.toLayer(
 		withClient(
-			(client) =>
-				({ id, state, until }) =>
-					// no pulse moves for it: this read of the inbox is the one that shows it
-					outliving(
-						UiRpc.wrap(
-							client.NoticeMark(until === undefined ? { id, state } : { id, state, until }),
-						),
-						InboxOf.invalidate(),
-					),
+			(client) => (change) =>
+				// no pulse moves for it: this read of the inbox is the one that shows it
+				outliving(UiRpc.wrap(client.NoticeMark(change)), InboxOf.invalidate()),
 		),
 	)
 }

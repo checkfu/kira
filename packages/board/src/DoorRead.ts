@@ -335,7 +335,18 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 	})
 	/** Who wrote or did something, as the app names them: a member, or a contact an import met. */
 	const namer = () => {
-		const names = new Map(board.people.everyone(0).map((person) => [person.email, person.name]))
+		const people = board.people.everyone(0)
+		const counts = new Map<string, number>()
+		for (const person of people) {
+			const key = person.name.trim().toLowerCase()
+			counts.set(key, (counts.get(key) ?? 0) + 1)
+		}
+		const names = new Map(
+			people.map(({ email, name }) => [
+				email,
+				counts.get(name.trim().toLowerCase()) === 1 ? name : email,
+			]),
+		)
 		return (author: string) => names.get(author) ?? board.contacts.get(author)?.name ?? author
 	}
 	/** Who did something, as the app names them: "Ada", or "Ada via Claude". */

@@ -32,7 +32,7 @@ export const BotProgram = Schema.Struct({
 	bot: BotId,
 	machine: MachineId,
 	...BotProgramRuns.fields,
-	/** the tools it has now, where they are not the ones confirmed: for its person to read; null for none to */
+	/** the tools from a successful check, until its person confirms their choice */
 	found: Schema.NullOr(ServerTools),
 	/** why it could not be used when it was last checked */
 	why: Schema.NullOr(Schema.String),
@@ -216,12 +216,9 @@ export const makeBotPrograms = (
 		/** What checking it on its machine came to. What was confirmed stands until its person confirms anew. */
 		tried: (id: string, result: ServerTried, actor: Actor): BotProgram =>
 			sql.atomically(() => {
-				const { tools } = get(id, actor)
+				get(id, actor)
 				const why = whyNot(result)
-				const found =
-					result._tag === "Lists" && why === null && !areSame(result.tools, tools)
-						? result.tools
-						: null
+				const found = result._tag === "Lists" && why === null ? result.tools : null
 				sql.run(
 					"UPDATE bot_programs SET found = ?, why = ? WHERE id = ?",
 					found === null ? null : JSON.stringify(found),

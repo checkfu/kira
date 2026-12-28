@@ -1,14 +1,16 @@
 import { person } from "@kira/board/Values"
 import { Effect, Layer, Schema } from "effect"
 import { TestClock } from "effect/testing"
-import { Command } from "effect/ui"
+import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
-import { HtmlPlay, HtmlScene } from "effect/ui/html/testing"
+import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing"
 import { TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { CodeSessionSeen, CodeSessionSeenMessage } from "../src/CodeSessionSeen.ts"
+import { InboxDot } from "../src/InboxCount.ts"
 import { MarkNotice } from "../src/Kira.ts"
 import { LiveIssues } from "../src/LiveIssues.ts"
+import { withOutside } from "./outside.ts"
 import { BEA, StageMessage, world } from "./world.ts"
 
 // A session tells its person each time it waits on them. With its page in front of them they have
@@ -49,6 +51,48 @@ const rested = () =>
 	})
 
 describe("a session's page in front of its person", () => {
+	it("does not bring back a limit notice dismissed on another device", async () => {
+		const { board, layer } = world((made) => {
+			const bea = person(BEA, 2)
+			made.code.host(
+				{ id: ID, title: "Fix login", prompt: "Fix it", spendLimit: 5_000_000 },
+				bea,
+				"k1",
+			)
+			made.spendLimits.told(ID, 5_000_000, 3)
+			made.code.attach(ID, "run_1", person(BEA, 3), "k2")
+			made.code.stood(ID, "working", 4)
+			made.code.stood(ID, "idle", 100, "host", { stop: "reached", at: 100 })
+		})
+		const LaptopMessage = UiSchema.TaggedEnum({ Open: {} })
+		const Laptop = Html.component({
+			name: "Laptop",
+			model: Schema.Struct({ open: Schema.Boolean }),
+			message: LaptopMessage,
+		}).make({
+			init: () => ({ open: false }),
+			update: ($) => $.evolve({ open: true }),
+			view: (h, model) =>
+				h.div.children(
+					InboxDot(h, { key: "dot" }),
+					h.button.on("click", LaptopMessage.Open()).children("Open session"),
+					model.open && CodeSessionSeen(h, { key: "seen", props: { id: ID } }),
+				),
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Laptop, {})
+			yield* TestHost.settle
+			const [notice] = board.notices.inbox(BEA).entries
+			assert.isDefined(notice)
+			assert.isFalse(notice.asks)
+			board.notices.mark(notice.id, "done", person(BEA, 101))
+			assert.isEmpty(board.notices.inbox(BEA).entries)
+			yield* page.click(HtmlLocator.role("button", { name: "Open session" }))
+			yield* TestHost.settle
+			assert.isEmpty(board.notices.inbox(BEA).entries)
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+
 	it("reads what the session told them, and each new wait as it comes; never another session's", async () => {
 		const { board, layer, pulse } = rested()
 		const states = () =>
@@ -89,8 +133,8 @@ describe("a session's page in front of its person", () => {
 		const mine = inbox.entries.find((entry) => entry.subject === ID)
 		const notice = mine?.id ?? 0
 		// the watch is for this notice as it was last told
-		const watch = `session-notice:${notice},${mine?.at}`
-		const told = CodeSessionSeenMessage.Told({ notice })
+		const watch = `session-notice:${notice},${mine?.at},${mine?.cause}`
+		const told = CodeSessionSeenMessage.Told({ notice, cause: mine?.cause })
 		Effect.runSync(
 			Effect.scoped(
 				Effect.map(HtmlScene.make(CodeSessionSeen, { id: ID }), (s) => {
@@ -99,7 +143,9 @@ describe("a session's page in front of its person", () => {
 					assert.throws(() => s.subscription(watch, told), /inactive/u)
 					s.visibility(true)
 						.subscription(watch, told)
-						.expectHas(MarkNotice.make({ id: notice, state: "read" }).pipe(marked))
+						.expectHas(
+							MarkNotice.make({ id: notice, state: "read", seen: mine?.cause }).pipe(marked),
+						)
 						.resolve(MarkNotice, undefined)
 				}),
 			),

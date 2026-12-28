@@ -70,6 +70,22 @@ const within = (name: string | RegExp) => Locator.inside(preview, button(name))
 const undoAll = button(/^Undo (it|all \d+)$/u)
 
 describe("Undo all on a list of changes", () => {
+	it("explains a conflict without hovering over the line", () => {
+		scene(({ s, plan }) => {
+			const why = "This channel still has messages, so it stays open."
+			const lines = plan.run.lines.map((line, at) =>
+				at === 0 ? { ...line, outcome: "conflict" as const, why } : line,
+			)
+			s.click(undoAll)
+				.expectExact(PlanGroupUndo.make({ group: GROUP }).pipe(asked))
+				.resolve(PlanGroupUndo, { ...plan, run: { lines, undone: 1, left: 1 } })
+				.expect(preview)
+				.toHaveText(/still has messages/u)
+				.expect(Locator.inside(Locator.tag("li"), Locator.text(why, { exact: false })))
+				.toExist()
+		})
+	})
+
 	it("opens a preview that works out its plan, says it, and closes on cancel with nothing asked", () => {
 		scene(({ s, plan }) => {
 			s.expect(preview)

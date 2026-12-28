@@ -2,7 +2,7 @@ import { Schema } from "effect"
 import { assert, describe, it } from "vitest"
 import { backup, restore } from "../src/Backup.ts"
 import { makeBoard } from "../src/Board.ts"
-import { mentionsIn, NotifySettings } from "../src/Notices.ts"
+import { mentionsByEmail, mentionsIn, NotifySettings } from "../src/Notices.ts"
 import { isRefused } from "../src/Refused.ts"
 import { person } from "../src/Values.ts"
 import type { Actor } from "../src/Values.ts"
@@ -84,6 +84,16 @@ describe("notices", () => {
 		const copy = makeBoard(into)
 		restore(into, backup(from))
 		assert.deepStrictEqual(copy.notices.settings(ADA), { browser: false, sound: true })
+	})
+
+	it("does not also notify the member whose name starts another address", () => {
+		const members = [
+			{ name: "Ben", email: BEN },
+			{ name: "Bee", email: "ben.team+work@example.com" },
+		]
+		const text = "Ask @ben.team+work@example.com or @ben@elsewhere.example"
+		assert.deepStrictEqual(mentionsIn(text, members), ["ben.team+work@example.com"])
+		assert.strictEqual(mentionsByEmail(text, members), text)
 	})
 
 	it("reads mentions as member emails, or a name exactly one member has, each once", () => {
@@ -249,6 +259,28 @@ describe("notices", () => {
 		say(made, "m2", "t", "@ben@example.com two", ada())
 		assert.strictEqual(inboxOf(made, BEN).entries[0]?.state, "unread")
 		assert.strictEqual(inboxOf(made, BEN).entries[0]?.id, id)
+	})
+
+	it("only reads the cause that was open, even when a newer one has the same time", () => {
+		const made = board()
+		made.issues.file({ id: "t", title: "Fix" }, ada(), key())
+		say(made, "m1", "t", "@ben@example.com one", ada(2000))
+		const [first] = inboxOf(made, BEN).entries
+		assert.isDefined(first)
+		say(made, "m2", "t", "@ben@example.com two", ada(2000))
+		made.notices.mark(first.id, "read", ben(3000), undefined, first.cause)
+		const [now] = inboxOf(made, BEN).entries
+		assert.isDefined(now)
+		assert.strictEqual(now.state, "unread")
+		assert.strictEqual(now.count, 2)
+		assert.strictEqual(now.at, first.at)
+		made.notices.mark(now.id, "read", ben(4000), undefined, now.cause)
+		assert.strictEqual(inboxOf(made, BEN).entries[0]?.count, 0)
+		made.notices.mark(now.id, "done", ben(5000))
+		made.notices.mark(now.id, "read", ben(6000), undefined, now.cause)
+		assert.isEmpty(inboxOf(made, BEN).entries)
+		made.notices.mark(now.id, "read", ben(7000))
+		assert.strictEqual(inboxOf(made, BEN).entries[0]?.state, "read")
 	})
 
 	it("counts what happened since its person last read it: what they read is not new", () => {

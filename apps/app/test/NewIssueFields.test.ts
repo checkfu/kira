@@ -1,4 +1,4 @@
-import { nothingChosen } from "../src/FilterBar.ts"
+import { Chosen, nothingChosen } from "../src/FilterBar.ts"
 import { person, TITLE_MOST } from "@kira/board/Values"
 import { UiRpc } from "effect/ui"
 import { FileIssue } from "../src/Kira.ts"
@@ -12,6 +12,7 @@ import { assert, describe, it } from "vitest"
 import { dayFromIso } from "../src/Dates.ts"
 import { closeDraft, dueOn, newIssueOf, writing } from "../src/NewIssue.ts"
 import { IssuesPage } from "../src/IssuesPage.ts"
+import { LiveIssues } from "../src/LiveIssues.ts"
 import { NewIssueKey } from "../src/NewIssueKey.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
@@ -46,7 +47,10 @@ const AnyPage = Html.component({
 /** The issue list, whose header's New issue opens its own dialog. */
 const AllIssues = Html.component({
 	name: "AllIssues",
-	props: Schema.Struct({ negative: Schema.optional(Schema.Boolean) }),
+	props: Schema.Struct({
+		project: Schema.optional(Schema.String),
+		chosen: Schema.optional(Chosen),
+	}),
 	model: Schema.Struct({}),
 	message: StageMessage,
 }).make({
@@ -62,19 +66,18 @@ const AllIssues = Html.component({
 						ToastProvider(h, {
 							props: {},
 							view: () =>
-								IssuesPage(h, {
-									key: "page",
-									props: {
-										project: h.props.negative === undefined ? null : "p1",
-										list: "all",
-										layout: "list",
-										chosen: {
-											...nothingChosen,
-											milestone: h.props.negative === undefined ? [] : ["m1"],
-											not: h.props.negative === true ? ["milestone"] : [],
+								h.div.children(
+									LiveIssues(h, { key: "live" }),
+									IssuesPage(h, {
+										key: "page",
+										props: {
+											project: h.props.project ?? null,
+											list: "all",
+											layout: "list",
+											chosen: h.props.chosen ?? nothingChosen,
 										},
-									},
-								}),
+									}),
+								),
 						}),
 				}),
 		}),
@@ -90,6 +93,7 @@ const headerNew = Locator.make("the header's New issue", (root) =>
 	),
 )
 
+const alpha = { project: "p1", chosen: { ...nothingChosen, milestone: ["m1"] } }
 const planning = () =>
 	world((board) => {
 		board.projects.create({ id: "p1", title: "Launch" }, person(BEA, 1), "p1")
@@ -104,7 +108,7 @@ const fileTitle = (page: Effect.Success<ReturnType<typeof opened>>, title: strin
 it("files into the filtered milestone until removed or the project changes", async () => {
 	const { board, layer } = planning()
 	await Effect.gen(function* () {
-		const page = yield* HtmlPlay.make(AllIssues, { negative: false })
+		const page = yield* HtmlPlay.make(AllIssues, alpha)
 		yield* page.click(headerNew)
 		yield* page.click(HtmlLocator.role("switch", { name: "Create more" }))
 		yield* fileTitle(page, "First")
@@ -142,11 +146,95 @@ it("files into the filtered milestone until removed or the project changes", asy
 it("never assigns the excluded milestone", async () => {
 	const { board, layer } = planning()
 	await Effect.gen(function* () {
-		const page = yield* HtmlPlay.make(AllIssues, { negative: true })
+		const page = yield* HtmlPlay.make(AllIssues, {
+			...alpha,
+			chosen: { ...alpha.chosen, not: ["milestone"] },
+		})
 		yield* page.click(headerNew)
 		yield* fileTitle(page, "Not in Alpha")
 	}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	assert.isNull(board.issues.byNumber(1)?.milestone)
+})
+
+it("offers only this project's milestones from F", async () => {
+	const { board, layer } = planning()
+	board.milestones.create({ id: "m2", project: "p2", name: "Beta" }, person(BEA, 2), "m2")
+	await Effect.gen(function* () {
+		const page = yield* HtmlPlay.make(AllIssues, { project: "p1" })
+		yield* page.press("f", { code: "KeyF" })
+		yield* page.click(HtmlLocator.role("menuitemcheckbox", { name: "Milestone" }))
+		yield* page.expect(HtmlLocator.role("menuitem", { name: /Beta/u })).toBeAbsent()
+		yield* page.click(HtmlLocator.role("menuitem", { name: /Alpha/u }))
+		yield* page.press("c", { code: "KeyC" })
+		yield* fileTitle(page, "Review")
+	}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	assert.strictEqual(board.issues.byNumber(1)?.milestone, "m1")
+})
+
+it.each(["gone", "elsewhere"])("files when a filtered milestone is %s", async (state) => {
+	const { board, layer } = planning()
+	if (state === "gone") {
+		board.milestones.edit("m1", "archived", false, true, person(BEA, 2), "delete")
+	}
+	const project = state === "gone" ? "p1" : "p2"
+	await Effect.gen(function* () {
+		const page = yield* HtmlPlay.make(AllIssues, { ...alpha, project })
+		yield* page.press("c", { code: "KeyC" })
+		yield* fileTitle(page, "Review")
+	}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	assert.deepInclude(board.issues.byNumber(1) ?? assert.fail("not filed"), {
+		project,
+		milestone: null,
+	})
+})
+
+const cycle = { id: "c1", name: "Winter", start: 20_270_104, end: 20_270_117 }
+it.each(["open", "closed", "gone"])(
+	"opens a new issue from a filter on a cycle that is %s",
+	async (state) => {
+		const { board, layer } = planning()
+		board.cycles.create(cycle, person(BEA, 2), "c1")
+		if (state === "gone") {
+			board.cycles.edit("c1", "archived", false, true, person(BEA, 3), "delete")
+		} else if (state === "closed") {
+			board.cycles.close("c1", { _tag: "Stay" }, person(BEA, 3), "close")
+		}
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(AllIssues, { chosen: { ...nothingChosen, cycle: ["c1"] } })
+			yield* page.press("c", { code: "KeyC" })
+			yield* fileTitle(page, "Review")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.strictEqual(board.issues.byNumber(1)?.cycle, state === "open" ? "c1" : null)
+	},
+)
+
+it("lets the writer clear the last milestone and cycle deleted with the draft open", async () => {
+	const { board, layer, pulse } = planning()
+	board.cycles.create(cycle, person(BEA, 2), "c1")
+	await Effect.gen(function* () {
+		const page = yield* HtmlPlay.make(AllIssues, {
+			...alpha,
+			chosen: { ...alpha.chosen, cycle: ["c1"] },
+		})
+		yield* page.click(headerNew)
+		yield* page.type(HtmlLocator.label("Issue title"), "Review")
+		board.milestones.edit("m1", "archived", false, true, person(BEA, 3), "delete-m")
+		board.cycles.edit("c1", "archived", false, true, person(BEA, 4), "delete-c")
+		yield* pulse
+		yield* TestHost.settle
+		yield* TestClock.adjust("2 seconds")
+		yield* TestHost.settle
+		for (const field of ["milestone", "cycle"]) {
+			yield* page.click(HtmlLocator.role("button", { name: `Unavailable ${field}` }))
+			yield* page.click(HtmlLocator.role("menuitem", { name: `No ${field}` }))
+		}
+		yield* page.click(HtmlLocator.role("button", { name: "Create issue" }))
+	}).pipe(Effect.scoped, Effect.provide([layer, TestClock.layer()]), Effect.runPromise)
+	assert.deepInclude(board.issues.byNumber(1) ?? assert.fail("not filed"), {
+		title: "Review",
+		milestone: null,
+		cycle: null,
+	})
 })
 
 const seeded = () =>
@@ -184,7 +272,7 @@ it.each([
 	const { board, layer } = planning()
 	board.issues.file({ id: "issue_p", title: "Launch plan", project }, person(BEA, 2), "parent")
 	await Effect.gen(function* () {
-		const page = yield* HtmlPlay.make(AllIssues, { negative: false })
+		const page = yield* HtmlPlay.make(AllIssues, alpha)
 		yield* page.click(headerNew)
 		yield* chooseParent(page)
 		yield* fileTitle(page, "Review")
@@ -222,7 +310,7 @@ it("restores the standalone project when the parent is cleared", async () => {
 		"parent",
 	)
 	await Effect.gen(function* () {
-		const page = yield* HtmlPlay.make(AllIssues, { negative: false })
+		const page = yield* HtmlPlay.make(AllIssues, alpha)
 		yield* page.click(headerNew)
 		yield* chooseParent(page)
 		yield* page
