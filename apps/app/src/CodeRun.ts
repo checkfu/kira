@@ -238,39 +238,41 @@ export const readFrom = <S extends Schema.Top & { readonly DecodingServices: nev
 		}
 	})
 
+export const HostCodeArgs = Schema.Struct({
+	/** the session's id, when the page chose it ahead (files were given to it first); else made here */
+	id: Schema.optional(Schema.String),
+	prompt: Schema.String,
+	project: Schema.NullOr(Schema.String),
+	model: Schema.String,
+	/** the message it is started from, when it is: that message then shows the session */
+	askedIn: Schema.NullOr(Schema.String),
+	/** the session it goes on from */
+	after: Schema.optionalKey(Schema.String),
+	/** the issue it works on, when it is started from one */
+	issue: Schema.optionalKey(Schema.String),
+	/** what it stops to ask its person before; nothing when left out */
+	asks: Schema.optionalKey(AskChoice),
+	/** plan first: it reads and proposes a plan, and changes nothing until its person approves it */
+	planFirst: Schema.optionalKey(Schema.Boolean),
+	/** where it starts from: a branch or a pull request of its project; its base branch when left out */
+	base: Schema.optionalKey(StartPick),
+	/** Ask: it reads and answers, for the whole session, and starts no work */
+	askOnly: Schema.optionalKey(Schema.Boolean),
+	/** the most it may spend, in millionths of a dollar, or null for no limit; its project's when left out */
+	spendLimit: Schema.optionalKey(Schema.NullOr(SpendLimit)),
+	/** how hard its agent thinks, or null for the model's own; its project's when left out */
+	effort: Schema.optionalKey(Schema.NullOr(CodeEffort)),
+	/** the files given to it first */
+	attached: Schema.optionalKey(SentFiles),
+	/** the project's tool servers left out of it, by their keys */
+	without: Schema.optionalKey(Schema.Array(Schema.String)),
+	/** the project's other repositories left out of it, by their addresses */
+	withoutRepos: Schema.optionalKey(Schema.Array(Schema.String)),
+})
+
 /** Start a session on the agents' host: it is recorded as yours, then the server asks the host to run it. */
 export class HostCode extends AppCommand.Service<HostCode>()("kira/HostCode", {
-	args: {
-		/** the session's id, when the page chose it ahead (files were given to it first); else made here */
-		id: Schema.optional(Schema.String),
-		prompt: Schema.String,
-		project: Schema.NullOr(Schema.String),
-		model: Schema.String,
-		/** the message it is started from, when it is: that message then shows the session */
-		askedIn: Schema.NullOr(Schema.String),
-		/** the session it goes on from */
-		after: Schema.optionalKey(Schema.String),
-		/** the issue it works on, when it is started from one */
-		issue: Schema.optionalKey(Schema.String),
-		/** what it stops to ask its person before; nothing when left out */
-		asks: Schema.optionalKey(AskChoice),
-		/** plan first: it reads and proposes a plan, and changes nothing until its person approves it */
-		planFirst: Schema.optionalKey(Schema.Boolean),
-		/** where it starts from: a branch or a pull request of its project; its base branch when left out */
-		base: Schema.optionalKey(StartPick),
-		/** Ask: it reads and answers, for the whole session, and starts no work */
-		askOnly: Schema.optionalKey(Schema.Boolean),
-		/** the most it may spend, in millionths of a dollar, or null for no limit; its project's when left out */
-		spendLimit: Schema.optionalKey(Schema.NullOr(SpendLimit)),
-		/** how hard its agent thinks, or null for the model's own; its project's when left out */
-		effort: Schema.optionalKey(Schema.NullOr(CodeEffort)),
-		/** the files given to it first */
-		attached: Schema.optionalKey(SentFiles),
-		/** the project's tool servers left out of it, by their keys */
-		without: Schema.optionalKey(Schema.Array(Schema.String)),
-		/** the project's other repositories left out of it, by their addresses */
-		withoutRepos: Schema.optionalKey(Schema.Array(Schema.String)),
-	},
+	args: HostCodeArgs,
 	success: CodeStarted,
 	error: Failure,
 	invalidates: () => [
