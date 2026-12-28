@@ -33,6 +33,20 @@ const refusedBy = (work: () => void): string | undefined => {
 // KIR-804: the components' scenarios as an agent walks them, one command after another through
 // the door, each read back from the board as the overview tells an agent to.
 describe("a design's components, walked through the door", () => {
+	it("keeps hidden inline text in a component when drawn, read back and undone", () => {
+		const { act, get, board, call } = door()
+		const design = act({ command: "DesignCreate", input: { title: "Labels" } }, call).doc?.id ?? ""
+		const html =
+			'<div data-component="Label" style="width:200px"><p>Active <strong hidden>Draft</strong></p></div>'
+		act({ command: "DesignDraw", input: { design, html }, key: "draw" }, call)
+		const page = () => get({ doc: design }, call).doc?.pages?.[0]?.html ?? ""
+		assert.include(page(), ">Active</div>")
+		assert.match(page(), /hidden=""[^>]*>Draft<\/div>/u)
+		const later = { ...call, actor: { ...call.actor, at: call.actor.at + SITTING + 1 } }
+		act({ command: "Undo", input: { change: board.lastLine() }, key: "undo" }, later)
+		assert.strictEqual(page(), "")
+	})
+
 	it("makes, combines, slots, places, sets, overrides, fills, pushes, resets, detaches and undoes", () => {
 		const { act, board, call } = door()
 		let keys = 0

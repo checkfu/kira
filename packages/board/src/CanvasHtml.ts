@@ -1280,6 +1280,10 @@ const LAYS_OUT = /flex|grid/u
 interface WordsRead {
 	readonly rich: Rich
 	readonly left: ReadonlyArray<string>
+	readonly hidden: ReadonlyArray<{
+		readonly child: Element
+		readonly over: ReadonlyMap<string, string>
+	}>
 }
 
 /**
@@ -1291,6 +1295,7 @@ interface WordsRead {
 const onlyWords = (element: Element, text = false): WordsRead | undefined => {
 	const pieces: Array<Piece> = []
 	const left: Array<string> = []
+	const hidden: Array<WordsRead["hidden"][number]> = []
 	const visit = (each: Element, over: ReadonlyMap<string, string>): boolean =>
 		each.children.every((child) => {
 			if (child._tag === "Words") {
@@ -1299,11 +1304,21 @@ const onlyWords = (element: Element, text = false): WordsRead | undefined => {
 				return true
 			}
 			if (child.tag === "br") {
-				pieces.push({ text: "\n", styles: over })
+				if (!child.attrs.has("hidden")) {
+					pieces.push({ text: "\n", styles: over })
+				}
 				return true
 			}
 			const looks = INLINE.get(child.tag)
-			if (looks === undefined || (!text && child.attrs.has("data-layer"))) {
+			if (looks === undefined) {
+				return false
+			}
+			// Only layers can be hidden. Keep the words around them together as one text.
+			if (child.attrs.has("hidden")) {
+				hidden.push({ child, over })
+				return true
+			}
+			if (!text && child.attrs.has("data-layer")) {
 				return false
 			}
 			const read = readStyles(child.attrs.get("style") ?? "")
@@ -1328,7 +1343,7 @@ const onlyWords = (element: Element, text = false): WordsRead | undefined => {
 			}
 			return visit(child, styles)
 		})
-	return visit(element, new Map()) ? { rich: richOf(collapsed(pieces)), left } : undefined
+	return visit(element, new Map()) ? { rich: richOf(collapsed(pieces)), left, hidden } : undefined
 }
 
 /**
@@ -1359,7 +1374,11 @@ export const readWords = (written: string): Rich & Pick<WordsRead, "left"> => {
 	const words = only?._tag === "Element" && more === undefined ? onlyWords(only, true) : undefined
 	return words === undefined
 		? { content: written, left: ["markup other than span, b, i, u, s and br in its text"] }
-		: { ...words.rich, left: words.left }
+		: {
+				...words.rich,
+				left:
+					words.hidden.length === 0 ? words.left : [...words.left, "a hidden layer in its text"],
+			}
 }
 
 /** The one svg an element holds, with nothing but space beside it; none otherwise. */
@@ -1527,36 +1546,29 @@ export const fromHtml = (
 				: onlyWords(element, kind === "text")
 		if (text !== undefined && text.rich.content !== "") {
 			left.push(...text.left)
+			const wrapped = element.tag === "button" || text.hidden.length > 0
+			const wordsLook = wrapped ? new Map<string, string>() : styles
 			// a line break is kept as one in the words, which are drawn on one line without this
-			if (text.rich.content.includes("\n") && !styles.has("white-space")) {
-				styles.set("white-space", "pre-wrap")
+			if (text.rich.content.includes("\n")) {
+				wordsLook.set("white-space", styles.get("white-space") ?? "pre-wrap")
 			}
 			const textStyle = element.attrs.get("data-text-style") ?? ""
 			const words = {
 				kind: "text",
 				...cutTo(text.rich, CONTENT_LIMIT),
+				styles: wordsLook,
 				inside: [],
 				...(textStyle === "" ? {} : { textStyle }),
 			} as const
-			// a button is a frame about its words; any other is a text, named only by a name it was
-			// given: one named by its tag is listed by its words
-			return element.tag === "button"
-				? [
-						{
-							kind: "frame",
-							name,
-							content: "",
-							styles,
-							inside: [{ ...words, name: "", styles: new Map() }],
-						},
-					]
-				: [
-						{
-							...words,
-							name: (element.attrs.get("data-name") ?? "").slice(0, NAME_LIMIT),
-							styles,
-						},
-					]
+			if (!wrapped) {
+				return [{ ...words, name: (element.attrs.get("data-name") ?? "").slice(0, NAME_LIMIT) }]
+			}
+			const hidden = text.hidden.flatMap(({ child, over }) =>
+				draw(child).map((part) => ({ ...part, styles: new Map([...over, ...part.styles]) })),
+			)
+			return [
+				{ kind: "frame", name, content: "", styles, inside: [{ ...words, name: "" }, ...hidden] },
+			]
 		}
 		const of = element.attrs.get("data-instance-of") ?? ""
 		const id = element.attrs.get("data-layer") ?? ""

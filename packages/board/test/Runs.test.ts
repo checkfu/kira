@@ -127,6 +127,33 @@ describe("a text with parts of it drawn differently", () => {
 })
 
 describe("HTML's marks within a text", () => {
+	it("keeps hidden inline layers out of the visible words without breaking the line", () => {
+		const read = fromHtml(
+			'<p>Ship <span hidden data-name="Old">Draft</span> <b>it<em hidden>later</em> now</b>!<br>G<br hidden>o</p>',
+		)
+		if (typeof read === "string") {
+			assert.fail(read)
+		}
+		const inside = read.layers[0]?.inside ?? []
+		const visible = inside.filter((layer) => !layer.hidden)
+		assert.deepStrictEqual(
+			visible.map((layer) => layer.content),
+			["Ship it now!\nGo"],
+		)
+		assert.deepStrictEqual(visible[0]?.runs, [
+			{ from: 5, to: 11, styles: { "font-weight": "700" } },
+		])
+		const hidden = inside.filter((layer) => layer.hidden)
+		assert.deepStrictEqual(
+			hidden.map((layer) => layer.content),
+			["Draft", "later"],
+		)
+		assert.strictEqual(hidden[0]?.name, "Old")
+		assert.strictEqual(hidden[1]?.styles.get("font-style"), "italic")
+		assert.strictEqual(hidden[1]?.styles.get("font-weight"), "700")
+		assert.deepStrictEqual(read.left, [])
+	})
+
 	it("makes one text of a heading with bold, italic and underlined words, written out flat", () => {
 		assert.deepStrictEqual(
 			textOf(`<h1>Ship <b>it <i>now</i></b>,<br>\n  <u>please <s>no</s></u> </h1>`),
@@ -167,6 +194,7 @@ describe("HTML's marks within a text", () => {
 			"padding-left: 2px",
 		])
 		assert.strictEqual(readWords("<b>Hi</b><img>").left.length, 1)
+		assert.isNotEmpty(readWords("Active <span hidden>Draft</span>").left)
 	})
 })
 

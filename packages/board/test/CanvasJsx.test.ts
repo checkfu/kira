@@ -204,6 +204,29 @@ const root = (canvas: Canvas, id: string): Layer => {
 const AT = "https://kira.example"
 
 describe("code read back as layers", () => {
+	it("keeps hidden inline text hidden through React and Tailwind round trips", () => {
+		const label = pasted(
+			"function Label() { return <div style={{width: 200}}><p>Active <span hidden={true}>Draft</span><br/>Now</p></div> }",
+		)
+		const component = label.tops[0] ?? assert.fail()
+		for (const result of [
+			label,
+			pasted(layerReact(label.canvas, component)),
+			pasted(layerTailwind(label.canvas, component)),
+		]) {
+			assert.deepStrictEqual(result.left, [])
+			const texts = [...result.canvas.layers.values()].filter((each) => each.kind === "text")
+			assert.deepStrictEqual(
+				texts.filter((each) => !each.hidden).map((each) => each.content),
+				["Active\nNow"],
+			)
+			assert.deepStrictEqual(
+				texts.filter((each) => each.hidden).map((each) => each.content),
+				["Draft"],
+			)
+		}
+	})
+
 	it("is the same code again, as React and in Tailwind's classes", () => {
 		for (const write of [layerReact, layerTailwind]) {
 			const code = write(CARD, root(CARD, "card"), AT)
