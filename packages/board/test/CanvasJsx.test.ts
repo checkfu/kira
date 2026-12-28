@@ -217,11 +217,11 @@ describe("code read back as layers", () => {
 			assert.deepStrictEqual(result.left, [])
 			const texts = [...result.canvas.layers.values()].filter((each) => each.kind === "text")
 			assert.deepStrictEqual(
-				texts.filter((each) => !each.hidden).map((each) => each.content),
+				texts.flatMap((each) => (!each.hidden ? [each.content] : [])),
 				["Active\nNow"],
 			)
 			assert.deepStrictEqual(
-				texts.filter((each) => each.hidden).map((each) => each.content),
+				texts.flatMap((each) => (each.hidden ? [each.content] : [])),
 				["Draft"],
 			)
 		}
