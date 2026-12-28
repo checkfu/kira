@@ -33,6 +33,26 @@ export const linkWordOf = (link: LinkShown): LinkWord =>
 export const SAID = new Map(
 	Object.entries({
 		title: "renamed it",
+		spend_limit: "set the spending limit",
+		effort: "set the effort",
+		tool_servers: "changed the tool servers",
+		tools_allowed: "changed cloud tool permissions",
+		prompts: "changed the saved prompts",
+		vaults: "changed the vaults for sessions",
+		environment: "changed the session environment",
+		cloud: "changed the cloud environment",
+		setup_script: "changed the setup script",
+		run_script: "changed the run script",
+		archive_script: "changed the archive script",
+		base_branch: "changed the base branch",
+		more_repos: "changed the other repositories",
+		copy_files: "changed the files to copy",
+		checkout_paths: "changed the checkout paths",
+		review_looks: "changed what to look for in review",
+		delete_branch: "changed branch deletion on archive",
+		run_alone: "changed whether the run script can run more than once at a time",
+		merge_method: "changed the merge method",
+		session_hours: "changed the session duration in hours",
 		description: "changed the description",
 		status: "set the status",
 		priority: "set the priority",
@@ -60,6 +80,8 @@ export const SAID = new Map(
 /** What a field's line says when it took the field's value away: one that names an issue undone. */
 const UNSET = new Map([
 	["original", "unmarked it as a duplicate"],
+	["spend_limit", "removed the spending limit"],
+	["effort", "restored the default effort"],
 	["parent", "moved it out from under an issue"],
 ])
 
