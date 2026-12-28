@@ -88,6 +88,21 @@ describe("an agent reads the coding sessions of its person", () => {
 		}
 	})
 
+	it("distinguishes a failed hosted start from a finished run whose reply could not be read", () => {
+		const { board, call, get } = door()
+		const code = "cloud"
+		const read = () => get({ code }, call).code
+		board.code.host({ id: code, title: "Test", prompt: "Run tests" }, person(ADA, 3), "cloud")
+		board.code.fail(code, "refused", person(ADA, 4), "failed")
+		assert.deepInclude(read(), { state: "ended", said: null })
+		board.code.retry(code, person(ADA, 5), "retry")
+		assert.isUndefined(read()?.said)
+		board.code.attach(code, "run", person(ADA, 6), "attach")
+		board.code.finished(code, 7, "finished")
+		assert.strictEqual(read()?.state, "ended")
+		assert.isUndefined(read()?.said)
+	})
+
 	it("says when something said to one is not with its agent yet", () => {
 		const { act, board, call, callOf, get } = door()
 		const id = act(START, call).code ?? ""

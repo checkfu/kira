@@ -1473,7 +1473,12 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 					: {
 							pullRequests: pulls.map(pullRequestLine),
 						}),
-				...(reply === null ? {} : { said: saidOf(reply) }),
+				// Omission can mean the host was unreadable. A failed start has no reply.
+				...(reply !== null
+					? { said: saidOf(reply) }
+					: session.machine === null && session.life._tag === "NotStarted"
+						? { said: null }
+						: {}),
 				...(run === null ? {} : { run: runRead(run) }),
 				// what GitHub says is from outside, as anything else that came from there
 				...(board.outside("code_session", session.id).length > 0 ||
