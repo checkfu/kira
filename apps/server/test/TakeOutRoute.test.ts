@@ -251,6 +251,44 @@ describe("the docs taken out", () => {
 })
 
 describe("the whole workspace taken out", () => {
+	it.effect("keeps a row page's picture and file with nested brackets in their labels", () =>
+		Effect.gen(function* () {
+			const made = workspace()
+			const { board } = made
+			board.tables.create({ id: "t", title: "Offers" }, at(ADA, 5), "k-t")
+			board.tables.addField("t", { id: "name", name: "Name", kind: "text" }, at(ADA, 5), "k-n")
+			board.tables.addRow({ id: "r", table: "t", cells: { name: "Coffee" } }, at(ADA, 6), "k-r")
+			const photo = made.upload("photo", "new.png", "picture", ADA)
+			const report = made.upload("report", "report.pdf", "report", ADA)
+			const notes = (image: string, pdf: string) =>
+				`![New [draft]](/api/files/${image}) [Report [Jan]](/api/files/${pdf}#page=2)`
+			board.docs.create(
+				{ id: "d", title: "Notes", home: "row:r", text: notes(photo, report) },
+				at(ADA, 7),
+				"k-d",
+			)
+			for (const id of [photo, report]) {
+				board.files.attach(id, "doc", "d", at(ADA, 8), `k-${id}`)
+			}
+
+			const { bytes, read } = yield* made.files(ADA, "everything")
+			assert.strictEqual(read.get("Files/new.png"), "picture")
+			assert.strictEqual(read.get("Files/report.pdf"), "report")
+			const upload = uploadOf(bytes)
+			const items = (yield* everyPage(workspaceSource(upload.held)("up"), "documents")).flat()
+			const page = items.filter(Schema.is(TrackerDocument)).find((item) => item.title === "Notes")
+			const row = items.filter(Schema.is(TrackerRow)).find((item) => item.name === "Coffee")
+			assert.isDefined(row)
+			assert.deepStrictEqual(page?.rowIds, [row.id])
+			assert.deepStrictEqual(
+				page?.files?.map(({ name }) => name),
+				["new.png", "report.pdf"],
+			)
+			assert.lengthOf(upload.carried, 2)
+			assert.strictEqual(page?.content, notes(upload.carried[0] ?? "", upload.carried[1] ?? ""))
+		}),
+	)
+
 	it.effect("keeps docs and tables whose names differ only by _all, with links to each", () =>
 		Effect.gen(function* () {
 			const made = workspace()
