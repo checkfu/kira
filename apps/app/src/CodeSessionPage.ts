@@ -499,6 +499,7 @@ const styles = stylex.create({
 		overflowWrap: "anywhere",
 	},
 	text: { fontSize: font.base, lineHeight: 1.6, color: color.fg, minWidth: 0 },
+	savedReply: { whiteSpace: "pre-wrap", overflowWrap: "anywhere", lineHeight: 1.6 },
 	// thinking is one quiet line that folds: it is never what the turn says
 	thinking: {
 		fontSize: font.sm,
@@ -843,7 +844,13 @@ export const CodeSessionPage = Html.component({
 	}),
 	queries: {
 		me: { query: GetMe, args: () => ({}) },
-		detail: { query: CodeGet, args: ({ props }) => ({ id: props.id }) },
+		detail: {
+			query: CodeGet,
+			args: ({ props }) => ({
+				id: props.id,
+				...(props.turn === undefined ? {} : { turn: props.turn }),
+			}),
+		},
 		// what was said in it. An agent session that is not a terminal says a feed like a hosted
 		// one; a terminal session's line is its terminal, and the feed waits for it
 		feed: {
@@ -1553,6 +1560,8 @@ export const CodeSessionPage = Html.component({
 		const lost = told.lost && (plan === "live" || plan === "whole") ? FEED_BROKEN : null
 		// the board has a session that failed there as gone; one that finished is found so as it is read
 		const gone = plan === "gone" || told.gone
+		const hasTurn = turns.some((turn) => turn.id === h.props.turn)
+		const savedTurn = gone && !hasTurn ? (detail?.savedTurn ?? []) : []
 		const now = nowOf(h)
 		const starting = run === "starting" || run === "retrying"
 		// its agent has started, by what the server heard: an empty transcript is still being read
@@ -2415,9 +2424,7 @@ export const CodeSessionPage = Html.component({
 								key: h.props.id,
 								props: {
 									label: "Conversation with the agent",
-									...(turns.some((turn) => turn.id === h.props.turn)
-										? { openAt: `turn-${h.props.turn}` }
-										: {}),
+									...(hasTurn || savedTurn.length > 0 ? { openAt: `turn-${h.props.turn}` } : {}),
 									...(model.latest === "" ? {} : { latest: model.latest }),
 								},
 								slots: {
@@ -2427,6 +2434,7 @@ export const CodeSessionPage = Html.component({
 											h.p.attrs({ role: "note", ...sx(styles.note) }).children(NO_KIRA_TOOLS),
 										turns.length === 0 &&
 											prompt !== "" &&
+											!(savedTurn[0]?.by === "person" && savedTurn[0].text === prompt) &&
 											h.article
 												.attrs({
 													"aria-label":
@@ -2508,6 +2516,26 @@ export const CodeSessionPage = Html.component({
 										turns.length === 0 &&
 											gone &&
 											h.p.attrs({ role: "status", ...sx(styles.note) }).children(FEED_GONE),
+										savedTurn.length > 0 &&
+											h.article
+												.attrs({
+													id: `turn-${h.props.turn}`,
+													"aria-label": "Saved messages",
+													...sx(styles.turn),
+												})
+												.children(
+													h.p.attrs(sx(styles.note)).children("Saved messages from this turn"),
+													savedTurn.map((line, index) =>
+														h.div
+															.key(String(index))
+															.attrs({
+																role: "group",
+																"aria-label": line.by === "person" ? "Prompt" : "Agent reply",
+																...sx(line.by === "person" ? styles.prompt : styles.savedReply),
+															})
+															.children(line.text),
+													),
+												),
 										turns.length === 0 &&
 											!gone &&
 											run === "running" &&

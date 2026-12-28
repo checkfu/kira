@@ -1098,13 +1098,14 @@ export const handlers = (
 					entries: page.entries.map((session) => board.code.asksTo(session, actor)),
 				}
 			}),
-		CodeGet: ({ id }) =>
+		CodeGet: ({ id, turn }) =>
 			acting((actor) => {
 				const session = found(board.code.get(id))
 				const worksOn = session.issue === null ? undefined : board.issues.get(session.issue)
 				const from = session.goesOn === null ? undefined : board.code.get(session.goesOn.session)
 				return {
 					session: board.code.asksTo(session, actor),
+					...(turn === undefined ? {} : { savedTurn: board.said.ofCodeTurn(id, turn) }),
 					history: board.history("code_session", id),
 					work: board.code.work(id),
 					shown: board.code.shown(id),

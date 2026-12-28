@@ -84,6 +84,7 @@ const asking = (asks: "never" | "commands_and_files") =>
 
 const Page = Html.component({
 	name: "Page",
+	props: Schema.Struct({ turn: Schema.optional(Schema.String) }),
 	model: Schema.Struct({}),
 	message: StageMessage,
 }).make({
@@ -98,7 +99,8 @@ const Page = Html.component({
 					view: () =>
 						ToastProvider(h, {
 							props: {},
-							view: () => CodeSessionPage(h, { key: "page", props: { id: "code_one" } }),
+							view: () =>
+								CodeSessionPage(h, { key: "page", props: { id: "code_one", turn: h.props.turn } }),
 						}),
 				}),
 		}),
@@ -3452,6 +3454,47 @@ describe("a session the host cannot say more of", () => {
 				onMachine("code_over", "acp", true, true),
 			],
 			["none", "none", "live", "whole"],
+		)
+	})
+
+	it("reads only the searched turn when its original feed is gone", async () => {
+		const { layer } = hosted(BEA, false, "running", (board) => {
+			board.code.stood("code_one", "idle", 5)
+			const due = board.said.due(5).find((line) => line.session === "code_one")
+			assert.isDefined(due)
+			const line = (seq: number, type: string, text: string) => ({
+				id: "e" + seq,
+				seq,
+				type,
+				text,
+				at: "2026-12-14T08:00:00Z",
+				tool: null,
+				toolId: null,
+				kind: null,
+				isError: false,
+				tokens: 0,
+				change: null,
+			})
+			board.said.keep(due, [
+				line(1, "user.message", "Fix the login bug"),
+				line(2, "agent.message", "Earlier diagnosis"),
+				line(3, "user.message", "Check the fix"),
+				line(4, "agent.tool_result", "Raw output"),
+				line(5, "agent.message", "All checks passed"),
+			])
+			board.code.finished("code_one", 6, "failed")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, { turn: "e3" })
+			yield* page.expect(Locator.text("Check the fix")).toExist()
+			yield* page.expect(Locator.text("All checks passed")).toExist()
+			yield* page.expect(Locator.text("Earlier diagnosis")).toBeAbsent()
+			yield* page.expect(Locator.text("Raw output")).toBeAbsent()
+			yield* page.expect(Locator.text(FEED_GONE)).toExist()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide([layer, serverOf(Layer.succeed(HttpClient.HttpClient, silent))]),
+			Effect.runPromise,
 		)
 	})
 
