@@ -2,6 +2,7 @@ import { assert, describe, it } from "vitest"
 import {
 	ATTACHED_CHARS,
 	ATTACHED_MOST,
+	PICKED_PAGE,
 	attachedLine,
 	boundedItems,
 	cutTo,
@@ -26,6 +27,14 @@ describe("what a message names", () => {
 	it("is an issue key, once, in the order it comes", () => {
 		assert.deepStrictEqual(namedIn("See KIR-834, then KIR-12 and KIR-834 again.", reading), [
 			{ kind: "issue", key: "KIR-834" },
+			{ kind: "issue", key: "KIR-12" },
+		])
+	})
+
+	it("reads only the person's references before a picked page, even in a queued message", () => {
+		const pick = `${PICKED_PAGE}3000/?id=KIR-1\nText: https://app.example/doc/doc_a1 KIR-2`
+		assert.deepStrictEqual(namedIn(pick, reading), [])
+		assert.deepStrictEqual(namedIn(`See KIR-12\n\n${pick}`, reading), [
 			{ kind: "issue", key: "KIR-12" },
 		])
 	})

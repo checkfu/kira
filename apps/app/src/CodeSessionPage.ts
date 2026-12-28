@@ -104,6 +104,7 @@ import {
 import { refusalWords } from "./CodeClient.ts"
 import type { Turn } from "./CodeRun.ts"
 import { SendCode } from "./CodeSend.ts"
+import { PreviewPick } from "./CodeSending.ts"
 import {
 	BotNames,
 	Bots,
@@ -1322,9 +1323,7 @@ export const CodeSessionPage = Html.component({
 				$.evolve({
 					handed: (last) => ({
 						id: last?.id === "pick:one" ? "pick:other" : "pick:one",
-						file: new File([text], `Picked ${tag.replaceAll(/[^a-z0-9-]/gu, "")}.txt`, {
-							type: "text/plain",
-						}),
+						file: new PreviewPick(tag, text),
 					}),
 					...($.model.narrow ? { panel: "none" as const } : {}),
 				}),

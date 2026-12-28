@@ -46,6 +46,9 @@ export const hostsFrom = (header: (name: string) => string | undefined): Readonl
 		})(),
 	].flatMap((host) => (host === undefined || host === "" ? [] : [host.toLowerCase()]))
 
+/** Preview text stays in the message when it is queued or edited. Its links never request reads. */
+export const PICKED_PAGE = "An element picked in the app this session runs, at http://localhost:"
+
 const KEY = /(?<![A-Za-z0-9_/-])([A-Z]{1,5})-(\d{1,9})(?![A-Za-z0-9_-])/gu
 const LINK =
 	/https?:\/\/([^\s/<>()[\]]+)\/(issue|doc|design)\/([A-Za-z0-9_-]+)(?:[/?#][^\s<>()[\]]*)?/gu
@@ -54,7 +57,9 @@ const LINK =
  * What the words name, in the order they name it, each once. A key counts only where its letters are
  * a prefix the workspace has (so "UTF-8" is no issue), and a link only on a host this workspace is at.
  */
-export const namedIn = (text: string, reading: Reading): ReadonlyArray<Named> => {
+export const namedIn = (message: string, reading: Reading): ReadonlyArray<Named> => {
+	const boundary = message.startsWith(PICKED_PAGE) ? 0 : message.indexOf(`\n${PICKED_PAGE}`)
+	const text = boundary < 0 ? message : message.slice(0, boundary)
 	const found: Array<{ readonly at: number; readonly named: Named }> = []
 	for (const match of text.matchAll(LINK)) {
 		const [, host = "", kind, rest = ""] = match
