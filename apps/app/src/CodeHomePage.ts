@@ -40,7 +40,7 @@ import { sx } from "./ui/uicontext/components/Sx.ts"
 import { WorkspaceList } from "./ui/uicontext/components/WorkspaceList.ts"
 import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 import { stillOpen } from "./StillOpen.ts"
-import { typedMentions } from "./Mentions.ts"
+import { shownMentions } from "./Mentions.ts"
 import { namedIn } from "./thread/MessageView.ts"
 
 // Code home: asks what to build, in a project or on its own, and starts it (see CodeStart.ts);
@@ -439,7 +439,7 @@ export const CodeFromMessage = Html.component({
 						project: found.message.homeType === "project" ? found.message.home : null,
 						from: {
 							id: found.message.id,
-							body: typedMentions(
+							body: shownMentions(
 								found.message.body,
 								namedIn({ me, people, named }),
 								found.message.homeType === "channel",

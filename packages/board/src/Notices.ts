@@ -86,6 +86,15 @@ export const isSubjectType = Schema.is(SubjectType)
 export const NoticeState = Schema.Literals(["unread", "read", "done"])
 export type NoticeState = typeof NoticeState.Type
 
+export const NoticeChange = Schema.Struct({
+	id: Schema.Int,
+	state: NoticeState,
+	/** A time puts it to sleep until then, null wakes it, and absence leaves it alone. */
+	until: Schema.optional(Schema.NullOr(Schema.Int)),
+	/** Automatic reads name the cause shown. Done and Undo are explicit marks. */
+	seen: Schema.optional(Schema.Int),
+})
+
 /**
  * One row of a person's inbox: a notice about one issue or project. Its subject's kind and its
  * reason are open on the wire: a page from before reads a kind or a reason added since, and says it
@@ -95,6 +104,8 @@ export const InboxNotice = Schema.Struct({
 	/** What kind of row it is: approvals will be another. */
 	kind: Schema.Literal("notice"),
 	id: Schema.Int,
+	/** The last cause in this row, absent on an older server. */
+	cause: Schema.optional(Schema.Int),
 	/** One of SubjectType, or a kind added since. */
 	subjectType: Schema.String,
 	subject: Schema.String,
@@ -278,7 +289,7 @@ const InboxRow = Schema.Struct({
 	asks: Schema.Int,
 })
 
-const BROADCAST = /(?:^|[\s([{"'“‘])@(channel|here)(?![\p{L}\p{N}_@.])/giu
+const BROADCAST = /(?:^|[\s([{"'“‘])@(channel|here)(?![\p{L}\p{N}_@.]|[^\s@,;:]*@)/giu
 
 /** How long ago someone spoke in a channel for "@here" to still reach them. */
 const HERE_FOR = 86_400_000
@@ -313,13 +324,21 @@ interface NameMention {
 }
 
 /** The mentions of a member by name ("@Ada"): a name only one member has, as a whole word. */
-const namesIn = (body: string, members: ReadonlyArray<Member>): ReadonlyArray<NameMention> => {
+const namesIn = (
+	body: string,
+	members: ReadonlyArray<Member>,
+	channel: boolean,
+): ReadonlyArray<NameMention> => {
 	const found: Array<NameMention> = []
 	const byName = new Map<string, Array<Member>>()
 	for (const member of members) {
 		const name = member.name.toLowerCase()
+		if (channel && (name === "here" || name === "channel")) {
+			continue
+		}
 		byName.set(name, [...(byName.get(name) ?? []), member])
 	}
+	const addresses = new Set(Array.from(body.matchAll(MENTION), (match) => match.index))
 	const lower = body.toLowerCase()
 	for (const [name, named] of byName) {
 		const [only, ...others] = named
@@ -331,6 +350,7 @@ const namesIn = (body: string, members: ReadonlyArray<Member>): ReadonlyArray<Na
 			const after = body[at + 1 + name.length]
 			if (
 				(before === "" || /[\s([{"'“‘]/u.test(before)) &&
+				!addresses.has(at) &&
 				(after === undefined || !NAME_CHAR.test(after))
 			) {
 				found.push({ at, length: 1 + name.length, email: only.email })
@@ -345,7 +365,11 @@ const namesIn = (body: string, members: ReadonlyArray<Member>): ReadonlyArray<Na
  * a mention as the member's email ("@ada@example.com"); a bot may write a
  * name ("@Ada"), which counts only when exactly one member has it.
  */
-export const mentionsIn = (body: string, members: ReadonlyArray<Member>): ReadonlyArray<string> => {
+export const mentionsIn = (
+	body: string,
+	members: ReadonlyArray<Member>,
+	channel = false,
+): ReadonlyArray<string> => {
 	const emails = new Set(members.map((member) => member.email))
 	const found: Array<{ readonly at: number; readonly email: string }> = []
 	for (const match of body.matchAll(MENTION)) {
@@ -354,7 +378,7 @@ export const mentionsIn = (body: string, members: ReadonlyArray<Member>): Readon
 			found.push({ at: match.index, email })
 		}
 	}
-	found.push(...namesIn(body, members))
+	found.push(...namesIn(body, members, channel))
 	return [...new Set(found.toSorted((a, b) => a.at - b.at).map((each) => each.email))]
 }
 
@@ -362,11 +386,17 @@ export const mentionsIn = (body: string, members: ReadonlyArray<Member>): Readon
  * A body with each member named by name ("@Ada") written as the editor writes a mention, by their
  * email: it is drawn as a mention, and still names them after a rename.
  */
-export const mentionsByEmail = (body: string, members: ReadonlyArray<Member>): string => {
+export const mentionsByEmail = (
+	body: string,
+	members: ReadonlyArray<Member>,
+	channel = false,
+): string => {
 	let written = ""
 	let from = 0
 	// "@Ada Byron" is not Ada: of two names at one place, the longer
-	const named = namesIn(body, members).toSorted((a, b) => a.at - b.at || b.length - a.length)
+	const named = namesIn(body, members, channel).toSorted(
+		(a, b) => a.at - b.at || b.length - a.length,
+	)
 	for (const { at, length, email } of named) {
 		// already written as an email: "@ada@example.com" is left as it is
 		if (at >= from && body[at + length] !== "@") {
@@ -433,7 +463,7 @@ const HELD = `SELECT n.id, COALESCE(last.at, latest.at) AS at
 		AND COALESCE(issues.archived, projects.archived, channels.archived, ${putAway("docs")}, ${ROW_ARCHIVED}, automations.archived, told_sessions.archived, 1 - subject_bots.connected, CASE n.subject_type WHEN 'workspace' THEN 0 END) = 0`
 
 /** The rows of these notices, oldest first. */
-const INBOX_ROWS = `SELECT 'notice' AS kind, n.id, n.subject_type AS subjectType, n.subject, n.snoozed_until AS snoozedUntil,
+const INBOX_ROWS = `SELECT 'notice' AS kind, n.id, last.seq AS cause, n.subject_type AS subjectType, n.subject, n.snoozed_until AS snoozedUntil,
 		COALESCE(issues.title, projects.title, channels.title, docs.title, t.title, automations.title, told_by.name, told_sessions.title, CASE n.subject_type WHEN 'workspace' THEN 'Backup' END) AS title, issues.number AS number, docs.kind AS subjectKind, n.state,
 		MIN(${rankOf("c")}) AS reason, ${rankOf("last")} AS latest,
 		EXISTS (SELECT 1 FROM notice_causes AS ask_c
@@ -612,7 +642,7 @@ export const makeNotices = (sql: Sql) => {
 					subject: ["channel", message.home],
 					source: ["message", record],
 					hear: [
-						...[...new Set([...mentionsIn(message.body, members()), ...calledIn])].map(
+						...[...new Set([...mentionsIn(message.body, members(), true), ...calledIn])].map(
 							(person) => ({
 								person,
 								reason: "mention" as const,
@@ -647,8 +677,11 @@ export const makeNotices = (sql: Sql) => {
 				record,
 			)
 			const everyone = members()
-			const before = new Set(typeof line.was === "string" ? mentionsIn(line.was, everyone) : [])
-			const added = mentionsIn(line.now, everyone).filter((person) => !before.has(person))
+			const channel = message?.home_type === "channel"
+			const before = new Set(
+				typeof line.was === "string" ? mentionsIn(line.was, everyone, channel) : [],
+			)
+			const added = mentionsIn(line.now, everyone, channel).filter((person) => !before.has(person))
 			return message === undefined || added.length === 0
 				? undefined
 				: {
@@ -1283,9 +1316,22 @@ export const makeNotices = (sql: Sql) => {
 		 * of its thread up to now; marking it unread doesn't move it back. With `until`, it sleeps
 		 * until then (a time in ms), or wakes now (null).
 		 */
-		mark: (id: number, state: NoticeState, actor: Actor, until?: number | null) => {
+		mark: (id: number, state: NoticeState, actor: Actor, until?: number | null, seen?: number) => {
 			mine(id, actor)
 			sql.atomically(() => {
+				// A read in flight must not reopen Done or read something that arrived in its place.
+				if (
+					seen !== undefined &&
+					!any(
+						sql,
+						`SELECT 1 FROM notices AS n ${LAST}
+						WHERE n.id = ? AND n.state = 'unread' AND last.seq = ?`,
+						id,
+						seen,
+					)
+				) {
+					return
+				}
 				sql.run("UPDATE notices SET state = ? WHERE id = ?", state, id)
 				// a time puts it to sleep until then; null wakes it; none leaves it as it is
 				if (until !== undefined) {

@@ -168,6 +168,26 @@ describe("a table's views", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("distinguishes duplicate tabs and edits the saved name without its number", async () => {
+		const { board, layer } = tasks()
+		for (const view of ["v1", "v2"]) {
+			board.tables.changeView(
+				"t1",
+				{ _tag: "Added", view, as: { ...plain, name: "Launch" } },
+				bea(20),
+				view,
+			)
+		}
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(tableAt("v2"), {})
+			yield* TestHost.settle
+			assert.deepStrictEqual(tabs(page.root.container), ["All rows", "Launch (1)", "Launch (2)"])
+			yield* page.click(button("Launch (2) view menu"))
+			yield* page.click(item("Rename…"))
+			yield* page.expect(HtmlLocator.role("textbox", { name: "View name" })).toHaveValue("Launch")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("a board's filter holds its cards back", async () => {
 		const { board, layer } = tasks()
 		const filter = { id: "f", field: "size", op: "gt" as const, value: 4 }

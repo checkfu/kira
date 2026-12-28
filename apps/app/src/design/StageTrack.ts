@@ -1217,7 +1217,7 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 					const from =
 						picked === null
 							? null
-							: node.querySelector(`[data-plane] [data-layer="${CSS.escape(picked)}"]`)
+							: node.querySelector(`[data-plane] [data-kind][data-layer="${CSS.escape(picked)}"]`)
 					const under = document
 						.elementFromPoint(event.clientX, event.clientY)
 						?.closest("[data-plane] [data-kind][data-layer]")

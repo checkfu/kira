@@ -179,6 +179,58 @@ describe("settings: members", () => {
 				.click(HtmlLocator.role("button", { name: "Invite" }))
 				.expectExact(InvitePerson.make({ email: "cy@example.com", role: "viewer" }).pipe(asked))
 				.resolve(InvitePerson, { ...person(CY, "cy", "viewer"), state: "invited" })
+				.expect(HtmlLocator.label("Email to invite"))
+				.toHaveValue("")
+				.expect(HtmlLocator.label("Role to invite them as"))
+				.toHaveValue("member")
+		})
+	})
+
+	for (const [email, role] of [
+		["next@example.com", "member"],
+		[CY, "viewer"],
+		["next@example.com", "viewer"],
+	] as const) {
+		it(`keeps the next invitation for ${email} as ${role} when the previous one succeeds`, () => {
+			scene((s) => {
+				const address = HtmlLocator.label("Email to invite")
+				const access = HtmlLocator.label("Role to invite them as")
+				const invite = HtmlLocator.role("button", { name: "Invite" })
+				loaded(s)
+					.type(address, CY)
+					.click(invite)
+					.expectExact(InvitePerson.make({ email: CY, role: "member" }).pipe(asked))
+					.keepPending(InvitePerson)
+					.type(address, email)
+					.change(access, role)
+					.resolve(InvitePerson, { ...person(CY, "Cy"), state: "invited" })
+					.expect(address)
+					.toHaveValue(email)
+					.expect(access)
+					.toHaveValue(role)
+					.click(invite)
+					.expectExact(InvitePerson.make({ email, role }).pipe(asked))
+					.resolve(InvitePerson, { ...person(email, email, role), state: "invited" })
+					.expect(address)
+					.toHaveValue("")
+			})
+		})
+	}
+
+	it("names the earlier address if a refusal arrives while typing another", () => {
+		scene((s) => {
+			const address = HtmlLocator.label("Email to invite")
+			loaded(s)
+				.type(address, BEN)
+				.click(HtmlLocator.role("button", { name: "Invite" }))
+				.expectExact(InvitePerson.make({ email: BEN, role: "member" }).pipe(asked))
+				.keepPending(InvitePerson)
+				.type(address, CY)
+				.fail(InvitePerson, refusal("NameTaken"))
+				.expect(address)
+				.toHaveValue(CY)
+				.expect(Locator.text(`${BEN} · They are already a member.`))
+				.toExist()
 		})
 	})
 

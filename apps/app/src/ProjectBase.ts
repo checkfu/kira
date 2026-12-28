@@ -17,7 +17,11 @@ import { stillOpen } from "./StillOpen.ts"
 
 const Writing = Schema.Union([
 	Schema.TaggedStruct("Nothing", {}),
-	Schema.TaggedStruct("Writing", { text: Schema.String, saving: Schema.Boolean }),
+	Schema.TaggedStruct("Writing", {
+		was: Schema.NullOr(Schema.String),
+		text: Schema.String,
+		saving: Schema.Boolean,
+	}),
 ])
 const NOTHING: typeof Writing.Type = { _tag: "Nothing" }
 
@@ -62,7 +66,7 @@ export const ProjectBase = Html.component({
 			EditProject.make({
 				id: $.props.project,
 				field: "base_branch",
-				was: project?.base_branch ?? null,
+				was: writing._tag === "Writing" ? writing.was : (project?.base_branch ?? null),
 				to,
 			}).pipe(settledAs((reason) => ProjectBaseMessage.Saved({ reason })))
 		const closed = (error: string | null) =>
@@ -72,7 +76,12 @@ export const ProjectBase = Html.component({
 		return ProjectBaseMessage.match(message, {
 			ClickedEdit: () =>
 				$.evolve({
-					writing: { _tag: "Writing", text: project?.base_branch ?? "", saving: false },
+					writing: {
+						_tag: "Writing",
+						was: project?.base_branch ?? null,
+						text: project?.base_branch ?? "",
+						saving: false,
+					},
 					error: null,
 				}).run(HtmlCommand.Focus.make({ ref: Field }).pipe(Command.asNoop)),
 			ClickedRemove: () => $.evolve({ error: null }).run(set(null)),
@@ -107,7 +116,7 @@ export const ProjectBase = Html.component({
 		const held = detail.project.base_branch ?? null
 		const wrong =
 			model.error === null ? null : InlineNotice(h, { tone: "danger", text: model.error })
-		if (writing._tag === "Writing") {
+		if (!archived && writing._tag === "Writing") {
 			return h.form
 				.key("form")
 				.attrs(sx(styles.box))
@@ -123,6 +132,7 @@ export const ProjectBase = Html.component({
 						Input(h)
 							.ref(Field)
 							.attrs({
+								disabled: writing.saving ? "" : undefined,
 								"aria-label": "Base branch",
 								placeholder: "main",
 								autocomplete: "off",
@@ -134,6 +144,7 @@ export const ProjectBase = Html.component({
 							.disabled(writing.saving)
 							.children("Save"),
 						Button(h, { size: "sm", emphasis: "ghost" })
+							.disabled(writing.saving)
 							.on("click", ProjectBaseMessage.ClickedCancel())
 							.children("Cancel"),
 					),

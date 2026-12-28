@@ -1,5 +1,5 @@
 import { Schema } from "effect"
-import { ADDED_WITH } from "./Records.ts"
+import { ADDED_WITH, stands } from "./Records.ts"
 import type { Records, RecordType } from "./Records.ts"
 import { refusal } from "./Refused.ts"
 import { any, rows } from "./Sql.ts"
@@ -233,7 +233,8 @@ export const makeCycles = (sql: Sql, records: Records) => {
 		},
 
 		/**
-		 * Its issues that were put in it after its first day, the newest first, read from the history.
+		 * Its issues added after the first day, newest first. An undo or redo restores an assignment
+		 * with its original date, so count only assignments that still stand.
 		 * `offset` is the reader's minutes from UTC: the day ends when theirs does.
 		 */
 		added: (id: string, offset: number): ReadonlyArray<typeof CycleLater.Type> =>
@@ -244,7 +245,8 @@ export const makeCycles = (sql: Sql, records: Records) => {
 				CROSS JOIN changes AS line ON line.type = 'issue' AND line.record = issues.id
 					AND line.field = 'cycle' AND line.now = ?
 				WHERE issues.cycle = ? AND issues.archived = 0
-				GROUP BY issues.id HAVING MAX(line.at) >= ? ORDER BY 2 DESC, 1`,
+					AND line.at >= ? AND line.undoes IS NULL AND ${stands("line")}
+				GROUP BY issues.id ORDER BY 2 DESC, 1`,
 				JSON.stringify(id),
 				id,
 				momentOf(live(id).start) + DAY - offset * 60_000,
