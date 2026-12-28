@@ -1,3 +1,4 @@
+import { searchFold } from "@kira/board/SearchTerms"
 import * as stylex from "@stylexjs/stylex"
 import type { Renderer } from "effect/ui"
 import type { Html } from "effect/ui/html"
@@ -15,6 +16,20 @@ interface FoundAt {
 	readonly to: number
 }
 
+// Matches advance from left to right. One original code unit can span two in lowercase (İ → i̇).
+const originalOffsets = (original: string, folded: string) => {
+	if (original.length === folded.length) return (at: number) => at
+	let start = 0
+	let end = original.charAt(0).toLowerCase().length
+	return (at: number) => {
+		while (end <= at) {
+			start += 1
+			end += original.charAt(start).toLowerCase().length
+		}
+		return start
+	}
+}
+
 /**
  * Each place the blocks hold `asked`, in the order of the page, whatever the case. The offsets are
  * the editor's own (a mention counts as one), so a stretch is where the caret would stand. The words
@@ -24,15 +39,17 @@ export const findIn = (blocks: ReadonlyArray<Block>, asked: string): ReadonlyArr
 	if (asked === "") {
 		return []
 	}
-	const words = asked.toLowerCase()
+	const words = searchFold(asked)
 	return blocks.flatMap((block) => {
 		if (!isTextBlock(block)) {
 			return []
 		}
-		const text = offsetText(block.content).toLowerCase()
+		const original = offsetText(block.content)
+		const text = searchFold(original)
+		const offset = originalOffsets(original, text)
 		const out: Array<FoundAt> = []
 		for (let at = text.indexOf(words); at >= 0; at = text.indexOf(words, at + words.length)) {
-			out.push({ block: block.id, from: at, to: at + words.length })
+			out.push({ block: block.id, from: offset(at), to: offset(at + words.length - 1) + 1 })
 		}
 		return out
 	})

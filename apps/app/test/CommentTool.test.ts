@@ -61,6 +61,15 @@ describe("the comments shown", () => {
 	const ids = (...asked: [Parameters<typeof threadsShown>[1], string]) =>
 		threadsShown(all, ...asked).map((each) => each.id)
 
+	it("matches Greek prefixes in replies and quotes", () => {
+		const question = said("a", "Question")
+		const quoted = said("b", "Another", { spot: { quote: "ΚΟΣΜΟΣ" } })
+		assert.deepStrictEqual(
+			threadsShown([question, quoted, said("c", "ΚΟΣΜΟΣ", { parent: "a" })], "open", "ΚΟΣ"),
+			[question, quoted],
+		)
+	})
+
 	it("are those open, those settled, or all, found by a message, a reply or the words quoted", () => {
 		assert.deepStrictEqual(ids("open", ""), ["a"])
 		assert.deepStrictEqual(ids("resolved", ""), ["b"])

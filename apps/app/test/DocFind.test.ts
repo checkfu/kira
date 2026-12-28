@@ -25,6 +25,23 @@ describe("finding words in a doc", () => {
 		])
 	})
 
+	it("marks the original letters when a capital expands in lowercase", () => {
+		const blocks = [para("a", "İstanbul plan! ΚΟΣΜΟΣ İplan")]
+		assert.deepStrictEqual(findIn(blocks, "plan"), [
+			{ block: "a", from: 9, to: 13 },
+			{ block: "a", from: 23, to: 27 },
+		])
+		assert.deepStrictEqual(findIn(blocks, "ΚΟΣ"), [{ block: "a", from: 15, to: 18 }])
+		assert.deepStrictEqual(findIn(blocks, "İ"), [
+			{ block: "a", from: 0, to: 1 },
+			{ block: "a", from: 22, to: 23 },
+		])
+		assert.deepStrictEqual(findIn(blocks, "i"), [
+			{ block: "a", from: 0, to: 1 },
+			{ block: "a", from: 22, to: 23 },
+		])
+	})
+
 	it("reads a block across its marks, and counts a mention as one place in the line", () => {
 		const blocks: ReadonlyArray<Block> = [
 			{
