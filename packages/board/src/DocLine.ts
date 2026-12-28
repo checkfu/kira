@@ -1,12 +1,12 @@
+import { searchFold } from "./SearchTerms.ts"
+
 /** The most characters of a line a search shows, with the dots that say it goes on. */
 const SHOWN = 120
 
 const MARKS = /^(?:#{1,6}\s+|>\s*|[-*+]\s+(?:\[[ xX]\]\s+)?|\d+[.)]\s+)+/u
 
 const wordsOf = (asked: string): ReadonlyArray<string> =>
-	asked
-		.trim()
-		.toLowerCase()
+	searchFold(asked.trim())
 		.split(/\s+/u)
 		.filter((word) => word !== "")
 
@@ -15,8 +15,8 @@ const readAs = (line: string): string => line.trim().replace(MARKS, "").trim()
 
 // Lowercase can be longer than the original, as in İ → i plus a combining dot.
 export const matchOffset = (line: string, asked: string | ReadonlyArray<string>): number => {
-	const held = line.toLowerCase()
-	const terms = typeof asked === "string" ? wordsOf(asked) : asked.map((term) => term.toLowerCase())
+	const held = searchFold(line)
+	const terms = typeof asked === "string" ? wordsOf(asked) : asked.map(searchFold)
 	const places = terms.map((word) => held.indexOf(word)).filter((at) => at >= 0)
 	const offset = places.length === 0 ? 0 : Math.min(...places)
 	if (held.length === line.length) {
@@ -67,7 +67,7 @@ export const lineHolding = (
 		.map((line) => (format === "markdown" ? readAs(line) : line.trim()))
 		.filter((line) => line !== "")
 	const holds = (line: string, every: boolean) => {
-		const held = line.toLowerCase()
+		const held = searchFold(line)
 		return every
 			? words.every((word) => held.includes(word))
 			: words.some((word) => held.includes(word))
@@ -82,7 +82,7 @@ export const markedParts = (
 	asked: string,
 ): ReadonlyArray<{ readonly text: string; readonly marked: boolean }> => {
 	const words = wordsOf(asked)
-	const held = line.toLowerCase()
+	const held = searchFold(line)
 	const marked = Array.from({ length: held.length }, () => false)
 	for (const word of words) {
 		for (let at = held.indexOf(word); at >= 0; at = held.indexOf(word, at + word.length)) {

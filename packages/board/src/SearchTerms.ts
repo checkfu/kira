@@ -13,3 +13,6 @@ export const termsWithin = (terms: ReadonlyArray<string>): ReadonlyArray<string>
 		0,
 		TERMS_MOST,
 	)
+
+/** Final ς and medial σ are the same letter when matching without case. */
+export const searchFold = (text: string): string => text.toLowerCase().replaceAll("ς", "σ")

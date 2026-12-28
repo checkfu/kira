@@ -1512,12 +1512,13 @@ describe("the door", () => {
 		const { board, call, search } = door()
 		const ada = person(ADA, 2)
 		board.issues.file({ id: "i", title: "Plan" }, ada, "i")
-		const body = "İ".repeat(400) + "🪴".repeat(200) + "Silver leaf" + "🪴".repeat(200)
+		const phrase = "Silver leaf Κόσμος"
+		const body = "İ".repeat(400) + "🪴".repeat(200) + phrase + "🪴".repeat(200)
 		board.messages.post({ id: "m", homeType: "issue", home: "i", body }, ada, "m")
-		for (const text of ['"silver leaf"', "leaf!"]) {
+		for (const text of ['"silver leaf"', "leaf!", "κόσμοσ"]) {
 			const [hit] = search({ text }, call).messages
 			assert.isDefined(hit)
-			assert.include(hit.said, "Silver leaf")
+			assert.include(hit.said, phrase)
 			assert.isAtMost(hit.said.length, 300)
 			assert.notMatch(hit.said, /\p{Cs}/u)
 		}

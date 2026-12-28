@@ -8,6 +8,17 @@ const ADA = "ada@example.com"
 const ada = person(ADA, 1)
 
 describe("the line a search shows under a doc's title", () => {
+	it("marks final sigma in a partial match without changing the spelling", () => {
+		assert.deepStrictEqual(markedParts("κόσμος", "ΟΣ"), [
+			{ text: "κόσμ", marked: false },
+			{ text: "ος", marked: true },
+		])
+		assert.deepStrictEqual(markedParts("ΚΟΣΜΟΣ", "κοσ"), [
+			{ text: "ΚΟΣ", marked: true },
+			{ text: "ΜΟΣ", marked: false },
+		])
+	})
+
 	it("is the first line that holds each word asked, as the person reads it", () => {
 		const text = "# Plan\n\nWe ship on Friday.\n- [ ] Book the room for the launch\n> launch notes"
 		assert.strictEqual(lineHolding(text, "launch"), "Book the room for the launch")

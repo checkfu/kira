@@ -1,5 +1,5 @@
 import { openDoc } from "./DocOpen.ts"
-import { termsWithin } from "./SearchTerms.ts"
+import { searchFold, termsWithin } from "./SearchTerms.ts"
 import { Effect, Schema, SchemaTransformation } from "effect"
 import type { Records, RecordType, Row as StoredRow } from "./Records.ts"
 import { batchKeys } from "./Imports.ts"
@@ -1560,20 +1560,24 @@ export const makeDataTables = (sql: Sql, records: Records) => {
 			if (words.length === 0) {
 				return []
 			}
-			// SQLite lower() handles only ASCII. Fold the other capitals that could match a
+			// SQLite lower() handles only ASCII. Fold the other letters that could match a
 			// search word, using one bound list regardless of how many letters it contains.
-			const capitals = new Map<string, string>()
+			const replacements = new Map<string, string>()
 			for (const letter of words.join("")) {
 				const upper = letter.toUpperCase()
-				const lower = letter.toLowerCase()
+				const lower = searchFold(letter)
 				if (upper > "\u007f" && upper !== lower && upper.toLowerCase() === lower) {
-					capitals.set(upper, lower)
+					replacements.set(upper, lower)
+					if (lower === "σ") {
+						replacements.set("ς", lower)
+					}
 				}
 			}
+			// A UTF-8 cell with one byte per character needs only SQLite lower().
 			const folded = (value: string) =>
-				capitals.size === 0
+				replacements.size === 0
 					? `lower(${value})`
-					: `(
+					: `CASE WHEN length(CAST(${value} AS BLOB)) = length(${value}) THEN lower(${value}) ELSE (
 				WITH RECURSIVE folded(line, n) AS (
 					SELECT lower(${value}), 0
 					UNION ALL
@@ -1581,7 +1585,7 @@ export const makeDataTables = (sql: Sql, records: Records) => {
 					FROM folded WHERE n < json_array_length(?4)
 				)
 				SELECT line FROM folded WHERE n = json_array_length(?4)
-			)`
+			) END`
 			return rows(
 				sql,
 				Schema.Struct({
@@ -1620,7 +1624,7 @@ export const makeDataTables = (sql: Sql, records: Records) => {
 				JSON.stringify(words),
 				JSON.stringify(UNREAD_KINDS),
 				take,
-				...(capitals.size === 0 ? [] : [JSON.stringify([...capitals])]),
+				...(replacements.size === 0 ? [] : [JSON.stringify([...replacements])]),
 			).map((each) => {
 				const fields = fieldsOf(each.fields).filter((field) => !field.retired)
 				const row = shownRow(each, fields)
@@ -1628,7 +1632,7 @@ export const makeDataTables = (sql: Sql, records: Records) => {
 				const name = text === undefined ? null : row.cells[text.id]
 				const title = typeof name === "string" ? name : ""
 				const missing = words
-					.filter((word) => !title.toLowerCase().includes(word.toLowerCase()))
+					.filter((word) => !searchFold(title).includes(searchFold(word)))
 					.join(" ")
 				const held = fields.flatMap((field) => {
 					const value = row.cells[field.id]
