@@ -831,6 +831,8 @@ export type NewCodeSession = typeof NewCodeSession.Type
 export const NewHostedSession = Schema.Struct({
 	id: Id,
 	title: CodeTitle,
+	/** A title explicitly supplied even if it matches the prompt's first line. */
+	titleChosen: Schema.optionalKey(Schema.Literal(true)),
 	project: Schema.optional(Schema.NullOr(Id)),
 	prompt: CodePrompt,
 	/** Left out, the host's first model. */

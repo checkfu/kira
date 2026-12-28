@@ -4508,6 +4508,26 @@ describe("the door", () => {
 			assert.strictEqual(sessionsOn(board)[0]?.project, "p")
 		})
 
+		it("keeps a chosen title even when it matches the first line of a pasted trace", () => {
+			for (const chosen of [true, false]) {
+				const { act, board, call } = door(true)
+				board.bots.set(CLAUDE, "mayStartCode", true, person(ADA, 5))
+				board.bots.set(CLAUDE, "trusted", true, person(ADA, 5))
+				const title = "Payment failed"
+				const prompt = `${title}\n    at checkout.ts:42`
+				const input = { ...start, prompt, ...(chosen ? { title } : {}) }
+				act({ command: "CodeStart", input, key: "trace" }, call)
+				const [session] = sessionsOn(board)
+				assert.isDefined(session)
+				board.code.attach(session.id, "run_1", person(ADA, 10), "attach")
+				board.code.stood(session.id, "idle", 11)
+				assert.deepStrictEqual(
+					board.code.unnamed(5).map(({ id }) => id),
+					chosen ? [] : [session.id],
+				)
+			}
+		})
+
 		it("runs without asking once its person says it may, on the host's first model when none is named", () => {
 			const { act, get, board, call } = door(true)
 			board.bots.set(CLAUDE, "mayStartCode", true, person(ADA, 5))
