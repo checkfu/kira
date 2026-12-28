@@ -27,7 +27,7 @@ type Add = (from: number, to: number, kind: TokenKind) => void
 type Reader = (text: string, add: Add) => void
 
 /** Past any of these a text stays plain: nobody reads it for its colours, and each line costs elements. */
-const MOST_LETTERS = 200 * 1024
+const MOST_BYTES = 200 * 1024
 const MOST_LINES = 5000
 
 const wordsOf = (list: string): ReadonlySet<string> => new Set(list.split(" "))
@@ -816,17 +816,6 @@ const lineCount = (text: string) => {
 	return lines
 }
 
-/** The text's tokens in order, none over another; none at all for a text too large to colour. */
-const tokenize = (text: string, language: Language): ReadonlyArray<Token> => {
-	const tokens: Array<Token> = []
-	if (text.length <= MOST_LETTERS && lineCount(text) <= MOST_LINES) {
-		READERS[language](text, (from, to, kind) => {
-			tokens.push({ from, to, kind })
-		})
-	}
-	return tokens
-}
-
 /** What of the tokens falls between two places, counted from the first. */
 export const cut = (tokens: ReadonlyArray<Token>, from: number, to: number): ReadonlyArray<Token> =>
 	tokens.flatMap((token) =>
@@ -869,6 +858,8 @@ interface Coloured {
 	readonly lines: ReadonlyArray<ReadonlyArray<Token>>
 }
 
+const plain: Coloured = { tokens: [], lines: [] }
+
 // a view runs often (each word of a reply that streams in), and most of its texts are as they were
 const known: Array<{
 	readonly text: string
@@ -878,11 +869,24 @@ const known: Array<{
 
 /** A text's colours, whole, so a line inside a long comment or string is coloured as what it is in. */
 export const coloured = (text: string, language: Language): Coloured => {
+	if (text.length > MOST_BYTES) {
+		return plain
+	}
 	const hit = known.find((each) => each.language === language && each.text === text)
 	if (hit !== undefined) {
 		return hit.value
 	}
-	const tokens = tokenize(text, language)
+	// A UTF-16 code unit needs at most three UTF-8 bytes.
+	if (
+		(text.length * 3 > MOST_BYTES && new TextEncoder().encode(text).length > MOST_BYTES) ||
+		lineCount(text) > MOST_LINES
+	) {
+		return plain
+	}
+	const tokens: Array<Token> = []
+	READERS[language](text, (from, to, kind) => {
+		tokens.push({ from, to, kind })
+	})
 	const value = { tokens, lines: byLine(text, tokens) }
 	known.unshift({ text, language, value })
 	if (known.length > 64) {

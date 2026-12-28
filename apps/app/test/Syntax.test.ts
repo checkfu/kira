@@ -94,6 +94,16 @@ describe("code in colour", () => {
 		assert.strictEqual(read("a = 'open\nlet b", "script"), "a = ‹string 'open›\n‹keyword let› b")
 	})
 
+	it.each(["é", "界", "🚀"])("counts %s in UTF-8 bytes at the colour limit", (letter) => {
+		const room = 200 * 1024 - 2
+		const width = new TextEncoder().encode(letter).length
+		const exact = "//" + letter.repeat(Math.floor(room / width)) + " ".repeat(room % width)
+		assert.lengthOf(coloured(exact, "script").tokens, 1)
+		const over = coloured(exact + " ", "script")
+		assert.deepStrictEqual(over.tokens, [])
+		assert.deepStrictEqual(over.lines, [])
+	})
+
 	it("leaves a text plain that is too large to read", () => {
 		assert.deepStrictEqual(coloured("let a\n".repeat(5001), "script").tokens, [])
 		assert.deepStrictEqual(coloured(`"${"a".repeat(200 * 1024)}"`, "script").tokens, [])
