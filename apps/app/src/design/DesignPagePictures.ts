@@ -100,7 +100,13 @@ export const picturesUpdates = {
 				)
 	}),
 	BroughtPictures: DesignPageSpec.update("BroughtPictures", ($, { brought, spot }) => {
-		const { made, minted, layers, adding, shownPage } = scopeOf($)
+		const { made, minted, layers, adding, shownPage, lockedDestination } = scopeOf($)
+		if (spot._tag !== "Free") {
+			const refused = lockedDestination(spot.frame)
+			if (refused !== undefined) {
+				return refused
+			}
+		}
 		const missed = missedWords(brought)
 		const page = shownPage()
 		const planned = withComing(layers, $.model.coming ?? [])

@@ -1113,8 +1113,13 @@ export const scopeOf = ($: PageUpdate) => {
 			? PictureSpot.Free({ at: middleShown() })
 			: PictureSpot.Into({ frame })
 	}
+	const lockedDestination = (frame: string) =>
+		layers.some((each) => each.id === frame && each.locked)
+			? said("The frame is locked. Unlock it and try again.")
+			: undefined
 	// HTML drawn at the end of a frame or of the page shown; what it draws is then selected
 	const paste = (home: { readonly parent: string } | { readonly page: string }, html: string) =>
+		("parent" in home ? lockedDestination(home.parent) : undefined) ??
 		$.evolve({ error: null, steps: cleared }).run(pasting(home, html))
 	const pasting = (home: { readonly parent: string } | { readonly page: string }, html: string) => {
 		const goneInside = (there: ReadonlyArray<string> | null) =>
@@ -1910,6 +1915,7 @@ export const scopeOf = ($: PageUpdate) => {
 		onThePage,
 		askClipboard,
 		pastedOn,
+		lockedDestination,
 		said,
 		turnedAway,
 		endPen,
