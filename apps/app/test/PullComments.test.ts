@@ -99,7 +99,8 @@ const seeded = () =>
 	})
 
 /** The box beside what they wrote. */
-const pick = (author: string) => HtmlLocator.role("checkbox", { name: `Pick ${author}'s comment` })
+const pick = (author: string) =>
+	HtmlLocator.role("checkbox", { name: `Pick ${author}'s comment on acme/web#7` })
 const button = (name: string | RegExp) => HtmlLocator.role("button", { name })
 
 describe("what was written on a session's pull request", () => {
@@ -115,6 +116,35 @@ describe("what was written on a session's pull request", () => {
 			yield* page.expect(Locator.text("1 from a bot")).toExist()
 			// nothing picked, nothing to press
 			yield* page.expect(button(/to the agent$/u)).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("distinguishes two reviews from the same person on like-numbered pull requests", async () => {
+		const { board, layer } = seeded()
+		board.projects.edit(
+			"p1",
+			"more_repos",
+			null,
+			"https://github.com/acme/api",
+			person(BEA, Date.now()),
+			"more",
+		)
+		const repo = "acme/api"
+		const url = "https://github.com/acme/api/pull/7"
+		board.pullRequests.seen(
+			{ repo, number: 7, url, title: "API", state: "open", body: "", branch: "kira/code_1" },
+			Date.now(),
+		)
+		said(board, "comment:2", { repo, url, writer: "member", author: "octocat", body: "Done" })
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(List, { sends: true, on: null })
+			for (const name of ["web", "api"]) {
+				const source = `acme/${name}#7`
+				yield* page.expect(Locator.text(source)).toExist()
+				yield* page
+					.expect(HtmlLocator.role("checkbox", { name: `Pick octocat's comment on ${source}` }))
+					.toExist()
+			}
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
