@@ -891,7 +891,11 @@ export const makeBoard = (
 	const attachments = makeAttachments(sql, records)
 	const putsBack: PutsBack = {
 		history: (type, id) => records.history(type, id),
-		undo: (seq, actor, key) => putBack(seq, actor, key),
+		movedWith: records.movedWith,
+		undo: (seq, actor, key, other) =>
+			other === undefined
+				? putBack(seq, actor, key)
+				: atomically(() => putBackTogether(seq, [other], actor, key)),
 	}
 	const sessions = makeSessions(sql)
 	/** Everything `work` does, or none of it, the refresh hints it left in memory included. */
@@ -967,10 +971,18 @@ export const makeBoard = (
 			if (rest.some(({ record }) => record !== first.record)) {
 				return undoRowsTogether(first, whole.standing, actor, key)
 			}
-			const done = putBack(first.seq, actor, key)
-			rest.forEach((each, at) => putBack(each.seq, actor, `${key}${ADDED_WITH}${at + 1}`))
-			return withLine(done, key)
+			return withLine(putBackTogether(first.seq, rest, actor, key), key)
 		})
+	const putBackTogether = (
+		seq: number,
+		rest: ReadonlyArray<Change>,
+		actor: Actor,
+		key: string,
+	): PutBack => {
+		const done = putBack(seq, actor, key)
+		rest.forEach((each, at) => putBack(each.seq, actor, `${key}${ADDED_WITH}${at + 1}`))
+		return done
+	}
 	/**
 	 * Puts back one line; see `Records.undo`. A doc's body that has moved on since the line
 	 * is undone block by block (`Docs.revert`): what the line did is put back where it still

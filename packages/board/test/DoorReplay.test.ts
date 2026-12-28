@@ -226,6 +226,25 @@ describe("a command sent again under its key", () => {
 		assert.strictEqual(board.issues.get("i1")?.status, "todo")
 	})
 
+	it("leaves a doc in its project when UndoSession cannot restore the parent", () => {
+		const { sql, board, door, call } = world()
+		board.projects.create({ id: "p", title: "Launch" }, ada(6), "project")
+		board.docs.create({ id: "notes", title: "Notes" }, ada(7), "notes")
+		board.docs.create({ id: "plan", title: "Plan", home: "doc:notes" }, ada(8), "plan")
+		const input = { doc: "plan", top: true, project: "Launch" }
+		door.act({ command: "DocMove", input, key: "move" }, call)
+		board.docs.edit("notes", "archived", false, true, person(BEA, NOW + 1), "gone")
+		const undo = { command: "UndoSession", input: {}, key: "undo" } as const
+		assert.include(door.act(undo, call).done, "Put back 0")
+		assert.strictEqual(board.docs.get("plan")?.project, "p")
+		board.docs.edit("notes", "archived", true, false, person(BEA, NOW + 2), "back")
+		const reopened = makeDoor(makeBoard(sql), true)
+		reopened.act(undo, call)
+		assert.strictEqual(board.docs.get("plan")?.project, "p")
+		assert.include(reopened.act({ ...undo, key: "again" }, call).done, "Put back 2")
+		assert.strictEqual(board.docs.get("plan")?.home, "doc:notes")
+	})
+
 	it("keeps the later name, move and project of docs after reopening", () => {
 		const { sql, board, door, call } = world()
 		board.projects.create({ id: "p", title: "Launch" }, ada(6), "project")

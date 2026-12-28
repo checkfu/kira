@@ -107,10 +107,11 @@ const standingOf = (history: ReadonlyArray<Change>): ReadonlyArray<Change> => {
  */
 export interface PutsBack {
 	readonly history: Records["history"]
-	readonly undo: (seq: number, actor: Actor, key: string) => object
+	readonly movedWith: Records["movedWith"]
+	readonly undo: (seq: number, actor: Actor, key: string, other?: Change) => object
 }
 
-/** Puts back each of these lines on its own, in the order given, and says how each ended. */
+/** Puts back each change in the order given, and says how each of its lines ended. */
 export const undoLines = (
 	putsBack: PutsBack,
 	standing: ReadonlyArray<Change>,
@@ -119,8 +120,15 @@ export const undoLines = (
 	/** the key each line's undo is written under */
 	keyOf: (line: Change, at: number) => string = (line) => `${key}:${line.seq}`,
 ): UndoRun => {
+	let paired: UndoLine | undefined
 	const lines = standing.map((line, at): UndoLine => {
+		if (paired?.seq === line.seq) {
+			return paired
+		}
+		let other: Change | undefined
+		let result: UndoLine
 		try {
+			other = putsBack.movedWith(line, standing[at + 1])
 			// a table row someone has changed since it was made stays: taking back its making would take their words too
 			if (
 				line.type === "row" &&
@@ -129,18 +137,22 @@ export const undoLines = (
 			) {
 				throw refusal("Changed", "Changed since it was made, so it stays.")
 			}
-			putsBack.undo(line.seq, actor, keyOf(line, at))
-			return { seq: line.seq, outcome: "reverted", why: null }
+			putsBack.undo(line.seq, actor, keyOf(line, at), other)
+			result = { seq: line.seq, outcome: "reverted", why: null }
 		} catch (error) {
 			if (!isRefused(error)) {
 				throw error
 			}
-			return {
+			result = {
 				seq: line.seq,
 				outcome: error.tag === "Changed" ? "conflict" : "cannot",
 				why: error.message,
 			}
 		}
+		if (other !== undefined) {
+			paired = { ...result, seq: other.seq }
+		}
+		return result
 	})
 	const undone = lines.filter((line) => line.outcome === "reverted").length
 	return { undone, left: lines.length - undone, lines }
