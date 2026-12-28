@@ -43,6 +43,23 @@ const Said = Schema.Struct({
 })
 
 describe("the stand-in agent service", () => {
+	it("reports the price of a one-shot request in the usage contract", async () => {
+		const server = await startStandin(0)
+		const address = server.address()
+		const port = typeof address === "object" && address !== null ? address.port : 0
+		try {
+			await Effect.gen(function* () {
+				const host = yield* makeCheckfu({
+					url: `http://localhost:${port}`,
+					key: Redacted.make("made-up"),
+				})
+				assert.deepStrictEqual(yield* host.costOfOne("ses_one"), { micros: 900, unpriced: 0 })
+			}).pipe(Effect.scoped, Effect.runPromise)
+			assert.deepStrictEqual(drifted, [])
+		} finally {
+			server.close()
+		}
+	})
 	it("runs a session's next turn on the model it was moved to, and names it on that turn's receipt", async () => {
 		const server = await startStandin(0)
 		const address = server.address()
