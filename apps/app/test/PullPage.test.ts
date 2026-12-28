@@ -190,7 +190,9 @@ const Stage = Html.component({
 const make = (number = 7) => HtmlPlay.make(Stage, { number })
 const opened = <E>(
 	made: ReturnType<typeof server>,
-	steps: (page: Effect.Success<ReturnType<typeof make>>) => Effect.Effect<void, E>,
+	steps: (
+		page: Effect.Success<ReturnType<typeof make>>,
+	) => Effect.Effect<void, E, TestHost.TestHost>,
 	over: {
 		readonly you?: string | null
 		readonly seed?: (board: Board) => void
