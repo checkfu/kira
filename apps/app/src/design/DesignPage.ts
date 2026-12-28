@@ -1,3 +1,4 @@
+import { searchFold } from "@kira/board/SearchTerms"
 import { ownKeysOf } from "../OwnKeysHere.ts"
 import { ImportWeb } from "./ImportWeb.ts"
 import { LabelVersion } from "./LabelVersion.ts"
@@ -611,6 +612,7 @@ const DesignPageMade = DesignPageSpec.make({
 				? layers.find((each) => each.id === ownerOf(selected.id))
 				: undefined
 		const playable = selected === undefined ? undefined : topOf(layers, selected)
+		const componentQuery = searchFold(model.componentFind ?? "")
 		const componentPicked = selected !== undefined && selected.component ? selected : undefined
 		const pickedComponent = componentPicked ?? { id: "" }
 		const variantChoices =
@@ -1381,9 +1383,7 @@ const DesignPageMade = DesignPageSpec.make({
 					locked,
 					components: componentsOf(layers)
 						.filter(
-							(each) =>
-								(model.componentFind ?? "") === "" ||
-								each.name.toLowerCase().includes((model.componentFind ?? "").toLowerCase()),
+							(each) => componentQuery === "" || searchFold(each.name).includes(componentQuery),
 						)
 						.map((each) => ({
 							id: each.id,

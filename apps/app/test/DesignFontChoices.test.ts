@@ -27,6 +27,9 @@ describe("a font menu's choices", () => {
 	})
 
 	it("are found by any part of a name, wherever they are from", () => {
+		assert.deepStrictEqual(offered({ query: "ΚΟΣ", carried: ["ΚΟΣΜΟΣ"], computer: [] }), [
+			"ΚΟΣΜΟΣ (In this design)",
+		])
 		assert.deepStrictEqual(
 			offered({ query: " brand", computer: ["BRAND", "Old Brand", "Menlo"] }),
 			["Brand (In this design)", "Brandish (Google)", "Old Brand (This computer)"],
