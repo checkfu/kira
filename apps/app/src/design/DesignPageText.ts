@@ -2,7 +2,7 @@ import { ownerOf } from "@kira/board/Instances"
 import { wordedAt, drawn } from "./Components.ts"
 import { DRAWN_APART } from "@kira/board/Canvas"
 import { typed, wordsTyped, partPicked, wordsKept, Mode } from "./Mode.ts"
-import { withComing, textsPicked } from "./DesignPageRead.ts"
+import { withComing, textsPicked, themeModeOf } from "./DesignPageRead.ts"
 import { engineCanvas, pageOf, writtenBy } from "./Layers.ts"
 import { fontReplaced } from "@kira/board/FontsUsed"
 import { sameRuns } from "@kira/board/Runs"
@@ -238,7 +238,8 @@ export const textUpdates = {
 	}),
 	Edited: DesignPageSpec.update("Edited", ($, event) => {
 		const { reason, added: heard = [], gone = [], renamedMode } = event
-		const { layers } = scopeOf($)
+		const { layers, canvas } = scopeOf($)
+		const selected = $.model.themeMode
 		const answered =
 			reason !== null && waitingText($.model.mode, layers)
 				? $.evolve({
@@ -261,9 +262,14 @@ export const textUpdates = {
 							: { error: reason, ...NOT_DRAGGED },
 					)
 		const next =
-			reason !== null && renamedMode !== undefined && $.model.themeMode === renamedMode.to
+			reason !== null && renamedMode !== undefined && selected === renamedMode.to
 				? answered.evolve({ themeMode: renamedMode.from })
-				: answered
+				: reason === null &&
+					  typeof selected === "object" &&
+					  selected !== null &&
+					  themeModeOf(canvas, selected.draft) !== null
+					? answered.evolve({ themeMode: selected.draft })
+					: answered
 		if (gone.length === 0) {
 			return next
 		}

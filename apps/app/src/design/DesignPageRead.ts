@@ -1,3 +1,4 @@
+import { DARK, valueIn } from "@kira/board/TokenKinds"
 import { lookingOf } from "../Looking.ts"
 import { NOT_A_COLOUR } from "@kira/board/ColourText"
 import { shifted } from "./Constraints.ts"
@@ -486,6 +487,22 @@ export const tokensOf = (canvas: CanvasEdited | undefined) =>
 	(canvas?.tokens ?? [])
 		.filter((token) => !token.deleted)
 		.toSorted((one, other) => (one.name < other.name ? -1 : 1))
+
+/** A draft has no saved values yet. A saved name can disappear on undo or a remote edit. */
+export const ThemeMode = Schema.Union([Schema.String, Schema.Struct({ draft: Schema.String })])
+
+export const themeModeOf = (
+	canvas: CanvasEdited | undefined,
+	picked: typeof ThemeMode.Type | null | undefined,
+): string | null => {
+	if (typeof picked !== "string") {
+		return picked?.draft ?? null
+	}
+	return picked === DARK ||
+		canvas?.tokens.some((token) => !token.deleted && valueIn(token, picked) !== undefined)
+		? picked
+		: null
+}
 
 /**
  * Stores a picked file as one of the design's files, then tells which file it became, or
