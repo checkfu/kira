@@ -1,4 +1,4 @@
-import { Commit, Doubt, PullNow } from "@kira/board/PullMerge"
+import { Commit, Doubt, MergeMethod, PullNow } from "@kira/board/PullMerge"
 import { PULL_COMMENT_MOST, PullVerdict } from "@kira/board/PullComments"
 import { FilePatch, SessionWork } from "@kira/board/MachineWords"
 import { Schema } from "effect"
@@ -48,6 +48,9 @@ export const ReplyAsked = Schema.Struct({
 export type ReplyAsked = typeof ReplyAsked.Type
 
 export const MergeAsked = Schema.Struct({
+	/** Older pages sent only the commit and checks. */
+	into: Schema.optionalKey(Schema.String),
+	method: Schema.optionalKey(MergeMethod),
 	/** the commit they were shown */
 	head: Commit,
 	/** how its checks stood when they said to merge it all the same: a yes to that and no worse */

@@ -4849,7 +4849,9 @@ describe("How a hosted session's work lands", () => {
 				.toHaveText(/acme\/web at commit eeeeeeeeee\. Its checks pass\./u)
 			assert.deepStrictEqual(bodies, [])
 			yield* page.click(answered("Merge"))
-			assert.deepStrictEqual(bodies, [{ pull: "acme/web#7", head: NOW.head, anyway: null }])
+			assert.deepStrictEqual(bodies, [
+				{ pull: "acme/web#7", head: NOW.head, into: NOW.into, method: "squash", anyway: null },
+			])
 			// asked, and not yet answered: nothing to press twice
 			yield* page.expect(press("Merge")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layers), Effect.runPromise)
@@ -4866,7 +4868,9 @@ describe("How a hosted session's work lands", () => {
 				.expect(HtmlLocator.role("dialog", { name: "Merge #7 anyway?" }))
 				.toHaveText(/Its checks are failing\./u)
 			yield* page.click(answered("Merge anyway"))
-			assert.deepStrictEqual(bodies, [{ pull: "acme/web#7", head: NOW.head, anyway: "failing" }])
+			assert.deepStrictEqual(bodies, [
+				{ pull: "acme/web#7", head: NOW.head, into: NOW.into, method: "squash", anyway: "failing" },
+			])
 		}).pipe(Effect.scoped, Effect.provide(layers), Effect.runPromise)
 	})
 

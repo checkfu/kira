@@ -17,7 +17,7 @@ const Message = UiSchema.TaggedEnum({
 	ClickedMerge: {},
 	Looked: { now: Schema.NullOr(PullNow), reason: Schema.String },
 	Canceled: {},
-	Confirmed: {},
+	Confirmed: { method: MergeMethod },
 	Settled: { reason: Schema.NullOr(Schema.String) },
 })
 
@@ -50,7 +50,7 @@ export const PullMergeButton = Html.component({
 					? $.evolve({ step: lookedToMerge(now, reason) })
 					: $.model,
 			Canceled: () => $.evolve({ step: null }),
-			Confirmed: () => {
+			Confirmed: ({ method }) => {
 				const { step } = $.model
 				if (step?._tag !== "ConfirmingMerge") {
 					return $.model
@@ -61,7 +61,7 @@ export const PullMergeButton = Html.component({
 					: $.evolve({ step: null, asked: BUSY }).run(
 							MergeAsMe.make({
 								of: $.props.of,
-								merge: { head: step.now.head, anyway: doubt },
+								merge: { head: step.now.head, into: step.now.into, method, anyway: doubt },
 							}).pipe(
 								Command.match({
 									onSuccess: () => Message.Settled({ reason: null }),
@@ -85,7 +85,7 @@ export const PullMergeButton = Html.component({
 			model.step !== null &&
 				mergeDialog(h, model.step, { number: of.number, url }, method, "you", {
 					canceled: Message.Canceled(),
-					confirmed: Message.Confirmed(),
+					confirmed: Message.Confirmed({ method }),
 				}),
 		)
 	},

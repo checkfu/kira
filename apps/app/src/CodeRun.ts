@@ -70,7 +70,7 @@ import {
 import { IssueCounts, IssueGet, Issues } from "./kira/Issues.ts"
 import { Failure, madeOnce, MAYBE_UPDATING, problemOf, UNREACHED } from "./kira/Client.ts"
 import { CodeGet } from "./kira/Code.ts"
-import { Commit, Doubt, PullNow } from "@kira/board/PullMerge"
+import { Commit, Doubt, MergeMethod, PullNow } from "@kira/board/PullMerge"
 import { CodeNotesOf, PullCommentsOf } from "./kira/CodeNotes.ts"
 import type { ToolCall, ToolCallKind } from "./ui/uicontext/components/ToolCallGroup.ts"
 import { stillOpen } from "./StillOpen.ts"
@@ -641,6 +641,8 @@ export class MergePull extends AppCommand.Service<MergePull>()("kira/MergePull",
 		id: Schema.String,
 		pull: Schema.String,
 		head: Commit,
+		into: Schema.String,
+		method: MergeMethod,
 		/** how its checks stood when its owner said to merge it all the same */
 		anyway: Schema.NullOr(Doubt),
 	},

@@ -199,15 +199,16 @@ export const makePullRoutes = (
 		})
 
 	/** Read again first, so one that moved, or whose checks stopped passing, is refused here already. */
-	const merge = (of: OfPull, { head, anyway }: MergeAsked) =>
+	const merge = (of: OfPull, yes: MergeAsked) =>
 		Effect.gen(function* () {
 			const { kept, token } = yield* pressed(of, "Only a person merges from kira.")
-			yield* mayMerge(yield* nowOf(kept.pullRequest), { head, anyway })
+			const now = yield* nowOf(kept.pullRequest)
 			const { repo, number } = kept.pullRequest
 			const method = yield* askBoard(() => board.pullRequests.mergedBy(repo))
+			yield* mayMerge(now, yes, method)
 			// with the commit, so GitHub refuses one that moved since it was read
 			yield* sent(token, "PUT", `/repos/${repo}/pulls/${number}/merge`, {
-				sha: head,
+				sha: yes.head,
 				merge_method: method,
 			})
 		})

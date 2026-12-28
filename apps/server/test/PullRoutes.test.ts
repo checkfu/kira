@@ -383,6 +383,18 @@ describe("a pull request's own page", () => {
 		}),
 	)
 
+	it.effect("refuses a different destination or merge method even at the same commit", () =>
+		Effect.gen(function* () {
+			const { ask, written } = setUp()
+			const press = (into: string, method: string) =>
+				ask(`${AT}/merge`, { head: HEAD, anyway: null, into, method })
+			assert.strictEqual((yield* press("release", "squash")).status, 409)
+			assert.strictEqual((yield* press("main", "rebase")).status, 409)
+			assert.deepStrictEqual(written(), [])
+			assert.strictEqual((yield* press("main", "squash")).status, 200)
+		}),
+	)
+
 	it.effect("merges as the person, at the commit they were shown, the way its project says", () =>
 		Effect.gen(function* () {
 			const { ask, written } = setUp()

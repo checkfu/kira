@@ -53,7 +53,7 @@ import {
 	whereRuns,
 } from "@kira/board/CodeSessions"
 import { workRoot } from "@kira/board/Projects"
-import { doubtOf, PullNow, STANDARD_MERGE } from "@kira/board/PullMerge"
+import { doubtOf, MergeMethod, PullNow, STANDARD_MERGE } from "@kira/board/PullMerge"
 import { Command, Component, Head, Router, UiSchema } from "effect/ui"
 import type { View } from "effect/ui"
 import { Html, HtmlCommand } from "effect/ui/html"
@@ -710,7 +710,7 @@ const CodeSessionMessage = UiSchema.TaggedEnum({
 	},
 	NotLandedOnMachine: { reason: Schema.String },
 	CanceledMerge: {},
-	ConfirmedMerge: { pull: Schema.String },
+	ConfirmedMerge: { pull: Schema.String, method: MergeMethod },
 	ClickedArchive: {},
 })
 
@@ -1250,7 +1250,7 @@ export const CodeSessionPage = Html.component({
 				return $.evolve({ action: lookedToMerge(now, reason) })
 			},
 			CanceledMerge: () => (isAboutMerge($.model.action) ? $.evolve({ action: IDLE }) : $.model),
-			ConfirmedMerge: ({ pull }) => {
+			ConfirmedMerge: ({ pull, method }) => {
 				const { action } = $.model
 				if (action._tag !== "ConfirmingMerge") {
 					return $.model
@@ -1263,6 +1263,8 @@ export const CodeSessionPage = Html.component({
 					id: $.props.id,
 					pull,
 					head: action.now.head,
+					into: action.now.into,
+					method,
 					anyway: doubt,
 				})
 				return isOnMachine($.queries.detail)
@@ -1535,6 +1537,7 @@ export const CodeSessionPage = Html.component({
 		}
 		const retry = card === undefined ? "none" : retryOf(model.action, card)
 		const run = card === undefined ? "running" : startOf(card.life, retry === "under way")
+		const mergeMethod = project?.merge_method ?? STANDARD_MERGE
 		const asksToMerge = pulls.find(({ id, state }) => id === model.merging && state === "open")
 		/** How the checks stand on each of its pull requests. */
 		const pullChecks = () =>
@@ -2388,17 +2391,13 @@ export const CodeSessionPage = Html.component({
 					}),
 				asksToMerge !== undefined &&
 					isAboutMerge(model.action) &&
-					mergeDialog(
-						h,
-						model.action,
-						asksToMerge,
-						project?.merge_method ?? STANDARD_MERGE,
-						onMachine ? "machine" : "agent",
-						{
-							canceled: CodeSessionMessage.CanceledMerge(),
-							confirmed: CodeSessionMessage.ConfirmedMerge({ pull: asksToMerge.id }),
-						},
-					),
+					mergeDialog(h, model.action, asksToMerge, mergeMethod, onMachine ? "machine" : "agent", {
+						canceled: CodeSessionMessage.CanceledMerge(),
+						confirmed: CodeSessionMessage.ConfirmedMerge({
+							pull: asksToMerge.id,
+							method: mergeMethod,
+						}),
+					}),
 				h.div.attrs(sx(styles.viewport)).children(
 					// an archived session says so here, with Restore for its owner, on a machine or not
 					SessionRestore(h, { key: `restore:${h.props.id}`, props: { id: h.props.id } }),
