@@ -103,9 +103,13 @@ describe("the browser of an agent on its person's machine", () => {
 			// theirs only once the machine says so
 			yield* play.expect(button("Taking over…")).toBeDisabled(true)
 			yield* play.expect(button("Give back")).toBeAbsent()
+			const keyboard = HtmlLocator.label("Type in the remote browser")
+			yield* play.expect(keyboard).toBeAbsent()
 			yield* play.mounted(ShowBrowser, up({ held: true }))
+			yield* play.expect(keyboard).toExist()
 			yield* play.expect(button("Give back")).toExist()
 			yield* play.mounted(ShowBrowser, BrowserSaid.Lost())
+			yield* play.expect(keyboard).toBeAbsent()
 			yield* play.expect(button("Give back")).toBeAbsent()
 			yield* play.mounted(ShowBrowser, up())
 			yield* play.expect(button("Take over")).toBeDisabled(false)

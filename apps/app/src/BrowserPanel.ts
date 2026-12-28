@@ -3,10 +3,17 @@ import * as stylex from "@stylexjs/stylex"
 import { Schema } from "effect"
 import { Command, Mount, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
-import { BrowserCanvas, BrowserSaid, HandBrowser, ShowBrowser } from "./BrowserView.ts"
+import {
+	BrowserCanvas,
+	BrowserKeyboard,
+	BrowserSaid,
+	HandBrowser,
+	ShowBrowser,
+} from "./BrowserView.ts"
 import { ALLOW } from "./SessionRun.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { CopyButton } from "./ui/uicontext/components/CopyButton.ts"
+import { Input } from "./ui/uicontext/components/FormControls.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, corner, family, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
@@ -92,7 +99,7 @@ export const BrowserPanel = Html.component({
 		const { id: session, machine, up } = h.props
 		const shown = stands?._tag === "Up" ? stands : undefined
 		const held = shown?.held === true
-		const live = shown !== undefined && !lost
+		const live = up && shown !== undefined && !lost
 		return h.section.attrs({ "aria-label": "Its agent's browser", ...sx(styles.panel) }).children(
 			h.p
 				.attrs({ role: "status", ...sx(styles.words) })
@@ -159,6 +166,20 @@ export const BrowserPanel = Html.component({
 					...sx(styles.screen, shown === undefined && styles.away, held && styles.held),
 				})
 				.onMount(ShowBrowser({ session }).pipe(Mount.map((said) => PanelMessage.Said({ said })))),
+			live &&
+				held &&
+				shown.typing &&
+				Input(h)
+					.key("keyboard")
+					.attrs({
+						"aria-label": "Type in the remote browser",
+						placeholder: "Type in the remote browser",
+						autocomplete: "off",
+						autocapitalize: "off",
+						autocorrect: "off",
+						spellcheck: "false",
+					})
+					.onMount(BrowserKeyboard()),
 			held &&
 				live &&
 				InlineNotice(h, {
