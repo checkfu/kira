@@ -143,6 +143,50 @@ describe("a bot's own earlier conversations", () => {
 		assert.deepStrictEqual(said(hit?.place), [["you", "We chose the boathouse."]])
 	})
 
+	const ownChat = () => {
+		const { board, read } = setUp()
+		const door = makeDoor(board)
+		const call = {
+			actor: actorOf(ADA, MAX, "mcp", DAY),
+			link: (path: string) => path,
+			newId: (type: string) => type,
+		}
+		return { board, read, door, call }
+	}
+
+	it("keeps whole characters on each page of an archived conversation", () => {
+		const { board, read, door, call } = ownChat()
+		const decision = "Orchid decision ".padEnd(11_999, "x") + "🪴 confirmed"
+		read(CHAT, [asked(1, "Which venue?"), answered(2, decision)])
+		board.editChat(CHAT, "archived", false, true, person(ADA, 7), "archive")
+		const hit = door.search({ text: "Orchid", conversations: true }, call).conversations[0]
+		assert.isDefined(hit)
+		const from = (after: string) => door.get({ conversation: CHAT, after }, call).conversation
+		const first = from(hit.place)
+		assert.isString(first?.cursor)
+		const second = from(first?.cursor ?? "")
+		assert.isNull(second?.cursor)
+		assert.deepStrictEqual(
+			first?.said.map((line) => line.text),
+			[decision.slice(0, 11_999)],
+		)
+		assert.deepStrictEqual(
+			second?.said.map((line) => line.text),
+			["🪴 confirmed"],
+		)
+	})
+
+	it("does not restart from an invalid place or return a partial character", () => {
+		const { read, door, call } = ownChat()
+		read(CHAT, [asked(1, "🪴 Orchid")])
+		const place = door.search({ text: "Orchid", conversations: true }, call).conversations[0]?.place
+		assert.isDefined(place)
+		const id = place.split(":")[0]
+		for (const after of ["bad", `${id}:1`, `${id}:900`]) {
+			assert.throws(() => door.get({ conversation: CHAT, after }, call), /no conversation/u)
+		}
+	})
+
 	it("come a page at a time, with every word once", () => {
 		const { board, door, calling, read } = shared()
 		board.hosted.stood(CHAT, "working", 20)
