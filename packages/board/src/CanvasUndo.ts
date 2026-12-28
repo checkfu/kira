@@ -1,5 +1,12 @@
-import { sameModes } from "./TokenKinds.ts"
-import { apply, TEXT_STYLE_PARTS, TEXT_STYLE_PROPS } from "./Canvas.ts"
+import { modesOf, saidByMode, valueIn } from "./TokenKinds.ts"
+import {
+	apply,
+	modeRenamed,
+	tokenPatch,
+	tokensOf,
+	TEXT_STYLE_PARTS,
+	TEXT_STYLE_PROPS,
+} from "./Canvas.ts"
 import { sameFaces } from "./FontFile.ts"
 import { sameSteps } from "./Motion.ts"
 import { sameRuns } from "./Runs.ts"
@@ -94,12 +101,34 @@ const stepsIn = (canvas: Canvas, name: string) => {
 	return motion === undefined || motion.deleted ? null : motion.steps
 }
 
+/** History keeps snapshots. Only an exact move of the values and frames is a rename. */
+const inverseRename = (was: Canvas, now: Canvas, id: string) => {
+	const before = modesOf(tokensOf(was))
+	const after = modesOf(tokensOf(now))
+	const added = after.filter((mode) => !before.includes(mode))
+	const removed = before.filter((mode) => !after.includes(mode))
+	const from = added[0]
+	const to = removed[0]
+	if (from === undefined || to === undefined || added.length !== 1 || removed.length !== 1) {
+		return undefined
+	}
+	const old = modeRenamed(was, to, from)
+	if (typeof old === "string") {
+		return undefined
+	}
+	const op = { ...old, from, to, id }
+	const result = apply(now, op)
+	return result.outcome === "applied" ? { op, canvas: result.canvas } : undefined
+}
+
 /**
  * The strict ops that put back what taking a canvas from `was` to `now` moved, in an order
  * the engine takes: pages and layers brought back first, so what moves into them finds them,
  * and pages and layers taken away last. `stem` names the ops; it must be new to the file.
  */
-export const undoOps = (was: Canvas, now: Canvas, stem: string): ReadonlyArray<Op> => {
+export const undoOps = (was: Canvas, changed: Canvas, stem: string): ReadonlyArray<Op> => {
+	const rename = inverseRename(was, changed, `${stem}mode`)
+	const now = rename?.canvas ?? changed
 	let made = 0
 	const id = (part: string) => {
 		made += 1
@@ -439,38 +468,55 @@ export const undoOps = (was: Canvas, now: Canvas, stem: string): ReadonlyArray<O
 	for (const name of new Set([...was.tokens.keys(), ...now.tokens.keys()])) {
 		const before = was.tokens.get(name)
 		const after = now.tokens.get(name)
-		const value = before === undefined || before.deleted ? null : before.value
-		const held = after === undefined || after.deleted ? null : after.value
-		const said = before?.description ?? ""
-		if (
-			value !== held ||
-			(value !== null &&
-				(said !== (after?.description ?? "") ||
-					before?.dark !== after?.dark ||
-					!sameModes(before?.modes, after?.modes)))
-		) {
+		if (before !== undefined && !before.deleted && after !== undefined && !after.deleted) {
+			if (before.value !== after.value) {
+				sets.push({
+					id: id("token"),
+					_tag: "SetToken",
+					token: name,
+					value: before.value,
+					strict: true,
+					before: after.value,
+				})
+			}
+			if ((before.description ?? "") !== (after.description ?? "")) {
+				sets.push({
+					id: id("token"),
+					...tokenPatch(after, { description: before.description ?? "" }),
+				})
+			}
+			for (const mode of modesOf([before, after])) {
+				const value = valueIn(before, mode)
+				if (value !== valueIn(after, mode)) {
+					sets.push({
+						id: id("token"),
+						...tokenPatch(after, saidByMode({ [mode]: value ?? null })),
+					})
+				}
+			}
+		} else if (after !== undefined && !after.deleted) {
 			sets.push({
 				id: id("token"),
 				_tag: "SetToken",
 				token: name,
-				value,
-				...(value !== null && {
-					description: said,
-					dark: before?.dark ?? null,
-					modes: {
-						...Object.fromEntries(
-							Object.keys((held === null ? undefined : after?.modes) ?? {}).map((mode) => [
-								mode,
-								null,
-							]),
-						),
-						...before?.modes,
-					},
-				}),
-				beforeDark: held === null ? null : (after?.dark ?? null),
-				beforeModes: (held === null ? undefined : after?.modes) ?? {},
+				value: null,
 				strict: true,
-				before: held,
+				before: after.value,
+				beforeDark: after.dark ?? null,
+				beforeModes: after.modes ?? {},
+				beforeDescription: after.description ?? "",
+			})
+		} else if (before !== undefined && !before.deleted) {
+			sets.push({
+				id: id("token"),
+				_tag: "SetToken",
+				token: name,
+				value: before.value,
+				strict: true,
+				before: null,
+				dark: before.dark,
+				modes: before.modes,
+				description: before.description,
 			})
 		}
 	}
@@ -502,6 +548,7 @@ export const undoOps = (was: Canvas, now: Canvas, stem: string): ReadonlyArray<O
 		)
 	}
 	return [
+		...(rename === undefined ? [] : [rename.op]),
 		...back.filter((op) => !inInstance(op)),
 		...freed,
 		...back.filter(inInstance),
@@ -517,6 +564,21 @@ export const undoOps = (was: Canvas, now: Canvas, stem: string): ReadonlyArray<O
 		...motionAway,
 		...away,
 	]
+}
+
+/** Undo and redo of removing one mode keep its frames and values together. */
+const wholeMode = (ops: ReadonlyArray<Op>): string | undefined => {
+	const names = ops.map((op) =>
+		op._tag === "SetToken" && op.patch === true && op.modes !== undefined
+			? Object.keys(op.modes)[0]
+			: (op._tag === "SetStyle" || op._tag === "SetPartStyle") && op.prop === "mode"
+				? (op.value ?? op.before)
+				: undefined,
+	)
+	const [name] = names
+	return name !== null && name !== undefined && names.every((each) => each === name)
+		? name
+		: undefined
 }
 
 /** An edit undone over later ones: the canvas it leaves, and how many parts went back or stayed. */
@@ -545,10 +607,13 @@ export const undoneOver = (
 	// taken away, though the edit made it. Taking the frame would take the text a person restyled.
 	const kept = new Set<string>()
 	for (const op of undoOps(now, current, `${stem}since:`)) {
-		let layer = "layer" in op ? current.layers.get(op.layer) : undefined
-		while (layer !== undefined && !kept.has(layer.id)) {
-			kept.add(layer.id)
-			layer = layer.parent === null ? undefined : current.layers.get(layer.parent)
+		const layers = op._tag === "RenameMode" ? op.frames : "layer" in op ? [op] : []
+		for (const each of layers) {
+			let layer = current.layers.get(each.layer)
+			while (layer !== undefined && !kept.has(layer.id)) {
+				kept.add(layer.id)
+				layer = layer.parent === null ? undefined : current.layers.get(layer.parent)
+			}
 		}
 	}
 	const ops = undoOps(was, now, stem)
@@ -578,7 +643,10 @@ export const undoneOver = (
 			leftAlone += 1
 			continue
 		}
-		if ("layer" in op && away(op.layer)) {
+		if (
+			("layer" in op && away(op.layer)) ||
+			(op._tag === "RenameMode" && op.frames.some(({ layer }) => away(layer)))
+		) {
 			leftAlone += 1
 			continue
 		}
@@ -588,6 +656,15 @@ export const undoneOver = (
 			putBack += 1
 		} else {
 			leftAlone += 1
+		}
+	}
+	const mode = putBack === 0 ? undefined : wholeMode(ops)
+	if (mode !== undefined) {
+		const present = (source: Canvas) =>
+			tokensOf(source).some((token) => valueIn(token, mode) !== undefined)
+		const held = present(now)
+		if (present(was) !== held && (leftAlone > 0 || (!held && present(current)))) {
+			return { canvas: current, putBack: 0, leftAlone: ops.length }
 		}
 	}
 	return { canvas, putBack, leftAlone } satisfies UndoneOver
