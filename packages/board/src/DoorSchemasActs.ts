@@ -20,6 +20,7 @@ import { MotionStep, STEP_LIMIT } from "./Motion.ts"
 import { DueIn, FiledAgain } from "./FiledAgain.ts"
 import { Estimate, SettableStatus, Status } from "./Issues.ts"
 import { Backups } from "./BotBackups.ts"
+import { REMINDER_DAYS } from "./BotTasks.ts"
 import {
 	PICTURE_WORDS_MOST,
 	PictureName,
@@ -1211,7 +1212,7 @@ export const Acts = {
 		}),
 	},
 	TaskAdd: {
-		does: "Only for a bot that lives in kira: make an automation that does something on its own for the person you act for, on a schedule. It is made and turned on at once, as theirs (it waits for their yes when you read words from outside today, or a message or an issue had you start), and each time it comes round the prompt reaches you in your conversation with them, as a card that names the automation, and what you answered waits there, unread. Use it when they ask you to remind them, check something regularly or report on a schedule. At most every 5 minutes (*/5 * * * *); times are a cron line (minute hour day month weekday) in an IANA time zone: theirs, which whoami gives (timezone); ask them if it has none. For one time only, give `once`, a date and time as ISO 8601 with its offset: it runs then, once, and turns itself off. A time that came while kira was away is skipped, unless `catchUp` is true: then it runs once when kira is back. An automation whose last three runs did not finish is paused, and your person is told. whoami lists the automations you made.",
+		does: `Only for a bot that lives in kira: make an automation that does something on its own for the person you act for, on a schedule. It is made and turned on at once, as theirs (it waits for their yes when you read words from outside today, or a message or an issue had you start), and each time it comes round the prompt reaches you in your conversation with them, as a card that names the automation, and what you answered waits there, unread. Use it when they ask you to remind them, check something regularly or report on a schedule. At most every 5 minutes (*/5 * * * *); times are a cron line (minute hour day month weekday) in an IANA time zone: theirs, which whoami gives (timezone); ask them if it has none. For a one-time reminder up to ${REMINDER_DAYS} days ahead, give \`once\` as an ISO 8601 date and time with its offset. It runs once and turns itself off. A time that came while kira was away is skipped, unless \`catchUp\` is true: then it runs once when kira is back. An automation whose last three runs did not finish is paused, and your person is told. whoami lists the automations you made.`,
 		input: Schema.Struct({
 			prompt: Schema.String.annotate({
 				description:
@@ -1227,8 +1228,7 @@ export const Acts = {
 			}),
 			once: Schema.optional(
 				Schema.String.annotate({
-					description:
-						'For one time only: when, such as "2027-01-05T14:30:00+01:00". cron is then ignored',
+					description: `An ISO 8601 date and time with its offset, up to ${REMINDER_DAYS} days ahead, such as "2027-01-05T14:30:00+01:00". Supply cron as usual. It is ignored for a one-time reminder.`,
 				}),
 			),
 			catchUp: Schema.optional(

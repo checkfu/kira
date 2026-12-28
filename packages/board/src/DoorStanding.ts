@@ -1,9 +1,8 @@
 import { cardOf } from "./Approvals.ts"
 import { WHY_IT_ASKS } from "./ApprovalWords.ts"
 import type { Board } from "./Board.ts"
-import { nextOf, onceCronOf, ONCE_WITHIN, TASKS_MOST } from "./BotTasks.ts"
+import { checkReminderTime, nextOf, onceCronOf, TASKS_MOST } from "./BotTasks.ts"
 import { eventWords, filterLines } from "./BotWatches.ts"
-import { isZone } from "./Cron.ts"
 import { priceAsked } from "./DoorModels.ts"
 import { onceAt } from "./DoorRunCore.ts"
 import { Acts, decode } from "./DoorSchemas.ts"
@@ -48,12 +47,7 @@ export const taskAsked = (
 		if (given.through !== undefined) {
 			throw refusal("BadInput", "A one-time reminder cannot have a final day.")
 		}
-		if (moment <= at || moment > at + ONCE_WITHIN) {
-			throw refusal("BadInput", "A task set for one time needs a time that is still to come.")
-		}
-		if (!isZone(given.timezone)) {
-			throw refusal("BadInput", `"${given.timezone}" isn't a time zone.`)
-		}
+		checkReminderTime(moment, given.timezone, at)
 	}
 	// For a reminder the cron line is only for display.
 	const cron = moment === null ? given.cron.trim() : onceCronOf(moment, given.timezone)

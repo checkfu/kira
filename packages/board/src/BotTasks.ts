@@ -75,7 +75,7 @@ export const TASK_FAILS_IN_A_ROW = 3
 /** How late a run may be, in ms, and still run: past it, one missed is skipped unless it is to be caught up. */
 export const MISSED_AFTER = 10 * 60_000
 /** How far ahead a task set for one date and time may be. */
-export const ONCE_WITHIN = 366 * 86_400_000
+export const REMINDER_DAYS = 366
 /** How much of an answer an inbox line keeps. */
 const NOTICE_MOST = 600
 
@@ -377,6 +377,21 @@ const shownTask = ({ failures: _failures, ...row }: typeof TaskRow.Type): BotTas
 		once: row.once === 1,
 		catchUp: row.catchUp === 1,
 		nextAt: life.nextAt,
+	}
+}
+
+export const checkReminderTime = (once: number, timezone: string, now: number): void => {
+	if (once <= now) {
+		throw refusal("BadInput", "A task set for one time needs a time that is still to come.")
+	}
+	if (once > now + REMINDER_DAYS * 86_400_000) {
+		throw refusal(
+			"BadInput",
+			`A reminder can be set up to ${REMINDER_DAYS} days ahead. Choose an earlier time or ask again closer to the date.`,
+		)
+	}
+	if (!isZone(timezone)) {
+		throw refusal("BadInput", `"${timezone}" isn't a time zone.`)
 	}
 }
 
@@ -689,12 +704,7 @@ export const makeBotTasks = (
 					throw refusal("BadInput", `A bot keeps at most ${TASKS_MOST} tasks.`)
 				}
 				if (input.once !== undefined) {
-					if (input.once <= actor.at || input.once > actor.at + ONCE_WITHIN) {
-						throw refusal("BadInput", "A task set for one time needs a time that is still to come.")
-					}
-					if (!isZone(input.timezone)) {
-						throw refusal("BadInput", `"${input.timezone}" isn't a time zone.`)
-					}
+					checkReminderTime(input.once, input.timezone, actor.at)
 				}
 				// one set for a time reads as its moment's schedule line, so its words say when
 				const cron =

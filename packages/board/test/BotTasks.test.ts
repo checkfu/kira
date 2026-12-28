@@ -143,6 +143,15 @@ describe("a bot's tasks", () => {
 		assert.strictEqual(b.tasks.nextDue(), null)
 	})
 
+	it("accepts a one-time task up to 366 days ahead and explains either limit", () => {
+		const b = board()
+		const add = (once: number) => b.tasks.add({ ...MORNINGS, once }, person(ADA, MONDAY_8))
+		const last = MONDAY_8 + 366 * DAY
+		assert.throws(() => add(MONDAY_8), "still to come")
+		assert.throws(() => add(last + 1), "366 days")
+		assert.strictEqual(add(last).nextAt, last)
+	})
+
 	it("skips a time while its bot is not made yet, and says so, and tells its person when it was set for one time", () => {
 		const b = board()
 		b.hosted.make(
@@ -1004,6 +1013,37 @@ describe("a bot setting its own tasks at the door", () => {
 		)
 		// nothing was made by either
 		assert.strictEqual(b.automations.countOfBot(MAX), 0)
+	})
+
+	it("says how far ahead a reminder can be set before scheduling or asking permission", () => {
+		const b = board()
+		const door = makeDoor(b, true)
+		let ids = 0
+		const add = (at: number, outside = false) =>
+			door.act(
+				{
+					command: "TaskAdd",
+					input: {
+						prompt: "Remind me.",
+						cron: "0 9 * * *",
+						timezone: "UTC",
+						once: new Date(at).toISOString(),
+					},
+				},
+				{
+					actor: { ...actorOf(ADA, MAX, "mcp", MONDAY_8), outside },
+					link: (path) => path,
+					newId: (type) => `${type}_01window${(ids += 1)}`,
+				},
+			)
+		const last = MONDAY_8 + 366 * DAY
+		assert.throws(() => add(MONDAY_8 - 1), "still to come")
+		assert.throws(() => add(last + 1), "366 days")
+		assert.throws(() => add(last + 1, true), "366 days")
+		assert.deepStrictEqual(b.approvals.open(MONDAY_8), [])
+		assert.isNull(b.automations.nextScheduled())
+		add(last)
+		assert.strictEqual(b.automations.nextScheduled(), last)
 	})
 
 	it("refuses what its page refuses: too often, a once that has gone by, and a zone that isn't one", () => {
