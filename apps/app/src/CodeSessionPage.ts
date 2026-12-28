@@ -927,13 +927,9 @@ export const CodeSessionPage = Html.component({
 					: undefined
 			},
 		},
-		// its project, for the saved prompts "/" offers; a machine's composer reads them itself
 		prompts: {
 			query: ProjectGet,
-			args: ({ queries }) => {
-				const card = sessionOf(queries.detail)
-				return card?.machine === null ? promptsOf(card.project) : undefined
-			},
+			args: ({ queries }) => promptsOf(sessionOf(queries.detail)?.project),
 		},
 		tracked: {
 			query: SessionNames,
