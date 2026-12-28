@@ -493,7 +493,7 @@ const Get = Tool.make("get", {
 		after: Schema.optional(
 			Schema.String.annotate({
 				description:
-					"With table: the cursor an earlier answer gave, for its next page, with the same filter and sort. With conversation: its cursor, or the place search gave. With chat: the position an earlier read gave",
+					"With pulls: the cursor from the previous page of pull requests. With table: the cursor an earlier answer gave, for its next page, with the same filter and sort. With conversation: its cursor, or the place search gave. With chat: the position an earlier read gave",
 			}),
 		),
 		beforeMessage: Schema.optional(

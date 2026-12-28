@@ -999,8 +999,8 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 		}))
 
 	/** The open pull requests, as the door lists them. */
-	const pullsOf = (): PullsRead => {
-		const { open, more } = board.pullRequests.listed()
+	const pullsOf = (after?: string): PullsRead => {
+		const { open, more, cursor } = board.pullRequests.listed(after)
 		return {
 			open: open.map(({ pullRequest, author, from, fixes }) => ({
 				...pullRequestLine(pullRequest),
@@ -1010,6 +1010,7 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 				fixes: fixes.map((issue) => keyOf(issue.number)),
 			})),
 			more,
+			...(cursor === undefined ? {} : { cursor }),
 			outside: true,
 		}
 	}
@@ -1197,7 +1198,7 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 			given.filter !== undefined ||
 			given.sort !== undefined ||
 			given.limit !== undefined ||
-			given.after !== undefined ||
+			(given.after !== undefined && given.pulls !== true) ||
 			given.format !== undefined
 		) {
 			throw refusal(
@@ -1299,7 +1300,7 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 			return { cycles: cyclesOf() }
 		}
 		if (given.pulls === true) {
-			return { pulls: pullsOf() }
+			return { pulls: pullsOf(given.after) }
 		}
 		if (given.codes === true) {
 			return { codes: codesOf(call) }

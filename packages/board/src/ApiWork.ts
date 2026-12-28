@@ -366,10 +366,13 @@ export class SessionPulls extends Rpc.make("SessionPulls", {
  * is how many the code host has told of, as SessionPulls says it.
  */
 export class PullsOpen extends Rpc.make("PullsOpen", {
+	// A page opened before pagination sends no payload.
+	payload: Schema.NullishOr(Schema.Struct({ after: Schema.String })),
 	success: Schema.Struct({
 		open: Schema.Array(PullListed),
 		/** more are open than these */
 		more: Schema.Boolean,
+		cursor: Schema.optionalKey(Schema.String),
 		seen: Schema.Int,
 	}),
 	error: Refused,

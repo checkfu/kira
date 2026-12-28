@@ -4,7 +4,7 @@ import { createHash } from "node:crypto"
 import { readFileSync, writeFileSync } from "node:fs"
 import { UndoGroup } from "../src/Sessions.ts"
 import { HostedBotEdit } from "../src/ApiPeople.ts"
-import { GoBack, GroupUndo, ProjectEdit } from "../src/ApiWork.ts"
+import { GoBack, GroupUndo, ProjectEdit, PullsOpen } from "../src/ApiWork.ts"
 import { Value } from "../src/Sql.ts"
 import { Api } from "../src/Api.ts"
 
@@ -44,6 +44,16 @@ const wire = () =>
 	)
 
 describe("the wire", () => {
+	it("reads older pull request calls without treating a malformed page as the first one", () => {
+		const decode = Schema.decodeUnknownResult(PullsOpen.payloadSchema)
+		assert.strictEqual(decode(undefined)._tag, "Success")
+		assert.strictEqual(decode(null)._tag, "Success")
+		assert.deepStrictEqual(Schema.decodeSync(PullsOpen.payloadSchema)({ after: "cursor" }), {
+			after: "cursor",
+		})
+		assert.strictEqual(decode({ after: 2 })._tag, "Failure")
+	})
+
 	it("keeps a project date pair out of servers that check only the edited date", () => {
 		const was = { start: 20_270_101, target: null }
 		const request = { id: "p", field: "start", was, to: 20_270_205, key: "move" }
