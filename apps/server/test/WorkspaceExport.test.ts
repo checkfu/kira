@@ -176,6 +176,27 @@ describe("an export's pages as docs", () => {
 		}),
 	)
 
+	it.effect("leaves unmatched and escaped brackets alone before a deeply nested link", () =>
+		Effect.gen(function* () {
+			const before = [
+				"[".repeat(10_000),
+				"](Other.md)",
+				String.raw`\[escaped](Other.md) [unfinished\](Other.md)`,
+				"[bad](".repeat(10_000),
+			].join("\n")
+			const label = "[".repeat(10_000) + "read" + "]".repeat(10_000)
+			const docs = yield* docsIn([
+				file("Home.md", `# Home\n\n${before}\n]([read](Other.md))\n${label}(Other.md)`),
+				file("Other.md", "# Other\n\nDetails"),
+			])
+			const other = docs.find((doc) => doc.title === "Other")
+			const home = docs.find((doc) => doc.title === "Home")
+			assert.isTrue(home?.content.startsWith(before))
+			assert.isTrue(home?.content.includes(`]([read](/doc/workspace:${other?.id}))`))
+			assert.isTrue(home?.content.endsWith(`${label}(/doc/workspace:${other?.id})`))
+		}),
+	)
+
 	it.effect(
 		"puts a page deeper than five levels under its fifth-level ancestor, saying where it was",
 		() =>

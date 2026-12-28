@@ -3,6 +3,7 @@ import type { Cells, NewField } from "@kira/board/DataTables"
 import { DEPTH } from "@kira/board/Docs"
 import { SHOWN_PICTURES } from "@kira/board/Files"
 import type { LeftBehind } from "@kira/board/Imports"
+import { ADDRESS } from "@kira/board/LinkAddress"
 import type {
 	Paged,
 	TrackerDocument,
@@ -71,11 +72,32 @@ const resolved = (folder: ReadonlyArray<string>, target: string) => {
 	return parts.join("/")
 }
 
-/**
- * A Markdown link or picture: its mark, its words, and where it leads, brackets in the address too. One
- * with no address is matched as well, with no third group, so that its words are read once.
- */
-const LINK = /(!?)\[((?:\\[^\n]|[^\]\\\n])*)(?:\]\(((?:[^()\s]|\([^()\s]*\))+)\))?/gu
+/** Pair brackets once per line, even when a link or picture has brackets in its label. */
+function* linkTargets(content: string) {
+	if (!content.includes("](")) {
+		return
+	}
+	const target = new RegExp(String.raw`\]\((${ADDRESS})\)`, "uy")
+	let depth = 0
+	for (let at = 0; at < content.length; at += 1) {
+		const mark = content[at]
+		if (mark === "\\" && content[at + 1] !== "\n") {
+			at += 1
+		} else if (mark === "\n") {
+			depth = 0
+		} else if (mark === "[") {
+			depth += 1
+		} else if (mark === "]" && depth > 0) {
+			depth -= 1
+			target.lastIndex = at
+			const link = target.exec(content)
+			if (link !== null) {
+				yield link
+				at = target.lastIndex - 1
+			}
+		}
+	}
+}
 
 /** Where a link leads in the export, as a path; undefined for one that leads out of it. */
 const pathOf = (stem: string, target: string) =>
@@ -637,8 +659,8 @@ const linkedHere = <E>(
 		}
 		const parts: Array<string> = []
 		let from = 0
-		for (const link of content.matchAll(LINK)) {
-			const [whole, mark = "", words = "", target] = link
+		for (const link of linkTargets(content)) {
+			const [whole, target] = link
 			if (target === undefined || target.startsWith("#")) {
 				continue
 			}
@@ -670,7 +692,7 @@ const linkedHere = <E>(
 			}
 			if (leads !== undefined) {
 				const fragment = at < 0 ? "" : target.slice(at)
-				parts.push(content.slice(from, link.index), `${mark}[${words}](${leads}${fragment})`)
+				parts.push(content.slice(from, link.index), `](${leads}${fragment})`)
 				from = link.index + whole.length
 			}
 		}
