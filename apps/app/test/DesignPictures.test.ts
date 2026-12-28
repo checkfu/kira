@@ -1,7 +1,7 @@
 import { fromHtml } from "@kira/board/CanvasHtml"
 import { FIRST_PAGE } from "@kira/board/Designs"
 import { person } from "@kira/board/Values"
-import { Effect, Schema } from "effect"
+import { Deferred, Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
@@ -87,19 +87,20 @@ const seeded = () =>
 const LOST = new globalThis.File(["x"], "lost.png", { type: "image/png" })
 
 /** Keeps each picture as the server would, the nth as `pic-n`; an address with "gone", and `LOST`, are missed. */
-const keeps = BringPictures.toLayer(
-	Effect.succeed(({ pictures }) =>
-		Effect.succeed(
-			pictures.map((picture, nth) => {
-				const { name } = picture
-				const uri = "uri" in picture ? picture.uri : ""
-				return uri.includes("gone") || name === LOST.name
-					? Brought.Missed({ uri, reason: `${name} couldn't be read.` })
-					: Brought.Stored({ uri, name, file: `pic-${nth}`, size: { width: 400, height: 200 } })
-			}),
+const keeps = (wait: Effect.Effect<void>) =>
+	BringPictures.toLayer(
+		Effect.succeed(({ pictures }) =>
+			Effect.succeed(
+				pictures.map((picture, nth) => {
+					const { name } = picture
+					const uri = "uri" in picture ? picture.uri : ""
+					return uri.includes("gone") || name === LOST.name
+						? Brought.Missed({ uri, reason: `${name} couldn't be read.` })
+						: Brought.Stored({ uri, name, file: `pic-${nth}`, size: { width: 400, height: 200 } })
+				}),
+			).pipe(Effect.tap(() => wait)),
 		),
-	),
-)
+	)
 
 /** Keeps a picture picked as a fill, the same way. */
 const attaches = AttachFiles.toLayer(
@@ -142,16 +143,51 @@ const onPage = (
 	work: (
 		page: Effect.Success<ReturnType<typeof start>>,
 	) => Effect.Effect<void, Play.StepError, TestHost.TestHost>,
+	wait: Effect.Effect<void> = Effect.void,
 ) =>
 	Effect.gen(function* () {
 		const page = yield* start()
 		yield* page.expect(HtmlLocator.role("button", { name: "Card" })).toExist()
 		yield* work(page)
 		yield* TestHost.settle
-	}).pipe(Effect.scoped, Effect.provide([layer, keeps, attaches, reads]), Effect.runPromise)
+	}).pipe(Effect.scoped, Effect.provide([layer, keeps(wait), attaches, reads]), Effect.runPromise)
 const start = () => HtmlPlay.make(File, {})
 
 describe("pictures put on a design", () => {
+	it.each(["picture", "HTML"])(
+		"stops pasting %s content if the frame is locked during upload",
+		async (kind) => {
+			const seed = seeded()
+			const upload = Deferred.makeUnsafe<void>()
+			await onPage(
+				seed,
+				(page) =>
+					Effect.gen(function* () {
+						yield* page.click(HtmlLocator.role("button", { name: "Card" }))
+						yield* page.mounted(
+							Track,
+							kind === "picture"
+								? { _tag: "PastedPictures", pictures: held(1) }
+								: {
+										_tag: "Pasted",
+										near: null,
+										html: '<div><img src="https://a.test/one.png"></div>',
+									},
+						)
+						yield* page.click(HtmlLocator.role("button", { name: "Lock Card" }))
+						yield* page.expect(HtmlLocator.role("button", { name: "Unlock Card" })).toExist()
+						yield* Deferred.succeed(upload, undefined)
+						yield* TestHost.settle
+						assert.lengthOf(layersOf(seed.board), 1)
+						yield* page
+							.expect(Locator.text("The frame is locked. Unlock it and try again."))
+							.toExist()
+					}),
+				Deferred.await(upload),
+			)
+		},
+	)
+
 	it("puts five dropped on a frame in it, about the point, as one step for undo", async () => {
 		const seed = seeded()
 		const before = lines(seed.board)
