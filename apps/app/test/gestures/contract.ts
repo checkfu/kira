@@ -44,6 +44,8 @@ export type Part =
 	| "past-bottom"
 	/** a quarter of the way in from the left edge, at the middle height */
 	| "quarter-left"
+	/** The name above the top left of a Design frame, at a fixed screen size. */
+	| "frame-name"
 
 /** A place on a shape's box on screen. */
 export interface Anchor {
@@ -133,6 +135,8 @@ export const atPart = (b: Box, part: Part): Spot => {
 			return { x: b.x + b.w + 4, y: cy }
 		case "beside-top":
 			return { x: cx, y: b.y - 4 }
+		case "frame-name":
+			return { x: b.x + 8, y: b.y - 14 }
 		case "quarter-left":
 			return { x: b.x + b.w / 4, y: cy }
 		case "beside-bottom":
@@ -516,6 +520,10 @@ const DESIGN_SCENES = {
 	"design-card": {
 		app: "design",
 		html: `<div data-name="Card" style="${CARD}"><p data-name="first" style="font-size:16px;color:#18181b">First words</p><p data-name="second" style="font-size:16px;color:#18181b">Second words</p></div>`,
+	},
+	"design-icon": {
+		app: "design",
+		html: `<div data-name="Icons" style="${CARD}"><svg data-name="Tick" width="96" height="96" viewBox="0 0 24 24" fill="none" stroke="#16a34a" stroke-width="2"><path d="M7 12l4 4 6-8"/></svg></div>`,
 	},
 	"design-divider": {
 		app: "design",
@@ -940,6 +948,39 @@ scenarios.push(
 		],
 		expect: { picked: [picked], altDistances: [40, 240, 150, 168] },
 	})),
+	{
+		id: "KIR-1100",
+		name: "a press on the frame name picks the unlocked frame",
+		app: "design",
+		scene: "design-card",
+		pointer: "mouse",
+		acts: [{ act: "click", at: { shape: "Card", part: "frame-name" } }],
+		expect: { picked: ["Card"] },
+	},
+	{
+		id: "KIR-1100",
+		name: "a press on the frame name skips a locked frame",
+		app: "design",
+		scene: "design-card",
+		pointer: "mouse",
+		acts: [
+			{ act: "click", at: { button: "Lock Card" } },
+			{ act: "click", at: { shape: "Card", part: "frame-name" } },
+		],
+		expect: { picked: [] },
+	},
+	{
+		id: "KIR-1100",
+		name: "a press on a locked SVG picks its frame",
+		app: "design",
+		scene: "design-icon",
+		pointer: "mouse",
+		acts: [
+			{ act: "click", at: { button: "Lock Tick" } },
+			{ act: "click", at: { shape: "Tick", part: "middle" } },
+		],
+		expect: { picked: ["Icons"] },
+	},
 	{
 		id: "KIR-1100",
 		name: "a double-click opens the words of an unlocked text",

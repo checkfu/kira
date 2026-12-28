@@ -447,6 +447,11 @@ const lined = (held: Layer["styles"], line: "solid" | "dotted"): Layer["styles"]
 /** A layer with its styles as the board reads them. */
 const layered = (layer: Layer) => ({ ...layer, styles: new Map(Object.entries(layer.styles)) })
 
+const pickTarget = (layer: Layer) => ({
+	"data-layer": layer.id,
+	"data-locked": layer.locked ? "" : undefined,
+})
+
 export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 	h: Html.H<M>,
 	options: {
@@ -596,12 +601,14 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 		around?: string,
 	): View.Content<M, never> => {
 		const color = layer.styles["color"] ?? around
-		const element = h.div.key(layer.id).attrs({
-			"data-layer": layer.id,
+		const target = {
+			...pickTarget(layer),
 			"data-kind": layer.kind,
-			// what the layer is called, for the gesture suite and whoever reads the page
+			// The gesture suite addresses a layer by the name it has in the design.
 			"data-name": layer.name,
-			"data-locked": layer.locked ? "" : undefined,
+		}
+		const element = h.div.key(layer.id).attrs({
+			...target,
 			// a frame's layout guides, for what is carried in it to meet
 			"data-guides":
 				layer.kind === "frame" && options.guidesHidden !== true
@@ -645,8 +652,7 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 						h.div
 							.key(`${layer.id}:typing`)
 							.attrs({
-								"data-layer": layer.id,
-								"data-kind": layer.kind,
+								...target,
 								contenteditable: "plaintext-only",
 								...sx(styles.picked, styles.typing),
 							})
@@ -665,10 +671,7 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 					? h.img
 							.key(layer.id)
 							.attrs({
-								"data-layer": layer.id,
-								"data-kind": layer.kind,
-								"data-name": layer.name,
-								"data-locked": layer.locked ? "" : undefined,
+								...target,
 								src: layer.content,
 								alt: layer.name,
 								draggable: "false",
@@ -681,10 +684,7 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 				return h.canvas
 					.key(layer.id)
 					.attrs({
-						"data-layer": layer.id,
-						"data-kind": layer.kind,
-						"data-locked": layer.locked ? "" : undefined,
-						"data-name": layer.name,
+						...target,
 						"aria-label": layer.name,
 						role: "img",
 						...sx(styles.picture, layer.id === selected && styles.picked),
@@ -716,9 +716,7 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 					? h.img
 							.key(layer.id)
 							.attrs({
-								"data-layer": layer.id,
-								"data-kind": layer.kind,
-								"data-name": layer.name,
+								...target,
 								src: drawingSrc(layer.content, tokens, color),
 								alt: layer.name,
 								draggable: "false",
@@ -819,7 +817,7 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 								.children(
 									h.p
 										.attrs({
-											"data-layer": layer.id,
+											...pickTarget(layer),
 											...sx(styles.label, layer.id === selected && styles.labelPicked),
 										})
 										.children(
