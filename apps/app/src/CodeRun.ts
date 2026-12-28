@@ -394,7 +394,11 @@ export class SendComments extends AppCommand.Service<SendComments>()("kira/SendC
 export class SendPullComments extends AppCommand.Service<SendPullComments>()(
 	"kira/SendPullComments",
 	{
-		args: { id: Schema.String, comments: Schema.Array(Schema.String) },
+		args: {
+			id: Schema.String,
+
+			reviewed: Schema.Record(Schema.String, Schema.String),
+		},
 		success: Schema.Void,
 		/** the server's words for why not */
 		error: Schema.String,
@@ -405,11 +409,11 @@ export class SendPullComments extends AppCommand.Service<SendPullComments>()(
 		Effect.map(
 			Effect.service(HttpClient.HttpClient),
 			(http) =>
-				({ id, comments }) =>
+				({ id, reviewed }) =>
 					http
 						.execute(
 							HttpClientRequest.post(`/api/code/sessions/${id}/pull-comments`).pipe(
-								HttpClientRequest.bodyJsonUnsafe({ ids: comments }),
+								HttpClientRequest.bodyJsonUnsafe({ ids: Object.keys(reviewed), reviewed }),
 							),
 						)
 						.pipe(

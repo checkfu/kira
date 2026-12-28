@@ -90,6 +90,7 @@ export const sendComments = <E, R>(
 	}).pipe(Effect.provide(SecureRandom.layerWebCrypto))
 
 const PullCommentsRequest = Schema.Struct({
+	reviewed: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
 	ids: Schema.Array(Schema.String.check(Schema.isMaxLength(400))).check(
 		Schema.isMinLength(1),
 		Schema.isMaxLength(PULL_COMMENTS_SHOWN),
@@ -110,11 +111,11 @@ export const sendPullComments = <E, R>(
 	Effect.gen(function* () {
 		yield* personsPress("Only a person sends what was written on a pull request.")
 		const request = yield* HttpServerRequest
-		const { ids } = yield* Effect.mapError(
+		const { ids, reviewed } = yield* Effect.mapError(
 			Effect.flatMap(request.json, Schema.decodeUnknownEffect(PullCommentsRequest)),
 			() => new Answered({ status: 400, message: "Say which comments to send" }),
 		)
-		const claim = askBoard(() => board.pullComments.claim(session, ids, actor))
+		const claim = askBoard(() => board.pullComments.claim(session, ids, actor, reviewed))
 		let next = yield* claim
 		while (next !== undefined) {
 			const { batch, text, note } = next

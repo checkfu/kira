@@ -1,3 +1,4 @@
+import { digestOf } from "@kira/board/TextDigest"
 import type { SentWith } from "@kira/board/SentWith"
 import { settingsIn } from "@kira/board/SettingChanged"
 import { OLDER_HOST } from "@kira/board/MachineWords"
@@ -585,13 +586,23 @@ describe("Code's routes", () => {
 			const state = () => board.pullComments.of(SESSION).comments[0]?.state._tag
 			assert.strictEqual(yield* ask(BEN, "POST", path, { ids }), 404)
 			assert.strictEqual(yield* ask(ADA, "POST", path, { ids: [] }), 400)
+			const reviewed = { "acme/web#7/comment:1": digestOf("Original text") }
+			assert.strictEqual(yield* ask(ADA, "POST", path, { ids, reviewed }), 409)
+			assert.strictEqual(state(), "Waiting")
+			assert.deepStrictEqual(sent, [])
 			messageFails.push({ landed: false, status: 400 })
 			assert.strictEqual(yield* ask(ADA, "POST", path, { ids }), 502)
 			assert.strictEqual(state(), "Waiting")
 			messageFails.push({ landed: true, status: 504 })
 			assert.strictEqual(yield* ask(ADA, "POST", path, { ids }), 502)
 			assert.strictEqual(state(), "Sending")
-			assert.strictEqual(yield* ask(ADA, "POST", path, { ids }), 204)
+			assert.strictEqual(
+				yield* ask(ADA, "POST", path, {
+					ids,
+					reviewed: { "acme/web#7/comment:1": digestOf("Rename this") },
+				}),
+				204,
+			)
 			assert.strictEqual(state(), "Sent")
 			assert.strictEqual(sent.length, 1)
 			assert.include(sent[0] ?? "", "mallory wrote:\n> Rename this")
