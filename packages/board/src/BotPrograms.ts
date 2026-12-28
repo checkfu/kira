@@ -172,15 +172,8 @@ export const makeBotPrograms = (
 		/** Its person gives a bot a program, on the machine the bot runs on now. The same one asked twice is one. */
 		add: (asked: NewBotProgram, actor: Actor): BotProgram =>
 			sql.atomically(() => {
-				const { id, bot, ...program } = asked
+				const { id, bot, machine: expected, ...program } = asked
 				theirs(bot, actor)
-				if (any(sql, "SELECT 1 FROM bot_programs WHERE id = ?", id)) {
-					const kept = get(id, actor)
-					if (kept.bot !== bot || JSON.stringify(kept.program) !== JSON.stringify(program)) {
-						throw refusal("IdTaken")
-					}
-					return shown(kept)
-				}
 				const machine = engineOf(
 					rows(
 						sql,
@@ -189,6 +182,19 @@ export const makeBotPrograms = (
 						bot,
 					)[0]?.engine ?? null,
 				)?.machine
+				if (expected !== undefined && machine !== expected) {
+					throw refusal(
+						"Changed",
+						"This bot now runs somewhere else. Check where it runs before adding the program.",
+					)
+				}
+				if (any(sql, "SELECT 1 FROM bot_programs WHERE id = ?", id)) {
+					const kept = get(id, actor)
+					if (kept.bot !== bot || JSON.stringify(kept.program) !== JSON.stringify(program)) {
+						throw refusal("IdTaken")
+					}
+					return shown(kept)
+				}
 				if (machine === undefined) {
 					throw refusal(
 						"BadInput",

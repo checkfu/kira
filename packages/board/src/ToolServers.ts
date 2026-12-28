@@ -216,6 +216,8 @@ export const BotProgramRuns = Schema.Struct({ name: ProgramName, ...PROGRAM })
 export const NewBotProgram = Schema.Struct({
 	id: ProgramId,
 	bot: Schema.String.check(Schema.isMaxLength(80)),
+	/** The computer shown when the draft was opened. Earlier clients omitted it. */
+	machine: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(80))),
 	...BotProgramRuns.fields,
 })
 export type NewBotProgram = typeof NewBotProgram.Type

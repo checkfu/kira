@@ -29,6 +29,7 @@ import { part } from "./parts.ts"
 // its tools, and its person says which of them the bot has.
 
 const EMPTY: TypedProgram = { name: "", command: "", args: "", values: "" }
+const Draft = Schema.Struct({ machine: Schema.String, fields: TypedProgram })
 
 const styles = stylex.create({
 	box: { display: "flex", flexDirection: "column", gap: space.md, minWidth: 0 },
@@ -78,7 +79,7 @@ const keyOf = (tool: ServerTool) => JSON.stringify([tool.name, tool.description]
 
 const Message = UiSchema.TaggedEnum({
 	ClickedAdd: {},
-	Typed: { draft: TypedProgram },
+	Typed: { draft: Draft },
 	Submitted: {},
 	Canceled: {},
 	Added: { reason: Schema.NullOr(Schema.String) },
@@ -97,7 +98,7 @@ export const BotPrograms = Html.component({
 		machine: Schema.String,
 	}),
 	model: Schema.Struct({
-		draft: Schema.NullOr(TypedProgram),
+		draft: Schema.NullOr(Draft),
 		/** the program something is being done to, or "" for one being added */
 		busy: Schema.NullOr(Schema.String),
 		/**
@@ -117,15 +118,16 @@ export const BotPrograms = Html.component({
 	init: () => ({ draft: null, busy: null, chosen: {}, error: null }),
 	update: ($, message) =>
 		Message.match(message, {
-			ClickedAdd: () => $.evolve({ draft: EMPTY, error: null }),
+			ClickedAdd: () =>
+				$.evolve({ draft: { machine: $.props.machine, fields: EMPTY }, error: null }),
 			Typed: ({ draft }) => $.evolve({ draft }),
 			Canceled: () => $.evolve({ draft: null, error: null }),
 			Submitted: () => {
 				const { draft, busy } = $.model
-				if (draft === null || busy !== null) {
+				if (draft === null || draft.machine !== $.props.machine || busy !== null) {
 					return $.model
 				}
-				const program = programFrom(draft)
+				const program = programFrom(draft.fields)
 				if (typeof program === "string") {
 					return $.evolve({ error: program })
 				}
@@ -133,7 +135,7 @@ export const BotPrograms = Html.component({
 					return $.evolve({ error: "A name can't begin with “kira”: its own tools do." })
 				}
 				return $.evolve({ busy: "", error: null }).run(
-					AddBotProgram.make({ bot: $.props.bot, ...program }).pipe(
+					AddBotProgram.make({ bot: $.props.bot, machine: draft.machine, ...program }).pipe(
 						settledAs((reason) => Message.Added({ reason })),
 					),
 				)
@@ -177,7 +179,10 @@ export const BotPrograms = Html.component({
 			},
 		}),
 	view: (h, { draft, busy, chosen, error }) => {
-		const programs = Option.getOrUndefined(stillOpen(h.queries.programs))
+		const programs = Option.getOrUndefined(stillOpen(h.queries.programs))?.filter(
+			(program) => program.machine === h.props.machine,
+		)
+		const moved = draft !== null && draft.machine !== h.props.machine
 		const on = Option.getOrUndefined(stillOpen(h.queries.machines))?.find(
 			(each) => each.id === h.props.machine && each.revokedAt === null,
 		)
@@ -262,10 +267,20 @@ export const BotPrograms = Html.component({
 					.attrs({ "aria-label": "Program", ...sx(styles.form) })
 					.on("submit", Message.Submitted(), { preventDefault: true })
 					.children(
-						programFields(h, draft, (typed) => Message.Typed({ draft: typed }), busy === ""),
+						moved &&
+							InlineNotice(h, {
+								tone: "warning",
+								text: "This draft is for another computer. Switch back to finish it, or cancel to start a new one here.",
+							}),
+						programFields(
+							h,
+							draft.fields,
+							(fields) => Message.Typed({ draft: { ...draft, fields } }),
+							busy === "" || moved,
+						),
 						h.div.attrs(sx(styles.line)).children(
 							Button(h, { size: "sm", tone: "accent", type: "submit" })
-								.disabled(busy !== null)
+								.disabled(busy !== null || moved)
 								.children("Add"),
 							Button(h, { size: "sm", emphasis: "ghost" })
 								.disabled(busy === "")

@@ -256,12 +256,13 @@ export class EditHostedBot extends UiRpc.CommandService<EditHostedBot>()("kira/E
 	tag: "HostedBotEdit",
 	// its monthly limit too, at which a chat app linked to it rests; moved, its conversations on the
 	// machine it left are over
-	invalidates: () => [
+	invalidates: ({ id }) => [
 		...MADE_BOTS,
 		Bots,
 		BotNames,
 		BotSpend,
 		HostedBotVersions,
+		BotProgramsOf.entry({ bot: id }),
 		ChatAppOf,
 		BotChats,
 		BotChatsMine,
@@ -287,7 +288,7 @@ export class BotProgramsOf extends UiRpc.QueryService<BotProgramsOf>()("kira/Bot
 
 /** Gives a bot another: its id made here. */
 export class AddBotProgram extends AppCommand.Service<AddBotProgram>()("kira/AddBotProgram", {
-	args: { bot: Schema.String, ...BotProgramRuns.fields },
+	args: { bot: Schema.String, machine: Schema.String, ...BotProgramRuns.fields },
 	success: Schema.Void,
 	error: Failure,
 	invalidates: ({ bot }) => [BotProgramsOf.entry({ bot })],
