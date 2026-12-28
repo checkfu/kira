@@ -432,6 +432,7 @@ export class SendPullComments extends AppCommand.Service<SendPullComments>()(
 
 /** A session's pull request as the code host says it stands now, read for the question before merging. */
 export class LookAtPull extends AppCommand.Service<LookAtPull>()("kira/LookAtPull", {
+	mode: "switch",
 	args: { id: Schema.String, pull: Schema.String },
 	success: PullNow,
 	/** the server's words for why not */

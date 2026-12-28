@@ -71,6 +71,7 @@ const server = (
 	over: {
 		readonly checks?: "passing" | "failing"
 		readonly refuses?: string
+		readonly waitForRead?: () => Effect.Effect<void>
 		readonly waitForPost?: Effect.Effect<void>
 		/** GitHub can't be read */
 		readonly unread?: true
@@ -129,7 +130,11 @@ const server = (
 	).pipe(
 		HttpClient.mapRequest(HttpClientRequest.prependUrl("http://kira")),
 		HttpClient.tap(({ request }) =>
-			request.method === "POST" ? (over.waitForPost ?? Effect.void) : Effect.void,
+			request.method === "POST"
+				? (over.waitForPost ?? Effect.void)
+				: request.url.endsWith("/now")
+					? (over.waitForRead?.() ?? Effect.void)
+					: Effect.void,
 		),
 	)
 	return {
@@ -395,6 +400,28 @@ describe("a pull request's own page", { timeout: 60_000 }, () => {
 				yield* page.expect(grace).toHaveValue("It counts both.")
 			}),
 		))
+
+	it("ignores the canceled lookup when Merge is opened again", async () => {
+		const first = Deferred.makeUnsafe<void>()
+		const second = Deferred.makeUnsafe<void>()
+		let reads = 0
+		const waitForRead = () => Deferred.await(++reads === 1 ? first : second)
+		const made = server({ waitForRead })
+		await opened(made, (page) =>
+			Effect.gen(function* () {
+				yield* page.click(button("Merge"))
+				yield* page.click(button("Cancel"))
+				yield* page.click(button("Merge"))
+				yield* Deferred.succeed(first, undefined)
+				yield* TestHost.settle
+				yield* page.expect(Locator.text("Reading it from GitHub…")).toExist()
+				yield* Deferred.succeed(second, undefined)
+				yield* TestHost.settle
+				yield* page.expect(Locator.text("at commit", { exact: false })).toExist()
+			}),
+		)
+		assert.deepStrictEqual(made.wrote, [])
+	})
 
 	it("merges it after a question that says how, at the commit it was read at", async () => {
 		const made = server()

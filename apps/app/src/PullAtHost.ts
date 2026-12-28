@@ -69,6 +69,7 @@ export class PullFile extends Query.Service<PullFile>()("kira/PullFile", {
 
 /** How it stands at this moment, read for the question before merging. */
 export class LookAtPullNow extends AppCommand.Service<LookAtPullNow>()("kira/LookAtPullNow", {
+	mode: "switch",
 	args: { of: OfPull },
 	success: PullNow,
 	error: Schema.String,
