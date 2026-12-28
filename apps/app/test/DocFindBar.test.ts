@@ -4,11 +4,11 @@ import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
-import { describe, it } from "vitest"
+import { assert, describe, it } from "vitest"
 import { DocPage } from "../src/DocPage.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
-import { AttachEditor } from "../src/ui/uicontext/components/EditorMount.ts"
+import { AttachEditor, EditorArgs } from "../src/ui/uicontext/components/EditorMount.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import { withOutside } from "./outside.ts"
 import { BEA, StageMessage, world } from "./world.ts"
@@ -58,6 +58,22 @@ const opened = Effect.gen(function* () {
 
 const field = HtmlLocator.role("searchbox", { name: "Find in doc" })
 
+const lastMatch = Effect.gen(function* () {
+	const page = yield* opened
+	yield* page.press("f", { code: "KeyF", meta: true })
+	yield* page.type(field, "plan")
+	yield* page.keydown(field, "Enter", { shift: true })
+	yield* page.expect(Locator.text("3 of 3")).toExist()
+	return page
+})
+
+const marks = Effect.gen(function* () {
+	const { host } = yield* TestHost.TestHost
+	const editor = host.mounts().find((each) => each.mount.name === "Editor.Attach")
+	const { found } = yield* Schema.decodeUnknownEffect(EditorArgs)(editor?.mount.args)
+	return found?.map((mark) => mark.current) ?? []
+})
+
 describe("the find bar of a doc", () => {
 	it("opens on Cmd+F, counts what it finds, steps with Enter and Shift+Enter, and closes on Escape", async () => {
 		const { layer } = seeded()
@@ -84,6 +100,55 @@ describe("the find bar of a doc", () => {
 			yield* page.expect(Locator.text("No matches")).toExist()
 			yield* page.keydown(field, "Escape")
 			yield* page.expect(field).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+
+	it("reopens with the remaining match selected after an edit", async () => {
+		const { layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* lastMatch
+			yield* page.keydown(field, "Escape")
+			const caret = { block: "one", offset: 0 }
+			yield* page.mounted(AttachEditor, {
+				_tag: "Edited",
+				blocks: [{ id: "one", type: "paragraph", content: [{ text: "One plan." }] }],
+				selection: { anchor: caret, focus: caret },
+				change: undefined,
+			})
+			yield* page.press("f", { code: "KeyF", meta: true })
+			yield* page.expect(field).toHaveValue("plan")
+			yield* page.expect(Locator.text("1 of 1")).toExist()
+			assert.deepStrictEqual(yield* marks, [true])
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+
+	it("steps from the last remaining match when someone else edits with Find open", async () => {
+		const { board, layer, nudge } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* lastMatch
+			const edit = (text: string, at: number) => {
+				board.docs.save(
+					"d",
+					board.docs.get("d")?.body ?? "",
+					text,
+					person("cy@example.com", at),
+					"edit" + at,
+				)
+				return nudge("d")
+			}
+			yield* edit("Plan A. Plan B.\n", 3)
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("2 of 2")).toExist()
+			assert.deepStrictEqual(yield* marks, [false, true])
+			yield* page.keydown(field, "Enter")
+			yield* page.expect(Locator.text("1 of 2")).toExist()
+			assert.deepStrictEqual(yield* marks, [true, false])
+			yield* page.keydown(field, "Enter", { shift: true })
+			yield* page.expect(Locator.text("2 of 2")).toExist()
+			yield* edit("Finished.\n", 4)
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("No matches")).toExist()
+			assert.deepStrictEqual(yield* marks, [])
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 

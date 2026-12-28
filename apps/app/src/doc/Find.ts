@@ -38,9 +38,13 @@ export const findIn = (blocks: ReadonlyArray<Block>, asked: string): ReadonlyArr
 	})
 }
 
+/** The remembered match can be past the last one after an edit. */
+export const currentMatch = (count: number, at: number): number =>
+	Math.max(0, Math.min(at, count - 1))
+
 /** The place Enter (or, `back`, Shift+Enter) goes to from place `at` of `count`, round the ends. */
 export const steppedTo = (count: number, at: number, back: boolean): number =>
-	count === 0 ? 0 : (at + (back ? -1 : 1) + count) % count
+	count === 0 ? 0 : (currentMatch(count, at) + (back ? -1 : 1) + count) % count
 
 /**
  * Whether the reader is in a table drawn in the doc (a view of a table block), where Cmd+F is the
