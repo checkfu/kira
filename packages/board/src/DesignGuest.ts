@@ -79,13 +79,16 @@ const place = () => {
 	pages[page].firstElementChild.style.transform = "translate(" + camera.x + "px, " + camera.y + "px) scale(" + camera.zoom + ")"
 	by("zoom").textContent = Math.round(camera.zoom * 100) + "%"
 }
+const bounds = () => framesOf(page)
+	.map((top) => (top.shadowRoot?.querySelector("[data-layer]") ?? top).getBoundingClientRect())
+	.filter((box) => box.width > 0 || box.height > 0)
 /** All of the page's layers in sight, no larger than they are. */
 const fit = () => {
 	const room = pages[page].getBoundingClientRect()
 	const stage = pages[page].firstElementChild
 	stage.style.transform = "none"
 	const origin = stage.getBoundingClientRect()
-	const boxes = all(".top", pages[page]).map((top) => (top.shadowRoot?.querySelector("[data-layer]") ?? top).getBoundingClientRect()).filter((box) => box.width > 0 || box.height > 0)
+	const boxes = bounds()
 	const left = Math.min(...boxes.map((box) => box.left)) - origin.left
 	const top = Math.min(...boxes.map((box) => box.top)) - origin.top
 	const width = Math.max(...boxes.map((box) => box.right)) - origin.left - left
@@ -254,10 +257,14 @@ if (pages.length > 0) {
 	const start = top === undefined ? Math.max(0, first) : pages.indexOf(top.closest(".page"))
 	const frame = index(framesOf(start), target)
 	const kept = ["x", "y", "zoom"].map((name) => Number.parseFloat(from.get(name) ?? ""))
-	if (start === first && (target === null || frame >= 0) && kept.every(Number.isFinite)) {
-		cameras[start] = { x: kept[0], y: kept[1], zoom: clamp(kept[2]) }
-	}
+	const resume = start === first && (target === null || frame >= 0) && kept.every(Number.isFinite)
+	if (resume) cameras[start] = { x: kept[0], y: kept[1], zoom: clamp(kept[2]) }
 	go(start)
+	if (resume) {
+		const room = pages[start].getBoundingClientRect()
+		const visible = bounds().some((box) => box.left < room.right && box.right > room.left && box.top < room.bottom && box.bottom > room.top)
+		if (!visible) fit()
+	}
 	if (frame >= 0) show(frame)
 }
 
