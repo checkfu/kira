@@ -5,6 +5,7 @@ import type { Done, DoorCall, LinkWord, RunsAsLine } from "./DoorSchemas.ts"
 import type { DoorTables } from "./DoorTables.ts"
 import { refusal } from "./Refused.ts"
 import type { Value } from "./Sql.ts"
+import { isCalendarDay } from "./Values.ts"
 import { inkOf, labelFor, labelHand, labelId, labelSize } from "./WhiteboardDoor.ts"
 import type { DoorShapeEdit } from "./WhiteboardDoor.ts"
 import type { Shape, WhiteboardChange } from "./Whiteboards.ts"
@@ -66,8 +67,14 @@ export const shapesCounted = (count: number) => `${count} ${count === 1 ? "shape
 
 /** A date and time as the door is given it, in ms; refused when it is not one. */
 export const onceAt = (text: string): number => {
-	const at = Date.parse(text)
-	if (Number.isNaN(at) || !/[zZ]$|[+-]\d\d:?\d\d$/u.test(text.trim())) {
+	const stamp = text.trim()
+	const at = Date.parse(stamp)
+	// Check the day as written. Date.parse rolls impossible days into the next month.
+	if (
+		!isCalendarDay(stamp.slice(0, 10)) ||
+		Number.isNaN(at) ||
+		!/[zZ]$|[+-]\d\d:?\d\d$/u.test(stamp)
+	) {
 		throw refusal(
 			"BadInput",
 			`"${text}" isn't a date and time with its offset, such as 2027-01-05T14:30:00+01:00.`,

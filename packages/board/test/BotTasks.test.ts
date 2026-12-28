@@ -1038,8 +1038,28 @@ describe("a bot setting its own tasks at the door", () => {
 		assert.strictEqual(b.automations.countOfBot(MAX), 0)
 	})
 
+	for (const [once, outside] of [
+		["2027-02-29T00:30:00+14:00", false],
+		["2027-04-31T23:00:00-05:00", true],
+	] as const) {
+		it(`refuses ${once} before making a reminder or asking permission`, () => {
+			const b = board()
+			const door = makeDoor(b, true)
+			const call: DoorCall = {
+				actor: { ...actorOf(ADA, MAX, "mcp", MONDAY_8), outside },
+				link: (path) => path,
+				newId: (type) => `${type}_01day`,
+			}
+			const input = { prompt: "Remind me.", cron: "0 9 * * *", timezone: "UTC", once }
+			refused("BadInput", () => door.act({ command: "TaskAdd", input }, call))
+			assert.deepStrictEqual(b.automations.list(), [])
+			assert.deepStrictEqual(b.approvals.open(MONDAY_8), [])
+		})
+	}
+
 	for (const [once, timezone, late] of [
 		["2026-12-14T08:00:30.123Z", "UTC", 0],
+		["2027-03-01T00:30:20.456+1400", "Pacific/Kiritimati", 0],
 		["2027-12-14T08:05:00Z", "UTC", 0],
 		["2027-11-07T01:30:00-08:00", "America/Los_Angeles", 72 * HOUR],
 	] as const) {
