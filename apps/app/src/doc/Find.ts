@@ -18,7 +18,9 @@ interface FoundAt {
 
 // Matches advance from left to right. One original code unit can span two in lowercase (İ → i̇).
 const originalOffsets = (original: string, folded: string) => {
-	if (original.length === folded.length) return (at: number) => at
+	if (original.length === folded.length) {
+		return (at: number) => at
+	}
 	let start = 0
 	let end = original.charAt(0).toLowerCase().length
 	return (at: number) => {
