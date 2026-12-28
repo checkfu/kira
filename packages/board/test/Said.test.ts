@@ -390,6 +390,27 @@ describe("what was said in conversations", () => {
 		assert.deepStrictEqual(found("surprise party"), [])
 	})
 
+	it("opens the later matching turn when two replies have the same timestamp", () => {
+		const { board, read, found } = setUp()
+		const at = new Date(10_000).toISOString()
+		read("s", [
+			asked(1, "Go"),
+			event(2, "agent.message", "Shared v1", { at }),
+			asked(3, "Update"),
+			event(4, "agent.message", "Shared v2", { at }),
+			asked(5, "Another"),
+			answered(6, "Shared earlier"),
+		])
+		assert.deepInclude(found("shared")[0], { turn: "e3", line: "Shared v2" })
+		const caller = {
+			actor: actorOf(ADA, MAX, "mcp", 8),
+			link: (path: string) => path,
+			newId: (type: string) => type,
+		}
+		const [hit] = makeDoor(board).search({ text: "shared", said: true }, caller).sessions
+		assert.deepInclude(hit, { line: "Shared v2", url: "/code/s?turn=e3" })
+	})
+
 	it("tells an agent of coding sessions when it asks, as outside words, and never of a bot chat", () => {
 		const { board, read } = setUp()
 		read(CHAT, [asked(1, "The tangerine party")])

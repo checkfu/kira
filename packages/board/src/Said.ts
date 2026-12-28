@@ -339,21 +339,26 @@ export const makeSaid = (sql: Sql) => {
 				...(within.person === undefined ? [] : [["s.owner = ?", within.person] as const]),
 				...(within.session === undefined ? [] : [["s.id = ?", within.session] as const]),
 			]
-			// the other columns are those of the row the newest `at` is on
+			// Rank just the matching ids. Two replies can arrive in the same millisecond.
 			return rows(
 				sql,
 				HitRow,
-				`SELECT s.id AS session, s.title, s.bot, (SELECT grp FROM (${LIVE_LANES}) WHERE chat = s.id) AS "group", s.archived, w."by", w.text, w.turn, MAX(w.at) AS at,
+				`WITH hits AS (
+					SELECT w.id, ROW_NUMBER() OVER (PARTITION BY w.session ORDER BY w.at DESC, w.id DESC) AS place
+					FROM said AS w JOIN code_sessions AS s ON s.id = w.session
+					WHERE ${[
+						...found.where,
+						mayReadConversation("s"),
+						...(within.of === "code" ? ["s.bot IS NULL"] : []),
+						...(within.archived === false ? ["s.archived = 0"] : []),
+						...only.map(([where]) => where),
+					].join(" AND ")}
+				)
+				SELECT s.id AS session, s.title, s.bot, (SELECT grp FROM (${LIVE_LANES}) WHERE chat = s.id) AS "group",
+					s.archived, w."by", w.text, w.turn, w.at,
 					(SELECT name FROM hosted_bots WHERE hosted_bots.bot = s.bot) AS name
-				FROM said AS w JOIN code_sessions AS s ON s.id = w.session
-				WHERE ${[
-					...found.where,
-					mayReadConversation("s"),
-					...(within.of === "code" ? ["s.bot IS NULL"] : []),
-					...(within.archived === false ? ["s.archived = 0"] : []),
-					...only.map(([where]) => where),
-				].join(" AND ")}
-				GROUP BY s.id ORDER BY MAX(w.at) DESC, s.id LIMIT ?`,
+				FROM hits JOIN said AS w ON w.id = hits.id JOIN code_sessions AS s ON s.id = w.session
+				WHERE hits.place = 1 ORDER BY w.at DESC, s.id LIMIT ?`,
 				...found.binds,
 				reader,
 				...only.map(([, bind]) => bind),
