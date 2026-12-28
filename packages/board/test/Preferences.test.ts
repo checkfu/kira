@@ -17,6 +17,25 @@ const board = () => {
 }
 
 describe("the keys a person changed", () => {
+	it("refreshes other screens once per change without sharing personal choices", () => {
+		const made = board()
+		made.moved()
+		const sound = () => made.notices.setSettings({ sound: true }, ada)
+		const key = () => made.preferences.set({ keys: { "issue.status": "q" } }, ada)
+		const theme = () =>
+			made.preferences.set(
+				{ theme: { on: true, background: "#101418", text: "#e6edf3", accent: "#8fb0ff" } },
+				ada,
+			)
+		for (const save of [sound, key, theme]) {
+			save()
+			assert.isNotNull(made.moved())
+			save()
+			assert.isNull(made.moved())
+		}
+		assert.deepStrictEqual(made.notices.settings(BEN), { browser: true, sound: false })
+		assert.deepStrictEqual(made.preferences.of(BEN), { keys: {} })
+	})
 	it("are theirs alone, kept as what differs, one at a time", () => {
 		const { notices, preferences } = board()
 		assert.deepStrictEqual(preferences.of(ADA), { keys: {} })

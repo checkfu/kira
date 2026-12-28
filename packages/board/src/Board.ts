@@ -386,8 +386,8 @@ export const makeBoard = (
 		}
 		sql.run("UPDATE bot_watches SET seen_at = MAX(seen_at, ?) WHERE bot = ?", actor.at, id)
 	}
-	const notices = makeNotices(sql)
-	const preferences = makePreferences(sql)
+	const notices = makeNotices(sql, () => records.beat())
+	const preferences = makePreferences(sql, () => records.beat())
 	const conversationRuns = makeConversationRuns(sql, () => records.beat())
 	const tasks = makeBotTasks(
 		sql,
