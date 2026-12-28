@@ -31,41 +31,43 @@ export const harnessLabel = (harness: CodeHarness) => HARNESS_LABELS[harness]
 /** A session that was started: where to go to see it. */
 export const CodeStarted = Schema.Struct({ id: Schema.String })
 
+export const StartCodeArgs = Schema.Struct({
+	/** its id, where files went ahead of it; made here when left out */
+	id: Schema.optionalKey(Schema.String),
+	prompt: Schema.String,
+	project: Schema.NullOr(Schema.String),
+	machine: MachineId,
+	/** which of the machine's agents runs it */
+	agent: Schema.optionalKey(Schema.String),
+	/** that agent's name, as its person knows it: kept on the session, to say while its machine is away */
+	agentName: Schema.optionalKey(Schema.String),
+	/** the message it is started from, when it is: that message then shows the session */
+	askedIn: Schema.NullOr(Schema.String),
+	/** the session it goes on from */
+	after: Schema.optionalKey(Schema.String),
+	/** the conversation with that agent on that machine it opens, had before kira */
+	conversation: Schema.optionalKey(Schema.String),
+	/** what it is called; its first words when left out */
+	title: Schema.optionalKey(CodeTitle),
+	/** the issue it works on, when it is started from one */
+	issue: Schema.optionalKey(Schema.String),
+	/** where it starts from: a branch or a pull request of its project; its base branch when left out */
+	base: Schema.optionalKey(StartPick),
+	/** it is given kira's tools: it reads kira and comments, on a key of its own until it ends */
+	tools: Schema.optionalKey(Schema.Boolean),
+	/** with those, it may start other sessions of its person's, that work as it does */
+	mayStart: Schema.optionalKey(Schema.Boolean),
+	/** its agent is given a browser on the machine */
+	browser: Schema.optionalKey(Schema.Boolean),
+	/** the project's tool servers left out of it, by their keys */
+	without: Schema.optionalKey(Schema.Array(Schema.String)),
+	/** the project's other repositories left out of it, by their addresses */
+	withoutRepos: Schema.optionalKey(Schema.Array(Schema.String)),
+})
+
 /** Start a session on one of your machines, by one of its agents, which is asked its first words. */
 export class StartCode extends AppCommand.Service<StartCode>()("kira/StartCode", {
-	args: {
-		/** its id, where files went ahead of it; made here when left out */
-		id: Schema.optionalKey(Schema.String),
-		prompt: Schema.String,
-		project: Schema.NullOr(Schema.String),
-		machine: MachineId,
-		/** which of the machine's agents runs it */
-		agent: Schema.optionalKey(Schema.String),
-		/** that agent's name, as its person knows it: kept on the session, to say while its machine is away */
-		agentName: Schema.optionalKey(Schema.String),
-		/** the message it is started from, when it is: that message then shows the session */
-		askedIn: Schema.NullOr(Schema.String),
-		/** the session it goes on from */
-		after: Schema.optionalKey(Schema.String),
-		/** the conversation with that agent on that machine it opens, had before kira */
-		conversation: Schema.optionalKey(Schema.String),
-		/** what it is called; its first words when left out */
-		title: Schema.optionalKey(CodeTitle),
-		/** the issue it works on, when it is started from one */
-		issue: Schema.optionalKey(Schema.String),
-		/** where it starts from: a branch or a pull request of its project; its base branch when left out */
-		base: Schema.optionalKey(StartPick),
-		/** it is given kira's tools: it reads kira and comments, on a key of its own until it ends */
-		tools: Schema.optionalKey(Schema.Boolean),
-		/** with those, it may start other sessions of its person's, that work as it does */
-		mayStart: Schema.optionalKey(Schema.Boolean),
-		/** its agent is given a browser on the machine */
-		browser: Schema.optionalKey(Schema.Boolean),
-		/** the project's tool servers left out of it, by their keys */
-		without: Schema.optionalKey(Schema.Array(Schema.String)),
-		/** the project's other repositories left out of it, by their addresses */
-		withoutRepos: Schema.optionalKey(Schema.Array(Schema.String)),
-	},
+	args: StartCodeArgs,
 	success: CodeStarted,
 	error: Failure,
 	// a session started from a message shows under it: the threads read again

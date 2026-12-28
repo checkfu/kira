@@ -667,7 +667,7 @@ describe("starting a session", () => {
 			s.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
 				.loaded("machines", [])
 				.loaded("projects", [])
-				.loaded("models", ["sonnet"])
+				.loaded("models", ["sonnet", "other"])
 				.loaded("keys", { service: { connected: false, canKeepKeys: false }, providers: [] })
 				.childEmit(Composer, "start", {
 					_tag: "Attached",
@@ -687,6 +687,8 @@ describe("starting a session", () => {
 						held,
 					),
 				)
+				.keepPending(HoldForNewSession)
+				.childEmit(Menu, "model", { _tag: "RequestedPickRadio", group: "model", value: "other" })
 				// one of two files did not go: the session is told only of the one it has
 				.resolve(HoldForNewSession, {
 					id: "code_chosen",
@@ -717,6 +719,54 @@ describe("starting a session", () => {
 						timeout: 12_000,
 					}),
 				)
+				.emitted(StartSessionEvents.Started({ id: "code_chosen" }))
+		})
+	})
+
+	it("keeps the account and machine chosen at Send through a file upload and a place change", () => {
+		const file = new File(["spec"], "spec.pdf", { type: "application/pdf" })
+		const attached = { id: "f1", name: file.name, type: file.type, size: file.size, preview: null }
+		const personal = { id: "personal", name: "Assistant (personal)", command: "assistant acp" }
+		const work = { id: "work", name: "Assistant (work)", command: "assistant acp" }
+		scene((s) => {
+			s.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
+				.loaded("machines", [machine(STUDIO, "Studio", BEA), machine(LAPTOP, "Laptop", BEA)])
+				.loaded("projects", [])
+				.loaded("models", [])
+				.loaded("keys", { service: { connected: false, canKeepKeys: false }, providers: [] })
+				.loaded("setup", setUp([personal, work]))
+				.childEmit(Menu, "agent", { _tag: "RequestedPickRadio", group: "agent", value: work.id })
+				.childEmit(Composer, "start", {
+					_tag: "Attached",
+					names: [file.name],
+					files: [attached],
+					added: [{ id: attached.id, file }],
+				})
+				.childEmit(Composer, "start", { ...sent, files: [attached] })
+				.keepPending(HoldForNewSession)
+				.childEmit(Menu, "machine", { _tag: "RequestedPickRadio", group: "machine", value: LAPTOP })
+				.loaded("setup", setUp([personal]))
+				.click(gives)
+				.childEmit(KitCheckbox, "kira-tools", { _tag: "Toggled", checked: true })
+				.resolve(HoldForNewSession, {
+					id: "code_chosen",
+					machine: STUDIO,
+					text: sent.text,
+					attached: [],
+					failed: [],
+				})
+				.expectExact(
+					StartCode.make({
+						id: "code_chosen",
+						prompt: sent.text,
+						project: null,
+						machine: STUDIO,
+						agent: work.id,
+						agentName: work.name,
+						askedIn: null,
+					}).pipe(answered),
+				)
+				.resolve(StartCode, { id: "code_chosen" })
 				.emitted(StartSessionEvents.Started({ id: "code_chosen" }))
 		})
 	})
@@ -1255,6 +1305,8 @@ describe("a Local session of a project asks where its repository is on that mach
 		on((s) => {
 			s.childEmit(Composer, "start", sent)
 				.expectExact(arranging({ _tag: "Clone", project: "p1", repo: REPO }))
+				.keepPending(ArrangeMachine)
+				.childEmit(Menu, "agent", { _tag: "RequestedPickRadio", group: "agent", value: "helper" })
 				.resolve(ArrangeMachine, { _tag: "Stands", arrangement: SET_UP.arrangement })
 				.expectExact(startsHere)
 				.resolve(StartCode, { id: "code_1" })

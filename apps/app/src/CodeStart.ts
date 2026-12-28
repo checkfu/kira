@@ -2,8 +2,6 @@ import { lookingOf, lookingSource, lookingWords } from "./Looking.ts"
 import { ago } from "./Dates.ts"
 import { Command, Component, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
-import { SentFiles } from "@kira/board/SentWith"
-import type { SentFile } from "@kira/board/SentWith"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Layer, Option, Schema } from "effect"
 import { SecureRandom } from "effect/crypto"
@@ -23,12 +21,12 @@ import { FolderOf, FoundIn } from "./SavedFiles.ts"
 import { repoName, vaultsOf, workRoot } from "@kira/board/Projects"
 import { fileQuery } from "@kira/board/MachineWords"
 import { HELPERS_MOST } from "@kira/board/CodeStarts"
-import { modelLabel, StartCode } from "./Code.ts"
+import { modelLabel, StartCode, StartCodeArgs } from "./Code.ts"
 import { ConversationPicker } from "./ConversationPicker.ts"
 import { StartFromPicker } from "./StartFromPicker.ts"
 import { startFromOf } from "./StartFromText.ts"
 import type { StartFromRead } from "./StartFromText.ts"
-import { CodeModels, FolderNames, HostCode, unreadWords } from "./CodeRun.ts"
+import { CodeModels, FolderNames, HostCode, HostCodeArgs, unreadWords } from "./CodeRun.ts"
 import type { Unread } from "./CodeRun.ts"
 import { KeepLeeway, LeewayMenu, ReadLeeway } from "./SessionLeeway.ts"
 import { hasAgentService, ModelKeysOf } from "./ModelKeys.ts"
@@ -654,15 +652,13 @@ const startsFrom = (
 		? startFromOf(typed)
 		: { _tag: "Nothing" }
 
-/** What a start carries of where it starts from: nothing for its project's own base. */
-const startOf = (
-	project: string | null,
-	projects: Parameters<typeof liveProjectsOf>[0],
-	typed: string,
-) => {
-	const place = startsFrom(project, projects, typed)
-	return place._tag === "From" ? { base: place.base } : {}
-}
+/** The request at Send, before any file or folder work. Later picker changes belong to the next send. */
+const MachineLaunch = Schema.TaggedStruct("Machine", {
+	args: StartCodeArgs,
+	before: Schema.Array(Schema.Struct({ change: ArrangeChange, of: Schema.NullOr(Schema.String) })),
+})
+const Launch = Schema.Union([MachineLaunch, Schema.TaggedStruct("Host", { args: HostCodeArgs })])
+type Launch = typeof Launch.Type
 
 const StartSessionMessage = UiSchema.TaggedEnum({
 	PickedProject: { project: Schema.NullOr(Schema.String) },
@@ -681,15 +677,7 @@ const StartSessionMessage = UiSchema.TaggedEnum({
 			Schema.Struct({ id: Schema.String, file: Schema.instanceOf(globalThis.File) }),
 		),
 	},
-	/** the files went ahead of the session: its id, its first words and what did not go */
-	Held: {
-		id: Schema.String,
-		/** the machine it begins on; null for the agent service */
-		machine: Schema.NullOr(Schema.String),
-		text: Schema.String,
-		attached: SentFiles,
-		failed: Schema.Array(NotGiven),
-	},
+	Held: { launch: Launch, failed: Schema.Array(NotGiven) },
 	/** the files could not be sent at all: why */
 	NotHeld: { error: Schema.String },
 	Answered: { id: Schema.NullOr(Schema.String), error: Schema.NullOr(Schema.String) },
@@ -698,16 +686,7 @@ const StartSessionMessage = UiSchema.TaggedEnum({
 	/** where the one they have is, as typed */
 	TypedFolder: { text: Schema.String },
 	/** the machine's answer to where the repository is kept: the session starts once it is */
-	Arranged: {
-		arranged: Arranged,
-		id: Schema.NullOr(Schema.String),
-		text: Schema.String,
-		machine: Schema.String,
-		/** the repository it was asked about, where the session has several */
-		of: Schema.NullOr(Schema.String),
-		/** what the machine is still to be asked before the session starts */
-		then: Schema.Array(ArrangeChange),
-	},
+	Arranged: { arranged: Arranged, next: MachineLaunch, of: Schema.NullOr(Schema.String) },
 	/** what is in the box, as it changes */
 	Typed: { text: Schema.String },
 	/** a file is being named after an "@", by these letters; null once none is */
@@ -767,6 +746,51 @@ const answered = Command.match({
 	onFailure: (failure: typeof Failure.Type) =>
 		StartSessionMessage.Answered({ id: null, error: failureText(failure) }),
 })
+
+const launch = (start: Launch) => {
+	if (start._tag === "Host") {
+		return HostCode.make(start.args).pipe(answered)
+	}
+	const [step, ...before] = start.before
+	return step === undefined
+		? StartCode.make(start.args).pipe(answered)
+		: ArrangeMachine.make({ id: start.args.machine, change: step.change }).pipe(
+				Command.match({
+					onSuccess: (arranged) =>
+						StartSessionMessage.Arranged({ arranged, next: { ...start, before }, of: step.of }),
+					onFailure: (error: string) => StartSessionMessage.NotHeld({ error }),
+				}),
+			)
+}
+
+const startWithFiles = (start: Launch, files: ReadonlyArray<globalThis.File>) =>
+	files.length === 0
+		? launch(start)
+		: HoldForNewSession.make({
+				text: start.args.prompt,
+				files,
+				machine: start._tag === "Machine" ? start.args.machine : null,
+			}).pipe(
+				Command.match({
+					onSuccess: ({ id, text, attached, failed }) =>
+						StartSessionMessage.Held({
+							launch:
+								start._tag === "Machine"
+									? { ...start, args: { ...start.args, id, prompt: text } }
+									: {
+											...start,
+											args: {
+												...start.args,
+												id,
+												prompt: text,
+												...(attached.length === 0 ? {} : { attached }),
+											},
+										},
+							failed,
+						}),
+					onFailure: (error: string) => StartSessionMessage.NotHeld({ error }),
+				}),
+			)
 
 /** Your own machines, and which are reachable now. Only they run your sessions. */
 export const mineOf = (queries: {
@@ -1111,128 +1135,6 @@ export const StartSession = Html.component({
 			),
 		update: ($, message) => {
 			const issue = $.model.offIssue ? null : ($.props.issue ?? null)
-			const worksOn = issue === null ? {} : { issue: issue.id }
-			// only what this project has now: a key left from another picked before says nothing here
-			const withoutOf = (where: "cloud" | "machine") => {
-				const without = offeredTools($.queries, where).flatMap(({ key }) =>
-					$.model.without.includes(key) ? [key] : [],
-				)
-				return without.length === 0 ? {} : { without }
-			}
-			const others = otherRepos($.queries.detail)
-			const withoutRepos = others.flatMap(({ repo }) =>
-				$.model.withoutRepos.includes(repo) ? [repo] : [],
-			)
-			// the session on the host: its model, what it is asked, and (when files went ahead) its id
-			const hostedStart = (
-				id: string | undefined,
-				text: string,
-				model: string,
-				attached: ReadonlyArray<SentFile> = [],
-			) => {
-				const after = $.props.after ?? null
-				return HostCode.make({
-					...(id === undefined ? {} : { id }),
-					...(attached.length === 0 ? {} : { attached }),
-					...startOf($.props.project, $.queries.projects, $.model.startFrom),
-					prompt: text,
-					...(after === null ? {} : { after: after.id }),
-					project: $.props.project,
-					model,
-					askedIn: $.props.from?.id ?? null,
-					...worksOn,
-					...startsWith($.model.leeway),
-					...withoutOf("cloud"),
-					...(withoutRepos.length === 0 ? {} : { withoutRepos }),
-				})
-			}
-			// the session on a person's own machine, on the tool picked there
-			const machineStart = (id: string | undefined, text: string, machine: string) => {
-				const offered = offeredOn($.queries.setup)
-				const after = $.props.after ?? null
-				return StartCode.make({
-					...(id === undefined ? {} : { id }),
-					...(after === null ? {} : { after: after.id }),
-					prompt: text,
-					project: $.props.project,
-					machine,
-					...agentOf(runsOf($.model.runs, offered), offered),
-					askedIn: $.props.from?.id ?? null,
-					...worksOn,
-					...startOf($.props.project, $.queries.projects, $.model.startFrom),
-					...($.model.tools ? { tools: true } : {}),
-					...($.model.tools && $.model.mayStart ? { mayStart: true } : {}),
-					...($.model.browser && givesBrowser($.queries.setup) ? { browser: true } : {}),
-					...withoutOf("machine"),
-					...(withoutRepos.length === 0 ? {} : { withoutRepos }),
-				})
-			}
-			/** The session, once the machine has made each of these changes, one after another. */
-			const startAfter = (
-				[change, ...then]: ReadonlyArray<ArrangeChange>,
-				id: string | undefined,
-				text: string,
-				machine: string,
-			) =>
-				change === undefined
-					? machineStart(id, text, machine).pipe(answered)
-					: ArrangeMachine.make({ id: machine, change }).pipe(
-							Command.match({
-								onSuccess: (arranged) =>
-									StartSessionMessage.Arranged({
-										arranged,
-										id: id ?? null,
-										text,
-										machine,
-										of: change._tag === "Clone" && others.length > 0 ? repoName(change.repo) : null,
-										then,
-									}),
-								onFailure: (error: string) => StartSessionMessage.NotHeld({ error }),
-							}),
-						)
-			// the session on a machine that keeps no folder for a repository of the project: the machine is
-			// asked first to clone it or keep the folder given, and the session starts once it has
-			const startOnMachine = (id: string | undefined, text: string, machine: string) => {
-				const asked = askedFolder($.props.project, $.queries.projects, $.queries.setup)
-				const { folder } = $.model
-				const first: ReadonlyArray<ArrangeChange> =
-					asked === undefined
-						? []
-						: [
-								folder._tag === "Clone"
-									? { _tag: "Clone", project: asked.id, repo: asked.repo }
-									: {
-											_tag: "Folder",
-											project: asked.id,
-											path: folder.path.trim(),
-											repo: asked.repo,
-										},
-							]
-				// none for a session that is given none: in another's folder, or on someone else's code
-				const given =
-					inItsFolder($.props.after ?? null, machineOf(mineOf($.queries), $.model.where)) ||
-					(pullTyped($.model.startFrom) && forkOf($.model, $.queries.pulls) !== false)
-						? []
-						: others.flatMap(({ repo }) => (withoutRepos.includes(repo) ? [] : [repo]))
-				const more = reposNotOn(given, $.queries.setup).map((repo): ArrangeChange => ({
-					_tag: "Clone",
-					project: repo,
-					repo,
-				}))
-				return startAfter([...first, ...more], id, text, machine)
-			}
-			// files go ahead of the session, for the id made there
-			const giveFiles = (
-				text: string,
-				files: ReadonlyArray<globalThis.File>,
-				machine: string | null,
-			) =>
-				HoldForNewSession.make({ text, files, machine }).pipe(
-					Command.match({
-						onSuccess: (given) => StartSessionMessage.Held(given),
-						onFailure: (error: string) => StartSessionMessage.NotHeld({ error }),
-					}),
-				)
 			return StartSessionMessage.match(message, {
 				PickedProject: ({ project }) =>
 					$.set($.model).emit(StartSessionEvents.PickedProject({ project })),
@@ -1255,18 +1157,35 @@ export const StartSession = Html.component({
 					const picked = files.flatMap(
 						(id) => $.model.held.find((held) => held.id === id)?.file ?? [],
 					)
-					if (hosted($.model.where, models)) {
+					const onHost = hosted($.model.where, models)
+					const others = otherRepos($.queries.detail)
+					const withoutRepos = others.flatMap(({ repo }) =>
+						$.model.withoutRepos.includes(repo) ? [repo] : [],
+					)
+					const without = offeredTools($.queries, onHost ? "cloud" : "machine").flatMap(({ key }) =>
+						$.model.without.includes(key) ? [key] : [],
+					)
+					const after = $.props.after ?? null
+					const session = {
+						prompt: text,
+						project: $.props.project,
+						askedIn: $.props.from?.id ?? null,
+						...(place._tag === "From" ? { base: place.base } : {}),
+						...(after === null ? {} : { after: after.id }),
+						...(issue === null ? {} : { issue: issue.id }),
+						...(without.length === 0 ? {} : { without }),
+						...(withoutRepos.length === 0 ? {} : { withoutRepos }),
+					}
+					const submit = (start: Launch) =>
+						$.evolve({ outcome: pending(request), notGiven: [] }).run(startWithFiles(start, picked))
+					if (onHost) {
 						const model = modelOf($.model.model, models)
 						return model === undefined
 							? $.model
-							: picked.length > 0
-								? // files go ahead of the session, for the id made here
-									$.evolve({ outcome: pending(request), notGiven: [] }).run(
-										giveFiles(text, picked, null),
-									)
-								: $.evolve({ outcome: pending(request) }).run(
-										hostedStart(undefined, text, model).pipe(answered),
-									)
+							: submit({
+									_tag: "Host",
+									args: { ...session, model, ...startsWith($.model.leeway) },
+								})
 					}
 					const machine = machineOf(mineOf($.queries), $.model.where)
 					if (machine === undefined) {
@@ -1287,38 +1206,47 @@ export const StartSession = Html.component({
 					if (offered._tag !== "Agents") {
 						return $.evolve({ outcome: refused(request, noAgentWords(machine.name, offered)) })
 					}
-					// a folder they say they have is a path, said before anything is sent
-					if (
-						askedFolder($.props.project, $.queries.projects, $.queries.setup) !== undefined &&
-						$.model.folder._tag === "Have" &&
-						!isPath($.model.folder.path.trim())
-					) {
-						return $.evolve({ outcome: refused(request, PATH_WORDS) })
+					const asked = askedFolder($.props.project, $.queries.projects, $.queries.setup)
+					const { folder } = $.model
+					const before: Array<ArrangeChange> = []
+					if (asked !== undefined) {
+						if (folder._tag === "Have" && !isPath(folder.path.trim())) {
+							return $.evolve({ outcome: refused(request, PATH_WORDS) })
+						}
+						before.push(
+							folder._tag === "Clone"
+								? { _tag: "Clone", project: asked.id, repo: asked.repo }
+								: { _tag: "Folder", project: asked.id, path: folder.path.trim(), repo: asked.repo },
+						)
 					}
-					return picked.length > 0
-						? $.evolve({ outcome: pending(request), notGiven: [] }).run(
-								giveFiles(text, picked, machine.id),
-							)
-						: $.evolve({ outcome: pending(request) }).run(
-								startOnMachine(undefined, text, machine.id),
-							)
+					// No other repositories in an earlier session's folder or on a fork.
+					const given =
+						inItsFolder(after, machine) ||
+						(pullTyped($.model.startFrom) && forkOf($.model, $.queries.pulls) !== false)
+							? []
+							: others.flatMap(({ repo }) => (withoutRepos.includes(repo) ? [] : [repo]))
+					for (const repo of reposNotOn(given, $.queries.setup)) {
+						before.push({ _tag: "Clone", project: repo, repo })
+					}
+					return submit({
+						_tag: "Machine",
+						args: {
+							...session,
+							machine: machine.id,
+							...agentOf(runsOf($.model.runs, offered), offered),
+							...($.model.tools ? { tools: true } : {}),
+							...($.model.tools && $.model.mayStart ? { mayStart: true } : {}),
+							...($.model.browser && givesBrowser($.queries.setup) ? { browser: true } : {}),
+						},
+						before: before.map((change) => ({
+							change,
+							of: change._tag === "Clone" && others.length > 0 ? repoName(change.repo) : null,
+						})),
+					})
 				},
 				Attached: ({ ids, added }) =>
 					$.evolve({ held: (held) => [...held, ...added].filter((one) => ids.includes(one.id)) }),
-				Held: ({ id, machine, text, attached, failed }) => {
-					const request = $.model.outcome?.request ?? ""
-					if (machine !== null) {
-						return $.set($.model).run(startOnMachine(id, text, machine))
-					}
-					const model = modelOf($.model.model, modelsOf($.queries.models))
-					return model === undefined
-						? $.evolve({
-								outcome: refused(request, "The agent service lists no model to run on."),
-							})
-						: $.evolve({ notGiven: failed }).run(
-								hostedStart(id, text, model, attached).pipe(answered),
-							)
-				},
+				Held: ({ launch: start, failed }) => $.evolve({ notGiven: failed }).run(launch(start)),
 				NotHeld: ({ error }) =>
 					$.evolve({ outcome: refused($.model.outcome?.request ?? "", error) }),
 				Answered: ({ id, error }) => {
@@ -1357,14 +1285,14 @@ export const StartSession = Html.component({
 					$.model.folder._tag === "Have"
 						? $.evolve({ folder: { _tag: "Have", path: text } as const })
 						: $.model,
-				Arranged: ({ arranged, id, text, machine, of, then }) => {
+				Arranged: ({ arranged, next, of }) => {
 					const request = $.model.outcome?.request ?? ""
 					const why =
 						arranged._tag === "Refused"
 							? FAULTS[arranged.why]
 							: "The machine could not say where the repository is."
 					return arranged._tag === "Stands"
-						? $.set($.model).run(startAfter(then, id ?? undefined, text, machine))
+						? $.set($.model).run(launch(next))
 						: $.evolve({ outcome: refused(request, of === null ? why : `${of}: ${why}`) })
 				},
 				Typed: ({ text }) => $.evolve({ typed: text }),
