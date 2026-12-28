@@ -1,3 +1,5 @@
+import { searchFold } from "./SearchTerms.ts"
+
 /**
  * The places a hit can stand, the lower the higher up: a live title that is the words asked, an
  * archived one that is, a live title that starts with them, one that holds each of them, a live
@@ -21,12 +23,10 @@ export const ARCHIVED_SAID = 9
 
 /** Whether a title holds each word asked, in any order; none for no words. */
 export const holdsEachWord = (title: string, asked: string): boolean => {
-	const words = asked
-		.trim()
-		.toLowerCase()
+	const words = searchFold(asked.trim())
 		.split(/\s+/u)
 		.filter((word) => word !== "")
-	const held = title.toLowerCase()
+	const held = searchFold(title)
 	return words.length > 0 && words.every((word) => held.includes(word))
 }
 
@@ -41,8 +41,8 @@ export const searchRank = (
 	found: { readonly title: string; readonly archived: boolean },
 	words: string,
 ): number => {
-	const title = found.title.trim().toLowerCase()
-	const asked = words.trim().toLowerCase()
+	const title = searchFold(found.title.trim())
+	const asked = searchFold(words.trim())
 	if (!holdsEachWord(title, asked)) {
 		return found.archived ? ARCHIVED_BY_WORDS : BY_WORDS
 	}
