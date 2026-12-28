@@ -19,9 +19,10 @@ import { deliverToAgent, makePictures } from "../../connector/src/Pictures.ts"
 import { here } from "../../connector/test/machine.ts"
 import { makeMachineRoutes } from "../../server/src/MachineRoutes.ts"
 import { NOT_CONNECTED } from "../../server/test/offlineMachine.ts"
-import { sendCode } from "../src/CodeSending.ts"
+import { PreviewPick, sendCode } from "../src/CodeSending.ts"
+import { pickedWords } from "../src/SessionPick.ts"
 
-it("sends Local pictures from the app through the message route to a recording agent without a hosted upload", async () => {
+it("sends Local pictures and preview selections from the app through the message route to a recording agent without a hosted upload", async () => {
 	const root = mkdtempSync(join(tmpdir(), "kira-local-send-"))
 	try {
 		await Effect.runPromise(
@@ -77,7 +78,7 @@ it("sends Local pictures from the app through the message route to a recording a
 						}
 						const incoming = new Request(url, {
 							method: "POST",
-							headers: { [ACTOR_HEADER]: owner },
+							headers: { [ACTOR_HEADER]: owner, host: url.host },
 							body: new TextDecoder().decode(request.body.body),
 						})
 						const response = yield* Option.getOrThrow(gate.act(url.pathname, "POST")).pipe(
@@ -94,9 +95,31 @@ it("sends Local pictures from the app through the message route to a recording a
 				for (const text of ["", "Review"]) {
 					yield* sendCode(http)({ id: "s1", local: true, text, files: [file] })
 				}
+				const details = pickedWords(
+					{
+						tag: "button",
+						selector: "button#deploy",
+						text: "https://kira/doc/doc_missing",
+						html: "<button>Deploy</button>",
+						styles: [],
+						path: "/settings",
+						source: null,
+					},
+					3000,
+				).trimEnd()
+				const pick = new PreviewPick("button", details)
+				yield* sendCode(http)({ id: "s1", local: true, text: "Explain this", files: [pick] })
+				yield* sendCode(http)({ id: "s1", local: true, text: "Compare", files: [pick, file] })
+				const other = new File(["unrelated"], pick.name, { type: pick.type })
+				const refused = yield* Effect.flip(
+					sendCode(http)({ id: "s1", local: true, text: "", files: [other] }),
+				)
+				assert.equal(refused, "Picked button.txt isn't a picture.")
 				assert.deepStrictEqual(prompts, [
 					{ text: "", bytes: [[1, 2, 3]] },
 					{ text: "Review", bytes: [[1, 2, 3]] },
+					{ text: `Explain this\n\n${details}`, bytes: [] },
+					{ text: `Compare\n\n${details}`, bytes: [[1, 2, 3]] },
 				])
 			}),
 		)
