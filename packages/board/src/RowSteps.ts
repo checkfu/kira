@@ -82,7 +82,7 @@ const takes = (field: TableField, value: Json): boolean => {
 	const offers = (name: Json) => field.choices.some((choice) => choice.name === name)
 	switch (field.kind) {
 		case "number":
-			return typeof given === "number"
+			return typeof given === "number" && !tooLargeForCell(given)
 		case "checkbox":
 			return typeof given === "boolean"
 		case "choice":

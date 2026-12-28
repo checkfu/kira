@@ -12,7 +12,7 @@ const NUMBER = /^[+-]?(?:(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d*)?|\.\d+)(?:[eE][+-]?
 
 /** The number a text says; undefined when it says none. */
 export const numberIn = (text: string): number | undefined => {
-	const trimmed = text.trim()
+	const trimmed = text.trim().replaceAll(/[ \u00a0\u202f]/gu, ",")
 	const number = NUMBER.test(trimmed) ? Number(trimmed.replaceAll(",", "")) : Number.NaN
 	return Number.isFinite(number) ? number : undefined
 }
@@ -54,9 +54,7 @@ export const cellGiven = (field: TableField, value: Schema.Json): Schema.Json =>
 		)
 	}
 	if (typeof value !== "string") {
-		return field.kind === "number" && typeof value === "number" && tooLargeForCell(value)
-			? String(value)
-			: value
+		return value
 	}
 	if (value.trim() === "") {
 		return null

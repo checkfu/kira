@@ -373,7 +373,7 @@ export const parseInput = (property: Property, text: string): Value => {
 		case "rating": {
 			const percent = property.format?.style === "percent" && trimmed.endsWith("%")
 			const words = percent ? trimmed.slice(0, -1) : trimmed
-			const n = numberIn(words.replaceAll(/[ \u00a0\u202f]/gu, ","))
+			const n = numberIn(words)
 			if (n === undefined || tooLargeForCell(n)) {
 				return trimmed
 			}

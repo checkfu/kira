@@ -234,6 +234,9 @@ describe("a table's page", () => {
 				yield* page.submit(editor)
 				assert.strictEqual(board.tables.row("r1")?.cells["f_size"], 3)
 				yield* page.expect(editor).toHaveValue(words)
+				yield* page
+					.expect(HtmlLocator.role("alert"))
+					.toHaveText(words === "9007199254740993" ? /text column/u : /Size takes a number/u)
 			}
 			yield* page.type(editor, "1,250.5")
 			yield* page.submit(editor)

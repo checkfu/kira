@@ -2,7 +2,7 @@ import { catalogAction } from "@kira/board/ActCatalog"
 import type { CatalogAppKey } from "@kira/board/ActCatalog"
 import { actOf } from "@kira/board/AutomationActs"
 import type { EventOn } from "@kira/board/AutomationEvents"
-import { tooLargeForCell } from "@kira/board/CellText"
+import { numberIn, tooLargeForCell } from "@kira/board/CellText"
 import { LEEWAY_WORDS, Leeway } from "@kira/board/CodeSessionTypes"
 import { Acts } from "@kira/board/DoorSchemas"
 import { FIELDS } from "@kira/board/FieldWords"
@@ -209,10 +209,12 @@ const valueOf = ({ kind, cell }: ActField, text: string): Schema.Json | undefine
 	}
 	switch (kind._tag) {
 		case "Number": {
-			const number = Number(typed)
-			return Number.isFinite(number) && (cell === undefined || !tooLargeForCell(number))
-				? number
-				: text
+			if (cell === undefined) {
+				const number = Number(typed)
+				return Number.isFinite(number) ? number : text
+			}
+			const number = numberIn(typed)
+			return number === undefined || tooLargeForCell(number) ? text : number
 		}
 		case "Yes":
 			return typed === "yes" ? true : typed === "no" ? false : text
