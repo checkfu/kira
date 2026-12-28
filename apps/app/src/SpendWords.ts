@@ -1,11 +1,9 @@
-import { SPEND_LIMIT_LEAST, SPEND_LIMIT_MOST } from "@kira/board/SpendLimits"
-import { formatCost } from "./ui/uicontext/components/TurnFooter.ts"
+import { limitWords, SPEND_LIMIT_LEAST, SPEND_LIMIT_MOST } from "@kira/board/SpendLimits"
 
 // A spending limit as a person types it and reads it, everywhere one is set: where a session starts,
 // on its page and on its project's. It is kept in millionths of a dollar; nobody sees those.
 
-/** "$5.00" */
-export const limitWords = (micros: number): string => formatCost(micros / 1_000_000)
+export { limitWords }
 
 /** The text a field holds for a limit: "5", "2.50"; nothing for none. */
 export const limitText = (micros: number | null): string => {

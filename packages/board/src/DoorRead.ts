@@ -4,6 +4,8 @@ import type { Definition } from "./Automations.ts"
 import type { EventCondition } from "./AutomationDefinition.ts"
 import type { Board } from "./Board.ts"
 import type { Doc } from "./Docs.ts"
+import { limitWords } from "./SpendLimits.ts"
+import { HOST_FIELDS } from "./Projects.ts"
 import { reposOf } from "./ProjectRepos.ts"
 import type { ProjectListed } from "./Projects.ts"
 import type { PullRequest } from "./PullRequests.ts"
@@ -138,8 +140,10 @@ const pullRequestLine = ({ number, title, url, state, checks }: PullRequest): Pu
 })
 
 const ISSUES_IN_A_PROJECT = 100
-/** The fields of a project whose text is too long to say in a line of what changed. */
-const LONG_FIELDS: ReadonlySet<string> = new Set([
+/** Keep scripts, host identifiers and configuration out of activity summaries. */
+const OMITTED_VALUES: ReadonlySet<string> = new Set([
+	...HOST_FIELDS,
+	"tools_allowed",
 	"prompts",
 	"setup_script",
 	"copy_files",
@@ -150,7 +154,7 @@ const LONG_FIELDS: ReadonlySet<string> = new Set([
 	"run_script",
 	"tool_servers",
 ])
-const isLong = (field: string): boolean => LONG_FIELDS.has(field)
+
 /** Who did it, then the automation and run it was made in, as the page and a thread's messages say them. */
 const viaRun = (by: string, line: Change): { readonly by: string; readonly run?: string } =>
 	line.run === null
@@ -551,10 +555,13 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 		if (
 			value === null ||
 			typeof value === "object" ||
-			isLong(field) ||
+			OMITTED_VALUES.has(field) ||
 			(field === "description" && words === "Left")
 		) {
 			return null
+		}
+		if (field === "spend_limit" && typeof value === "number") {
+			return limitWords(value)
 		}
 		if (field === "project" && typeof value === "string") {
 			return board.projects.get(value)?.title ?? value

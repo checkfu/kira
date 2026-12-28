@@ -18,6 +18,12 @@ export const SpendLimit = Schema.Int.check(
 	Schema.isBetween({ minimum: SPEND_LIMIT_LEAST, maximum: SPEND_LIMIT_MOST }),
 )
 
+const usd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" })
+
+/** Spending limits keep their cents even where charts round to whole dollars. */
+export const limitWords = (micros: number): string =>
+	micros > 0 && micros < SPEND_LIMIT_LEAST ? "<$0.01" : usd.format(micros / 1_000_000)
+
 /** How hard a model thinks, as the agent service names it; a model without that level gets its nearest. */
 export const CodeEffort = Schema.Literals(["low", "medium", "high", "xhigh", "max"])
 export type CodeEffort = typeof CodeEffort.Type
