@@ -251,6 +251,8 @@ const shared = {
 	/** submits the value under this name in a form */
 	name: Schema.optional(Schema.String),
 	required: Schema.optional(Schema.Boolean),
+	/** Report null for an incomplete draft too, so a form can't submit the previous value. */
+	reportIncomplete: Schema.optional(Schema.Boolean),
 	disabled: Schema.optional(Schema.Boolean),
 	/** focusable and readable, but not editable */
 	readOnly: Schema.optional(Schema.Boolean),
@@ -388,6 +390,11 @@ export const makeSegmentField = (name: string, kind: FieldKind) =>
 			const kinds = editable(segmentsOf(kind, p.locale, hour12))
 			const draft = currentDraft(kind, m, p)
 			const locked = p.disabled === true || p.readOnly === true
+			const incomplete = (next: Draft, problem: string | null, buffer = "") => {
+				const base = p.reportIncomplete === true ? null : p.value
+				const step = $.evolve({ draft: next, base, buffer, problem })
+				return base === p.value ? step : step.emit(SegmentFieldEvents.Committed({ value: null }))
+			}
 
 			// After an edit: commit a value the parts make, or keep the draft and say what's wrong.
 			const edited = (
@@ -426,13 +433,12 @@ export const makeSegmentField = (name: string, kind: FieldKind) =>
 					const out = value === p.value ? step : step.emit(SegmentFieldEvents.Committed({ value }))
 					return move === null ? out : out.run(focusSegment(move))
 				}
-				const step = $.evolve({
-					draft: next,
-					base: p.value,
+				// a problem with a complete value shows at once; an unfinished one waits for the person to leave
+				const step = incomplete(
+					next,
+					problem ?? (options.announce === true ? problemOf(kind, next, p) : null),
 					buffer,
-					// a problem with a complete value shows at once; an unfinished one waits for the person to leave
-					problem: problem ?? (options.announce === true ? problemOf(kind, next, p) : null),
-				})
+				)
 				return move === null ? step : step.run(focusSegment(move))
 			}
 
@@ -481,13 +487,7 @@ export const makeSegmentField = (name: string, kind: FieldKind) =>
 							problem: p.required === true && m.edited ? `Enter a ${kind}.` : null,
 						})
 					}
-					return $.evolve({
-						focused: null,
-						buffer: "",
-						draft: settled,
-						base: p.value,
-						problem: problemOf(kind, settled, p),
-					})
+					return incomplete(settled, problemOf(kind, settled, p)).evolve({ focused: null })
 				}
 				case "PressedKey": {
 					const { segment } = message
@@ -626,6 +626,9 @@ export const makeSegmentField = (name: string, kind: FieldKind) =>
 							kind === "date" && iso !== null && month >= 1 && month <= 12
 								? `${monthNames(p.locale)[month - 1]} ${Number(iso[1])} has ${daysInMonth(Number(iso[1]), month)} days.`
 								: `“${shown}” isn't a ${kind} this field can read.`
+						if (p.reportIncomplete === true) {
+							return incomplete(draftOf(kind, null, hour12), problem).evolve({ edited: true })
+						}
 						return $.evolve({
 							problem,
 							base: p.value,

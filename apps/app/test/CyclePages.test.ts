@@ -100,9 +100,58 @@ const first = Locator.inside(
 	HtmlLocator.role("group", { name: "First day" }),
 	HtmlLocator.role("spinbutton", { name: "Day" }),
 )
+const last = Locator.inside(
+	HtmlLocator.role("group", { name: "Last day" }),
+	HtmlLocator.role("spinbutton", { name: "Day" }),
+)
 const saveDays = HtmlLocator.role("button", { name: "Save days" })
 
 describe("a cycle's page", () => {
+	it("lets Cancel restore a date after an impossible day", async () => {
+		const { board, layer } = over()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheCycles, { shows: "one" })
+			const month = Locator.inside(
+				HtmlLocator.role("group", { name: "Last day" }),
+				HtmlLocator.role("spinbutton", { name: "Month" }),
+			)
+			yield* page.type(month, "2")
+			yield* page.type(last, "3")
+			yield* page.type(last, "0")
+			yield* page.expect(Locator.text("February 2026 has 28 days.")).toExist()
+			yield* page.expect(saveDays).toBeDisabled()
+			yield* page.click(HtmlLocator.role("button", { name: "Cancel" }))
+			yield* page.expect(last).toHaveValue("18")
+			yield* page.expect(saveDays).toBeAbsent()
+			assert.strictEqual(board.cycles.get("c1")?.end, 20_260_118)
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+
+	it("waits for both days to be complete before saving a move", async () => {
+		const { board, layer } = over()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheCycles, { shows: "one" })
+			yield* page.type(first, "7")
+			yield* page.focus(last)
+			yield* page.keydown(last, "Delete")
+			yield* page.blur(last)
+			yield* page.expect(Locator.text("Enter a full date", { exact: false })).toExist()
+			yield* page.expect(saveDays).toBeDisabled()
+			yield* page.focus(first)
+			yield* page.keydown(first, "Delete")
+			yield* page.focus(last)
+			yield* page.keydown(last, "2")
+			yield* page.keydown(last, "1")
+			yield* page.expect(saveDays).toBeDisabled()
+			assert.strictEqual(board.cycles.get("c1")?.end, 20_260_118)
+			yield* page.focus(first)
+			yield* page.keydown(first, "7")
+			yield* page.click(saveDays)
+			assert.strictEqual(board.cycles.get("c1")?.start, 20_260_107)
+			assert.strictEqual(board.cycles.get("c1")?.end, 20_260_121)
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+
 	it("keeps another member's name and dates when the page refreshes during editing", async () => {
 		const { board, layer, pulse } = over()
 		const ada = "ada@example.com"
@@ -296,6 +345,30 @@ describe("issues picked in a list", () => {
 })
 
 describe("the cycles", () => {
+	it.each(["start", "end"] as const)(
+		"rejects form submission with an incomplete %s until it is corrected",
+		async (which) => {
+			const { board, layer } = world(() => {})
+			const field = which === "start" ? first : last
+			const expected = nextCycle([], today())[which]
+			const make = HtmlLocator.role("button", { name: "Make cycle" })
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(TheCycles, { shows: "list" })
+				yield* page.click(HtmlLocator.role("button", { name: "New cycle" }))
+				yield* page.focus(field)
+				yield* page.keydown(field, "Delete")
+				yield* page.submit(field)
+				assert.deepStrictEqual(board.cycles.list(), [])
+				yield* page.expect(make).toBeDisabled()
+				for (const digit of String(expected).slice(-2)) {
+					yield* page.keydown(field, digit)
+				}
+				yield* page.click(make)
+				assert.strictEqual(board.cycles.list()[0]?.[which], expected)
+			}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+		},
+	)
+
 	it("are planned from their list, two weeks from today to begin with", async () => {
 		const { board, layer } = world(() => {})
 		await Effect.gen(function* () {

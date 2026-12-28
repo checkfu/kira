@@ -2,16 +2,17 @@ import { ownKeysOf, ownKeysQuery } from "./OwnKeysHere.ts"
 import { lookingOf, lookingSource } from "./Looking.ts"
 import * as stylex from "@stylexjs/stylex"
 import { CycleName, cycleStands } from "@kira/board/Cycles"
-import { Day } from "@kira/board/Values"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Head, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import {
-	daysWith,
+	cycleDayProps,
+	DraftDays,
 	daysWords,
 	NAME_REFUSED,
 	nextCycle,
+	pickedDay,
 	pointsWords,
 	standsWords,
 } from "./CycleWords.ts"
@@ -22,7 +23,6 @@ import { CreateCycle, CyclesOf, failureText, NOT_LOADED, readFailed } from "./Ki
 import type { CycleListed } from "./Kira.ts"
 import { NewInHeader, newInHeaderLabel } from "./ListToolbar.ts"
 import { NotLoaded } from "./NotLoaded.ts"
-import { dayFromIso, dayToIso } from "./Dates.ts"
 import { AppRoute, cycleHref } from "./routes.ts"
 import { Page } from "./ui/uicontext/components/AppFrame.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
@@ -76,8 +76,7 @@ const itemOf = (cycle: CycleListed): Item => ({
 /** What a new cycle holds until it is made. */
 const Draft = Schema.Struct({
 	name: Schema.String,
-	start: Day,
-	end: Day,
+	...DraftDays.fields,
 	/** on its way to the board */
 	sending: Schema.Boolean,
 	error: Schema.NullOr(Schema.String),
@@ -109,20 +108,20 @@ export const CyclesPage = Html.component({
 		return CyclesMessage.match(message, {
 			ToggledNew: ({ open }) =>
 				$.evolve({
-					draft: open ? { ...nextCycle(cycles, today()), sending: false, error: null } : null,
+					draft: open
+						? { ...nextCycle(cycles, today()), incomplete: [], sending: false, error: null }
+						: null,
 				}),
 			TypedName: ({ name }) =>
 				draft === null ? $.model : $.evolve({ draft: { ...draft, name, error: null } }),
-			PickedDay: ({ which, value }) => {
-				const day = dayFromIso(value)
-				return draft === null || day === null
+			PickedDay: ({ which, value }) =>
+				draft === null
 					? $.model
 					: $.evolve({
-							draft: { ...draft, ...daysWith(draft, which, day), error: null },
-						})
-			},
+							draft: { ...draft, ...pickedDay(draft, which, value), error: null },
+						}),
 			Submitted: () => {
-				if (draft === null || draft.sending) {
+				if (draft === null || draft.sending || draft.incomplete.length > 0) {
 					return $.model
 				}
 				const name = draft.name.trim()
@@ -154,10 +153,10 @@ export const CyclesPage = Html.component({
 		const cycles = Option.getOrElse(stillOpen(h.queries.cycles), () => []).toSorted(
 			(a, b) => Number(a.closed) - Number(b.closed),
 		)
-		const dayField = (which: "start" | "end", label: string, day: Day) =>
+		const dayField = (which: "start" | "end", label: string, days: typeof DraftDays.Type) =>
 			DateField(h, {
 				key: which,
-				props: { label, value: dayToIso(day) },
+				props: { label, ...cycleDayProps(days, which) },
 				onEmit: {
 					Committed: ({ value }) => CyclesMessage.PickedDay({ which, value }),
 					RequestedOpen: () => undefined,
@@ -188,12 +187,14 @@ export const CyclesPage = Html.component({
 								h.div
 									.attrs(sx(styles.days))
 									.children(
-										dayField("start", "First day", draft.start),
-										dayField("end", "Last day", draft.end),
+										dayField("start", "First day", draft),
+										dayField("end", "Last day", draft),
 									),
 								draft.error !== null && InlineNotice(h, { tone: "danger", text: draft.error }),
 								Button(h, { tone: "primary", type: "submit", style: styles.create })
-									.disabled(draft.sending || draft.name.trim() === "")
+									.disabled(
+										draft.sending || draft.incomplete.length > 0 || draft.name.trim() === "",
+									)
 									.children(draft.sending ? "Making…" : "Make cycle"),
 							],
 						),

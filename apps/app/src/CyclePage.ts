@@ -4,13 +4,21 @@ import * as stylex from "@stylexjs/stylex"
 import { CycleName, cycleStands, daysText } from "@kira/board/Cycles"
 import type { CycleField, CycleMove } from "@kira/board/Cycles"
 import type { Value } from "@kira/board/Sql"
-import { Day } from "@kira/board/Values"
+import type { Day } from "@kira/board/Values"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Head, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
-import { daysWith, daysWords, NAME_REFUSED, pointsWords, standsWords } from "./CycleWords.ts"
-import { dayLabel, todayIso, dayFromIso, dayToIso } from "./Dates.ts"
+import {
+	cycleDayProps,
+	daysWords,
+	DraftDays,
+	NAME_REFUSED,
+	pickedDay,
+	pointsWords,
+	standsWords,
+} from "./CycleWords.ts"
+import { dayLabel, todayIso, dayFromIso } from "./Dates.ts"
 import { LIST_ROW } from "./Density.ts"
 import { keptDrawn } from "./Drawn.ts"
 import { listFields, today, toItem } from "./fields.ts"
@@ -172,7 +180,7 @@ export const CyclePage = Html.component({
 		/** the name as typed over the cycle's, until it is sent */
 		typed: Schema.NullOr(Schema.Struct({ was: Schema.String, name: Schema.String })),
 		/** its days as picked over the cycle's, until they are sent or let go */
-		days: Schema.NullOr(Schema.Struct({ was: Schema.String, start: Day, end: Day })),
+		days: Schema.NullOr(Schema.Struct({ was: Schema.String, ...DraftDays.fields })),
 		moving: Schema.NullOr(Schema.String),
 		/** where its unfinished issues go, as chosen in the menu */
 		choice: Schema.String,
@@ -249,15 +257,20 @@ export const CyclePage = Html.component({
 							}),
 						),
 			PickedDay: ({ which, value }) => {
-				const day = dayFromIso(value)
-				if (cycle === undefined || day === null) {
+				if (cycle === undefined) {
 					return $.model
 				}
 				const current = daysText(cycle.start, cycle.end)
-				const next = daysWith($.model.days ?? { start: cycle.start, end: cycle.end }, which, day)
+				const next = pickedDay(
+					$.model.days ?? { start: cycle.start, end: cycle.end, incomplete: [] },
+					which,
+					value,
+				)
 				return $.evolve({
 					days:
-						$.model.moving === null && daysText(next.start, next.end) === current
+						$.model.moving === null &&
+						next.incomplete.length === 0 &&
+						daysText(next.start, next.end) === current
 							? null
 							: { ...next, was: $.model.days?.was ?? current },
 					error: null,
@@ -265,7 +278,12 @@ export const CyclePage = Html.component({
 			},
 			ClickedMove: () => {
 				const { days } = $.model
-				if (cycle === undefined || days === null || $.model.moving !== null) {
+				if (
+					cycle === undefined ||
+					days === null ||
+					days.incomplete.length > 0 ||
+					$.model.moving !== null
+				) {
 					return $.model
 				}
 				const moving = daysText(days.start, days.end)
@@ -291,7 +309,10 @@ export const CyclePage = Html.component({
 				}
 				return $.evolve({
 					moving: null,
-					days: daysText(days.start, days.end) === moving ? null : { ...days, was: moving },
+					days:
+						days.incomplete.length === 0 && daysText(days.start, days.end) === moving
+							? null
+							: { ...days, was: moving },
 				})
 			},
 			ClickedKeepDays: () => $.evolve({ days: null, error: null }),
@@ -351,11 +372,11 @@ export const CyclePage = Html.component({
 		const addedOn = new Map(later.map(({ issue, at }) => [issue, at]))
 		const issues = loadedIssues(h.queries.issues)
 		const row = toItem(prefixShown(h.queries.me))
-		const days = model.days ?? { start: cycle.start, end: cycle.end }
+		const days = model.days ?? { start: cycle.start, end: cycle.end, incomplete: [] }
 		const dayField = (which: "start" | "end", label: string) =>
 			DateField(h, {
 				key: which,
-				props: { label, hideLabel: true, value: dayToIso(days[which]) },
+				props: { label, hideLabel: true, ...cycleDayProps(days, which) },
 				onEmit: {
 					Committed: ({ value }) => CycleMessage.PickedDay({ which, value }),
 					RequestedOpen: () => undefined,
@@ -384,9 +405,11 @@ export const CyclePage = Html.component({
 						dayField("start", "First day"),
 						h.span.children("to"),
 						dayField("end", "Last day"),
-						(days.start !== cycle.start || days.end !== cycle.end) && [
+						(days.incomplete.length > 0 ||
+							days.start !== cycle.start ||
+							days.end !== cycle.end) && [
 							Button(h, { size: "sm", tone: "accent" })
-								.disabled(model.moving !== null)
+								.disabled(model.moving !== null || days.incomplete.length > 0)
 								.on("click", CycleMessage.ClickedMove())
 								.children("Save days"),
 							Button(h, { size: "sm", emphasis: "ghost" })
