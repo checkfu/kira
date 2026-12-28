@@ -197,7 +197,7 @@ const toOf = (named: ReadonlyArray<string>, mode: string | null | undefined): Gr
 export const BotGroupPage = Html.component({
 	name: "BotGroupPage",
 	reads: { looking: lookingSource },
-	props: Schema.Struct({ id: Schema.String }),
+	props: Schema.Struct({ id: Schema.String, turn: Schema.optional(Schema.String) }),
 	model: Schema.Struct({
 		/** the message being sent from the composer, which keeps it until this says it went */
 		send: Send,
@@ -571,6 +571,7 @@ export const BotGroupPage = Html.component({
 					key: group.id,
 					props: {
 						label: `Conversation: ${group.title}`,
+						...(h.props.turn === undefined ? {} : { openAt: "reply-" + h.props.turn }),
 						...(model.sends === 0 ? {} : { latest: String(model.sends) }),
 					},
 					slots: {

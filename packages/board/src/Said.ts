@@ -2,7 +2,7 @@ import { Schema } from "effect"
 import { readBy } from "./BotReach.ts"
 import { CodeEvent, isAbout, withOneOpening } from "./CodeFeed.ts"
 import { lineHolding } from "./DocLine.ts"
-import { STAY } from "./HostedBotRows.ts"
+import { LIVE_LANES, STAY } from "./HostedBotRows.ts"
 import { containing } from "./Issues.ts"
 import { rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
@@ -343,7 +343,7 @@ export const makeSaid = (sql: Sql) => {
 			return rows(
 				sql,
 				HitRow,
-				`SELECT s.id AS session, s.title, s.bot, s.grp AS "group", s.archived, w."by", w.text, w.turn, MAX(w.at) AS at,
+				`SELECT s.id AS session, s.title, s.bot, (SELECT grp FROM (${LIVE_LANES}) WHERE chat = s.id) AS "group", s.archived, w."by", w.text, w.turn, MAX(w.at) AS at,
 					(SELECT name FROM hosted_bots WHERE hosted_bots.bot = s.bot) AS name
 				FROM said AS w JOIN code_sessions AS s ON s.id = w.session
 				WHERE ${[

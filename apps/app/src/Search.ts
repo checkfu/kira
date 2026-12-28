@@ -86,6 +86,7 @@ import {
 	atMessage,
 	botChatHref,
 	botGroupHref,
+	groupTurn,
 	codeSessionHref,
 	hostedBotHref,
 	placeRoute,
@@ -477,7 +478,10 @@ const groupsOf = (
 												params: { id: said.session },
 												search: said.turn === null ? {} : { turn: said.turn },
 											})
-										: botGroupHref(said.group),
+										: botGroupHref(
+												said.group,
+												said.turn === null ? undefined : groupTurn(said.session, said.turn),
+											),
 								title: said.title || "Chat",
 								lead: { icon: "bot" as const },
 								context: `with ${said.bot.name}`,

@@ -724,7 +724,7 @@ export const app = createApp({
 				return BotGroupPage(h, {
 					fallback: arriving(h, LoadingShape.Bot()),
 					key: AppRoute.printPath(route),
-					props: { id: route.params.id },
+					props: { id: route.params.id, turn: route.search.turn },
 				})
 			case "HostedBotSettings":
 				// asked for a name that can't be a bot's, its reads throw and the page stops

@@ -254,7 +254,10 @@ export const AppRoute = Route.union(
 				write: Schema.optional(Schema.Literal("1")),
 			},
 		}),
-		BotGroup: Route.make("/bots/groups/:id", { params: { id: Schema.String } }),
+		BotGroup: Route.make("/bots/groups/:id", {
+			params: { id: Schema.String },
+			search: { turn: Schema.optional(Schema.String) },
+		}),
 		// Settings is a dialog over the home list; these give it an address to link to and reload
 		Settings: Route.make("/settings"),
 		SettingsSection: Route.make("/settings/:section", { params: { section: Schema.String } }),
@@ -682,7 +685,10 @@ export const hostedBotHref = (id: string) => AppRoute.HostedBot.href({ params: {
 export const botEarlierHref = (id: string) => `${hostedBotHref(id)}#earlier`
 
 /** One group of bots. */
-export const botGroupHref = (id: string) => AppRoute.BotGroup.href({ params: { id } })
+/** A turn id is local to one bot's conversation. */
+export const groupTurn = (chat: string, turn: string) => `${chat}-${turn}`
+export const botGroupHref = (id: string, turn?: string) =>
+	AppRoute.BotGroup.href({ params: { id }, search: turn === undefined ? {} : { turn } })
 
 /** Everything one of the caller's bots did, newest first. */
 export const botActivityHref = (id: string) => AppRoute.HostedBotActivity.href({ params: { id } })
