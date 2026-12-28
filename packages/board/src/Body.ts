@@ -10,7 +10,7 @@
 // the parts and the ops; the rules the engine keeps are tested on generated op sequences in
 // test/Body.test.ts.
 
-import { CAPTION } from "./LinkAddress.ts"
+import { pictureOf } from "./LinkAddress.ts"
 import { plainWords } from "./PlainWords.ts"
 import { digestOf } from "./TextDigest.ts"
 
@@ -498,8 +498,6 @@ export const settled = (text: string): string => written(blocksOf(text))
 /** The line that begins code: three signs or more, with no more of them after (that is code in a line). */
 const FENCE = /^(?:`{3,}(?=[^`]*$)|~{3,})/u
 
-const PICTURE = new RegExp(String.raw`^!\[${CAPTION}\]\([^)]*\)$`, "u")
-
 /** What a block's first characters say it is, tried in order; a block none names is a paragraph. */
 const SIGNS: ReadonlyArray<readonly [Kind, (chunk: string) => boolean]> = [
 	["heading", (chunk) => /^#{1,6}(?:\s|$)/u.test(chunk)],
@@ -507,7 +505,7 @@ const SIGNS: ReadonlyArray<readonly [Kind, (chunk: string) => boolean]> = [
 	["quote", (chunk) => chunk.startsWith(">")],
 	["divider", (chunk) => /^(?:-{3,}|\*{3,}|_{3,})$/u.test(chunk)],
 	["listItem", (chunk) => LIST_LINE.test(chunk)],
-	["image", (chunk) => PICTURE.test(chunk)],
+	["image", (chunk) => pictureOf(chunk) !== undefined],
 	["table", (chunk) => chunk.startsWith("|")],
 ]
 

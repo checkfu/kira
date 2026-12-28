@@ -1,3 +1,12 @@
+/** How many backticks there are together from here. */
+export const ticksAt = (source: string, from: number): number => {
+	let end = from
+	while (source[end] === "`") {
+		end += 1
+	}
+	return end - from
+}
+
 /**
  * The runs of backticks in a text. Answers where the first run of exactly `length` is that begins at
  * or after a place: what closes the code a run as long opened. The text is gone through once, however

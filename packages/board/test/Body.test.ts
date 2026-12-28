@@ -2,6 +2,7 @@ import { assert, describe, it } from "vitest"
 import {
 	apply,
 	applyAll,
+	blocksOf,
 	editsToOps,
 	empty,
 	fromMarkdown,
@@ -441,6 +442,12 @@ const textOf = (seed: number) => {
 }
 
 describe("the body as markdown", () => {
+	it("recognizes a picture with nested caption brackets and parentheses in its address", () => {
+		assert.strictEqual(
+			blocksOf("![New [draft]](https://example.com/second_(1).png)")[0]?.kind,
+			"image",
+		)
+	})
 	it("a text saved whole is the text shown", () => {
 		for (const seed of SEEDS) {
 			const first = textOf(seed)

@@ -24,6 +24,16 @@ describe("pictures in a doc", () => {
 		assert.deepStrictEqual(drawn[1]?.content, [{ text: "other", href: fileSrc(other) }])
 	})
 
+	it("renders a picture with a nested label and keeps adjacent links separate", () => {
+		const markdown = `![New [draft]](${fileSrc(MINE)})`
+		const blocks = withLinks(fromMarkdown(markdown), new Set([MINE]))
+		assert.strictEqual(blocks[0]?.type, "image")
+		assert.strictEqual(blocks[0]?.image?.src, fileSrc(MINE))
+		assert.deepStrictEqual(blocks[0]?.content, [{ text: "New [draft]" }])
+		assert.strictEqual(fromMarkdown(toMarkdown(blocks))[0]?.type, "image")
+		assert.strictEqual(fromMarkdown(markdown + " [other](other)")[0]?.type, "paragraph")
+	})
+
 	it("reopens an imported picture with brackets in its caption", () => {
 		const markdown = String.raw`![\[Draft\] \_before\_.png](${fileSrc(MINE)})`
 		const doc = markdownDoc("notes.md", `# Plan\n\n${markdown}\n`)
