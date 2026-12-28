@@ -1,4 +1,4 @@
-import { putAway } from "./Docs.ts"
+import { DocKind, putAway } from "./Docs.ts"
 import { ROW_ARCHIVED } from "./DataTables.ts"
 import { FIRST_PAGE } from "./CanvasStore.ts"
 import { Effect, Schema } from "effect"
@@ -178,9 +178,11 @@ export type ImportedMessage = typeof ImportedMessage.Type
 /** A message a search found, with the record its thread hangs on. */
 export const MessageFound = Schema.Struct({
 	...Message.fields,
-	/** The issue's or project's title, or the channel's name. */
+	/** The record's title, the table's for a row, or the channel's name. */
 	homeTitle: Schema.String,
-	/** The issue's number, for its key; null for a project. */
+	/** A design and a whiteboard each open on their own page. */
+	homeKind: Schema.NullOr(DocKind).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+	/** The issue's number, for its key. */
 	homeNumber: Schema.NullOr(Schema.Int),
 	/** Its home is archived: found all the same, and said to be, as an archived issue or doc is. */
 	homeArchived: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
@@ -220,7 +222,8 @@ const FOUND = `SELECT messages.id, messages.home_type AS homeType, messages.home
 					messages.created_at AS createdAt, messages.updated_at AS updatedAt,
 					COALESCE(messages.mirror_edited_at, (SELECT MAX(at) FROM changes WHERE type = 'message' AND record = messages.id AND field = 'body')) AS editedAt,
 					messages.source, messages.placeholder, messages.in_channel AS inChannel,
-					COALESCE(issues.title, projects.title, channels.title, docs.title, t.title) AS homeTitle, issues.number AS homeNumber,
+					COALESCE(issues.title, projects.title, channels.title, docs.title, t.title) AS homeTitle,
+					docs.kind AS homeKind, issues.number AS homeNumber,
 					${HOME_ARCHIVED} AS homeArchived
 				FROM messages ${HOMES}
 				WHERE messages.archived = 0 AND messages.placeholder = 0`

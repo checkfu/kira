@@ -1776,7 +1776,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 								...(given.after === undefined ? {} : { after: given.after }),
 							},
 						)
-			const messages = onlyWords ? messagesWith(words, board.readerOf(call.actor)) : []
+			const messages = onlyWords ? messagesWith(words, call) : []
 			const docs =
 				onlyWords && words !== ""
 					? board.docs.found(words, given.archived === true).slice(0, DOCS_FOUND)

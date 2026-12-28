@@ -493,7 +493,7 @@ const SENTENCE_ENDS =
  * by its parts, a lone letter left over dropped ("Copy's" is Copy). Words of punctuation alone are
  * looked for as typed, as nothing else is left of them.
  */
-const searchTerms = (text: string): ReadonlyArray<string> => {
+export const searchTerms = (text: string): ReadonlyArray<string> => {
 	// a NUL ends a string to the index, so it parts words as a space does
 	const spaced = text.replaceAll("\0", " ")
 	const terms = Array.from(spaced.matchAll(/"([^"]*)"|(\S+)/gu)).flatMap(([, phrase, word]) => {
@@ -511,12 +511,14 @@ const searchTerms = (text: string): ReadonlyArray<string> => {
 			.filter((piece) => piece !== "")
 		return pieces.length > 1 ? pieces.filter((piece) => piece.length > 1) : pieces
 	})
-	return terms.length > 0
-		? terms
-		: spaced
-				.trim()
-				.split(/\s+/u)
-				.filter((word) => word !== "")
+	return termsWithin(
+		terms.length > 0
+			? terms
+			: spaced
+					.trim()
+					.split(/\s+/u)
+					.filter((word) => word !== ""),
+	)
 }
 
 /** Letters as the word indexes are asked for them, side by side as they are written: three at least. */
@@ -526,7 +528,7 @@ export const phraseOf = (letters: string): string => `"${letters.replaceAll('"',
 export const containing = (text: string, words: string, title: string, rowid: string) => {
 	const where: Array<string> = []
 	const binds: Array<Bind> = []
-	const parts = termsWithin(searchTerms(text))
+	const parts = searchTerms(text)
 	const long: Array<string> = []
 	const short: Array<string> = []
 	for (const word of parts) {

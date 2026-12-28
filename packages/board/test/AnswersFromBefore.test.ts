@@ -406,10 +406,11 @@ describe("an answer from the version before", () => {
 		})
 	})
 
-	it("reads a message a search found from before it said its home is archived as on a home that stands", () => {
-		const { homeArchived } = MessageFound.fields
-		assert.deepStrictEqual(Schema.decodeSync(Schema.Struct({ homeArchived }))({}), {
+	it("reads older message hits without an archive flag or doc kind", () => {
+		const { homeArchived, homeKind } = MessageFound.fields
+		assert.deepStrictEqual(Schema.decodeSync(Schema.Struct({ homeArchived, homeKind }))({}), {
 			homeArchived: false,
+			homeKind: null,
 		})
 	})
 

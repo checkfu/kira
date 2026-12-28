@@ -623,10 +623,7 @@ export const placeHref = (prefix: string, record: Placed): string | undefined =>
  * Where a found message opens, at the message: on its issue, doc, row or project, or in its channel
  * with its thread beside it.
  */
-export const messageHref = (
-	prefix: string,
-	message: Pick<MessageFound, "id" | "homeType" | "home" | "homeNumber" | "homeTitle">,
-): string =>
+export const messageHref = (prefix: string, message: MessageFound): string =>
 	message.homeType === "channel" && message.homeNumber === null
 		? channelAtHref(message.home, message.id)
 		: `${
@@ -635,6 +632,7 @@ export const messageHref = (
 					id: message.home,
 					number: message.homeNumber,
 					title: message.homeTitle,
+					kind: message.homeKind ?? "doc",
 				}) ?? projectHref(message.home)
 			}${atMessage(message.id)}`
 
