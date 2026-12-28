@@ -15,6 +15,7 @@ const StageMessage = UiSchema.TaggedEnum({ Quoted: { text: Schema.String } })
 /** A box with earlier messages, and the conversation words are quoted from. */
 const Stage = Html.component({
 	name: "Stage",
+	props: Schema.Struct({ history: Schema.optional(Schema.Array(Schema.String)) }),
 	model: Schema.Struct({ quotes: Schema.Int, text: Schema.String }),
 	message: StageMessage,
 }).make({
@@ -27,7 +28,7 @@ const Stage = Html.component({
 				key: "composer",
 				props: {
 					label: "Message",
-					recall: ["fix the tests", "add a login form"],
+					recall: h.props.history ?? ["fix the tests", "add a login form"],
 					given: quotes === 0 ? null : { id: `quote:${quotes}`, text, after: true },
 				},
 			}),
@@ -68,6 +69,32 @@ describe("the message box", () => {
 			yield* page.keydown(box, "ArrowUp")
 			yield* page.expectIgnored()
 			yield* page.expect(box).toHaveValue("fix the tests now")
+		}).pipe(Effect.scoped, Effect.provide(world().layer), Effect.runPromise)
+	})
+
+	it("walks from the prompt in view when newer messages arrive", async () => {
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, {})
+			yield* page.keydown(box, "ArrowUp")
+			page.root.setProps({ history: ["new", "fix the tests", "add a login form"] })
+			yield* page.keydown(box, "ArrowUp")
+			yield* page.expect(box).toHaveValue("add a login form")
+			page.root.setProps({ history: ["new"] })
+			yield* page.keydown(box, "ArrowDown")
+			yield* page.expectIgnored()
+			yield* page.expect(box).toHaveValue("add a login form")
+		}).pipe(Effect.scoped, Effect.provide(world().layer), Effect.runPromise)
+	})
+
+	it("leaves an edited draft alone even when it matches the recalled words again", async () => {
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, {})
+			yield* page.keydown(box, "ArrowUp")
+			yield* page.type(box, "fix the tests now")
+			yield* page.type(box, "fix the tests")
+			yield* page.keydown(box, "ArrowDown")
+			yield* page.expectIgnored()
+			yield* page.expect(box).toHaveValue("fix the tests")
 		}).pipe(Effect.scoped, Effect.provide(world().layer), Effect.runPromise)
 	})
 

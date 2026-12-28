@@ -912,8 +912,8 @@ const ComposerModel = Schema.Struct({
 	dropping: Schema.optional(Schema.Boolean),
 	/** the thread reply goes to the channel too */
 	broadcast: Schema.optional(Schema.Boolean),
-	/** the earlier message Up put in the field, and which of `recall` it is; stale once the words change */
-	recalled: Schema.optional(Schema.Struct({ at: Schema.Int, text: Schema.String })),
+	/** The message Up put in the field. Its position can change when new messages arrive. */
+	recalled: Schema.optional(Schema.String),
 	/**
 	 * Dictation, one state at a time. On: what is said goes between `before` and `after`, the draft
 	 * on either side of the caret when it began; settled words join `before`. Failed: it ended, with why.
@@ -1274,8 +1274,8 @@ const canSubmit = (model: ComposerModel, props: ComposerProps) =>
 	props.sendDisabled !== true && (props.disabledReason ?? null) === null && hasContent(model)
 /** Which of `recall` the field shows, unchanged; -1 for none. */
 const recalledAt = (model: ComposerModel, props: ComposerProps): number =>
-	model.recalled !== undefined && model.recalled.text === model.draft && model.draft !== ""
-		? Math.min(model.recalled.at, (props.recall ?? []).length - 1)
+	model.recalled === model.draft && model.draft !== ""
+		? (props.recall?.indexOf(model.draft) ?? -1)
 		: -1
 
 /** Stop shows in the send button's place while the agent runs and there's nothing to send. */
@@ -1912,7 +1912,7 @@ const ComposerShown = Html.component({
 						draft: text,
 						caret: text.length,
 						mention: null,
-						recalled: at < 0 ? undefined : { at, text },
+						recalled: at < 0 ? undefined : text,
 					})
 						.emit(ComposerEvents.Drafted({ text }))
 						.run(...kept($.props, text))
@@ -1928,6 +1928,7 @@ const ComposerShown = Html.component({
 					selectedTo: null,
 					mention: 0,
 					hearing: undefined,
+					recalled: undefined,
 				})
 					.emit(ComposerEvents.Drafted({ text: closed.text }))
 					.run(...kept($.props, closed.text))
@@ -1939,6 +1940,7 @@ const ComposerShown = Html.component({
 				selectedTo: selectedTo(caret, end),
 				mention: 0,
 				hearing: undefined,
+				recalled: undefined,
 			})
 				.emit(ComposerEvents.Drafted({ text }))
 				.run(...kept($.props, text))
