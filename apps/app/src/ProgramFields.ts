@@ -1,5 +1,4 @@
-import { isServerName, ProjectServer } from "@kira/board/ToolServers"
-import type { BotProgramRuns } from "@kira/board/ToolServers"
+import { isServerName, BotProgramRuns } from "@kira/board/ToolServers"
 import { Schema } from "effect"
 import type { Html } from "effect/ui/html"
 import { FormField, Input, Textarea } from "./ui/uicontext/components/FormControls.ts"
@@ -20,7 +19,9 @@ export type TypedProgram = typeof TypedProgram.Type
 export const linesOf = (text: string): ReadonlyArray<string> =>
 	text.split("\n").flatMap((line) => (line.trim() === "" ? [] : [line.trim()]))
 
-const isServer = Schema.is(ProjectServer)
+const validCommand = Schema.is(BotProgramRuns.fields.command)
+const validArgs = Schema.is(BotProgramRuns.fields.args)
+const validVariables = Schema.is(BotProgramRuns.fields.values)
 
 /** The program typed, or what is wrong with it, in words. */
 export const programFrom = (typed: TypedProgram): typeof BotProgramRuns.Type | string => {
@@ -29,17 +30,25 @@ export const programFrom = (typed: TypedProgram): typeof BotProgramRuns.Type | s
 		command: typed.command.trim(),
 		args: linesOf(typed.args),
 		values: linesOf(typed.values).map((line) => {
-			const [name = "", from = name] = line.split("=")
-			return { name: name.trim(), from: from.trim() }
+			const at = line.indexOf("=")
+			return at < 0
+				? { name: line, from: line }
+				: { name: line.slice(0, at).trim(), from: line.slice(at + 1).trim() }
 		}),
 	}
 	if (!isServerName(program.name)) {
-		return "A name has small letters, digits, - and _, and isn't “kira”."
+		return "Use up to 40 lowercase letters, digits, hyphens or underscores. Start and end with a letter or digit. The name “kira” is reserved."
 	}
 	if (program.command === "") {
 		return "Say which program to run."
 	}
-	return isServer({ _tag: "Program", ...program, on: true })
+	if (!validCommand(program.command)) {
+		return "Use at most 500 characters for the program, without tabs or line breaks."
+	}
+	if (!validArgs(program.args)) {
+		return "Use at most 50 arguments, one per line, with up to 1,000 characters each and no tabs."
+	}
+	return validVariables(program.values)
 		? program
 		: "Name one variable on each line, like DATABASE_URL, or DATABASE_URL=SHOP_DB to read it from another. Never the secret itself."
 }

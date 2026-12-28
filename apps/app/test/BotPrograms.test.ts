@@ -34,6 +34,28 @@ const words = (text: string) => Locator.text(text, { exact: false })
 const props = { bot: MAX, machine: STUDIO }
 
 describe("a bot's programs on its machine", () => {
+	it("rejects extra variable delimiters and identifies the field that needs correction", async () => {
+		const { board, layer } = max()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(BotPrograms, props)
+			yield* page.click(button("Add a program"))
+			yield* page.type(field("Name"), "notes")
+			yield* page.type(field("Program"), "notes-test")
+			yield* page.type(field("Variables"), "NOTES=SOURCE=OTHER")
+			yield* page.click(button("Add"))
+			assert.deepStrictEqual(board.botPrograms.list(MAX, bea), [])
+			yield* page.expect(words("Name one variable")).toExist()
+			yield* page.type(field("Variables"), "NOTES=SOURCE")
+			yield* page.type(field("Arguments"), Array.from({ length: 51 }, () => "arg").join("\n"))
+			yield* page.click(button("Add"))
+			yield* page.expect(words("at most 50 arguments")).toExist()
+			yield* page.type(field("Arguments"), "--read")
+			yield* page.type(field("Program"), "a".repeat(501))
+			yield* page.click(button("Add"))
+			yield* page.expect(words("at most 500 characters")).toExist()
+			assert.deepStrictEqual(board.botPrograms.list(MAX, bea), [])
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
 	it("keeps choices on one program while checking another", async () => {
 		const { layer, board } = max()
 		const other = `program_${"2".repeat(32)}`
