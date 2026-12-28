@@ -73,6 +73,20 @@ const tasks = (nested = false) => {
 	return made
 }
 
+it("refuses a numeric cell outside the safe range and keeps its previous value", () => {
+	const { tables } = tasks()
+	for (const value of [Number.MIN_SAFE_INTEGER - 1, Number.MAX_SAFE_INTEGER + 1]) {
+		refused(
+			"BadInput",
+			() => tables.setCells("r1", { f_size: 3 }, { f_size: value }, person(ADA, 21), "large"),
+			"too large",
+		)
+		assert.strictEqual(tables.row("r1")?.cells["f_size"], 3)
+	}
+	tables.setCells("r1", { f_size: 3 }, { f_size: Number.MAX_SAFE_INTEGER }, person(ADA, 22), "safe")
+	assert.strictEqual(tables.row("r1")?.cells["f_size"], Number.MAX_SAFE_INTEGER)
+})
+
 it("commits one ordered grid paste and returns its original ids after a lost reply", () => {
 	const made = tasks()
 	const rows = [

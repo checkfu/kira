@@ -1,3 +1,4 @@
+import { numberIn, tooLargeForCell } from "@kira/board/CellText"
 import type { TableField } from "@kira/board/DataTables"
 import {
 	asksEmpty,
@@ -395,14 +396,13 @@ export const filterPills = <M>(
 			.on("input", ({ value }) => options.typed({ filter: filter.id, text: value }))
 			.on("change", ({ value }) => {
 				const words = value.trim()
-				const asNumber = Number(words)
-				if (number && !Number.isFinite(asNumber)) {
-					return options.typed({ filter: filter.id, text: value, invalid: true })
+				if (words === "" || !number) {
+					return options.valued({ ...filter, value: words === "" ? null : words })
 				}
-				return options.valued({
-					...filter,
-					value: words === "" ? null : number ? asNumber : words,
-				})
+				const parsed = numberIn(words)
+				return parsed === undefined || tooLargeForCell(parsed)
+					? options.typed({ filter: filter.id, text: value, invalid: true })
+					: options.valued({ ...filter, value: parsed })
 			})
 	}
 	const day = (filter: ViewFilter, field: TableField) => {
