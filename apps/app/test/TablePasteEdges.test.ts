@@ -4,6 +4,7 @@ import { Effect } from "effect"
 import { HtmlLocator } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { afterEach, assert, beforeEach, describe, it, vi } from "vitest"
+import { pastedRows } from "../src/PastedRows.ts"
 import { appLayer, opened, seeded, standInBrowser } from "./boardApp.ts"
 import type { Board } from "./boardApp.ts"
 import { BEA } from "./world.ts"
@@ -41,6 +42,101 @@ const withNeighbors = () => {
 }
 
 describe("a paste into a table's cells", () => {
+	it("keeps checked cells when a range receives unrecognized text and accepts a correction", async () => {
+		const board = seeded()
+		const bea = person(BEA, 21)
+		board.tables.addField("t1", { id: "done", name: "Done", kind: "checkbox" }, bea, "done")
+		board.tables.setCells("r1", {}, { done: "Yes" }, bea, "check")
+		board.tables.addRow(
+			{ id: "next", table: "t1", cells: { f_name: "Next", done: "Yes" } },
+			bea,
+			"next",
+		)
+		const checked = () => board.tables.rows("t1", { take: 10 }).rows.map((row) => row.cells["done"])
+		await Effect.gen(function* () {
+			const page = yield* opened
+			yield* page.click(HtmlLocator.role("gridcell", { name: /Post/u }))
+			yield* page.keydown(grid, "ArrowRight")
+			yield* page.keydown(grid, "ArrowDown", { shift: true })
+			yield* page.fire(grid, "paste", { text: "maybe", files: [] })
+			yield* TestHost.settle
+			assert.deepStrictEqual(checked(), ["Yes", "Yes"])
+			yield* page.expect(Locator.text("Done takes true or false", { exact: false })).toExist()
+
+			yield* page.fire(grid, "paste", { text: "maybe\nNO", files: [] })
+			yield* TestHost.settle
+			assert.deepStrictEqual(checked(), ["Yes", undefined])
+			yield* page.fire(grid, "paste", { text: "\nchecked", files: [] })
+			yield* TestHost.settle
+			assert.deepStrictEqual(checked(), [undefined, "Yes"])
+		}).pipe(Effect.scoped, Effect.provide(appLayer("/table/t1", { board })), Effect.runPromise)
+	})
+
+	it("reports an invalid checkbox in an appended row and accepts a corrected paste", async () => {
+		const board = seeded()
+		board.tables.addField(
+			"t1",
+			{ id: "done", name: "Done", kind: "checkbox" },
+			person(BEA, 21),
+			"done",
+		)
+		await Effect.gen(function* () {
+			const page = yield* opened
+			yield* page.click(HtmlLocator.role("gridcell", { name: /Post/u }))
+			yield* page.fire(grid, "paste", { text: "Post\ttrue\nNew\tmaybe", files: [] })
+			yield* TestHost.settle
+			yield* TestHost.settle
+			assert.deepStrictEqual(names(board), ["Post"])
+			yield* page.expect(Locator.text("Done is a checkbox", { exact: false })).toExist()
+			yield* page.click(HtmlLocator.role("gridcell", { name: /Post/u }))
+			yield* page.fire(grid, "paste", { text: "Post\ttrue\nNew\tfalse", files: [] })
+			yield* TestHost.settle
+			yield* TestHost.settle
+			assert.deepStrictEqual(names(board), ["Post", "New"])
+		}).pipe(Effect.scoped, Effect.provide(appLayer("/table/t1", { board })), Effect.runPromise)
+	})
+
+	it("copies a tag with a comma separately from a pair of tags through both paste paths", async () => {
+		const board = seeded()
+		const choices = ["North, East", "North", "East", "West", '["West"]', "New York, NY"]
+		board.tables.addField(
+			"t1",
+			{ id: "tags", name: "Tags", kind: "multi", choices: choices.map((name) => ({ name })) },
+			person(BEA, 21),
+			"tags",
+		)
+		const fields = board.tables.get("t1")?.fields ?? []
+		const given = [
+			["Single", "North, East"],
+			["Pair", "North\nEast"],
+			["Mixed", "West\nNorth, East"],
+			["Literal", '["West"]'],
+		] as const
+		for (const [id, tags] of given) {
+			board.tables.addRow({ id, table: "t1", cells: { f_name: id, tags } }, person(BEA, 22), id)
+		}
+		const copied = vi.spyOn(navigator.clipboard, "writeText")
+		const fromDialog = (text: string) => pastedRows("Tags\n" + text, fields).rows[0]?.["tags"]
+		await Effect.gen(function* () {
+			const page = yield* opened
+			for (const [id, tags] of given) {
+				yield* page.click(HtmlLocator.role("gridcell", { name: new RegExp(id, "u") }))
+				yield* page.keydown(grid, "ArrowRight")
+				yield* page.keydown(grid, "c", { ctrl: true })
+				yield* TestHost.settle
+				const text = copied.mock.calls.at(-1)?.[0] ?? assert.fail("Nothing copied")
+				yield* page.click(HtmlLocator.role("gridcell", { name: /Post/u }))
+				yield* page.keydown(grid, "ArrowRight")
+				yield* page.fire(grid, "paste", { text, files: [] })
+				yield* TestHost.settle
+				assert.strictEqual(board.tables.row("r1")?.cells["tags"], tags)
+				assert.strictEqual(fromDialog(text), tags)
+			}
+		}).pipe(Effect.scoped, Effect.provide(appLayer("/table/t1", { board })), Effect.runPromise)
+		assert.strictEqual(fromDialog("North, East"), "North\nEast")
+		assert.strictEqual(fromDialog("New York, NY"), "New York, NY")
+	})
+
 	it("keeps quoted spreadsheet cells whole without writing into the next row", async () => {
 		const board = withNeighbors()
 		await Effect.gen(function* () {

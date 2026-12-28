@@ -830,6 +830,29 @@ describe("a table read as a sheet", () => {
 		)
 	})
 
+	it("distinguishes a tag with a comma from a pair of tags in CSV", () => {
+		const made = door()
+		const table =
+			made.act("TableCreate", {
+				title: "Teams",
+				columns: [
+					{ name: "Name", kind: "text" },
+					{ name: "Tags", kind: "multi", choices: ["North, East", "North", "East"] },
+				],
+			}).table?.id ?? assert.fail("no table")
+		made.act("RowAdd", {
+			table,
+			rows: [
+				{ Name: "Single", Tags: ["North, East"] },
+				{ Name: "Pair", Tags: ["North", "East"] },
+			],
+		})
+		assert.strictEqual(
+			made.read(table, { format: "csv" }).csv?.text,
+			'\uFEFFName,Tags\r\nSingle,"[""North, East""]"\r\nPair,"North, East"\r\n',
+		)
+	})
+
 	it("answers the rows asked for as CSV, whose pages put together are one file", () => {
 		const made = door()
 		const table = leads(made)
