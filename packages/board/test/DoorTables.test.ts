@@ -907,6 +907,46 @@ describe("a table read as a sheet", () => {
 })
 
 describe("issues found as a sheet", () => {
+	it("requires a new header if the Cycle column appears or disappears between pages", () => {
+		const { act, board, search, call } = door()
+		act("IssueFile", { title: "First", due: "2027-01-12", estimate: 3 })
+		act("IssueFile", { title: "Second" })
+		const page = (after?: string) => search({ format: "csv", limit: 1, after }, call())
+		const stale = (after: string) => assert.include(refusedBy(() => page(after)).message, "restart")
+		const original = page()
+		assert.notInclude(original.csv?.text ?? "", ",Cycle,")
+		const bea = person(BEA, 1_800_000_000_010)
+		board.cycles.create({ id: "c", name: "One", start: 20_270_101, end: 20_270_107 }, bea, "cycle")
+		stale(original.cursor ?? assert.fail("one page"))
+		const first = page()
+		assert.include(first.csv?.text ?? "", ",Cycle,")
+		const next = first.cursor ?? assert.fail("one page")
+		board.cycles.edit("c", "name", "One", "Launch", bea, "rename")
+		assert.strictEqual(
+			`${first.csv?.text}${page(next).csv?.text}`,
+			search({ format: "csv" }, call()).csv?.text,
+		)
+		board.cycles.edit("c", "archived", false, true, bea, "archive")
+		stale(next)
+	})
+
+	it("keeps issue CSV cursors separate from ordinary and legacy issue cursors", () => {
+		const { act, search, call } = door()
+		act("IssueFile", { title: "First" })
+		act("IssueFile", { title: "Second" })
+		const rows = search({ limit: 1 }, call()).cursor ?? assert.fail("one issue page")
+		const csv = search({ format: "csv", limit: 1 }, call()).cursor ?? assert.fail("one sheet page")
+		for (const after of [rows, "0:0:2"]) {
+			assert.strictEqual(search({ after }, call()).issues[0]?.title, "First")
+			assert.include(refusedBy(() => search({ format: "csv", after }, call())).message, "restart")
+		}
+		assert.strictEqual(refusedBy(() => search({ after: csv }, call())).tag, "BadInput")
+		assert.strictEqual(
+			refusedBy(() => search({ format: "csv", after: `${csv}?` }, call())).tag,
+			"BadInput",
+		)
+	})
+
 	it("answers the issues alone, a page at a time, by name, and only those asked for", () => {
 		const made = door()
 		for (let n = 0; n < 5; n += 1) {
