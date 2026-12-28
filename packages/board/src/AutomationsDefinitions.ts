@@ -527,7 +527,8 @@ export const automationsDefinitions = (core: AutomationsCore) => {
 								.join(" ")}`,
 						)
 					}
-					const mine = checked(id, asked.definition, emailOf(forPerson))
+					const me = emailOf(forPerson)
+					const mine = checked(id, asked.definition, me)
 					if (mine.length > 0) {
 						throw refusal(
 							"NotAllowedHere",
@@ -538,12 +539,20 @@ export const automationsDefinitions = (core: AutomationsCore) => {
 					if (never !== null) {
 						throw refusal("NotAllowedHere", never)
 					}
+					// Resuming a running version must leave any due slot and its failure count alone.
+					if (
+						automation.on &&
+						automation.live === asked.number &&
+						runsAsPerson(automation) === me
+					) {
+						return id
+					}
 					const picked = tooled(asked.definition, startingPolicies(asked.definition))
 					sql.run(
 						`UPDATE automations SET live_digest = ?, turned_on_by = ?, policies = ?, error_limit = ?,
 							errors_in_row = 0, last_slot = MAX(COALESCE(last_slot, 0), ?) WHERE id = ?`,
 						asked.digest,
-						emailOf(forPerson),
+						me,
 						JSON.stringify(picked),
 						asked.definition.errorLimit ?? ERROR_LIMIT,
 						// a schedule starts from now: the slots before it was turned on never run
