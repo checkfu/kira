@@ -245,13 +245,20 @@ pages.forEach((each) => {
 addEventListener("resize", () => shown === undefined ? place() : scale())
 
 const from = new URLSearchParams(location.hash.slice(1))
-const first = Number(from.get("page"))
-const kept = ["x", "y", "zoom"].map((name) => Number.parseFloat(from.get(name) ?? ""))
-const start = Number.isInteger(first) && first < pages.length ? Math.max(0, first) : 0
-if (kept.every(Number.isFinite)) cameras[start] = { x: kept[0], y: kept[1], zoom: clamp(kept[2]) }
+// Earlier viewers kept the page and frame numbers in the fragment.
+const index = (items, key) => items.findIndex((each, at) => each.dataset.position === key || String(at) === key)
 if (pages.length > 0) {
+	const first = index(pages, from.get("page"))
+	const target = from.get("show")
+	const top = target === null ? undefined : all(".top").find((each) => each.dataset.position === target)
+	const start = top === undefined ? Math.max(0, first) : pages.indexOf(top.closest(".page"))
+	const frame = index(framesOf(start), target)
+	const kept = ["x", "y", "zoom"].map((name) => Number.parseFloat(from.get(name) ?? ""))
+	if (start === first && (target === null || frame >= 0) && kept.every(Number.isFinite)) {
+		cameras[start] = { x: kept[0], y: kept[1], zoom: clamp(kept[2]) }
+	}
 	go(start)
-	if (from.has("show")) show(Number(from.get("show")) || 0)
+	if (frame >= 0) show(frame)
 }
 
 /** Loads the page again when the design has changed or the link has been turned off. */
@@ -259,8 +266,11 @@ const ask = async () => {
 	if (document.visibilityState !== "visible" || held.size > 0) return
 	const answer = await fetch(location.href.split("#")[0], { method: "HEAD", cache: "no-store" }).catch(() => undefined)
 	if (answer === undefined || answer.status >= 500 || answer.headers.get("${GUEST_MARK_HEADER}") === document.documentElement.dataset.mark) return
-	const camera = cameras[page]
-	location.hash = new URLSearchParams({ page, ...camera, ...(shown === undefined ? {} : { show: shown }) }).toString()
+	if (pages.length > 0) {
+		const kept = new URLSearchParams({ page: pages[page].dataset.position, ...cameras[page] })
+		if (shown !== undefined) kept.set("show", framesOf(page)[shown].dataset.position)
+		location.hash = kept.toString()
+	}
 	location.reload()
 }
 setInterval(ask, ${ASKS_EVERY})
@@ -268,10 +278,10 @@ setInterval(ask, ${ASKS_EVERY})
 
 const LENGTH = /^-?[\d.]+(?:px)?$/u
 /** A top frame where it was put on its page; one never moved waits in the row, as on the canvas. */
-const placed = (layer: Layer, html: string): string => {
+const placed = (layer: Layer, position: string, html: string): string => {
 	const [left = "", top = ""] = [layer.styles.get("left"), layer.styles.get("top")]
 	const put = LENGTH.test(left) && LENGTH.test(top)
-	return `<div class="top" data-top="${layer.id}"${put ? ` style="position: absolute; left: ${left}; top: ${top}"` : ""}><template shadowrootmode="open"><style>${TOP_STYLE}</style>${html}</template></div>`
+	return `<div class="top" data-position="${position}" data-top="${layer.id}"${put ? ` style="position: absolute; left: ${left}; top: ${top}"` : ""}><template shadowrootmode="open"><style>${TOP_STYLE}</style>${html}</template></div>`
 }
 
 /**
@@ -283,9 +293,10 @@ export const guestPage = (
 	canvas: Canvas,
 	at: (file: string) => string,
 	lets: string | null = null,
+	link = "",
 ) => {
 	const { said } = keysHidden(lets)
-	const shared = sharedDesign(canvas, said)
+	const shared = sharedDesign(canvas, said, link)
 	const name = title.trim() === "" ? "Design" : said(title)
 	const { pages } = shared
 	return {
@@ -300,8 +311,8 @@ export const guestPage = (
 			`<output class="present" id="at" aria-label="Frame"></output><button class="present" id="back" type="button">Back</button><button class="present" id="next" type="button">Next</button><button class="present" id="close" type="button">Close</button></header>` +
 			`<main>${pages
 				.map(
-					({ name: called, background, tops }) =>
-						`<section class="page" tabindex="0" aria-label="${escaped(called)}" hidden=""${background === undefined || background === "" ? "" : ` style="background: ${escaped(background)}"`}><div class="stage">${tops.map((top) => placed(top, guestHtml(shared, top, at))).join("")}</div>${tops.length === 0 ? '<p class="empty">Nothing is drawn on this page.</p>' : ""}</section>`,
+					({ name: called, position, background, tops }) =>
+						`<section class="page" data-position="${position}" tabindex="0" aria-label="${escaped(called)}" hidden=""${background === undefined || background === "" ? "" : ` style="background: ${escaped(background)}"`}><div class="stage">${tops.map((top) => placed(top.layer, top.position, guestHtml(shared, top.layer, at))).join("")}</div>${tops.length === 0 ? '<p class="empty">Nothing is drawn on this page.</p>' : ""}</section>`,
 				)
 				.join("")}</main>`,
 	}

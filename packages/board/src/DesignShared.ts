@@ -15,6 +15,7 @@ import { controlIn, controlText } from "./Control.ts"
 import type { Control } from "./Control.ts"
 import { drawnCanvas } from "./Instances.ts"
 import { withStill } from "./Shader.ts"
+import { digestOf } from "./TextDigest.ts"
 import { resolved } from "./TokenKinds.ts"
 import { atFrameWidth } from "./Widths.ts"
 import { without } from "./Without.ts"
@@ -34,11 +35,12 @@ import { without } from "./Without.ts"
 
 /** A page as a guest is given it. */
 interface GuestPage {
+	readonly position: string
 	readonly name: string
 	/** the color behind it, its tokens written out; empty or none draws the viewer's own */
 	readonly background: string | undefined
 	/** its top layers, the back one first */
-	readonly tops: ReadonlyArray<Layer>
+	readonly tops: ReadonlyArray<{ readonly layer: Layer; readonly position: string }>
 }
 
 /** A design with only what a guest may see in it. */
@@ -149,7 +151,10 @@ const written = (
 }
 
 /** The canvas a guest is shown, and what is drawn on it. `say` is how words are said to them (GuestKeys.ts). */
-export const sharedDesign = (canvas: Canvas, say: Say = (words) => words): Shared => {
+export const sharedDesign = (canvas: Canvas, say: Say = (words) => words, link = ""): Shared => {
+	// A position in this link's viewer only. Leave out the length of the maker's chosen id.
+	const position = (kind: "p" | "f", id: string) =>
+		kind + digestOf(JSON.stringify([link, kind, id])).slice(0, 16)
 	const drawn = atFrameWidth(drawnCanvas(canvas))
 	const inside = new Map<string, Array<Layer>>()
 	for (const layer of drawn.layers.values()) {
@@ -175,10 +180,13 @@ export const sharedDesign = (canvas: Canvas, say: Say = (words) => words): Share
 			keep(each)
 		}
 	}
-	const shown = pagesOf(drawn)
+	const shown = pagesOf(drawn).map((page) => ({
+		...page,
+		tops: layersIn(drawn, { page: page.id }),
+	}))
 	const pageNames = new Map(shown.map(({ id }, at) => [id, `p${at + 1}`]))
-	for (const { id } of shown) {
-		for (const layer of layersIn(drawn, { page: id })) {
+	for (const { tops } of shown) {
+		for (const layer of tops) {
 			keep(layer)
 		}
 	}
@@ -268,10 +276,14 @@ export const sharedDesign = (canvas: Canvas, say: Say = (words) => words): Share
 	}
 	return {
 		canvas: guest,
-		pages: shown.map(({ id, name, background }, at) => ({
+		pages: shown.map(({ id, name, background, tops }, at) => ({
+			position: position("p", id),
 			name: name.trim() === "" ? `Page ${at + 1}` : say(name),
 			background: written([["background", background ?? ""]], tokensOf(drawn)).get("background"),
-			tops: layersIn(guest, { page: pageNames.get(id) ?? "" }),
+			tops: tops.flatMap((top) => {
+				const layer = layers.get(names.get(top.id) ?? "")
+				return layer === undefined ? [] : [{ layer, position: position("f", top.id) }]
+			}),
 		})),
 		fonts,
 		files: [
