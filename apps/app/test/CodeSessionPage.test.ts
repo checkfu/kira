@@ -4774,7 +4774,11 @@ describe("How a hosted session's work lands", () => {
 		checks: "passing",
 	}
 	/** The page with its reads and presses of Merge caught: the code host says `now`, or can't be read. */
-	const merging = (now: typeof NOW | null, pressed = new Response(null, { status: 204 })) => {
+	const merging = (
+		now: typeof NOW | null,
+		pressed = new Response(null, { status: 204 }),
+		waitForRead: () => Effect.Effect<void> = () => Effect.void,
+	) => {
 		const { layer } = hosted(BEA, false, "running", opened("passed"))
 		const { client } = rested()
 		const bodies: Array<unknown> = []
@@ -4796,7 +4800,10 @@ describe("How a hosted session's work lands", () => {
 				}
 				return HttpClientResponse.fromWeb(request, pressed)
 			}),
-		).pipe(HttpClient.mapRequest(HttpClientRequest.prependUrl("http://kira")))
+		).pipe(
+			HttpClient.tap(({ request }) => (request.method === "GET" ? waitForRead() : Effect.void)),
+			HttpClient.mapRequest(HttpClientRequest.prependUrl("http://kira")),
+		)
 		const merges = Layer.fresh(Layer.merge(MergePull.layer, LookAtPull.layer)).pipe(
 			Layer.provide(serverOf(Layer.succeed(HttpClient.HttpClient, server))),
 			Layer.provide(layer),
@@ -4810,6 +4817,27 @@ describe("How a hosted session's work lands", () => {
 	/** the button of that name in the open question, not the header's */
 	const answered = (name: string) =>
 		Locator.inside(HtmlLocator.role("dialog", { name: /^Merge/u }), press(name))
+
+	it("ignores the canceled lookup when Merge is opened again", async () => {
+		const first = Deferred.makeUnsafe<void>()
+		const second = Deferred.makeUnsafe<void>()
+		let reads = 0
+		const waitForRead = () => Deferred.await(++reads === 1 ? first : second)
+		const { bodies, layers } = merging(NOW, undefined, waitForRead)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.click(press("Merge"))
+			yield* page.click(press("Cancel"))
+			yield* page.click(press("Merge"))
+			yield* Deferred.succeed(first, undefined)
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("Reading it from GitHub…")).toExist()
+			yield* Deferred.succeed(second, undefined)
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("at commit", { exact: false })).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layers), Effect.runPromise)
+		assert.deepStrictEqual(bodies, [])
+	})
 
 	it("merges at the commit and into the branch the code host says at that moment", async () => {
 		const { bodies, layers } = merging(NOW)
