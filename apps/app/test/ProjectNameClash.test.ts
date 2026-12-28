@@ -1,16 +1,19 @@
+import { asking, refusal } from "@kira/board/Refused"
+import type { Refused } from "@kira/board/Refused"
 import { person } from "@kira/board/Values"
-import { Effect, Schema } from "effect"
+import { Deferred, Effect, Schema } from "effect"
 import { TestClock } from "effect/testing"
 import { Html } from "effect/ui/html"
-import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
+import { EditProject } from "../src/Kira.ts"
 import { LiveIssues } from "../src/LiveIssues.ts"
 import { NowProvider } from "../src/Now.ts"
 import { NOT_SAVED, ProjectPage, typedOver, wasOf } from "../src/ProjectPage.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { sampleFilePicker } from "../src/ui/uicontext/components/FilePicker.core.ts"
+import { Toaster } from "../src/ui/uicontext/components/Toast.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import { BEA, StageMessage, world } from "./world.ts"
 
@@ -35,14 +38,14 @@ const TheProject = Html.component({
 				NowProvider(h, {
 					key: "now",
 					view: () =>
-						ToastProvider(h, {
-							props: {},
-							view: () =>
+						Toaster(h, {
+							children: [
 								h.div.children(
 									// what listens to the workspace's pulse, as in the app
 									LiveIssues(h, { key: "live" }),
 									ProjectPage(h, { key: "page", props: { id: "p1" } }),
 								),
+							],
 						}),
 				}),
 		}),
@@ -56,6 +59,129 @@ const made = () =>
 	})
 
 const name = HtmlLocator.role("textbox", { name: "Project name" })
+
+const slowFirstEdit = () => {
+	const { board, layer } = made()
+	const first = Deferred.makeUnsafe<void, Refused>()
+	let count = 0
+	const edits = EditProject.toLayer(
+		Effect.succeed(({ id, field, was, to }) => {
+			const n = ++count
+			const edit = asking(() => {
+				if (typeof was === "object" && was !== null) {
+					throw new Error("Unexpected date edit")
+				}
+				return board.projects.edit(id, field, was, to, person(BEA, 30 + n), `edit-${n}`)
+			})
+			return n === 1 ? Effect.andThen(Deferred.await(first), edit) : edit
+		}),
+	)
+	return { board, first, layers: [layer, sampleFilePicker(), TestClock.layer(), edits] as const }
+}
+
+describe("a project edit that comes back late", () => {
+	it("saves the newer name after the board refuses a duplicate", async () => {
+		const { board, first, layers } = slowFirstEdit()
+		board.projects.create({ id: "p2", title: "Existing" }, person(BEA, 3), "k2")
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheProject, {})
+			yield* page.type(name, "Existing")
+			yield* page.change(name, "Existing")
+			yield* page.type(name, "Later typing")
+			yield* Deferred.succeed(first, undefined)
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("You wrote: “Existing”")).toExist()
+			yield* page.expect(name).toHaveValue("Later typing")
+			yield* TestClock.adjust("2 seconds")
+			yield* TestHost.settle
+			assert.strictEqual(board.projects.get("p1")?.title, "Later typing")
+		}).pipe(Effect.scoped, Effect.provide(layers), Effect.runPromise)
+	})
+
+	it.each(["setting", "clearing"])(
+		"saves the new address after %s a repository fails",
+		async (action) => {
+			const { board, first, layers } = slowFirstEdit()
+			const repo = HtmlLocator.role("textbox", { name: "Repository" })
+			const open = HtmlLocator.role("button", { name: /^Repository/u })
+			const before = action === "setting" ? "https://github.com/acme/first" : ""
+			const after = "https://github.com/acme/second"
+			if (action === "clearing") {
+				board.projects.edit(
+					"p1",
+					"repo",
+					null,
+					"https://github.com/acme/original",
+					person(BEA, 3),
+					"k2",
+				)
+			}
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(TheProject, {})
+				yield* page.click(open)
+				yield* page.type(repo, before)
+				yield* page.change(repo, before)
+				yield* page.click(open)
+				yield* page.type(repo, after)
+				yield* Deferred.fail(first, refusal("Unavailable"))
+				yield* TestHost.settle
+				if (action === "setting") {
+					yield* page.expect(Locator.text(`You wrote: “${before}”`)).toExist()
+				}
+				yield* page.expect(repo).toHaveValue(after)
+				yield* page.change(repo, after)
+				assert.strictEqual(board.projects.get("p1")?.repo, after)
+			}).pipe(Effect.scoped, Effect.provide(layers), Effect.runPromise)
+		},
+	)
+
+	it("offers the name to copy if a paused save fails after leaving the field", async () => {
+		const { first, layers } = slowFirstEdit()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheProject, {})
+			yield* page.type(name, "New name")
+			yield* TestClock.adjust("2 seconds")
+			yield* TestHost.settle
+			yield* page.change(name, "New name")
+			yield* Deferred.fail(first, refusal("Unavailable"))
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("You wrote: “New name”")).toExist()
+			yield* page.expect(HtmlLocator.role("button", { name: "Copy" })).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layers), Effect.runPromise)
+	})
+
+	it("can retry a refused autosave by leaving the field", async () => {
+		const { board, first, layers } = slowFirstEdit()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheProject, {})
+			yield* page.type(name, "New name")
+			yield* TestClock.adjust("2 seconds")
+			yield* TestHost.settle
+			yield* Deferred.fail(first, refusal("Unavailable"))
+			yield* TestHost.settle
+			yield* page.expect(name).toHaveValue("New name")
+			yield* page.change(name, "New name")
+			assert.strictEqual(board.projects.get("p1")?.title, "New name")
+		}).pipe(Effect.scoped, Effect.provide(layers), Effect.runPromise)
+	})
+
+	it("offers both names to copy if the project was archived", async () => {
+		const { board, first, layers } = slowFirstEdit()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheProject, {})
+			yield* page.type(name, "First draft")
+			yield* page.change(name, "First draft")
+			yield* page.type(name, "Later typing")
+			board.projects.edit("p1", "archived", false, true, person(SAM, 5), "archive")
+			yield* Deferred.succeed(first, undefined)
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("You wrote: “First draft”")).toExist()
+			yield* page.expect(Locator.text("You wrote: “Later typing”")).toExist()
+			yield* page.expect(HtmlLocator.role("button", { name: "Copy" })).toHaveCount(2)
+			yield* page.expect(name).toHaveValue("Launch")
+		}).pipe(Effect.scoped, Effect.provide(layers), Effect.runPromise)
+	})
+})
 
 /** The page hears that the board moved, and reads again. */
 const heard = (pulse: Effect.Effect<unknown>) =>

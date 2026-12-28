@@ -147,13 +147,12 @@ const ProjectPageMessage = UiSchema.TaggedEnum({
 	Overtaken: { field: Schema.Literals(["title", "repo"]), words: Schema.String },
 	/** typing in the name paused: what is typed is saved, and stays in the field as typed */
 	TitlePaused: {},
-	/** the save a pause sent was not kept: `was` is the name it was typed over again */
-	TitleNotKept: { was: Schema.String, reason: Schema.String },
-	/** a name or a repository typed was not kept, and its field no longer holds it */
-	WordsLost: {
+	WordsNotKept: {
 		field: Schema.Literals(["title", "repo"]),
-		words: Schema.String,
+		was: Schema.NullOr(Schema.String),
+		to: Schema.NullOr(Schema.String),
 		reason: Schema.String,
+		archived: Schema.Boolean,
 	},
 	ChangedRepo: { repo: Schema.String },
 	EditSettled: { request: Schema.String, reason: Schema.NullOr(Schema.String) },
@@ -497,37 +496,34 @@ export const ProjectPage = Html.component({
 		 * Writes a name or a repository typed in its field: against what the page showed as
 		 * the typing began, so someone else's newer words are not replaced unseen.
 		 */
-		const write = (field: "title" | "repo", to: string | null) => {
+		const write = (field: "title" | "repo", to: string | null, stay = false) => {
 			const project = shown()
 			if (project === undefined) {
 				return $.evolve({ error: REFUSALS.NotFound })
 			}
+			const typed = $.model.typing[field]
+			const was = wasOf(typed, project[field])
 			return $.evolve({
-				picker: null,
+				picker: stay ? $.model.picker : null,
 				error: null,
-				typing: ({ [field]: _, ...t }) => t,
+				typing: ({ [field]: _, ...t }) =>
+					stay && typed?._tag === "Typing" ? { ...t, [field]: { ...typed, saw: to } } : t,
 			}).run(
-				EditProject.make({
-					id: project.id,
-					field,
-					was: wasOf($.model.typing[field], project[field]),
-					to,
-				}).pipe(
+				EditProject.make({ id: project.id, field, was, to }).pipe(
 					Command.match({
 						onSuccess: () => ProjectPageMessage.EditSettled({ request: ON_ITS_PAGE, reason: null }),
-						onFailure: (failure) =>
-							failure._tag === "Refused" && failure.tag === "Changed" && to !== null
-								? ProjectPageMessage.Overtaken({ field, words: to })
-								: to === null
-									? ProjectPageMessage.EditSettled({
-											request: ON_ITS_PAGE,
-											reason: failureText(failure),
-										})
-									: ProjectPageMessage.WordsLost({
-											field,
-											words: to,
-											reason: failureText(failure),
-										}),
+						onFailure: (failure) => {
+							if (failure._tag === "Refused" && failure.tag === "Changed" && to !== null) {
+								return ProjectPageMessage.Overtaken({ field, words: to })
+							}
+							return ProjectPageMessage.WordsNotKept({
+								field,
+								was,
+								to,
+								reason: failureText(failure),
+								archived: failure._tag === "Refused" && failure.tag === "Archived",
+							})
+						},
 					}),
 				),
 			)
@@ -579,45 +575,33 @@ export const ProjectPage = Html.component({
 				// not over someone else's newer name: leaving the field asks the board, which says so
 				return line === "" || line === was || project.title !== was
 					? $.model
-					: $.evolve({
-							typing: (t) => ({ ...t, title: { ...typed, saw: line } }),
-							error: null,
-						}).run(
-							EditProject.make({ id: project.id, field: "title", was, to: line }).pipe(
-								Command.match({
-									onSuccess: () =>
-										ProjectPageMessage.EditSettled({ request: ON_ITS_PAGE, reason: null }),
-									onFailure: (failure) =>
-										failure._tag === "Refused" && failure.tag === "Changed"
-											? ProjectPageMessage.Overtaken({ field: "title", words: line })
-											: // a project archived meanwhile shows its name as text: no field is left to hold it
-												failure._tag === "Refused" && failure.tag === "Archived"
-												? ProjectPageMessage.WordsLost({
-														field: "title",
-														words: line,
-														reason: failureText(failure),
-													})
-												: ProjectPageMessage.TitleNotKept({ was, reason: failureText(failure) }),
-								}),
-							),
-						)
+					: write("title", line, true)
 			},
-			WordsLost: ({ field, words, reason }) =>
-				$.evolve({ typing: ({ [field]: _, ...t }) => t }).send(
-					ToastProvider,
+			WordsNotKept: ({ field, was, to, reason, archived }) => {
+				const typed = $.model.typing[field]
+				const latest = field === "title" ? oneLine(typed?.words ?? "") : (typed?.words.trim() ?? "")
+				const lost = (words: string) =>
 					lostWordsToast({
 						id: `project:${$.props.id}:${field}`,
 						what: field === "title" ? "the name" : "the repository",
 						words,
 						reason,
-					}),
-				),
-			TitleNotKept: ({ was, reason }) =>
-				$.evolve({
-					typing: (t) =>
-						t.title?._tag === "Typing" ? { ...t, title: { ...t.title, saw: was } } : t,
-					error: reason,
-				}),
+					})
+				if (archived) {
+					const cleared = $.evolve({ typing: ({ [field]: _, ...t }) => t })
+					const told =
+						to === null ? cleared.evolve({ error: reason }) : cleared.send(ToastProvider, lost(to))
+					return latest !== "" && latest !== to ? told.send(ToastProvider, lost(latest)) : told
+				}
+				// Only a draft begun over the optimistic change needs its previous value back.
+				const kept =
+					typed?._tag === "Typing" && typed.saw === to
+						? $.evolve({ typing: (t) => ({ ...t, [field]: { ...typed, saw: was } }) })
+						: $.evolve({})
+				return to === null || latest === to
+					? kept.evolve({ error: reason })
+					: kept.send(ToastProvider, lost(to))
+			},
 			OpenedPicker: ({ at, key }) =>
 				$.evolve({ picker: { at, key, query: "" } }).run(focusOpened(PickerSearch)),
 			ClosedPicker: () => $.evolve({ picker: null }),
