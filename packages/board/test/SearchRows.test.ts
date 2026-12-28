@@ -36,6 +36,28 @@ const seeded = () => {
 }
 
 describe("a search", () => {
+	it("matches Greek sigma in both directions and keeps the original matching cell", () => {
+		const board = seeded()
+		board.tables.addRow(
+			{ id: "r4", table: "t1", cells: { f_name: "κόσμος", f_note: "ΚΟΣΜΟΣ" } },
+			person(ADA, 11),
+			"k4",
+		)
+		board.tables.addRow(
+			{ id: "r5", table: "t1", cells: { f_name: "κοσμος" } },
+			person(ADA, 12),
+			"k5",
+		)
+		for (const query of ["ΚΟΣΜΟΣ", "κοσμος", "κοσμοσ"]) {
+			assert.deepStrictEqual(
+				board.search(query, 5, ADA).rows.map(({ id, cell }) => [id, cell]),
+				[
+					["r5", null],
+					["r4", { column: "Note", line: "ΚΟΣΜΟΣ" }],
+				],
+			)
+		}
+	})
 	it("shows literal numbering and all matching tags in cell previews", () => {
 		const board = seeded()
 		board.tables.addField(
