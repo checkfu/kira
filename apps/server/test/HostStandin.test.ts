@@ -2,9 +2,11 @@ import { NO_TOOLS } from "../src/HostedTools.ts"
 import { vi } from "vitest"
 import { fileChange } from "../src/HostWork.ts"
 import http from "node:http"
-import type { Buffer } from "node:buffer"
+import { Buffer } from "node:buffer"
+import { createHash } from "node:crypto"
 import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
+import { FetchHttpClient, HttpClient } from "effect/http"
 import * as Option from "effect/Option"
 import * as Stream from "effect/Stream"
 import * as Redacted from "effect/Redacted"
@@ -478,6 +480,21 @@ it("pages completed turns, shows the saved edit, and retries a fork at a turn bo
 				if (file._tag === "None") {
 					throw new Error("Missing file")
 				}
+				const saved = yield* HttpClient.get(
+					`${url}/v1/sessions/${parent}/workspace/files/content?path=${encodeURIComponent(path)}`,
+				).pipe(
+					Effect.flatMap((response) => response.json),
+					Effect.provide(FetchHttpClient.layer),
+				)
+				const bytes = Buffer.from(file.value.content, "utf8")
+				assert.deepStrictEqual(saved, {
+					type: "session_workspace_file",
+					path,
+					size: bytes.length,
+					sha256: createHash("sha256").update(bytes).digest("hex"),
+					encoding: "utf8",
+					content: file.value.content,
+				})
 				const patch = fileChange(path, file.value, [diff])
 				assert.deepStrictEqual(patch, {
 					_tag: "Shown",

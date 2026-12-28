@@ -1,10 +1,10 @@
 {
-	"release": "v0.0.9",
-	"revision": "e0ee2863dcab51947c2d5c5dc5f766a7553c3bc8",
+	"release": "v0.0.10",
+	"revision": "5792b038b5f30af42eb3916144bd33ec3ae824b1",
 	"repository": "checkfu/checkfu",
 	"file": "apps/api/public/openapi.json",
-	"sha256": "124726bceef6e58d3f155d80750328000f7e68b58bb1f2558bd3c25d0d58da03",
-	"extraction": "For operations captured by sentTo and starter recipes, retain the application/json request schema and required flag. Combine query parameters into closed objects with their required keys. Copy reachable components.schemas to definitions and rewrite local refs to #/$defs/. Remove string descriptions.",
+	"sha256": "f1bdf9d2120c3b2a4a5ea65bb59f24093e2f625a0ee6ff5703225335a95b9ab0",
+	"extraction": "For operations captured by sentTo and starter recipes, retain the application/json request schema and required flag. Keep idempotency-key header parameters for capability detection. Combine query parameters into closed objects with their required keys. Copy reachable components.schemas to definitions and rewrite local refs to #/$defs/. Remove string descriptions.",
 	"alias": "apps/api/src/Http/SessionsHandlers.ts reads repeated types[] for the events query parameter types.",
-	"limits": "No verification of headers, responses, path parameter constraints, non-JSON bodies or operations outside the captured calls."
+	"limits": "No verification of header values, responses, path parameter constraints, non-JSON bodies or operations outside the captured calls."
 }

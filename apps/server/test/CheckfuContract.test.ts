@@ -23,8 +23,8 @@ import { recipeDefinition, RECIPES } from "../../app/src/AutomationRecipes.ts"
 import { makeCheckfu } from "../src/Checkfu.ts"
 import type { Checkfu } from "../src/Checkfu.ts"
 import live from "./fixtures/openapi-fc9c5a06.json" with { type: "json" }
-import pinned from "./fixtures/openapi-e0ee2863dc.json" with { type: "json" }
-import newest from "./fixtures/openapi-bce2a9f6.json" with { type: "json" }
+import pinned from "./fixtures/openapi-5792b038b5.json" with { type: "json" }
+import previous from "./fixtures/openapi-bce2a9f6.json" with { type: "json" }
 
 // Every request kira sends the agent service, read by the service's own contract. The service
 // refuses a field it doesn't know, so a body written by hand and checked only against a host
@@ -159,8 +159,18 @@ type Release = Schema.JsonObject
 
 const readJson = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Json))
 
+// Capability discovery follows OpenAPI references, while the offline validator reads $defs.
+const current = recordOf(
+	readJson(
+		JSON.stringify({ paths: pinned.paths, components: { schemas: pinned.definitions } }).replaceAll(
+			"#/$defs/",
+			"#/components/schemas/",
+		),
+	),
+)
+
 /** A host that keeps what it is sent. `lists` are the things its lists hold, by path. */
-const capturing = (sent: Array<Sent>, lists: Lists, release: Release = newest) =>
+const capturing = (sent: Array<Sent>, lists: Lists, release: Release = current) =>
 	Layer.succeed(
 		HttpClient.HttpClient,
 		HttpClient.make((request) =>
@@ -804,14 +814,6 @@ const USED = {
 	],
 }
 
-// What kira sends that the `checkfu` package here doesn't know and the pinned release does. Each is
-// checked against that release's own document below, and an older host answers it with a 404. With
-// the package moved past the release that brought them this list is empty, and the test asks for that.
-const SINCE_THE_PACKAGE: ReadonlyArray<RegExp> = [
-	/^POST \/v1\/runs: no such route$/u,
-	/^POST \/v1\/sessions\/[^/]+\/compact: no such route$/u,
-]
-
 // Sent under no key, so a lost answer may leave two: a person's own words to a session, and a stop,
 // which is the same said twice. To be emptied, not added to (KIR-554).
 const UNKEYED: ReadonlyArray<string> = [`POST /v1/sessions/${SESSION}/events`]
@@ -867,7 +869,7 @@ const pinnedRefusal = (sent: Sent): string | null => {
 	return reason === null ? null : line + ": " + reason
 }
 
-const sentTo = (lists: Lists, release: Release = newest) =>
+const sentTo = (lists: Lists, release: Release = current) =>
 	Effect.gen(function* () {
 		const sent: Array<Sent> = []
 		const host = yield* makeCheckfu(
@@ -885,12 +887,6 @@ const sentTo = (lists: Lists, release: Release = newest) =>
 		// the service's own document is a public file beside its API, not one of its endpoints
 		return sent.filter(({ path }) => path !== "/openapi.json")
 	})
-
-const current = recordOf(
-	readJson(
-		JSON.stringify(newest, (key, value: unknown) => (key === "harness" ? undefined : value)),
-	),
-)
 
 const publicRequest = ({ method, path, query, keyed, json }: Sent) => {
 	const request = {
@@ -974,7 +970,7 @@ describe("what kira sends the agent service", () => {
 	] as const) {
 		it.effect(`matches pinned query and body schemas on a host that is ${which}`, () =>
 			Effect.gen(function* () {
-				const sent = yield* sentTo(lists, pinned)
+				const sent = yield* sentTo(lists, current)
 				assert.deepStrictEqual(
 					sent.flatMap((one) => pinnedRefusal(one) ?? []),
 					[],
@@ -984,34 +980,36 @@ describe("what kira sends the agent service", () => {
 		it.effect(`is taken by the service's own contract, whole: a host that is ${which}`, () =>
 			Effect.gen(function* () {
 				const refused = (yield* sentTo(lists)).flatMap((one) => refusalOf(one) ?? [])
-				if (refused.length > 0) {
-					yield* Effect.log(`REFUSED: ${JSON.stringify(refused)}`)
-				}
+				assert.deepStrictEqual(refused, [])
+			}),
+		)
+	}
 
-				assert.deepStrictEqual(
-					refused.filter((why) => !SINCE_THE_PACKAGE.some((known) => known.test(why))),
-					[],
+	// Older releases require the harness when changing models. The current SDK rejects it.
+	for (const [name, release] of [
+		["live", live],
+		["previous", previous],
+	] as const) {
+		it.effect(`uses the older runtime contract on the ${name} host`, () =>
+			Effect.gen(function* () {
+				const sent = yield* sentTo(USED, release)
+				const runtimes = sent.filter(
+					({ method, path }) => method === "POST" && path.endsWith("/runtime"),
 				)
-				// one the pinned release takes now is not left excused
+				assert.isNotEmpty(runtimes)
+				for (const runtime of runtimes) {
+					assert.deepStrictEqual(readJson(runtime.json ?? "null"), {
+						harness: "pi",
+						model: "claude-sonnet-5",
+					})
+				}
 				assert.deepStrictEqual(
-					SINCE_THE_PACKAGE.filter((known) => !refused.some((why) => known.test(why))),
+					sent.filter((one) => !runtimes.includes(one)).flatMap((one) => refusalOf(one) ?? []),
 					[],
 				)
 			}),
 		)
 	}
-
-	// the release live runs: what kira can ask of it another way it does, so what is left is only the
-	// calls that release has no route for, which its pages don't offer
-	it.effect("is taken whole by the older release, but for the calls it has no route for", () =>
-		Effect.gen(function* () {
-			const refused = (yield* sentTo(USED, live)).flatMap((one) => refusalOf(one) ?? [])
-			assert.deepStrictEqual(
-				refused.filter((why) => !/: no such route$/u.test(why)),
-				[],
-			)
-		}),
-	)
 
 	it.effect("takes each starter a new automation can begin from, as its gallery fills it in", () =>
 		Effect.gen(function* () {
@@ -1021,7 +1019,7 @@ describe("what kira sends the agent service", () => {
 				person: "bea@example.com",
 				priority: "high",
 			}
-			for (const release of [live, newest, pinned]) {
+			for (const release of [live, previous, current]) {
 				const sent: Array<Sent> = []
 				const host = yield* makeCheckfu(
 					{ url: "https://host.test", key: Redacted.make("k") },
@@ -1042,7 +1040,7 @@ describe("what kira sends the agent service", () => {
 						as: null,
 					})
 				}
-				if (release === pinned) {
+				if (release === current) {
 					assert.deepStrictEqual(
 						sent
 							.filter((one) => one.path !== "/openapi.json")

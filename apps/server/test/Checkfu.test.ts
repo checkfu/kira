@@ -1049,6 +1049,8 @@ describe("a session forked from a turn of another (CODE-26)", () => {
 	)
 })
 
+const KEYED_POST = { post: { parameters: [{ in: "header", name: "idempotency-key" }] } }
+
 /** A budget as the host gives it: this one's name, and the agent it holds. */
 const budgetOf = (id: string, agent: string) => ({
 	id,
@@ -1087,6 +1089,13 @@ describe("what a session may spend and how hard it thinks", () => {
 						const body =
 							request.body._tag === "Uint8Array" ? new TextDecoder().decode(request.body.body) : ""
 						sent.push([request.method, path, body === "" ? null : JSON.parse(body)])
+						if (path === "/openapi.json") {
+							return Response.json({ paths: { "/v1/budgets": KEYED_POST } })
+						}
+						assert.strictEqual(
+							"idempotency-key" in request.headers,
+							request.method === "POST" && path === "/v1/budgets",
+						)
 						const budget = {
 							...budgetOf("bdg_1", "agent_1"),
 							...(blocked ? { blocked_by_unpriced_request: true } : {}),
@@ -1105,6 +1114,8 @@ describe("what a session may spend and how hard it thinks", () => {
 			const amounts = { hard_limit: 5_000_000, soft_limit: 4_000_000, action: "block" }
 			assert.deepStrictEqual(sent, [
 				["GET", "/v1/budgets", null],
+				["GET", "/openapi.json", null],
+				["GET", "/v1/auth/verify", null],
 				[
 					"POST",
 					"/v1/budgets",
@@ -2006,6 +2017,77 @@ describe("a host that does not answer", () => {
 			)
 			assert.strictEqual(kept.status, 502)
 			assert.strictEqual(sent, 7)
+		}),
+	)
+
+	const paid = (release: Schema.Json, answer: (key: string | undefined) => Response) =>
+		client(
+			slow((path, request) =>
+				Effect.sync(() => {
+					if (path === "/openapi.json") {
+						return Response.json(release)
+					}
+					if (request.method === "GET") {
+						return Response.json(page([]))
+					}
+					return path === "/v1/environments"
+						? Response.json({ id: "env_1" })
+						: answer(request.headers["idempotency-key"])
+				}),
+			),
+		)
+	const question = { system: "Read.", text: "What changed?" }
+
+	it.effect("retries one paid run under one key, but can ask the same question again", () =>
+		Effect.gen(function* () {
+			const keys: Array<string | undefined> = []
+			const checkfu = yield* paid({ paths: { "/v1/runs": KEYED_POST } }, (key) => {
+				keys.push(key)
+				return keys.length === 1
+					? new Response("busy", { status: 503 })
+					: Response.json({ session_id: "sesn_1", status: "completed", text: "Done" })
+			})
+			const ask = checkfu.askAs("agent_1", question)
+			assert.strictEqual((yield* waitedOut(ask)).said, "Done")
+			assert.strictEqual((yield* ask).said, "Done")
+			assert.lengthOf(keys, 3)
+			assert.match(keys[0] ?? "", /^[a-z0-9-]{1,128}$/u)
+			assert.strictEqual(keys[1], keys[0])
+			assert.isDefined(keys[2])
+			assert.notStrictEqual(keys[2], keys[0])
+		}),
+	)
+
+	it.effect("sends a paid run once on an older or unreadable release", () =>
+		Effect.gen(function* () {
+			for (const release of [
+				{ paths: { "/v1/runs": { post: {} }, "/v1/budgets": KEYED_POST } },
+				{},
+			]) {
+				const keys: Array<string | undefined> = []
+				const checkfu = yield* paid(release, (key) => {
+					keys.push(key)
+					return new Response("busy", { status: 503 })
+				})
+				const ask = checkfu.askAs("agent_1", question)
+				assert.strictEqual((yield* waitedOut(Effect.flip(ask))).status, 503)
+				assert.deepStrictEqual(keys, [undefined])
+			}
+		}),
+	)
+
+	it.effect("keys each compaction but never replays a summary after a 503", () =>
+		Effect.gen(function* () {
+			const keys: Array<string | undefined> = []
+			const paths = { "/v1/sessions/{session_id}/compact": KEYED_POST }
+			const checkfu = yield* paid({ paths }, (key) => {
+				keys.push(key)
+				return new Response("busy", { status: 503 })
+			})
+			const error = yield* waitedOut(Effect.flip(checkfu.compact("sesn_1")))
+			assert.strictEqual(error.status, 503)
+			assert.lengthOf(keys, 1)
+			assert.isDefined(keys[0])
 		}),
 	)
 

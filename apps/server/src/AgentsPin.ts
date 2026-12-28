@@ -5,7 +5,7 @@
  * `cli` is the version of its installer, the `checkfu` package, that a deploy runs with the
  * deployer's Cloudflare login: it moves with the release, once that installer has deployed it.
  */
-export const AGENTS_SERVICE = { revision: "e0ee2863dc", release: "v0.0.9", cli: "0.0.7" } as const
+export const AGENTS_SERVICE = { revision: "5792b038b5", release: "v0.0.10", cli: "0.0.8" } as const
 
 /** How a service's reported revision stands against the pin. */
 type PinCheck =

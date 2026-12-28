@@ -1545,8 +1545,15 @@ export const makeCheckfu = (
 		const reads = again(READ_AGAIN)
 		const keyed = again(SEND_AGAIN)
 		/** Only what is safe to send twice is: a read, and a change the host knows again by its key. */
-		const clientFor = (request: HttpClientRequest.HttpClientRequest) =>
-			request.method === "GET" ? reads : "idempotency-key" in request.headers ? keyed : host
+		const clientFor = (request: HttpClientRequest.HttpClientRequest) => {
+			if (request.method === "GET") {
+				return reads
+			}
+			// A compact that stopped mid-summary or answered 503 can charge again even with the key.
+			return "idempotency-key" in request.headers && !request.url.endsWith("/compact")
+				? keyed
+				: host
+		}
 
 		const openStream = (request: HttpClientRequest.HttpClientRequest) =>
 			answer(request, clientFor(request)).pipe(withinDeadline, sparing)
@@ -1796,6 +1803,16 @@ export const makeCheckfu = (
 				return release.known
 			}),
 		)
+		/** These routes predate their keys. Only try again on a release that says it knows one. */
+		const newlyKeyed = <S extends Schema.Top & { readonly DecodingServices: never }>(
+			schema: S,
+			request: HttpClientRequest.HttpClientRequest,
+			path = request.url,
+		) =>
+			Effect.flatMap(releaseOfHost, (release) =>
+				release?.keyedPosts.has(path) ? making(schema, request) : json(schema, request),
+			)
+
 		/** What this host can do, which how kira asks it is chosen from. */
 		const hostCan = Effect.map(releaseOfHost, (known) => known?.can ?? CURRENT_HOST)
 		const setsMachines = Effect.map(releaseOfHost, (known) => known?.can.machines ?? null)
@@ -2570,11 +2587,12 @@ export const makeCheckfu = (
 		 * Answers whether there was anything old enough. The host does it only between turns.
 		 */
 		const compact = (session: string) =>
-			json(
+			newlyKeyed(
 				Schema.Struct({ changed: Schema.Boolean }),
 				HttpClientRequest.post(`/v1/sessions/${session}/compact`).pipe(
 					HttpClientRequest.bodyJsonUnsafe({}),
 				),
+				"/v1/sessions/{session_id}/compact",
 			).pipe(Effect.map(({ changed }) => changed))
 
 		/**
@@ -3842,7 +3860,7 @@ export const makeCheckfu = (
 		 * under this member's vaults: one the service doesn't say hears only them is taken away again.
 		 */
 		const bindFor = (sender: string, channel: Readonly<Record<string, Schema.Json | undefined>>) =>
-			json(
+			newlyKeyed(
 				BoundChannel,
 				HttpClientRequest.post("/v1/inbound_channels").pipe(
 					HttpClientRequest.bodyJsonUnsafe({
@@ -4667,7 +4685,7 @@ export const makeCheckfu = (
 		/**
 		 * Asks a model one question and answers with its words and the session it was asked in, for
 		 * `costOfOne`: on an agent with no machine and no tools, in a session the host makes for it and
-		 * deletes. Sent once: the host has no name to know a second try by, and would run it again.
+		 * deletes.
 		 */
 		const askOnce = (question: {
 			readonly beside: string | null
@@ -4677,7 +4695,7 @@ export const makeCheckfu = (
 			Effect.gen(function* () {
 				const model = yield* cheapestBeside(question.beside)
 				const agent = yield* answerer("asker", model, { name: "kira asks", replies_only: true })
-				const run = yield* json(
+				const run = yield* newlyKeyed(
 					OneRun,
 					HttpClientRequest.post("/v1/runs").pipe(
 						HttpClientRequest.bodyJsonUnsafe({
@@ -4693,12 +4711,12 @@ export const makeCheckfu = (
 		/**
 		 * Asks a bot's own agent one question, apart from its conversations: its model answers, with no
 		 * tools and none of its keys, in a session the host makes for it and deletes. What it costs
-		 * counts toward the agent's budget, which may refuse it. Sent once, as `askOnce` is.
+		 * counts toward the agent's budget, which may refuse it.
 		 */
 		const askAs = (agent: string, question: { readonly system: string; readonly text: string }) =>
 			Effect.gen(function* () {
 				const environment_id = yield* botEnvironmentId
-				const run = yield* json(
+				const run = yield* newlyKeyed(
 					OneRun,
 					HttpClientRequest.post("/v1/runs").pipe(
 						HttpClientRequest.bodyJsonUnsafe({
@@ -5081,8 +5099,9 @@ export const makeCheckfu = (
 								each.window_kind === "monthly" &&
 								each.metric === SPEND_METRIC,
 						)?.id
+					const save = known === undefined ? newlyKeyed : json
 					return budgetRead(
-						yield* json(
+						yield* save(
 							Budget,
 							HttpClientRequest.post(
 								known === undefined ? "/v1/budgets" : `/v1/budgets/${known}`,

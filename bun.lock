@@ -95,7 +95,7 @@
         "postal-mime": "4.2.1",
       },
       "devDependencies": {
-        "@checkfu/sdk": "0.0.6",
+        "@checkfu/sdk": "0.0.7",
         "@effect/vitest": "catalog:",
         "@modelcontextprotocol/conformance": "0.1.16",
         "rolldown": "1.2.16",
@@ -266,7 +266,7 @@
 
     "@capsizecss/unpack": ["@capsizecss/unpack@4.0.1", "", { "dependencies": { "fontkitten": "^1.0.3" } }, "sha512-CuNiSqg7+e1cO/GjffyMOm5Tt2jUF9CWHHnvQ/UkqvtkGfHdgwEC0wpmq7fkN3gxwpRnrAN0WzO3vREKmNolMQ=="],
 
-    "@checkfu/sdk": ["@checkfu/sdk@0.0.6", "", { "peerDependencies": { "effect": "4.2.1" }, "optionalPeers": ["effect"] }, "sha512-vaNQDZk544ovO3MPY5vQMb5AIqn0U0I20JA8uHFBRJxA59AJQ+KcslSEZH6GofXPv03YttHMW0s1D63bTMFk8A=="],
+    "@checkfu/sdk": ["@checkfu/sdk@0.0.7", "", { "peerDependencies": { "effect": "~4.2.1" }, "optionalPeers": ["effect"] }, "sha512-GC+fEC/dRPmXPJVCifu0p+YpqZoQN9l5ZE1CvWkCS8I2phJY65zOiRWsO2vxwWtHkz6cZKHuOal0M/tLyLi0lg=="],
 
     "@clack/core": ["@clack/core@1.6.0", "", { "dependencies": { "fast-string-width": "^3.0.2", "fast-wrap-ansi": "^0.2.0", "sisteransi": "^2.0.0" } }, "sha512-4GZynIB2IIe431odxesswvWTCP6orvqd6e2b07b3VFWBQRqUqIHc/EPIZwFoKS692QBp+ooPuXKaJV8g4kXuYA=="],
 
