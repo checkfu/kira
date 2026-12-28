@@ -1291,6 +1291,47 @@ describe("a bot setting its own tasks at the door", () => {
 		assert.strictEqual(b.automations.countOfBot(MAX), 0)
 	})
 
+	it("keeps a due run and the failure count when asked to resume an active task", () => {
+		const b = board()
+		const door = makeDoor(b)
+		let ids = 0
+		const call = (at: number): DoorCall => ({
+			actor: actorOf(ADA, MAX, "mcp", at),
+			link: (path) => path,
+			newId: (type) => `${type}_01resume${(ids += 1)}`,
+		})
+		door.act(
+			{
+				command: "TaskAdd",
+				input: { prompt: "Remind me", cron: "0 9 * * *", timezone: "UTC", catchUp: true },
+			},
+			call(MONDAY_8),
+		)
+		const task = b.automations.list()[0]?.id ?? ""
+		const change = (key: string, paused: boolean, at: number) =>
+			door.act({ command: "TaskChange", key, input: { task, paused } }, call(at))
+		const first = MONDAY_8 + HOUR
+		b.automations.tendSchedules(first)
+		b.automations.ended(`${task}.1`, "failed", 0, first + 1)
+		const due = first + DAY
+		assert.strictEqual(b.automations.get(task)?.errorsInRow, 1)
+		assert.strictEqual(b.automations.nextScheduled(), due)
+		change("resume", false, due + 1000)
+		assert.strictEqual(b.automations.nextScheduled(), due)
+		assert.strictEqual(b.automations.get(task)?.errorsInRow, 1)
+		assert.deepStrictEqual(b.automations.tendSchedules(due + 2000), [
+			{ outcome: "admitted", run: `${task}.2` },
+		])
+		assert.deepStrictEqual(b.automations.tendSchedules(due + 3000), [])
+
+		change("pause", true, due + 4000)
+		change("resume", false, due + 5000)
+		assert.isNull(b.automations.nextScheduled())
+		change("resume-again", false, due + DAY + 1000)
+		assert.strictEqual(b.automations.nextScheduled(), due + 2 * DAY)
+		assert.strictEqual(b.automations.get(task)?.errorsInRow, 0)
+	})
+
 	it("saves prompt and schedule edits together with pause and resume", () => {
 		const b = board()
 		const door = makeDoor(b)
