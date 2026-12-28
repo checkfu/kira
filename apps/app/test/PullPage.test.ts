@@ -1,10 +1,10 @@
 import type { Board } from "@kira/board/Board"
 import { person } from "@kira/board/Values"
-import { Effect, Layer, Schema } from "effect"
+import { Deferred, Effect, Layer, Schema } from "effect"
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { Locator } from "effect/ui/testing"
+import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { GitHubConnectionOf } from "../src/GitHubConnection.ts"
 import { LookingProvider } from "../src/Looking.ts"
@@ -22,7 +22,7 @@ const HEAD = "a".repeat(40)
 const AT = "/api/pulls/acme/web/7"
 const bea = person(BEA, 2)
 
-/** A pull request that is from no session, with a comment on a line of it and one on the whole. */
+/** A pull request from no session, with two comments on lines and one on the whole. */
 const seeded = (board: Board) => {
 	board.projects.create({ id: "p1", title: "Web", code: true }, bea, "p1")
 	board.projects.edit("p1", "repo", null, "https://github.com/acme/web", bea, "p1r")
@@ -42,6 +42,7 @@ const seeded = (board: Board) => {
 	)
 	for (const [id, author, body, path, line] of [
 		["line:12", "grace", "Why that?", "src/login.ts", 1],
+		["line:13", "maria", "Any tests?", "src/login.ts", 2],
 		["comment:3", "octocat", "Nice", null, null],
 	] as const) {
 		board.pullComments.heard(
@@ -70,6 +71,7 @@ const server = (
 	over: {
 		readonly checks?: "passing" | "failing"
 		readonly refuses?: string
+		readonly waitForPost?: Effect.Effect<void>
 		/** GitHub can't be read */
 		readonly unread?: true
 	} = {},
@@ -124,7 +126,12 @@ const server = (
 					: Response.json({ error: over.refuses }, { status: 409 }),
 			)
 		}),
-	).pipe(HttpClient.mapRequest(HttpClientRequest.prependUrl("http://kira")))
+	).pipe(
+		HttpClient.mapRequest(HttpClientRequest.prependUrl("http://kira")),
+		HttpClient.tap(({ request }) =>
+			request.method === "POST" ? (over.waitForPost ?? Effect.void) : Effect.void,
+		),
+	)
 	return {
 		wrote,
 		layer: Layer.fresh(PullLayers).pipe(
@@ -183,7 +190,9 @@ const Stage = Html.component({
 const make = (number = 7) => HtmlPlay.make(Stage, { number })
 const opened = <E>(
 	made: ReturnType<typeof server>,
-	steps: (page: Effect.Success<ReturnType<typeof make>>) => Effect.Effect<void, E>,
+	steps: (
+		page: Effect.Success<ReturnType<typeof make>>,
+	) => Effect.Effect<void, E, TestHost.TestHost>,
 	over: {
 		readonly you?: string | null
 		readonly seed?: (board: Board) => void
@@ -204,6 +213,8 @@ const button = (name: string | RegExp) => HtmlLocator.role("button", { name })
 const link = (name: string | RegExp) => HtmlLocator.role("link", { name })
 const FILE = button(/src\/login\.ts/u)
 const REVIEW = HtmlLocator.role("textbox", { name: "Your review" })
+const grace = HtmlLocator.role("textbox", { name: "Reply to grace" })
+const maria = HtmlLocator.role("textbox", { name: "Reply to maria" })
 
 describe("a pull request's own page", { timeout: 60_000 }, () => {
 	it("shows one that has no session: its words as plain text, its checks, its files and its talk", () =>
@@ -292,15 +303,98 @@ describe("a pull request's own page", { timeout: 60_000 }, () => {
 			Effect.gen(function* () {
 				yield* page.expect(button("Reply to octocat")).toBeAbsent()
 				yield* page.click(button("Reply to grace"))
-				yield* page.type(HtmlLocator.role("textbox", { name: "Reply to grace" }), "It counts both")
+				yield* page.type(grace, "It counts both")
 				yield* page.click(button("Reply"))
-				yield* page.expect(HtmlLocator.role("textbox", { name: "Reply to grace" })).toBeAbsent()
+				yield* page.expect(grace).toBeAbsent()
 			}),
 		)
 		assert.deepStrictEqual(made.wrote, [
 			{ path: `${AT}/reply`, body: { to: "acme/web#7/line:12", body: "It counts both" } },
 		])
 	})
+
+	it("keeps each reply with its comment when switching, sending and cancelling", async () => {
+		const made = server()
+		await opened(made, (page) =>
+			Effect.gen(function* () {
+				yield* page.click(button("Reply to grace"))
+				yield* page.type(grace, "It counts both.")
+				yield* page.click(button("Reply to maria"))
+				yield* page.expect(maria).toHaveValue("")
+				yield* page.expect(maria).toBeFocused()
+				yield* page.expect(button("Reply")).toBeDisabled()
+				yield* page.type(maria, "Added a test.")
+				yield* page.click(button("Reply to grace"))
+				yield* page.expect(grace).toHaveValue("It counts both.")
+				yield* page.click(button("Cancel"))
+				yield* page.click(button("Reply to maria"))
+				yield* page.expect(maria).toHaveValue("Added a test.")
+				yield* page.keydown(maria, "Enter", { meta: true })
+				yield* page.click(button("Reply to grace"))
+				yield* page.expect(grace).toHaveValue("")
+			}),
+		)
+		assert.deepStrictEqual(made.wrote, [
+			{ path: `${AT}/reply`, body: { to: "acme/web#7/line:13", body: "Added a test." } },
+		])
+	})
+
+	it.each(["succeeds", "fails"])("keeps the new reply when a previous one %s", async (result) => {
+		const held = Deferred.makeUnsafe<void>()
+		const made = server({
+			waitForPost: Deferred.await(held),
+			...(result === "fails" && { refuses: "Please retry." }),
+		})
+		await opened(made, (page) =>
+			Effect.gen(function* () {
+				yield* page.click(button("Reply to grace"))
+				yield* page.type(grace, "It counts both.")
+				yield* page.click(button("Reply"))
+				yield* page.expect(grace).toBeDisabled()
+				yield* page.click(button("Reply to maria"))
+				yield* page.type(maria, "Added a test.")
+				yield* Deferred.succeed(held, undefined)
+				yield* TestHost.settle
+				yield* page.expect(maria).toHaveValue("Added a test.")
+				if (result === "fails") {
+					yield* page.expect(Locator.text("Please retry.")).toExist()
+				}
+				yield* page.click(button("Reply to grace"))
+				if (result === "fails") {
+					yield* page.expect(Locator.text("Please retry.")).toExist()
+					yield* page.expect(grace).toHaveValue("It counts both.")
+				} else {
+					yield* page.expect(grace).toHaveValue("")
+				}
+			}),
+		)
+		assert.deepStrictEqual(made.wrote, [
+			{ path: `${AT}/reply`, body: { to: "acme/web#7/line:12", body: "It counts both." } },
+		])
+	})
+
+	it("keeps an inline reply after closing the file and in the conversation", () =>
+		opened(server(), (page) =>
+			Effect.gen(function* () {
+				const line = button("1 comment on line 1")
+				yield* page.click(FILE)
+				yield* page.click(line)
+				yield* page.click(
+					Locator.inside(
+						HtmlLocator.role("region", { name: "On this line" }),
+						button("Reply to grace"),
+					),
+				)
+				yield* page.type(grace, "It counts both.")
+				yield* page.click(FILE)
+				yield* page.click(FILE)
+				yield* page.click(line)
+				yield* page.expect(grace).toHaveValue("It counts both.")
+				yield* page.click(FILE)
+				yield* page.click(button("Reply to grace"))
+				yield* page.expect(grace).toHaveValue("It counts both.")
+			}),
+		))
 
 	it("merges it after a question that says how, at the commit it was read at", async () => {
 		const made = server()
