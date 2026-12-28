@@ -302,6 +302,44 @@ describe("the files of a session on its person's machine", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("ignores blank searches and keeps leading and trailing spaces in exact searches", async () => {
+		const lines = ["return value", "if (ok) return;"].map((text, index) => ({
+			path: "/a.ts",
+			line: index + 1,
+			text,
+		}))
+		const layer = Layer.merge(
+			host({ "/": folder([{ name: "a.ts" }]) }).layer,
+			FoundIn.toLayer(
+				Effect.succeed(({ query }) =>
+					Effect.succeed({
+						matches: lines.filter(({ text }) => text.includes(query)),
+						truncated: false,
+					}),
+				),
+			),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(OnMachine, {})
+			const search = HtmlLocator.label("Search for text in the files")
+			const submit = HtmlLocator.role("button", { name: "Search" })
+			const first = entry("/a.ts, line 1")
+			const second = entry("/a.ts, line 2")
+			yield* page.click(submit)
+			yield* page.type(search, "   ")
+			yield* page.click(submit)
+			yield* page.expect(entry("a.ts")).toExist()
+			yield* page.type(search, "return ")
+			yield* page.click(submit)
+			yield* page.expect(first).toExist()
+			yield* page.expect(second).toBeAbsent()
+			yield* page.type(search, " return")
+			yield* page.click(submit)
+			yield* page.expect(second).toExist()
+			yield* page.expect(first).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("can retry the failed folder after the machine reconnects", async () => {
 		let connected = false
 		const layer = Layer.merge(
@@ -467,6 +505,38 @@ describe("a file changed by its person", () => {
 			[THREE, "four"],
 		])
 	})
+
+	it.each(["Take theirs", "Keep mine"])(
+		"asks again after %s if the agent reverts to an earlier save whose reply was lost",
+		async (choice) => {
+			const { sent, layer } = saving(textOf("one", ONE), [
+				"Couldn't reach the server.",
+				{ _tag: "Changed", read: textOf("agent edit", THREE) },
+				{ _tag: "Changed", read: textOf("two", TWO) },
+			])
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(Changing, {})
+				yield* page.click(entry("a.txt"))
+				yield* page.click(button("Edit"))
+				yield* page.type(box, "two")
+				yield* page.click(button("Save"))
+				yield* page.type(box, "draft")
+				yield* page.click(button("Save"))
+				yield* page.click(button(choice))
+				if (choice === "Take theirs") {
+					yield* page.expect(box).toHaveValue("agent edit")
+					yield* page.type(box, "draft")
+					yield* page.click(button("Save"))
+				}
+				assert.deepStrictEqual(sent, [
+					[ONE, "two"],
+					[ONE, "draft"],
+					[THREE, "draft"],
+				])
+				yield* page.expect(HtmlLocator.role("group", { name: "Two versions" })).toExist()
+			}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		},
+	)
 
 	it("retries only the submitted text and leaves later typing for the next Save", async () => {
 		const held = Deferred.makeUnsafe<FileSaved>()

@@ -139,7 +139,7 @@ const FileEditorShown = Html.component({
 		text: Schema.String,
 		/** the file as it is now, where a save found it changed: its person says which stays */
 		theirs: Schema.NullOr(FileText),
-		/** the last words sent that were not said to be saved: the file may hold them all the same */
+		/** words that may have been saved despite an error, until the next read */
 		tried: Schema.NullOr(Schema.String),
 		/** Escape was pressed: Tab leaves the field */
 		tabLeaves: Schema.Boolean,
@@ -232,7 +232,7 @@ const FileEditorShown = Html.component({
 						save(theirs.version, sent),
 					)
 				}
-				return $.evolve({ theirs, asked: theirs === null ? ended(GONE_WORDS) : IDLE })
+				return $.evolve({ theirs, tried: null, asked: theirs === null ? ended(GONE_WORDS) : IDLE })
 			},
 			NotSaved: ({ sent, reason }) => $.evolve({ tried: sent, asked: ended(reason) }),
 			ClickedMine: () =>

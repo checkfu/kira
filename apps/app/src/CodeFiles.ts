@@ -520,9 +520,7 @@ export const FilesPanel = Html.component({
 			ClosedEditor: () => $.evolve({ editing: null }),
 			TypedQuery: ({ query }) => $.evolve({ query }),
 			SubmittedSearch: () =>
-				$.model.query.trim() === ""
-					? $.model
-					: $.evolve({ searched: $.model.query.trim(), file: null }),
+				$.model.query.trim() === "" ? $.model : $.evolve({ searched: $.model.query, file: null }),
 			ClearedSearch: () => $.evolve({ query: "", searched: null }),
 		}),
 	view: (h, model) => {
