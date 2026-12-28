@@ -1,3 +1,4 @@
+import { groupTurn } from "../routes.ts"
 import type { Hit } from "./Find.ts"
 import type { Made } from "@kira/board/ChatMade"
 import type { CodeEvent } from "@kira/board/CodeFeed"
@@ -164,6 +165,7 @@ type ShownPart =
 const THOUGHT_UNKEPT = "It thought first. The agent service doesn't keep the words."
 
 interface ShownTurn {
+	readonly anchor: string
 	readonly id: string
 	readonly turn: Turn
 	readonly cost: Cost | null
@@ -188,6 +190,7 @@ export const shownTurns = (
 		/** what a group of calls made or changed in kira */
 		readonly madeOf: (calls: ReadonlyArray<{ readonly id: string }>) => ReadonlyArray<Made>
 		readonly answerer: Answerer | undefined
+		readonly groupChat?: string
 		readonly openings?: ReadonlyMap<string, Opening> | undefined
 		/** its person reads what it thinks too */
 		readonly thinking?: boolean
@@ -197,6 +200,7 @@ export const shownTurns = (
 		events,
 		turns.map((turn, index) => ({
 			id: turn.id,
+			anchor: of.groupChat === undefined ? turn.id : groupTurn(of.groupChat, turn.id),
 			turn,
 			cost: costOfTurn(of.costs, turn, turns[index + 1]),
 			answerer: of.answerer,
@@ -286,7 +290,7 @@ const CUT_OFF_AWAY = "Its computer is away, so how this ended isn't known yet."
 /** One turn: all it shows is in what it is given, so it is drawn again only when that changes. */
 export const turnView = <M>(
 	h: Html.H<M>,
-	{ turn, cost, parts, answerer, opening, unkept }: ShownTurn,
+	{ anchor, turn, cost, parts, answerer, opening, unkept }: ShownTurn,
 	chat: string,
 	last: boolean,
 	/** the workspace's issue prefixes, now and before (`keyPrefixes`) */
@@ -334,7 +338,7 @@ export const turnView = <M>(
 		.key(turn.id)
 		.ref(TurnAt.at(turn.id))
 		.attrs({
-			id: "reply-" + turn.id,
+			id: "reply-" + anchor,
 			"aria-label": opening === undefined ? openedLabel(opened) : `Turn: ${openingLabel(opening)}`,
 			...sx(turnLook.turn),
 		})

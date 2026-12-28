@@ -2,6 +2,7 @@ import { Schema } from "effect"
 import type { Bots } from "./Bots.ts"
 import { FolderAct, runsLater } from "./FolderWords.ts"
 import type { FolderActAsked, FolderActTold } from "./FolderWords.ts"
+import { LIVE_LANES } from "./HostedBotRows.ts"
 import type { HostedBots } from "./HostedBots.ts"
 import { botCalled } from "./HostedBotTypes.ts"
 import { isFolder } from "./MachineFolders.ts"
@@ -125,7 +126,8 @@ export const makeMachineActs = (
 	const isAttended = (bot: string, person: string, at: number): boolean =>
 		any(
 			sql,
-			`SELECT 1 FROM code_sessions WHERE bot = ? AND owner = ? AND grp IS NULL AND person_spoke_at IS NOT NULL
+			`SELECT 1 FROM code_sessions WHERE bot = ? AND owner = ? AND person_spoke_at IS NOT NULL
+				AND id NOT IN (SELECT chat FROM (${LIVE_LANES}))
 				AND (standing IN ('working', 'waiting') OR person_spoke_at >= ?)`,
 			bot,
 			person,
@@ -133,7 +135,8 @@ export const makeMachineActs = (
 		) &&
 		!any(
 			sql,
-			`SELECT 1 FROM code_sessions WHERE bot = ? AND (person_spoke_at IS NULL OR grp IS NOT NULL)
+			`SELECT 1 FROM code_sessions WHERE bot = ?
+				AND (person_spoke_at IS NULL OR id IN (SELECT chat FROM (${LIVE_LANES})))
 				AND (standing = 'working' OR (woken_at IS NOT NULL AND failure IS NULL))`,
 			bot,
 		) &&

@@ -267,6 +267,8 @@ describe("search", () => {
 
 	it("finds a conversation by what was said in it, opening at the turn, and a bot chat with its bot", async () => {
 		const MAX = `agent_${"a".repeat(32)}`
+		const SAM = `agent_${"b".repeat(32)}`
+		let chat = ""
 		const { layer } = world((board) => {
 			board.code.host(
 				{ id: "s1", title: "Fix the cart", prompt: "Fix it", model: "m" },
@@ -284,6 +286,25 @@ describe("search", () => {
 			board.hosted.startChat({ id: "chat_00000001", bot: MAX, text: "Hi" }, person(BEA, 4))
 			board.hosted.attach("chat_00000001", "run_2", 5)
 			board.hosted.stood("chat_00000001", "idle", 6)
+			board.hosted.make(
+				{ id: SAM, name: "Sam", emoji: "🦉", instructions: "" },
+				person(BEA, 7),
+				null,
+			)
+			board.hosted.made(SAM, { agent: "agent_2", vault: "vlt_2", keyDigest: "d2" }, 8)
+			const id = "group_abcdefgh"
+			board.botGroups.create(
+				{ id, title: "Planning", bots: [MAX, SAM], lead: SAM },
+				person(BEA, 9),
+				"group",
+			)
+			const sent = board.botGroups.say(id, "Go", person(BEA, 10), SAM)
+			assert.equal(sent._tag, "Start")
+			if (sent._tag === "Start") {
+				chat = sent.chat
+				board.hosted.attach(chat, "run_3", 11)
+				board.hosted.stood(chat, "idle", 12)
+			}
 			const said = (seq: number, type: string, text: string) => ({
 				seq,
 				id: `e${seq}`,
@@ -315,6 +336,9 @@ describe("search", () => {
 			yield* page
 				.expect(HtmlLocator.role("option", { name: /with Max/ }))
 				.toHaveAttribute("href", "/bots/chats/chat_00000001?turn=e1")
+			yield* page
+				.expect(HtmlLocator.role("option", { name: /with Sam/ }))
+				.toHaveAttribute("href", `/bots/groups/group_abcdefgh?turn=${chat}-e1`)
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
 	})
 

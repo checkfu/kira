@@ -75,6 +75,7 @@ import {
 	NEEDS,
 	REMADE_AGAIN_AFTER,
 	RETIRED_FIRST,
+	LIVE_LANES,
 	STAY,
 	lifeOfRow,
 	ownedBy,
@@ -86,13 +87,7 @@ import type { BotLife, HostedBotChanged } from "./HostedBotRows.ts"
 export * from "./HostedBotTypes.ts"
 export * from "./HostedBotRows.ts"
 
-/**
- * That a chat is no lane of a live group: a group's own lanes are read in the group, and each is
- * one only while its group is live. A group put away gives its conversations back to the list.
- * The one place that says it is the member row's `chat` (BotGroups.ts).
- */
-const notALane = (chat: string) =>
-	`${chat} NOT IN (SELECT m.chat FROM bot_group_members m JOIN bot_groups g ON g.id = m.grp WHERE m.chat IS NOT NULL AND g.archived = 0)`
+const notALane = (chat: string) => `${chat} NOT IN (SELECT chat FROM (${LIVE_LANES}))`
 
 /** Whether the person of a row of what bots keep, or the bot's own, was removed by ?1. */
 const leftBy = (table: "bot_folders" | "bot_kept_files") =>

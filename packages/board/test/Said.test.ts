@@ -66,6 +66,27 @@ const setUp = () => {
 	return { sql, board, read, found }
 }
 
+it("opens earlier words in the group only while the group is active", () => {
+	const { board, read, found } = setUp()
+	read(CHAT, [asked(1, "Where are the sandpipers?")])
+	const sam = `agent_${"b".repeat(32)}`
+	board.hosted.make({ id: sam, name: "Sam", emoji: "🦉", instructions: "" }, person(ADA, 7), null)
+	board.hosted.made(sam, { agent: "agent_2", vault: "vlt_2", keyDigest: "d2" }, 8)
+	const id = "group_abcdefgh"
+	board.botGroups.create(
+		{ id, title: "Planning", bots: [MAX, sam], chats: [CHAT] },
+		person(ADA, 9),
+		"group",
+	)
+	const group = () => found("sandpipers")[0]?.group
+	assert.strictEqual(group(), id)
+	assert.isEmpty(found("sandpipers", BOB))
+	board.botGroups.edit(id, "archived", false, true, person(ADA, 10), "archive")
+	assert.isNull(group())
+	board.botGroups.edit(id, "archived", true, false, person(ADA, 11), "restore")
+	assert.strictEqual(group(), id)
+})
+
 describe("a bot's own earlier conversations", () => {
 	const THEIRS = "chat_00000002"
 	const DAY = 24 * 60 * 60_000

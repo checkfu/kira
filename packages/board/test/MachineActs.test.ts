@@ -199,6 +199,35 @@ describe("a bot in a folder on its person's computer", () => {
 		assert.strictEqual(refusedAs(run), "NotAllowedHere")
 	})
 
+	it("requires a direct conversation and no active group work", () => {
+		const { b, read } = setUp()
+		const sam = `agent_${"b".repeat(32)}`
+		b.hosted.make({ id: sam, name: "Sam", emoji: "S", instructions: "" }, ada(5), null)
+		b.hosted.made(sam, { agent: "agent_2", vault: "vlt_2", keyDigest: "d2" }, 6)
+		b.botGroups.create(
+			{ id: "group_abcdefgh", title: "Planning", bots: [MAX, sam], chats: [CHAT] },
+			ada(T0),
+			"group",
+		)
+		b.hosted.stood(CHAT, "working", T0)
+		assert.strictEqual(
+			refusedAs(() => read("group")),
+			"NotAllowedHere",
+		)
+		b.hosted.startChat({ id: OTHER, bot: MAX, text: "Check the app" }, ada(T0))
+		b.hosted.attach(OTHER, "run_2", T0)
+		assert.strictEqual(
+			refusedAs(() => read("both")),
+			"NotAllowedHere",
+		)
+		assert.isEmpty(b.machineActs.wanted())
+		b.hosted.stood(CHAT, "idle", T0)
+		assert.strictEqual(
+			refusedAs(() => read("direct")),
+			"none",
+		)
+	})
+
 	it("does nothing there unless its person spoke last, and nothing else of it is at work", () => {
 		const { sql, b, read } = setUp()
 		// kira's own words went to it: a task came round, or a watch

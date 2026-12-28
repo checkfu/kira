@@ -198,6 +198,7 @@ export const GroupRound = Html.component({
 			madeOf: (calls) => madeBy(inKira, answers, calls),
 			answerer,
 			openings,
+			groupChat: chat.id,
 		})
 		const here = new Set(round.map((each) => each.id))
 		return h.div.attrs(sx(turnLook.turn)).children(
