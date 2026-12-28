@@ -447,6 +447,11 @@ const lined = (held: Layer["styles"], line: "solid" | "dotted"): Layer["styles"]
 /** A layer with its styles as the board reads them. */
 const layered = (layer: Layer) => ({ ...layer, styles: new Map(Object.entries(layer.styles)) })
 
+const pickTarget = (layer: Layer) => ({
+	"data-layer": layer.id,
+	"data-locked": layer.locked ? "" : undefined,
+})
+
 export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 	h: Html.H<M>,
 	options: {
@@ -589,10 +594,6 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 				? DARK
 				: undefined
 	}
-	const pickTarget = (layer: Layer) => ({
-		"data-layer": layer.id,
-		"data-locked": layer.locked ? "" : undefined,
-	})
 	/** A layer as it is drawn where it is: with its frame's tokens, and the color words have there. */
 	const draw = (
 		layer: Layer,
