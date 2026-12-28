@@ -63,7 +63,7 @@ import { INSIDE_COMMANDS, InsideKind, insideKindOf, withHrefAt, withLinkAt } fro
 import { TypedAhead } from "./TypedAhead.ts"
 import { Caret, drawnCarets, pointed, present } from "./Carets.ts"
 import { Avatar } from "../ui/uicontext/components/Glyph.ts"
-import { FindBar, findIn, inDrawnTable, steppedTo } from "./Find.ts"
+import { currentMatch, FindBar, findIn, inDrawnTable, steppedTo } from "./Find.ts"
 import {
 	NameFirst,
 	record,
@@ -2175,6 +2175,8 @@ export const DocBody = Html.component({
 		const clashing = Object.keys(model.clash).length > 0
 		const icon = props.icon ?? null
 		const cover = props.cover ?? null
+		const matches = model.find.open ? findIn(model.blocks, model.find.query) : []
+		const current = currentMatch(matches.length, model.find.at)
 		const header = [
 			h.div.attrs(sx(styles.head, docHead)).children(
 				DocMark(h, {
@@ -2300,8 +2302,8 @@ export const DocBody = Html.component({
 				FindBar(h, {
 					field: FindField,
 					query: model.find.query,
-					at: model.find.at,
-					count: findIn(model.blocks, model.find.query).length,
+					at: current,
+					count: matches.length,
 					typed: (query) => DocBodyMessage.TypedFind({ query }),
 					step: (back) => DocBodyMessage.SteppedFind({ back }),
 					close: DocBodyMessage.ClosedFind(),
@@ -2340,14 +2342,14 @@ export const DocBody = Html.component({
 						new Map(projects.map((project) => [project.id, project.title])),
 					),
 					// the find bar's places in the text, the one it is on apart from the rest
-					...(model.find.open && model.find.query !== ""
+					...(matches.length > 0
 						? {
-								found: findIn(model.blocks, model.find.query).map((place, at) => ({
+								found: matches.map((place, at) => ({
 									range: {
 										anchor: { block: place.block, offset: place.from },
 										focus: { block: place.block, offset: place.to },
 									},
-									current: at === model.find.at,
+									current: at === current,
 								})),
 							}
 						: {}),
