@@ -506,7 +506,7 @@ const INBOX_ROWS = `SELECT 'notice' AS kind, n.id, last.seq AS cause, n.subject_
 		GROUP BY n.id
 		ORDER BY at ASC, n.id ASC`
 
-export const makeNotices = (sql: Sql) => {
+export const makeNotices = (sql: Sql, beat: () => void) => {
 	const members = () =>
 		rows(
 			sql,
@@ -1761,24 +1761,20 @@ export const makeNotices = (sql: Sql) => {
 		setSettings: (change: NotifyChange, actor: Actor): NotifySettings => {
 			personOnly("Notifications", actor)
 			const person = personFor(actor)
-			// each choice writes its own column and leaves the others as they are
-			if (change.browser !== undefined) {
+			const before = settingsOf(person)
+			const browser = change.browser ?? before.browser
+			const sound = change.sound ?? before.sound
+			if (browser !== before.browser || sound !== before.sound) {
 				sql.run(
-					`INSERT INTO person_settings (person, notify_browser) VALUES (?, ?)
-					ON CONFLICT DO UPDATE SET notify_browser = excluded.notify_browser`,
+					`INSERT INTO person_settings (person, notify_browser, notify_sound) VALUES (?, ?, ?)
+					ON CONFLICT DO UPDATE SET notify_browser = excluded.notify_browser, notify_sound = excluded.notify_sound`,
 					person,
-					change.browser ? 1 : 0,
+					browser ? 1 : 0,
+					sound ? 1 : 0,
 				)
+				beat()
 			}
-			if (change.sound !== undefined) {
-				sql.run(
-					`INSERT INTO person_settings (person, notify_sound) VALUES (?, ?)
-					ON CONFLICT DO UPDATE SET notify_sound = excluded.notify_sound`,
-					person,
-					change.sound ? 1 : 0,
-				)
-			}
-			return settingsOf(person)
+			return { browser, sound }
 		},
 
 		/** Whether the person follows the thread. */
