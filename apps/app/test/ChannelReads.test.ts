@@ -20,8 +20,8 @@ import { BEA, StageMessage, world } from "./world.ts"
 
 const ADA = "ada@example.com"
 
-/** 200 messages of Ada's, "Message 1" to "Message 200", said at 1001, 1002 …; the tenth has two replies. */
-const seeded = () =>
+/** 200 messages, Ada's unless named as mine, said at 1001, 1002 …; the tenth has two replies. */
+const seeded = (mine: ReadonlyArray<number> = []) =>
 	world((board) => {
 		const bea = person(BEA, 2)
 		board.people.invite(ADA, bea)
@@ -34,7 +34,7 @@ const seeded = () =>
 				`said-${id}`,
 			)
 		for (let n = 1; n <= 200; n++) {
-			say(`m${n}`, `Message ${n}`, 1000 + n)
+			say(`m${n}`, `Message ${n}`, 1000 + n, null, mine.includes(n) ? BEA : ADA)
 		}
 		say("r1", "First reply", 1300, "m10")
 		say("r2", "Second reply", 1301, "m10", BEA)
@@ -256,6 +256,94 @@ describe("a channel with more messages than a page", () => {
 			yield* page.expect(Locator.text("First reply")).toExist()
 			assert.include((yield* scrollers)[1], { openAt: "message-r1" })
 		}).pipe(Effect.scoped, Effect.provide(seeded().layer), Effect.runPromise)
+	})
+
+	it.each(["channel", "thread"])(
+		"edits my latest message in the %s after jumping to the latest page",
+		async (where) => {
+			const { board, layer } = seeded([10, 200])
+			board.messages.post(
+				{
+					id: "r3",
+					homeType: "channel",
+					home: "c1",
+					parent: "m10",
+					body: "Third reply",
+					alsoInChannel: true,
+				},
+				person(BEA, 1302),
+				"said-r3",
+			)
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(stage({ since: null, thread: "r1" }), {})
+				yield* page.expect(said(10)).toExist()
+				yield* page.click(HtmlLocator.role("button", { name: "Jump to latest" }))
+				yield* page.expect(said(10)).toBeAbsent()
+				yield* page.expect(said(200)).toExist()
+				const thread = where === "thread"
+				const box = HtmlLocator.role("combobox", {
+					name: thread ? "Write a reply" : "Message the channel",
+				})
+				yield* page.keydown(box, "ArrowUp")
+				const pane = HtmlLocator.role("region", { name: `Messages in the ${where}` })
+				const edit = Locator.inside(pane, HtmlLocator.label("Message"))
+				yield* page.expect(edit).toHaveValue(thread ? "Third reply" : "Message 200")
+				yield* page.type(edit, "Corrected")
+				yield* page.keydown(edit, "Enter")
+				assert.strictEqual(board.messages.get(thread ? "r3" : "m200")?.body, "Corrected")
+				assert.strictEqual(
+					board.messages.get(thread ? "r2" : "m10")?.body,
+					thread ? "Second reply" : "Message 10",
+				)
+			}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		},
+	)
+
+	it.each([210, 275])("keeps the editor as the latest page moves to message %i", async (latest) => {
+		const { board, layer, nudge } = seeded([159, 160])
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(stage({ since: null, thread: null }), {})
+			yield* page.expect(said(160)).toExist()
+			yield* page.mounted(ObserveViewport, { _tag: "FollowingChanged", following: false })
+			yield* page.keydown(HtmlLocator.role("combobox", { name: "Message the channel" }), "ArrowUp")
+			const edit = HtmlLocator.label("Message")
+			yield* page.type(edit, "Still writing")
+			yield* page.expect(said(150)).toBeAbsent()
+			const before = page.root.get(edit)
+			for (let n = 201; n <= latest; n++) {
+				board.messages.post(
+					{ id: `m${n}`, homeType: "channel", home: "c1", body: `Message ${n}` },
+					person(ADA, 1300 + n),
+					`said-${n}`,
+				)
+			}
+			yield* nudge("c1")
+			yield* TestHost.settle
+			yield* page.expect(said(latest)).toExist()
+			yield* page.expect(said(latest - 51)).toBeAbsent()
+			yield* page.expect(edit).toHaveValue("Still writing")
+			assert.isTrue(page.root.get(edit) === before)
+			const earlier = HtmlLocator.role("button", { name: "Load earlier messages" })
+			yield* page.click(earlier)
+			if (latest === 275) {
+				yield* page.click(earlier)
+			}
+			yield* page.expect(said(159)).toExist()
+			yield* page.expect(earlier).toBeAbsent()
+			yield* page.mounted(ObserveViewport, { _tag: "FollowingChanged", following: true })
+			yield* page.expect(edit).toHaveValue("Still writing")
+			assert.isTrue(page.root.get(edit) === before)
+			yield* page.type(edit, "Finished")
+			yield* page.keydown(edit, "Enter")
+			assert.strictEqual(board.messages.get("m160")?.body, "Finished")
+			yield* page.expect(Locator.text("Finished")).toBeAbsent()
+			yield* page.mounted(ObserveViewport, { _tag: "FollowingChanged", following: false })
+			yield* page.mounted(ObserveViewport, { _tag: "ReachedTop" })
+			if (latest === 275) {
+				yield* page.mounted(ObserveViewport, { _tag: "ReachedTop" })
+			}
+			yield* page.expect(Locator.text("Finished")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
 	it("says what a message's thread holds without reading it", async () => {

@@ -1,10 +1,12 @@
+import { Message as StoredMessage } from "@kira/board/Messages"
 import { Effect, Schema } from "effect"
-import { mentionablesOf } from "../Mentions.ts"
+import { mentionablesOf, typedMentions } from "../Mentions.ts"
 import { menuMoved, NameMenu, namingWith, thingsNamed } from "../Naming.ts"
 import type { NamingReads } from "../Naming.ts"
 import { insertNamed, mentionMatches } from "../ui/uicontext/components/Mention.ts"
 import { personOffered } from "../ui/uicontext/components/MentionMenu.ts"
 import type { NameOffered } from "../ui/uicontext/components/MentionMenu.ts"
+import type { Message } from "./Messages.ts"
 
 // The box a posted message is rewritten in: its words, its caret, and what "@" and "#" offer at it,
 // the same names as the box a new message is written in.
@@ -18,7 +20,11 @@ const PUT_AWAY: NameMenu = { _tag: "Dismissed" }
  */
 export const Editing = Schema.Struct({
 	id: Schema.String,
+	/** The stored words when editing began, before mentions were shown as names. */
+	was: Schema.String,
 	body: Schema.String,
+	/** The row that holds the editor while its channel reads back to it. */
+	channelRow: Schema.optional(StoredMessage),
 	sending: Schema.optional(Schema.Boolean),
 	/** where its caret is; null, after its last word */
 	caret: Schema.NullOr(Schema.Int).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
@@ -27,9 +33,14 @@ export const Editing = Schema.Struct({
 })
 export type Editing = typeof Editing.Type
 
-export const editingOf = (id: string, body: string): Editing => ({
+export const editingOf = (
+	{ id, body }: Pick<Message, "id" | "body">,
+	people: Parameters<typeof typedMentions>[1],
+	inChannel: boolean,
+): Editing => ({
 	id,
-	body,
+	was: body,
+	body: typedMentions(body, people, inChannel),
 	caret: null,
 	menu: PUT_AWAY,
 })

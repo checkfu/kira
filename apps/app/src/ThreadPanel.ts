@@ -31,10 +31,11 @@ import { CopyText, linkCopied } from "./Clipboard.ts"
 import { AppRoute, atMessage, messageAnchor, messageAt, messageLinkPath } from "./routes.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 import { deletedToast } from "./thread/DeletedToast.ts"
+import { lostWordsToast } from "./LostWords.ts"
 import { touch } from "./ui/uicontext/components/Touch.ts"
 import { Html, HtmlCommand } from "effect/ui/html"
 import { AsyncResult } from "effect/reactivity"
-import { mentionablesOf, storedMentions, typedMentions } from "./Mentions.ts"
+import { mentionablesOf, storedMentions } from "./Mentions.ts"
 import {
 	actorsOf,
 	Bots,
@@ -783,6 +784,7 @@ const ThreadPanelShown = Html.component({
 	subscriptions: ($) => {
 		const home = $.props.home
 		const read = channelRead($.model.from, $.queries.older, $.queries.newer)
+		const editing = $.model.editing
 		const asked: ReadonlyArray<AsyncResult.AsyncResult<unknown, unknown>> = [
 			$.queries.thread,
 			$.queries.older,
@@ -802,6 +804,13 @@ const ThreadPanelShown = Html.component({
 			? [landing]
 			: [
 					landing,
+					editing !== null &&
+						saidHere($.props.homeType, read.messages, $.queries).some(
+							(m) => m.id === editing.id && m.archived,
+						) &&
+						Subscription.make("edit-retracted", editing.id, (id) =>
+							Stream.succeed(ThreadMessage.EditRetracted({ id })),
+						),
 					// on a channel's or a project's page this page sits on its thread, so the workspace
 					// nudges it when anyone saves a message there; a doc's page already sits on the doc
 					($.props.homeType === "channel" || $.props.homeType === "project") &&
@@ -857,6 +866,22 @@ const ThreadPanelShown = Html.component({
 		const read = channelRead($.model.from, $.queries.older, $.queries.newer)
 		const messages = saidHere($.props.homeType, read.messages, $.queries)
 		const shown = (id: string) => messages.find((m) => m.id === id)
+		const edit = (said: Pick<Message, "id" | "body">) =>
+			$.evolve({
+				editing: {
+					...editingOf(said, namedIn($.queries), $.props.homeType === "channel"),
+					channelRow:
+						$.model.from._tag === "Newest"
+							? read.messages.find((m) => m.id === said.id)
+							: undefined,
+				},
+				error: null,
+			})
+		const editedWords = (editing: Editing) =>
+			storedMentions(
+				editing.body.trim(),
+				mentionablesOf(namedIn($.queries), $.props.homeType === "channel"),
+			)
 		const boxOf = (box: string) => $.model.boxes[box] ?? EMPTY_BOX
 		const boxesWith = (box: string, change: Partial<Box>) => ({
 			...$.model.boxes,
@@ -1105,7 +1130,7 @@ const ThreadPanelShown = Html.component({
 						Command.asNoop,
 					),
 				),
-			ClickedEdit: ({ id, body }) => $.evolve({ editing: editingOf(id, body), error: null }),
+			ClickedEdit: edit,
 			// not while the box takes nothing, or there is only the open thread's
 			PressedListSpace: () =>
 				$.props.archived || $.props.repliesOnly === true
@@ -1114,19 +1139,20 @@ const ThreadPanelShown = Html.component({
 			PressedEditLast: ({ parent }) => {
 				const me = Option.getOrUndefined(stillOpen($.queries.me))?.email
 				// what I last said may be past what a channel read from its middle holds
-				const held = parent === null && read.newer !== "End" ? [] : messages
-				const last = held
-					.filter((m) => m.parent === parent && m.by === me && m.author === me && !m.archived)
-					.at(-1)
-				return last === undefined
-					? $.model
-					: $.evolve({
-							editing: editingOf(
-								last.id,
-								typedMentions(last.body, namedIn($.queries), $.props.homeType === "channel"),
-							),
-							error: null,
-						})
+				if (parent === null && read.newer !== "End") {
+					return $.model
+				}
+				// In the merged list a reply also sent to the channel can precede older replies.
+				const held =
+					$.props.homeType !== "channel"
+						? messages
+						: parent === null
+							? read.messages
+							: Option.getOrUndefined(stillOpen($.queries.opened))
+				const last = held?.findLast(
+					(m) => m.parent === parent && m.by === me && m.author === me && !m.archived,
+				)
+				return last === undefined ? $.model : edit(last)
 			},
 			// words on their way are not typed over: the answer settles what was sent
 			Named: ({ box, query }) => $.evolve({ naming: query === null ? null : { box, query } }),
@@ -1170,25 +1196,39 @@ const ThreadPanelShown = Html.component({
 			DismissedEditNames: () =>
 				$.evolve({ editing: (editing) => (editing === null ? null : putAway(editing)) }),
 			CanceledEdit: () => $.evolve({ editing: null }),
-			SavedEdit: ({ id, was }) => {
-				// names typed back as the emails they mention, as the composer sends them
-				const to = storedMentions(
-					$.model.editing?.body.trim() ?? "",
-					mentionablesOf(namedIn($.queries), $.props.homeType === "channel"),
-				)
+			EditRetracted: ({ id }) => {
+				const editing = $.model.editing
+				if (editing?.id !== id) {
+					return $.model
+				}
+				const closed = $.evolve({ editing: null })
+				return editedWords(editing) === editing.was
+					? closed
+					: closed.send(
+							ToastProvider,
+							lostWordsToast({
+								id: `message:${id}`,
+								what: "your edit",
+								words: editing.body,
+								reason: "The message was deleted.",
+							}),
+						)
+			},
+			SavedEdit: () => {
 				const editing = $.model.editing
 				if (editing === null || editing.sending === true) {
 					return $.model
 				}
-				return to === "" || to === was
-					? $.evolve({ editing: null })
+				const to = editedWords(editing)
+				return to === "" || to === editing.was || to === shown(editing.id)?.body
+					? $.evolve({ editing: null, error: null })
 					: $.evolve({ editing: { ...editing, sending: true }, error: null }).run(
 							EditMessage.make({
-								id,
+								id: editing.id,
 								homeType: $.props.homeType,
 								home: $.props.home,
 								field: "body",
-								was,
+								was: editing.was,
 								to,
 							}).pipe(wordsSaved),
 						)
@@ -1235,8 +1275,21 @@ const ThreadPanelShown = Html.component({
 		const read = channelRead(model.from, h.queries.older, h.queries.newer)
 		const chat = h.props.homeType === "channel"
 		const messages = saidHere(h.props.homeType, read.messages, h.queries)
-		// a channel's list is its pages alone: an open thread's message may be far from them
-		const listed = chat ? read.messages : messages
+		// Keep the same textarea when a refresh moves the edited row off the newest page.
+		const row = model.editing?.channelRow
+		const kept =
+			row !== undefined &&
+			model.from._tag === "Newest" &&
+			read.settled &&
+			read.older !== "End" &&
+			!read.messages.some((m) => m.id === row.id)
+				? row
+				: undefined
+		const listed: ReadonlyArray<Message> = !chat
+			? messages
+			: kept === undefined
+				? read.messages
+				: [kept, ...read.messages]
 		const me = Option.getOrUndefined(stillOpen(h.queries.me))
 		const actors = actorsOf(h.queries.people, h.queries.bots, h.queries.named, h.queries.contacts)
 		const inDoc = h.props.homeType === "doc"
@@ -1713,6 +1766,13 @@ const ThreadPanelShown = Html.component({
 						.children("Replied to a thread"),
 				messageView(h, first, shown, false, canReply, undefined, follows && first.id !== firstNew),
 				threadRow(first),
+				kept?.id === first.id &&
+					read.older === "Available" &&
+					h.div.attrs(sx(styles.left)).children(
+						Button(h, { size: "sm", emphasis: "ghost" })
+							.on("click", ThreadMessage.NearedEnd({ way: "older" }))
+							.children("Load earlier messages"),
+					),
 			]
 		})
 		// more of the channel on its way that way, or a page that could not be read, to ask for again
