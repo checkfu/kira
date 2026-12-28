@@ -969,6 +969,7 @@ describe("A hosted session's page", () => {
 			options: AgentOptions | null,
 			up = true,
 			start: "starting" | "failed" | "running" = "running",
+			more: (board: Board) => void = () => undefined,
 		) =>
 			Effect.provide([
 				world(
@@ -998,6 +999,7 @@ describe("A hosted session's page", () => {
 							board.code.offers("code_one", options, person(BEA, 5))
 							board.costs.fills("code_one", { used: 170_000, size: 200_000 })
 						}
+						more(board)
 					},
 					[],
 					undefined,
@@ -1077,6 +1079,26 @@ describe("A hosted session's page", () => {
 				yield* page.keydown(box, "Enter")
 				yield* page.expect(box).toHaveValue("/team:review ")
 			}).pipe(Effect.scoped, over(options), Effect.runPromise)
+		})
+
+		it("offers the project's saved prompts alongside the agent's commands", async () => {
+			const project = (board: Board) => {
+				const who = person(BEA, 6)
+				board.projects.create({ id: "p1", title: "Launch", code: true }, who, "p1")
+				const prompts = promptsText([{ name: "Tidy up", text: "Remove what is unused." }])
+				board.projects.edit("p1", "prompts", null, prompts, who, "p2")
+				board.code.edit("code_one", "project", null, "p1", who, "e1")
+			}
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(Page, {})
+				const box = HtmlLocator.role("combobox", { name: "Message the agent" })
+				yield* page.type(box, "/")
+				yield* page.expect(HtmlLocator.role("option", { name: /\/compact/u })).toExist()
+				yield* page.expect(HtmlLocator.role("option", { name: /Tidy up/u })).toExist()
+				yield* page.type(box, "/ti")
+				yield* page.keydown(box, "Enter")
+				yield* page.expect(box).toHaveValue("Remove what is unused.")
+			}).pipe(Effect.scoped, over(options, true, "running", project), Effect.runPromise)
 		})
 
 		it("offers its own ways by its own names, and says how full its context is", async () => {
