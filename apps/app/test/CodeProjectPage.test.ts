@@ -332,8 +332,9 @@ describe("a Code project's page", () => {
 				Effect.andThen(
 					Deferred.await(held),
 					asking(() => {
-						if (typeof was !== "string" || typeof to !== "string")
+						if (typeof was !== "string" || typeof to !== "string") {
 							throw new Error("Expected a name")
+						}
 						return board.projects.edit(id, "title", was, to, person(BEA, 3), to)
 					}),
 				),
