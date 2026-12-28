@@ -516,6 +516,43 @@ describe("a file of bots, brought in", () => {
 		assert.deepStrictEqual(b.skills.get(draft?.id ?? "")?.files, [])
 	})
 
+	it.effect("refuses changed skill assignments before import but honors a completed retry", () => {
+		const b = bobs()
+		const file = crew()
+		const words = file.skills[0]
+		assert.isDefined(words)
+		b.people.invite(ADA, person(BOB, 2))
+		b.people.join(ADA, "Ada", person(ADA, 3))
+		return Effect.gen(function* () {
+			const client = yield* RpcTest.makeClient(Api)
+			const look = () => client.BotFileLook({ file, zone: first.zone }, as(BOB))
+			const review = yield* look()
+			const asked = { file, ...first, review }
+			assert.strictEqual(review.skills[0]?.stands, "draft")
+			b.skills.make({ id: "local", ...words }, person(ADA, NOW), "save")
+			assert.strictEqual((yield* Effect.flip(client.BotFileBring(asked, as(BOB)))).tag, "Changed")
+			const saved = yield* look()
+			assert.strictEqual(saved.skills[0]?.stands, "here")
+			b.skills.archive("local", true, person(ADA, NOW + 1), "archive")
+			const newReview = { ...asked, review: saved }
+			assert.strictEqual(
+				(yield* Effect.flip(client.BotFileBring(newReview, as(BOB)))).tag,
+				"Changed",
+			)
+			assert.lengthOf(b.hosted.of(BOB), 0)
+			assert.lengthOf(b.skills.list(false, BOB), 0)
+
+			b.skills.make(skill(100), person(ADA, NOW + 2), "unrelated")
+			const made = yield* client.BotFileBring(asked, as(BOB))
+			assert.strictEqual((yield* look()).skills[0]?.stands, "waiting")
+			assert.deepStrictEqual(yield* client.BotFileBring(asked, as(BOB)), made)
+			assert.lengthOf(b.hosted.of(BOB), 2)
+			// A page from before reviews were sent can still import another copy.
+			yield* client.BotFileBring({ file, zone: first.zone, time: 2 }, as(BOB))
+			assert.lengthOf(b.hosted.of(BOB), 4)
+		}).pipe(Effect.scoped, called(b))
+	})
+
 	it("makes nothing twice when it is sent again, and says how often it was brought in", () => {
 		const b = bobs()
 		const file = crew()
