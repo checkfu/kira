@@ -739,11 +739,11 @@ export const makeBoard = (
 			title: (id) => openDesign(id)?.title,
 			pins: (id, version) =>
 				designs.history(id).some(({ mark, label }) => label !== null && String(mark) === version),
-			view: ({ id, version, kept }, at) => {
+			view: ({ id, version, kept }, at, link) => {
 				const canvas = guestCanvas(id, version)
 				return canvas === undefined
 					? undefined
-					: guestPage(docs.get(id)?.title ?? "", canvas, at, kept)
+					: guestPage(docs.get(id)?.title ?? "", canvas, at, kept, link)
 			},
 			hides: (id, version) => {
 				const canvas = guestCanvas(id, version)

@@ -17,7 +17,7 @@ const add = (
 	home: { readonly page: string } | { readonly parent: string },
 	styles: Readonly<Record<string, string>> = {},
 	content = "",
-): Op => ({
+): Extract<Op, { readonly _tag: "AddLayer" }> => ({
 	id: `add:${layer}`,
 	_tag: "AddLayer",
 	layer,
@@ -281,6 +281,47 @@ describe("a public link to a design", () => {
 		site: null,
 		confirmed: null,
 		keys: null,
+	})
+
+	it("keeps page and frame positions stable within one link when earlier items are inserted", () => {
+		const board = makeBoard(memory())
+		board.people.join(ADA, "Ada", person(ADA, 1))
+		board.docs.create({ id: "f", kind: "design", title: "Shop" }, person(ADA, 2), "create")
+		board.designs.canvas("f")
+		board.designs.change(
+			"f",
+			[
+				{ id: "page", _tag: "AddPage", page: "internal-page", name: "Checkout", place: "r" },
+				add("internal-frame", "frame", { page: "internal-page" }),
+			],
+			person(ADA, 3),
+			"setup",
+		)
+		board.publicLinks.make(link("live", null), person(ADA, 4))
+		board.publicLinks.make(link("other", null), person(ADA, 5))
+		const positions = (digest: string) => {
+			const { body } = Option.getOrThrow(board.publicLinks.view(digest, 7, at))
+			assert.notMatch(body, /internal-page|internal-frame|link_live|link_other/u)
+			return [...body.matchAll(/data-position="([^"]+)"/gu)].map(([, key = ""]) => key)
+		}
+		const first = positions("live")
+		assert.lengthOf(first, 3)
+		for (const key of first) {
+			assert.match(key, /^[pf][0-9a-f]{16}$/u)
+		}
+		assert.strictEqual(new Set([...first, ...positions("other")]).size, 6)
+		board.designs.change(
+			"f",
+			[
+				{ id: "cover", _tag: "AddPage", page: "cover", name: "Cover", place: "a" },
+				{ ...add("new-frame", "frame", { page: "internal-page" }), place: "a" },
+			],
+			person(ADA, 8),
+			"insert",
+		)
+		const after = positions("live")
+		assert.lengthOf(after, 5)
+		assert.deepStrictEqual([after[1], after[2], after[4]], first)
 	})
 
 	it("follows the design, or stays at the labelled version it was made for, and closes with it", () => {

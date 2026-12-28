@@ -59,7 +59,11 @@ interface GuestKind {
 	/** What it is called, or undefined when there is no such item to share. */
 	readonly title: (id: string) => string | undefined
 	/** What a guest sees now; undefined once it is put away. `at` is a file's address in the page. */
-	readonly view: (shared: SharedItem, at: (file: string) => string) => GuestView | undefined
+	readonly view: (
+		shared: SharedItem,
+		at: (file: string) => string,
+		link: string,
+	) => GuestView | undefined
 	/**
 	 * A few words that change whenever that view would, read without drawing it: an open page asks for
 	 * them once a minute. Undefined whenever the view is.
@@ -385,7 +389,7 @@ export const makePublicLinks = (sql: Sql, kinds: GuestKinds) => {
 		): Option.Option<GuestView & { readonly mark: string }> => {
 			const found = opened(digest, now)
 			const mark = found === undefined ? undefined : markOf(found)
-			const view = found?.kind.view(found.shared, at)
+			const view = found?.kind.view(found.shared, at, found.row.id)
 			if (found === undefined || mark === undefined || view === undefined) {
 				return Option.none()
 			}
