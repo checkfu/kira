@@ -224,6 +224,25 @@ describe("the door", () => {
 		)
 	})
 
+	it("reads a project's coding settings in words and spending limits in dollars", () => {
+		const { board, call, get } = door()
+		board.projects.create({ id: "p1", title: "Launch", code: true }, person(ADA, 1), "k0")
+		board.projects.edit("p1", "spend_limit", null, 100_750_000, person(ADA, 2), "k1")
+		board.projects.edit("p1", "spend_limit", 100_750_000, null, person(ADA, 3), "k2")
+		board.projects.edit("p1", "setup_script", null, "echo hello", person(ADA, 4), "k3")
+		board.projects.edit("p1", "vaults", null, "vault_docs", person(ADA, 5), "k4")
+		assert.deepStrictEqual(
+			get({ project: "Launch" }, call)
+				.project?.activity.slice(1)
+				.map(({ did, from, to }) => [did, from, to]),
+			[
+				["set the spending limit", null, "$100.75"],
+				["removed the spending limit", "$100.75", null],
+				["changed the setup script", null, null],
+				["changed the vaults for sessions", null, null],
+			],
+		)
+	})
 	it("makes a project's milestones, puts an issue in one by name, and shows both", () => {
 		const { board, call, act, get } = door()
 		board.projects.create({ id: "p1", title: "Launch" }, person(ADA, 1), "k0")
