@@ -819,7 +819,25 @@ const route = async (
 		})
 	}
 	if (method === "GET" && path === "/v1/usage") {
-		return ok({ totals: { requests: 1, unpriced_requests: 0, cost_micro_usd: 900 } })
+		const usage = { input_tokens: 120, output_tokens: 40, total_tokens: 160, cost_micro_usd: 900 }
+		return ok({
+			workspace_id: "standin",
+			totals: { requests: 1, ...usage },
+			...page([
+				{
+					id: "usage_one",
+					type: "usage_entry",
+					workspace_id: "standin",
+					session_id: url.searchParams.get("session_id"),
+					agent_id: null,
+					automation_id: null,
+					automation_run_id: null,
+					model: FIRST_MODEL,
+					...usage,
+					occurred_at: now(),
+				},
+			]),
+		})
 	}
 	if (path === "/v1/environments" && method === "GET") {
 		return ok(page([...environments.values()].map(environmentJson)))
