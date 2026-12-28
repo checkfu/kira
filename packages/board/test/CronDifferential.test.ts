@@ -62,15 +62,16 @@ const wallOf = (zone: string, at: number): number => {
 const offsetAt = (zone: string, at: number) =>
 	wallOf(zone, at - (at % MINUTE)) - (at - (at % MINUTE))
 
-/** The moments in a span at which a zone's offset differs from the minute before, found hour by hour. */
-const changesOf = (zone: string, from: number, to: number): ReadonlyArray<number> => {
-	const found: Array<number> = []
+/** Hours whose offset differs from the previous hour, stopping at the first when only presence matters. */
+function* changesOf(zone: string, from: number, to: number) {
+	let previous = offsetAt(zone, from - HOUR)
 	for (let at = from; at < to; at += HOUR) {
-		if (offsetAt(zone, at) !== offsetAt(zone, at - HOUR)) {
-			found.push(at)
+		const current = offsetAt(zone, at)
+		if (current !== previous) {
+			yield at
 		}
+		previous = current
 	}
-	return found
 }
 
 /** The next slot by the reference: on the zone's wall clock as it reads at `after`, at its offset then. */
@@ -154,7 +155,7 @@ describe("the next slot of a line, against the reference", () => {
 			// the offset is the one the reference used throughout, from the moment asked to the slot, and
 			// a day either side of it: nothing the clocks do in between is in what is compared
 			const near = changesOf(zone, Math.min(after, ours) - 2 * DAY, Math.max(after, ours) + 2 * DAY)
-			if (near.length > 0) {
+			if (!near.next().done) {
 				return
 			}
 			assert.strictEqual(
@@ -168,8 +169,8 @@ describe("the next slot of a line, against the reference", () => {
 
 	it("reads a year of clock changes as the years' offsets say, so the comparison above leaves out real ones", () => {
 		// a check on the test's own method: New York's clocks change twice in the year, Phoenix's never
-		assert.lengthOf(changesOf("America/New_York", YEAR_START, YEAR_END), 2)
-		assert.lengthOf(changesOf("America/Phoenix", YEAR_START, YEAR_END), 0)
+		assert.lengthOf([...changesOf("America/New_York", YEAR_START, YEAR_END)], 2)
+		assert.lengthOf([...changesOf("America/Phoenix", YEAR_START, YEAR_END)], 0)
 	})
 
 	it("has a last day that the reference has none of: 31L is the 31st, or the last day of a shorter month", () => {
