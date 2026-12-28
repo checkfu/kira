@@ -90,7 +90,15 @@ const styles = stylex.create({
 export const PullCommentHead = <M>(
 	h: Html.H<M>,
 	comment: PullComment,
-	{ placed, now }: { readonly placed: boolean; readonly now: number | null },
+	{
+		placed,
+		now,
+		source,
+	}: {
+		readonly placed: boolean
+		readonly now: number | null
+		readonly source?: string | undefined
+	},
 ) =>
 	h.div.attrs(sx(styles.head)).children(
 		h[comment.url === null ? "span" : "a"]
@@ -101,6 +109,7 @@ export const PullCommentHead = <M>(
 				...sx(styles.who),
 			})
 			.children(comment.author),
+		source !== undefined && h.span.attrs(sx(styles.where)).children(source),
 		comment.verdict !== null && h.span.children(VERDICT_WORDS[comment.verdict]),
 		comment.path !== null &&
 			placed &&
@@ -186,7 +195,8 @@ export const PullComments = Html.component({
 			),
 		)
 		const count = Object.keys(reviewed).length
-		const item = (comment: PullComment) => {
+		const item = (comment: (typeof comments)[number]) => {
+			const source = comment.repo === undefined ? undefined : `${comment.repo}#${comment.number}`
 			const words = STATE_WORDS[comment.state._tag]
 			return h.li
 				.key(comment.id)
@@ -199,21 +209,20 @@ export const PullComments = Html.component({
 								key: `tick:${comment.id}`,
 								checked: Object.hasOwn(reviewed, comment.id),
 								disabled: busy,
-								ariaLabel: `Pick ${comment.author}'s comment`,
+								ariaLabel: `Pick ${comment.author}'s comment${source === undefined ? "" : " on " + source}`,
 								onToggle: (picked) =>
 									Message.Ticked({ id: comment.id, base: digestOf(comment.body), on: picked }),
 							}),
-						PullCommentHead(h, comment, { placed: on === null, now }),
+						PullCommentHead(h, comment, { placed: on === null, now, source }),
 					),
 					PullCommentBody(h, comment),
 					words !== null && h.p.attrs(sx(styles.note)).children(words),
 				)
 		}
-		const list = (some: ReadonlyArray<PullComment>) =>
-			h.ul.attrs(sx(quietList.list)).children(some.map(item))
+		const list = (some: typeof comments) => h.ul.attrs(sx(quietList.list)).children(some.map(item))
 		const people = comments.filter(({ writer }) => writer !== "bot")
 		const bots = comments.filter(({ writer }) => writer === "bot")
-		const heading = on === null ? "Comments on its pull request" : "From the pull request"
+		const heading = on === null ? "Pull request comments" : "From the pull request"
 		return h.section
 			.attrs({ "aria-label": heading, ...sx(quietList.root) })
 			.children(

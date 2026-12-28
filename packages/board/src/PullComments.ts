@@ -72,7 +72,11 @@ export const PullComment = Schema.Struct({
 export type PullComment = typeof PullComment.Type
 
 /** What was written on a session's pull requests, oldest first. */
-export const PullCommentsRead = Schema.Struct({ comments: Schema.Array(PullComment) })
+export const PullCommentsRead = Schema.Struct({
+	comments: Schema.Array(
+		Schema.Struct({ ...PullComment.fields, repo: Schema.optionalKey(Schema.String) }),
+	),
+})
 type PullCommentsRead = typeof PullCommentsRead.Type
 
 /** One pull request as its own page opens it, with what was written on it. */
@@ -322,7 +326,7 @@ export const makePullComments = (
 					`SELECT * FROM (${SELECT} WHERE p.session = ? ORDER BY c.at DESC, c.id DESC LIMIT ?) ORDER BY at, id`,
 					session,
 					PULL_COMMENTS_SHOWN,
-				).map((row) => shaped(inSession(its)(row))),
+				).map((row) => ({ ...shaped(inSession(its)(row)), repo: row.repo })),
 			}
 		},
 
