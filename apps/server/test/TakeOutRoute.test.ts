@@ -278,7 +278,8 @@ describe("the whole workspace taken out", () => {
 			const items = (yield* everyPage(workspaceSource(upload.held)("up"), "documents")).flat()
 			const page = items.filter(Schema.is(TrackerDocument)).find((item) => item.title === "Notes")
 			const row = items.filter(Schema.is(TrackerRow)).find((item) => item.name === "Coffee")
-			assert.deepStrictEqual(page?.rowIds, [row?.id])
+			assert.isDefined(row)
+			assert.deepStrictEqual(page?.rowIds, [row.id])
 			assert.deepStrictEqual(
 				page?.files?.map(({ name }) => name),
 				["new.png", "report.pdf"],
