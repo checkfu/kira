@@ -20,7 +20,7 @@ import { OfPull, PullAtHost } from "./PullAtHost.ts"
 import { PullFiles } from "./PullFiles.ts"
 import { PullMergeButton } from "./PullMergeButton.ts"
 import { PullReview } from "./PullReview.ts"
-import { PullTalk } from "./PullTalk.ts"
+import { PullReplies, PullTalk } from "./PullTalk.ts"
 import { REVIEWED } from "./PullWords.ts"
 import { quietList } from "./QuietRow.ts"
 import {
@@ -178,7 +178,7 @@ export const PullPage = Html.component({
 				})
 				.children(words)
 
-		return Page(
+		const page = Page(
 			h,
 			{ trail, contained: true },
 			PageColumn(
@@ -291,7 +291,7 @@ export const PullPage = Html.component({
 								),
 							})
 						: h.p.attrs({ role: "status", ...sx(styles.note) }).children("Reading it from GitHub…"),
-				PullTalk(h, { key: "talk", props: { of, comments, on: null, replies: acts } }),
+				PullTalk(h, { key: "talk", props: { comments, on: null, replies: acts } }),
 				acts &&
 					host !== undefined &&
 					PullReview(h, {
@@ -317,5 +317,6 @@ export const PullPage = Html.component({
 					),
 			),
 		)
+		return PullReplies(h, { key: "replies", props: of, view: () => page })
 	}),
 })

@@ -144,7 +144,7 @@ export const PullFiles = Html.component({
 			ReadLayout: ({ layout }) => $.evolve({ layout }),
 		}),
 	view: (h, model) => {
-		const { comments, head, of, replies, work } = h.props
+		const { comments, head, replies, work } = h.props
 
 		/** A file's change, once it is read: the answer held may still be another file's. */
 		const openedNow = (file: File): Opened => {
@@ -204,7 +204,7 @@ export const PullFiles = Html.component({
 							: h.div.children(
 									PullTalk(h, {
 										key: `line:${file.path}:${model.line}`,
-										props: { of, comments, on: { path: file.path, line: model.line }, replies },
+										props: { comments, on: { path: file.path, line: model.line }, replies },
 									}),
 								),
 				},
