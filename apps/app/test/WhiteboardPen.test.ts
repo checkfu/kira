@@ -125,7 +125,6 @@ describe("a stylus on a whiteboard", () => {
 				pins: [],
 				shown: null,
 				locked: false,
-				prefix: "t",
 			})
 			yield* TestHost.settle
 			const mode = HtmlLocator.role("button", { name: "Draw with the pen, move with fingers" })

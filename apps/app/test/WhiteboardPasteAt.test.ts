@@ -41,7 +41,6 @@ const opened = (shapes: ReadonlyArray<Shape>) =>
 			pins: [],
 			shown: null,
 			locked: false,
-			prefix: "t",
 		})
 		yield* page.mounted(Track, { _tag: "MeasuredViewport", w: 900, h: 600 })
 		yield* page.mounted(Track, { _tag: "ChangedFollow", x: 450, y: 300, w: 900, h: 600 })

@@ -66,7 +66,6 @@ const Stage = Html.component({
 					pins: [],
 					shown: null,
 					locked: false,
-					prefix: "t",
 				},
 				onEmit: (event) =>
 					event._tag === "Changed" ? StageMessage.Said({ changes: event.changes }) : undefined,

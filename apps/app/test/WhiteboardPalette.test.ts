@@ -72,7 +72,6 @@ const TheBoard = Html.component({
 					pins: [],
 					shown: m.shown,
 					locked: false,
-					prefix: "t",
 				},
 			}),
 		),

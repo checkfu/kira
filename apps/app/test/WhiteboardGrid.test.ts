@@ -128,7 +128,6 @@ describe("lining up with other shapes", () => {
 				pins: [],
 				shown: null,
 				locked: false,
-				prefix: "t",
 			})
 			yield* TestHost.settle
 			const choice = HtmlLocator.role("menuitemcheckbox", { name: /^Snap to objects/u })

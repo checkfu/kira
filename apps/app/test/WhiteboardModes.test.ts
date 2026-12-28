@@ -38,7 +38,6 @@ const opened = (locked = false) =>
 			pins: [],
 			shown: null,
 			locked,
-			prefix: "t",
 		})
 		yield* page.mounted(Track, { _tag: "MeasuredViewport", w: 900, h: 600 })
 		// the view is the board as it is: a press at a point lands on what is there

@@ -34,7 +34,6 @@ const props = {
 	pins: [],
 	shown: null,
 	locked: false,
-	prefix: "t",
 }
 const button = (name: string) => HtmlLocator.role("button", { name })
 

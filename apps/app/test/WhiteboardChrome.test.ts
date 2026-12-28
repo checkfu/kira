@@ -25,7 +25,6 @@ const props = (locked: boolean) => ({
 	pins: [],
 	shown: null,
 	locked,
-	prefix: "t",
 })
 const button = (name: string | RegExp) => HtmlLocator.role("button", { name })
 const menu = button("Board menu")

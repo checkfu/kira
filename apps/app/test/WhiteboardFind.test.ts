@@ -73,7 +73,6 @@ describe("finding words on a board", () => {
 				shown: null,
 				// looked at, not changed: it can still be searched
 				locked: true,
-				prefix: "t",
 			})
 			yield* page.mounted(Track, { _tag: "MeasuredViewport", w: 900, h: 600 })
 			const field = HtmlLocator.role("textbox", { name: "Find on this board" })

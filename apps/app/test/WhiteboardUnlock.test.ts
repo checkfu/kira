@@ -31,7 +31,6 @@ const props = (shapes: ReadonlyArray<Shape>, locked = false) => ({
 	pins: [],
 	shown: null,
 	locked,
-	prefix: "t",
 })
 const button = (name: string) => HtmlLocator.role("button", { name })
 
