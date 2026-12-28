@@ -305,6 +305,7 @@ export const makeTalkActs = (core: DoorCore) => {
 						{
 							id: call.newId("code"),
 							title: given.title ?? titleOfPrompt(given.prompt),
+							...(given.title === undefined ? {} : { titleChosen: true as const }),
 							project,
 							prompt: given.prompt,
 							...(given.base === undefined ? {} : { base: given.base }),

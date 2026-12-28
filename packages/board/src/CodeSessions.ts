@@ -960,7 +960,7 @@ export const makeCodeSessions = (
 						limit,
 						effort,
 						leftOutText(session.without),
-						titledBy(session.title, session.prompt),
+						session.titleChosen === true ? "person" : titledBy(session.title, session.prompt),
 						actor.at,
 						actor.at,
 					)
