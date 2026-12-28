@@ -146,6 +146,7 @@ describe("coding sessions from a script", () => {
 			[{ state: "waiting", unread: "waits" }, "waits for you to answer"],
 			[{ state: "waiting", unread: "held" }, "waits for you to send"],
 			[{ state: "ended" }, "ended before"],
+			[{ state: "ended", machine: null, said: null }, "ended before"],
 		] as const) {
 			const looks = [stands(how)]
 			const { asked, door } = await doorSaying(() => looks.shift() ?? stands({ state: "ended" }))
