@@ -42,6 +42,60 @@ const withNeighbors = () => {
 }
 
 describe("a paste into a table's cells", () => {
+	it("keeps checked cells when a range receives unrecognized text and accepts a correction", async () => {
+		const board = seeded()
+		const bea = person(BEA, 21)
+		board.tables.addField("t1", { id: "done", name: "Done", kind: "checkbox" }, bea, "done")
+		board.tables.setCells("r1", {}, { done: "Yes" }, bea, "check")
+		board.tables.addRow(
+			{ id: "next", table: "t1", cells: { f_name: "Next", done: "Yes" } },
+			bea,
+			"next",
+		)
+		const checked = () => board.tables.rows("t1", { take: 10 }).rows.map((row) => row.cells["done"])
+		await Effect.gen(function* () {
+			const page = yield* opened
+			yield* page.click(HtmlLocator.role("gridcell", { name: /Post/u }))
+			yield* page.keydown(grid, "ArrowRight")
+			yield* page.keydown(grid, "ArrowDown", { shift: true })
+			yield* page.fire(grid, "paste", { text: "maybe", files: [] })
+			yield* TestHost.settle
+			assert.deepStrictEqual(checked(), ["Yes", "Yes"])
+			yield* page.expect(Locator.text("Done takes true or false", { exact: false })).toExist()
+
+			yield* page.fire(grid, "paste", { text: "maybe\nNO", files: [] })
+			yield* TestHost.settle
+			assert.deepStrictEqual(checked(), ["Yes", undefined])
+			yield* page.fire(grid, "paste", { text: "\nchecked", files: [] })
+			yield* TestHost.settle
+			assert.deepStrictEqual(checked(), [undefined, "Yes"])
+		}).pipe(Effect.scoped, Effect.provide(appLayer("/table/t1", { board })), Effect.runPromise)
+	})
+
+	it("reports an invalid checkbox in an appended row and accepts a corrected paste", async () => {
+		const board = seeded()
+		board.tables.addField(
+			"t1",
+			{ id: "done", name: "Done", kind: "checkbox" },
+			person(BEA, 21),
+			"done",
+		)
+		await Effect.gen(function* () {
+			const page = yield* opened
+			yield* page.click(HtmlLocator.role("gridcell", { name: /Post/u }))
+			yield* page.fire(grid, "paste", { text: "Post\ttrue\nNew\tmaybe", files: [] })
+			yield* TestHost.settle
+			yield* TestHost.settle
+			assert.deepStrictEqual(names(board), ["Post"])
+			yield* page.expect(Locator.text("Done is a checkbox", { exact: false })).toExist()
+			yield* page.click(HtmlLocator.role("gridcell", { name: /Post/u }))
+			yield* page.fire(grid, "paste", { text: "Post\ttrue\nNew\tfalse", files: [] })
+			yield* TestHost.settle
+			yield* TestHost.settle
+			assert.deepStrictEqual(names(board), ["Post", "New"])
+		}).pipe(Effect.scoped, Effect.provide(appLayer("/table/t1", { board })), Effect.runPromise)
+	})
+
 	it("copies a tag with a comma separately from a pair of tags through both paste paths", async () => {
 		const board = seeded()
 		const choices = ["North, East", "North", "East", "West", '["West"]', "New York, NY"]

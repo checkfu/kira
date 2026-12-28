@@ -1,4 +1,4 @@
-import { namesIn, namesText, tooLargeForCell } from "@kira/board/CellText"
+import { checkIn, namesIn, namesText, tooLargeForCell } from "@kira/board/CellText"
 import { Command, Component, Mount, UiSchema } from "effect/ui"
 import { browserClipboardLayer } from "./BrowserClipboard.ts"
 import { writeClipboard } from "./Clipboard.ts"
@@ -928,7 +928,7 @@ const pastedValue = (property: Property, text: string): Value => {
 			return stars > 0 ? stars : parseInput(property, text)
 		}
 		case "checkbox":
-			return ["true", "yes", "1", "✓", "x", "checked"].includes(trimmed.toLowerCase())
+			return checkIn(trimmed) ?? text
 		default:
 			return parseInput(property, text)
 	}
