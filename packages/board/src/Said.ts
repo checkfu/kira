@@ -65,6 +65,11 @@ const HitRow = Schema.Struct({
 	at: Schema.Int,
 })
 
+export const SavedWord = Schema.Struct({
+	by: Schema.Literals(["person", "agent"]),
+	text: Schema.String,
+})
+
 /** A conversation a search found by what was said in it: the newest words that match. */
 export const SaidFound = Schema.Struct({
 	session: Schema.String,
@@ -138,6 +143,15 @@ export const makeSaid = (sql: Sql) => {
 		sql.run(`DELETE FROM said WHERE session IN (${theirs})`, bind)
 	}
 	return {
+		ofCodeTurn: (session: string, turn: string) =>
+			rows(
+				sql,
+				SavedWord,
+				`SELECT w."by", w.text FROM said AS w JOIN code_sessions AS s ON s.id = w.session
+				WHERE w.session = ? AND w.turn = ? AND s.bot IS NULL ORDER BY w.id`,
+				session,
+				turn,
+			),
 		/**
 		 * The conversations whose words are to be read, the ones that moved last first; with no agent
 		 * service, only those on people's machines.

@@ -58,7 +58,7 @@ import {
 } from "./Projects.ts"
 import { PullCommentsRead, PullOpened } from "./PullComments.ts"
 import { PullListed, PullRequest, PullToStart, SessionPull } from "./PullRequests.ts"
-import { SaidFound } from "./Said.ts"
+import { SaidFound, SavedWord } from "./Said.ts"
 import { Refused } from "./Refused.ts"
 import { Repeating } from "./Repeats.ts"
 import { GroupAction, GroupPreview, SessionLine, UndoGroup, UndoRun } from "./Sessions.ts"
@@ -301,9 +301,10 @@ const OtherSession = Schema.Struct({ id: Id, title: Schema.String })
 
 /** A session, with its history. Everyone in the workspace may read one; only its owner changes it. */
 export class CodeGet extends Rpc.make("CodeGet", {
-	payload: { id: Id },
+	payload: { id: Id, turn: Schema.optionalKey(Schema.String) },
 	success: Schema.Struct({
 		session: CodeSession,
+		savedTurn: Schema.optionalKey(Schema.Array(SavedWord)),
 		history: Schema.Array(Change),
 		/** Who asked its bot for it in a message, and where; null if nobody did. */
 		asked: Schema.NullOr(Asked),
