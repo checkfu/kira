@@ -351,11 +351,11 @@ export const Board = Html.component({
 		locked: Schema.Boolean,
 		/** a shape to pick and bring into view: its id, a colon, and a count that asks again */
 		shown: Schema.NullOr(Schema.String),
-		/** what the ids of shapes made here start with: this person's, on this page */
-		prefix: Schema.String,
 	}),
 	model: Schema.Struct({
 		canvas: CanvasState,
+		/** A fresh prefix whenever the canvas starts counting new shapes from zero. */
+		prefix: Schema.String,
 		/** the look new shapes take */
 		style: DrawStyle,
 		/** a tool stays picked after drawing with it */
@@ -411,6 +411,7 @@ export const Board = Html.component({
 }).make({
 	init: ({ props }) => ({
 		canvas: canvasState(taken(props.shapes)),
+		prefix: `s${crypto.randomUUID().slice(0, 8)}`,
 		style: boardStyle,
 		toolLocked: false,
 		screen: Screen.Wide(),
@@ -525,7 +526,7 @@ export const Board = Html.component({
 				? next
 				: next.emit(BoardEvents.Changed({ changes: [...forBoard(changes)] }))
 		}
-		const prefix = `${$.props.prefix}-${m.canvas.made}`
+		const prefix = `${m.prefix}-${m.canvas.made}`
 		// the link on the one shape picked, one undo step; the field closes
 		const linked = (address: string) => {
 			const [id] = m.canvas.selection
@@ -1106,7 +1107,7 @@ export const Board = Html.component({
 											minimap: false,
 											// the bars float over the board: fitting keeps clear of them
 											insets: { top: 64, bottom: 60, left: lookCovers(lookBeside), right: 12 },
-											idPrefix: h.props.prefix,
+											idPrefix: m.prefix,
 										},
 										onEmit: (event) => BoardMessage.RequestedCanvas({ event }),
 									}),

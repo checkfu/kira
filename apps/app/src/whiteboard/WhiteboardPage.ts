@@ -215,8 +215,6 @@ const WhiteboardPageShown = Html.component({
 		moved: Schema.optional(Schema.NullOr(Box)),
 		/** the shape last asked to be shown, and how many times one has been */
 		shown: Schema.NullOr(Schema.Struct({ shape: Schema.String, asked: Schema.Int })),
-		/** what the ids of shapes made on this page start with */
-		prefix: Schema.String,
 		/** the whiteboard's name in the header: shown, or being typed in its place */
 		naming: Schema.optional(Naming),
 	}),
@@ -281,7 +279,6 @@ const WhiteboardPageShown = Html.component({
 			props.shape === undefined || props.shape === null ? null : { shape: props.shape, asked: 0 },
 		here: [],
 		points: [],
-		prefix: `s${crypto.randomUUID().slice(0, 8)}`,
 	}),
 	update: ($, message) => {
 		const mine = $.model.mine ?? NOWHERE
@@ -655,7 +652,6 @@ const WhiteboardPageShown = Html.component({
 							// a viewer looks at it and changes nothing, as on an archived one
 							locked: file?.archived === true || lookingOf(h),
 							shown: model.shown === null ? null : `${model.shown.shape}:${model.shown.asked}`,
-							prefix: model.prefix,
 						},
 						onEmit: (event) =>
 							event._tag === "Changed"

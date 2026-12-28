@@ -130,7 +130,6 @@ describe("a screen whose Model holds a call on its way", () => {
 				shown: null,
 				here: ["bea@example.com"],
 				points: [{ from: "cy@example.com", tab: 1, at: { x: 1, y: 2 } }],
-				prefix: "s1",
 				// a field without the caret would come back: the name is shown instead
 				naming: Naming.Typing({ was: "Launch sketch" }),
 			},
@@ -143,7 +142,6 @@ describe("a screen whose Model holds a call on its way", () => {
 			shown: null,
 			here: [],
 			points: [],
-			prefix: "s1",
 			naming: Naming.Shown(),
 			// nobody is followed, and nothing of one's own is yet told the others
 			following: null,

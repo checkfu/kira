@@ -1,5 +1,6 @@
 import { person } from "@kira/board/Values"
-import { Effect, Option, Schema } from "effect"
+import { Effect, Layer, Option, Schema } from "effect"
+import { Router } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { Toaster } from "../src/ui/uicontext/components/Toast.ts"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
@@ -8,6 +9,7 @@ import { assert, describe, it } from "vitest"
 import { archivedWords } from "../src/design/FileMenu.ts"
 import { DocsSidebar } from "../src/DocsSidebar.ts"
 import { NowProvider } from "../src/Now.ts"
+import { AppRoute } from "../src/routes.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { Track } from "../src/ui/uicontext/components/canvas/Viewport.ts"
 import { lookCovers } from "../src/whiteboard/LookRoom.ts"
@@ -78,6 +80,51 @@ const seeded = () =>
 	})
 
 describe("a whiteboard's page", () => {
+	it.each([
+		{ command: "Duplicate", keys: ["d"] },
+		{ command: "Copy and Paste", keys: ["c", "v"] },
+		{ command: "Group", keys: ["g"] },
+	])("keeps the saved copy when using $command after Back", async ({ command, keys }) => {
+		const { board, layer } = seeded()
+		const history = Router.memoryHistory("/whiteboard/w")
+		const services = () => Layer.mergeAll(layer, Router.memory({ routes: AppRoute, history }))
+		const texts = () => board.whiteboards.read("w").shapes.filter((shape) => shape.kind === "text")
+		const onAll = (...shortcuts: ReadonlyArray<string>) =>
+			Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(File, {})
+				yield* page.mounted(Track, { _tag: "MeasuredViewport", w: 800, h: 600 })
+				for (const key of ["a", ...shortcuts]) {
+					yield* page.mounted(Track, {
+						_tag: "PressedKey",
+						key,
+						repeat: false,
+						shift: false,
+						alt: false,
+						mod: true,
+					})
+				}
+				yield* TestHost.settle
+			})
+		await Effect.gen(function* () {
+			yield* onAll("d")
+			assert.lengthOf(texts(), 2)
+			const router = yield* Router.Router
+			yield* router.push(AppRoute.Whiteboards())
+		}).pipe(Effect.scoped, Effect.provide(services()), Effect.runPromise)
+		history.go(-1)
+		await onAll(...keys).pipe(Effect.scoped, Effect.provide(services()), Effect.runPromise)
+		if (command === "Group") {
+			const group = board.whiteboards.read("w").shapes.find((shape) => shape.kind === "group")
+			assert.isDefined(group)
+			assert.deepStrictEqual(
+				texts().map((shape) => shape.parent),
+				[group.id, group.id],
+			)
+		} else {
+			assert.lengthOf(texts(), 4)
+		}
+	})
+
 	it("lists the whiteboard, draws what the board holds, and offers the tools", async () => {
 		const { layer } = seeded()
 		await Effect.gen(function* () {

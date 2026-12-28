@@ -59,7 +59,6 @@ const props = {
 	pins: [],
 	shown: null,
 	locked: false,
-	prefix: "t",
 }
 
 describe("the line under the tools", () => {

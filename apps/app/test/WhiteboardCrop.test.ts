@@ -159,7 +159,6 @@ describe("cropping a picture", () => {
 				pins: [],
 				shown: null,
 				locked: false,
-				prefix: "t",
 			})
 			yield* page.mounted(Track, { _tag: "MeasuredViewport", w: 900, h: 600 })
 			const crop = HtmlLocator.role("button", { name: "Crop" })

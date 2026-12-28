@@ -57,7 +57,6 @@ const TwoBoxes = Html.component({
 					pins: [],
 					shown: m.shown,
 					locked: h.props.locked,
-					prefix: "t",
 				},
 			}),
 		),

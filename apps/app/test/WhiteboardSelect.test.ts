@@ -318,7 +318,6 @@ describe("a drag over the board", () => {
 			pins: [],
 			shown: null,
 			locked: false,
-			prefix: "t",
 		}
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Board, props)

@@ -49,7 +49,6 @@ const Page = Html.component({
 				pins: [],
 				shown: null,
 				locked: false,
-				prefix: "t",
 			},
 		}),
 })
