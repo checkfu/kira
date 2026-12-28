@@ -1072,14 +1072,13 @@ const BotChatShown = Html.component({
 			model.finding !== null
 				? found?.current?.turn
 				: !lost && (h.props.turn !== undefined || h.props.reply !== undefined)
-					? turns.find(
-							(turn) =>
-								turn.state === "done" &&
-								turn.endSeq !== null &&
-								(h.props.turn !== undefined
-									? turn.id === h.props.turn
-									: String(turn.endSeq) === h.props.reply) &&
-								turn.items.some((item) => item._tag === "Text"),
+					? turns.find((turn) =>
+							h.props.turn !== undefined
+								? turn.id === h.props.turn
+								: turn.state === "done" &&
+									turn.endSeq !== null &&
+									String(turn.endSeq) === h.props.reply &&
+									turn.items.some((item) => item._tag === "Text"),
 						)?.id
 					: undefined
 		// once the bot has opened its browser, its person can watch it, and take over
