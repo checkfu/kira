@@ -302,6 +302,44 @@ describe("the files of a session on its person's machine", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("ignores blank searches and keeps leading and trailing spaces in exact searches", async () => {
+		const lines = ["return value", "if (ok) return;"].map((text, index) => ({
+			path: "/a.ts",
+			line: index + 1,
+			text,
+		}))
+		const layer = Layer.merge(
+			host({ "/": folder([{ name: "a.ts" }]) }).layer,
+			FoundIn.toLayer(
+				Effect.succeed(({ query }) =>
+					Effect.succeed({
+						matches: lines.filter(({ text }) => text.includes(query)),
+						truncated: false,
+					}),
+				),
+			),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(OnMachine, {})
+			const search = HtmlLocator.label("Search for text in the files")
+			const submit = HtmlLocator.role("button", { name: "Search" })
+			const first = entry("/a.ts, line 1")
+			const second = entry("/a.ts, line 2")
+			yield* page.click(submit)
+			yield* page.type(search, "   ")
+			yield* page.click(submit)
+			yield* page.expect(entry("a.ts")).toExist()
+			yield* page.type(search, "return ")
+			yield* page.click(submit)
+			yield* page.expect(first).toExist()
+			yield* page.expect(second).toBeAbsent()
+			yield* page.type(search, " return")
+			yield* page.click(submit)
+			yield* page.expect(second).toExist()
+			yield* page.expect(first).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("can retry the failed folder after the machine reconnects", async () => {
 		let connected = false
 		const layer = Layer.merge(
