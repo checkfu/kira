@@ -251,6 +251,8 @@ const shared = {
 	/** submits the value under this name in a form */
 	name: Schema.optional(Schema.String),
 	required: Schema.optional(Schema.Boolean),
+	/** Report null for an incomplete draft too, so a form can't submit the previous value. */
+	reportIncomplete: Schema.optional(Schema.Boolean),
 	disabled: Schema.optional(Schema.Boolean),
 	/** focusable and readable, but not editable */
 	readOnly: Schema.optional(Schema.Boolean),
@@ -388,6 +390,11 @@ export const makeSegmentField = (name: string, kind: FieldKind) =>
 			const kinds = editable(segmentsOf(kind, p.locale, hour12))
 			const draft = currentDraft(kind, m, p)
 			const locked = p.disabled === true || p.readOnly === true
+			const incomplete = (next: Draft, problem: string | null, buffer = "") => {
+				const base = p.reportIncomplete === true ? null : p.value
+				const step = $.evolve({ draft: next, base, buffer, problem })
+				return base === p.value ? step : step.emit(SegmentFieldEvents.Committed({ value: null }))
+			}
 
 			// After an edit: commit a value the parts make, or keep the draft and say what's wrong.
 			const edited = (
@@ -395,12 +402,16 @@ export const makeSegmentField = (name: string, kind: FieldKind) =>
 				buffer: string,
 				options: { readonly announce?: boolean; readonly moveTo?: SegmentKind | null } = {},
 			) => {
+				// A date can already be valid while its day or month is only half typed.
+				if (kind === "date" && buffer !== "") {
+					return $.evolve({ draft: next, base: p.value, buffer, problem: null })
+				}
 				const value = valueOf(kind, next, hour12)
 				const count = filled(kinds, next)
-				// every part filled but no such day (Feb 30): say so at once
+				// Waiting for blur can move Save and Cancel under the pointer during the click.
 				const problem =
 					value === null
-						? count === kinds.length && buffer === ""
+						? (count === kinds.length || p.reportIncomplete === true) && buffer === ""
 							? problemOf(kind, next, p)
 							: null
 						: problemOf(kind, next, p)
@@ -410,7 +421,7 @@ export const makeSegmentField = (name: string, kind: FieldKind) =>
 						draft: null,
 						base: null,
 						buffer: "",
-						problem: null,
+						problem,
 						edited: true,
 					})
 					const out =
@@ -422,13 +433,11 @@ export const makeSegmentField = (name: string, kind: FieldKind) =>
 					const out = value === p.value ? step : step.emit(SegmentFieldEvents.Committed({ value }))
 					return move === null ? out : out.run(focusSegment(move))
 				}
-				const step = $.evolve({
-					draft: next,
-					base: p.value,
+				const step = incomplete(
+					next,
+					problem ?? (options.announce === true ? problemOf(kind, next, p) : null),
 					buffer,
-					// a problem with a complete value shows at once; an unfinished one waits for the person to leave
-					problem: problem ?? (options.announce === true ? problemOf(kind, next, p) : null),
-				})
+				)
 				return move === null ? step : step.run(focusSegment(move))
 			}
 
@@ -477,13 +486,7 @@ export const makeSegmentField = (name: string, kind: FieldKind) =>
 							problem: p.required === true && m.edited ? `Enter a ${kind}.` : null,
 						})
 					}
-					return $.evolve({
-						focused: null,
-						buffer: "",
-						draft: settled,
-						base: p.value,
-						problem: problemOf(kind, settled, p),
-					})
+					return incomplete(settled, problemOf(kind, settled, p)).evolve({ focused: null })
 				}
 				case "PressedKey": {
 					const { segment } = message
@@ -498,6 +501,9 @@ export const makeSegmentField = (name: string, kind: FieldKind) =>
 					}
 					if (locked) {
 						return m
+					}
+					if (key === "Enter") {
+						return edited(settle(draft, segment, m.buffer), "", { announce: true })
 					}
 					if (key === "Escape") {
 						return m.draft === null
@@ -619,6 +625,9 @@ export const makeSegmentField = (name: string, kind: FieldKind) =>
 							kind === "date" && iso !== null && month >= 1 && month <= 12
 								? `${monthNames(p.locale)[month - 1]} ${Number(iso[1])} has ${daysInMonth(Number(iso[1]), month)} days.`
 								: `“${shown}” isn't a ${kind} this field can read.`
+						if (p.reportIncomplete === true) {
+							return incomplete(draftOf(kind, null, hour12), problem).evolve({ edited: true })
+						}
 						return $.evolve({
 							problem,
 							base: p.value,
@@ -729,14 +738,12 @@ export const makeSegmentField = (name: string, kind: FieldKind) =>
 									? SegmentFieldMessage.PressedKey({ segment: k, key: "AltArrowDown", shift })
 									: undefined
 							}
-							if (key === "Tab" || key === "Enter" || key === "Unidentified" || key === "Process") {
-								return undefined
-							}
 							if (key === "Escape" && model.draft === null) {
 								return undefined
 							}
 							return key.length === 1 ||
 								key.startsWith("Arrow") ||
+								(key === "Enter" && kind === "date" && model.buffer !== "") ||
 								["Backspace", "Delete", "Home", "End", "PageUp", "PageDown", "Escape"].includes(key)
 								? SegmentFieldMessage.PressedKey({ segment: k, key, shift })
 								: undefined

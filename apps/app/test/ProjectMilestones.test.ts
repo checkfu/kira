@@ -16,10 +16,14 @@ import { BEA, world } from "./world.ts"
 // A project's milestones on its page: each with its progress, made, renamed, moved to a day and
 // deleted as the board keeps them; and what an issue's page picks from them.
 
-const seeded = () =>
+const seeded = (target: number | null = null) =>
 	world((board) => {
 		board.projects.create({ id: "p1", title: "Launch" }, person(BEA, 1), "pk")
-		board.milestones.create({ id: "m1", project: "p1", name: "Alpha" }, person(BEA, 1), "m1")
+		board.milestones.create(
+			{ id: "m1", project: "p1", name: "Alpha", target },
+			person(BEA, 1),
+			"m1",
+		)
 		board.issues.file({ id: "a", title: "One", project: "p1" }, person(BEA, 2), "k1")
 		board.issues.file({ id: "b", title: "Two", project: "p1" }, person(BEA, 2), "k2")
 		board.issues.edit("a", "milestone", null, "m1", person(BEA, 3), "e1")
@@ -41,6 +45,60 @@ describe("a milestone's count", () => {
 })
 
 describe("a project's milestones", () => {
+	const due = HtmlLocator.role("group", { name: "Day Alpha is due" })
+	const day = Locator.inside(due, HtmlLocator.role("spinbutton", { name: "Day" }))
+
+	it.each(["keyboard", "phone"])(
+		"saves a day typed on a %s as one undoable change",
+		async (via) => {
+			const { board, layer } = seeded(20_270_115)
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(TheMilestones, { project: "p1", archived: false })
+				yield* page.focus(day)
+				const digit = (value: string) =>
+					via === "keyboard" ? page.keydown(day, value) : page.type(day, value)
+				yield* digit("2")
+				assert.strictEqual(board.milestones.get("m1")?.target, 20_270_115)
+				yield* digit("5")
+				assert.strictEqual(board.milestones.get("m1")?.target, 20_270_125)
+			}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+			board.undoLast(person(BEA, Date.now()), 0, "undo")
+			assert.strictEqual(board.milestones.get("m1")?.target, 20_270_115)
+		},
+	)
+
+	it.each(["Enter", "Tab", "blur"])("keeps a single digit on %s", async (finish) => {
+		const { board, layer } = seeded(20_270_115)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheMilestones, { project: "p1", archived: false })
+			yield* page.focus(day)
+			yield* page.keydown(day, "2")
+			assert.strictEqual(board.milestones.get("m1")?.target, 20_270_115)
+			if (finish === "blur") {
+				yield* page.blur(day)
+			} else {
+				yield* page.keydown(day, finish)
+				if (finish === "Tab") {
+					yield* page.expectIgnored()
+					yield* page.focus(Locator.inside(due, HtmlLocator.role("spinbutton", { name: "Year" })))
+				}
+			}
+			assert.strictEqual(board.milestones.get("m1")?.target, 20_270_102)
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+
+	it("keeps the original day when a typed date does not exist", async () => {
+		const { board, layer } = seeded(20_270_215)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheMilestones, { project: "p1", archived: false })
+			yield* page.focus(day)
+			yield* page.keydown(day, "2")
+			yield* page.keydown(day, "9")
+			yield* page.expect(Locator.text("February 2027 has 28 days.")).toExist()
+			assert.strictEqual(board.milestones.get("m1")?.target, 20_270_215)
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+
 	it("keeps another member's rename when it arrives during typing", async () => {
 		const { board, layer, pulse } = seeded()
 		const ada = "ada@example.com"

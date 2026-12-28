@@ -1,5 +1,6 @@
 import { CYCLE_NAME_MOST, cycleStands } from "@kira/board/Cycles"
-import type { Day } from "@kira/board/Values"
+import { Day } from "@kira/board/Values"
+import { Schema } from "effect"
 import { dayLabel, dayFromIso, dayToIso } from "./Dates.ts"
 import type { CycleListed } from "./Kira.ts"
 import { addDays } from "./ui/uicontext/components/dates/DateMath.ts"
@@ -53,6 +54,32 @@ export const daysWith = (days: CycleDays, which: "start" | "end", day: Day): Cyc
 	which === "end"
 		? { ...days, end: day }
 		: { start: day, end: dayOn(day, Math.max(0, daysBetween(days))) }
+
+/** Keep the last interval for moving the end along while either field is incomplete. */
+export const DraftDays = Schema.Struct({
+	start: Day,
+	end: Day,
+	incomplete: Schema.Array(Schema.Literals(["start", "end"])),
+})
+
+export const pickedDay = (
+	days: typeof DraftDays.Type,
+	which: "start" | "end",
+	value: string | null,
+) => {
+	const day = dayFromIso(value)
+	const others = days.incomplete.filter((part) => part !== which)
+	return day === null
+		? { ...days, incomplete: [...others, which] }
+		: { ...daysWith(days, which, day), incomplete: others }
+}
+
+export const cycleDayProps = (days: typeof DraftDays.Type, which: "start" | "end") => ({
+	value: days.incomplete.includes(which) ? null : dayToIso(days[which]),
+	required: true,
+	clearable: false,
+	reportIncomplete: true,
+})
 
 /** What a new cycle is offered as: the next number, two weeks from the day after the last one ends. */
 export const nextCycle = (cycles: ReadonlyArray<CycleListed>, today: Day) => {
