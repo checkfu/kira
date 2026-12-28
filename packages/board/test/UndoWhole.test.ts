@@ -106,6 +106,86 @@ describe("a doc's move", () => {
 		assert.throws(() => redo())
 		assert.deepStrictEqual(place(), TOP_A)
 	})
+
+	const under = { home: "doc:over", project: null }
+	const group = { by: ADA, from: 10, until: 20 }
+
+	it("leaves a blocked move whole in a group preview, undo and retry while undoing other edits", () => {
+		const { board, place } = placed()
+		board.docs.move("d", TOP_A, under, person(ADA, 4), "first")
+		board.docs.edit("d", "title", "Plan", "New", person(ADA, 10), "rename")
+		board.docs.move("d", under, TOP_A, person(ADA, 11), "move")
+		const before = board.undoGroups.plan(group, person(ADA, 20))
+		assert.strictEqual(before.run.undone, 3)
+		board.docs.edit("over", "archived", false, true, person(BEN, 21), "gone")
+		assert.throws(() => board.undoGroups.run(before, person(ADA, 22), "undo"), "Review")
+		const preview = board.undoGroups.plan(group, person(ADA, 23))
+		assert.deepStrictEqual(
+			preview.run.lines.map((line) => line.outcome),
+			["cannot", "cannot", "reverted"],
+		)
+		assert.deepStrictEqual(place(), TOP_A)
+		assert.strictEqual(board.docs.get("d")?.title, "New")
+		const result = board.undoGroups.run(preview, person(ADA, 24), "undo")
+		assert.deepStrictEqual(result, preview.run)
+		assert.deepStrictEqual(place(), TOP_A)
+		assert.strictEqual(board.docs.get("d")?.title, "Plan")
+		board.docs.edit("over", "archived", true, false, person(BEN, 25), "back")
+		assert.deepStrictEqual(board.undoGroups.run(preview, person(ADA, 26), "undo"), result)
+		assert.deepStrictEqual(place(), TOP_A)
+	})
+
+	it("keeps the move linked on a group redo when the destination has since gone", () => {
+		const { board, place } = placed()
+		board.docs.move("d", TOP_A, under, person(ADA, 11), "move")
+		const plan = board.undoGroups.plan(group, person(ADA, 20))
+		assert.strictEqual(board.undoGroups.run(plan, person(ADA, 21), "undo").undone, 2)
+		assert.deepStrictEqual(place(), TOP_A)
+		board.docs.edit("over", "archived", false, true, person(BEN, 22), "gone")
+		const redo = { undo: "undo" }
+		assert.strictEqual(board.undoGroups.plan(redo, person(ADA, 23)).run.left, 2)
+		assert.strictEqual(board.undoGroups.run(redo, person(ADA, 24), "redo").left, 2)
+		assert.deepStrictEqual(place(), TOP_A)
+		board.docs.edit("over", "archived", true, false, person(BEN, 25), "back")
+		assert.strictEqual(board.undoGroups.run(redo, person(ADA, 26), "again").undone, 2)
+		assert.deepStrictEqual(place(), { ...under, project: "b" })
+		board.undo(board.lastLine(), person(ADA, 27), "single")
+		assert.deepStrictEqual(place(), TOP_A)
+	})
+
+	it("recognizes a move in a group undo written with separate keys before moves stayed linked", () => {
+		const { board, place } = placed()
+		board.docs.move("d", TOP_A, under, person(ADA, 11), "move")
+		const key = JSON.stringify(["group", ADA, "old"])
+		for (const { seq } of board.undoGroups.plan(group, person(ADA, 20)).run.lines) {
+			board.records.undo(seq, person(ADA, 21), `${key}:${seq}`)
+		}
+		board.docs.edit("over", "archived", false, true, person(BEN, 22), "gone")
+		assert.strictEqual(board.undoGroups.run({ undo: "old" }, person(ADA, 23), "redo").left, 2)
+		assert.deepStrictEqual(place(), TOP_A)
+	})
+
+	it("skips a linked move split by a group boundary but keeps separate edits independent", () => {
+		for (const linked of [true, false]) {
+			const { board, place } = placed()
+			board.docs.edit("d", "project", "a", null, person(ADA, 9), "first")
+			board.docs.edit(
+				"d",
+				"home",
+				null,
+				under.home,
+				person(ADA, 10),
+				linked ? `first${ADDED_WITH}1` : "second",
+			)
+			const plan = board.undoGroups.plan(group, person(ADA, 20))
+			assert.lengthOf(plan.run.lines, 1)
+			assert.strictEqual(board.undoGroups.run(plan, person(ADA, 21), "undo").undone, linked ? 0 : 1)
+			assert.deepStrictEqual(
+				place(),
+				linked ? { ...under, project: "b" } : { home: null, project: null },
+			)
+		}
+	})
 })
 
 describe("a change to several issues at once", () => {

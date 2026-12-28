@@ -1317,6 +1317,51 @@ export const makeRecords = (
 			)
 			return madeWith(line === undefined || line.undid === 1 ? null : line.type, line?.key)
 		},
+		/**
+		 * A move writes consecutive lines. Never pull a missing half into a group undo.
+		 * Older group undos wrote separate keys, so follow each line back to the move itself.
+		 */
+		movedWith: (line: Change, next: Change | undefined): Change | undefined => {
+			if (line.type !== "doc" || (line.field !== "home" && line.field !== "project")) {
+				return undefined
+			}
+			const field = line.field === "home" ? "project" : "home"
+			const [first, second] = rows(
+				sql,
+				KeyRow,
+				`WITH RECURSIVE source(line, key, undoes) AS (
+					SELECT seq, key, undoes FROM changes WHERE seq IN (?, ?)
+					UNION ALL
+					SELECT s.line, c.key, c.undoes FROM source AS s JOIN changes AS c ON c.seq = s.undoes
+				) SELECT key FROM source WHERE undoes IS NULL ORDER BY line DESC`,
+				line.seq,
+				next?.type === "doc" && next.record === line.record && next.field === field
+					? next.seq
+					: null,
+			)
+			if (first === undefined) {
+				return undefined
+			}
+			const suffix = `${ADDED_WITH}1`
+			const other = first.key.endsWith(suffix)
+				? first.key.slice(0, -suffix.length)
+				: first.key + suffix
+			if (second?.key === other) {
+				return next
+			}
+			if (
+				any(
+					sql,
+					"SELECT 1 FROM changes WHERE key = ? AND type = 'doc' AND record = ? AND field = ?",
+					other,
+					line.record,
+					field,
+				)
+			) {
+				throw refusal("Changed", "Only part of this document move is in the group.")
+			}
+			return undefined
+		},
 		/** The first line a command wrote under its key: the key's own, or, were that refused, the next. */
 		firstUnder: (key: string): Change | undefined =>
 			rows(
