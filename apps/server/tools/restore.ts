@@ -18,6 +18,7 @@ import { parseArgs } from "node:util"
 import { databaseAt } from "../../../packages/board/tools/DatabaseAt.ts"
 import { DUMP_PREFIX } from "../src/DumpRoute.ts"
 import { askDoor, cfBucket, orStopped, runCf } from "./CfWorld.ts"
+import { seedFile } from "./SeedFile.ts"
 import { newestBackup, restore } from "./RestoreStep.ts"
 
 const { values } = parseArgs({
@@ -48,7 +49,6 @@ if (values.help || files === undefined || copies === undefined || door === undef
 }
 
 const folder = mkdtempSync(join(tmpdir(), "restore-"))
-const local = join(folder, "backup.ndjson")
 
 /** Saves an object as a file here; false when the bucket would not give it. */
 const save = (bucket: string, key: string, path: string): boolean => {
@@ -79,7 +79,11 @@ const chosen = async (): Promise<string | undefined> => {
 		return given
 	}
 	const key = given ?? newestBackup(await cfBucket(cf, source).keys(DUMP_PREFIX))
-	if (key === undefined || !save(source, key, local)) {
+	if (key === undefined) {
+		return undefined
+	}
+	const local = join(folder, key.endsWith(".json") ? "backup.json" : "backup.ndjson")
+	if (!save(source, key, local)) {
 		return undefined
 	}
 	process.stdout.write(`Using ${key}.\n`)
@@ -87,9 +91,18 @@ const chosen = async (): Promise<string | undefined> => {
 }
 
 const putBack = async (): Promise<boolean> => {
-	const path = await chosen()
-	if (path === undefined) {
+	const selected = await chosen()
+	if (selected === undefined) {
 		process.stderr.write("No backup could be read from that bucket.\n")
+		return false
+	}
+	let path: string
+	try {
+		path = seedFile(selected, folder)
+	} catch {
+		process.stderr.write(
+			"The older JSON backup could not be prepared. Check the file and available disk space.\n",
+		)
 		return false
 	}
 	const { from } = values

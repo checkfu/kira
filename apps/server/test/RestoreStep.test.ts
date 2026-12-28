@@ -1,18 +1,22 @@
 import { makeBoard } from "@kira/board/Board"
 import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import { createHash } from "node:crypto"
 import { memory } from "../../../packages/board/test/sqlite.ts"
 import { RESTORED_KEY } from "../src/FileCopies.ts"
 import { SEED_LINES_KEY } from "../src/SeedRoute.ts"
 import { newestBackup, restore } from "../tools/RestoreStep.ts"
+import { seedFile } from "../tools/SeedFile.ts"
 import type { RestoreWorld } from "../tools/RestoreStep.ts"
 
 const ADA = "ada@example.com"
 const digestOf = (text: string) => createHash("sha256").update(text).digest("hex")
 
 /** A workspace's backup, naming two files. */
-const backupLines = (title = "One") => {
+const workspace = (title: string) => {
 	const board = makeBoard(memory())
 	board.people.join(ADA, "Ada", person(ADA, 1))
 	board.issues.file({ id: "i1", title }, person(ADA, 2), "k1")
@@ -24,6 +28,11 @@ const backupLines = (title = "One") => {
 		)
 		board.files.attach(id, "issue", "i1", person(ADA, 3), `a-${id}`)
 	}
+	return board
+}
+
+const backupLines = (title = "One") => {
+	const board = workspace(title)
 	const lines: Array<string> = []
 	const reading = board.backupLines(4)
 	for (let line = reading.next(4); line !== undefined; line = reading.next(4)) {
@@ -83,6 +92,31 @@ const RESTORED = { status: 200, text: "Restored" }
 const HOLDS = { status: 409, text: "This workspace already holds something." }
 
 describe("the deployer's restore step", () => {
+	it("prepares an older JSON backup as the same seed format, including its attachments", async () => {
+		const folder = mkdtempSync(join(tmpdir(), "seed-test-"))
+		try {
+			const path = join(folder, "backup.json")
+			const original = JSON.stringify(workspace("Résumé").backup(), null, 2)
+			writeFileSync(path, original)
+			const seed = seedFile(path, folder)
+			assert.strictEqual(readFileSync(path, "utf8"), original)
+			assert.strictEqual(seedFile(seed, folder), seed)
+			const one = deployment({
+				lines: readFileSync(seed, "utf8").trimEnd().split("\n"),
+				answers: [RESTORED, HOLDS],
+				report: JSON.stringify({ at: 5, kept: 2, missing: [] }),
+			})
+			const sql = memory()
+			assert.isTrue(await restore(sql, one.world))
+			assert.isTrue(one.files.has(SEED_LINES_KEY))
+			assert.include(one.said.join("\n"), "It names 2 files")
+			assert.strictEqual(makeBoard(sql).issues.get("i1")?.title, "Résumé")
+			assert.isTrue(await restore(memory(), one.world))
+		} finally {
+			rmSync(folder, { recursive: true, force: true })
+		}
+	})
+
 	it("copies the files, restores, and names the one that is missing", async () => {
 		const one = deployment({
 			lines: backupLines(),
