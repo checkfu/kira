@@ -468,6 +468,38 @@ describe("a file changed by its person", () => {
 		])
 	})
 
+	it.each(["Take theirs", "Keep mine"])(
+		"asks again after %s if the agent reverts to an earlier save whose reply was lost",
+		async (choice) => {
+			const { sent, layer } = saving(textOf("one", ONE), [
+				"Couldn't reach the server.",
+				{ _tag: "Changed", read: textOf("agent edit", THREE) },
+				{ _tag: "Changed", read: textOf("two", TWO) },
+			])
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(Changing, {})
+				yield* page.click(entry("a.txt"))
+				yield* page.click(button("Edit"))
+				yield* page.type(box, "two")
+				yield* page.click(button("Save"))
+				yield* page.type(box, "draft")
+				yield* page.click(button("Save"))
+				yield* page.click(button(choice))
+				if (choice === "Take theirs") {
+					yield* page.expect(box).toHaveValue("agent edit")
+					yield* page.type(box, "draft")
+					yield* page.click(button("Save"))
+				}
+				assert.deepStrictEqual(sent, [
+					[ONE, "two"],
+					[ONE, "draft"],
+					[THREE, "draft"],
+				])
+				yield* page.expect(HtmlLocator.role("group", { name: "Two versions" })).toExist()
+			}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		},
+	)
+
 	it("retries only the submitted text and leaves later typing for the next Save", async () => {
 		const held = Deferred.makeUnsafe<FileSaved>()
 		const { sent, layer } = saving(textOf("one\r\n", ONE), [
