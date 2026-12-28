@@ -118,6 +118,37 @@ describe("The page of all pull requests", () => {
 			}),
 		))
 
+	it("reaches failures beyond the newest hundred without claiming there are none", () =>
+		opened("failing", null, (board) => {
+			seeded(board)
+			for (let number = 100; number < 200; number++) {
+				board.pullRequests.seen(
+					{
+						repo: "acme/web",
+						number,
+						title: "Newer",
+						url: `https://github.com/acme/web/pull/${number}`,
+						state: "open",
+						body: "",
+						branch: "feature",
+					},
+					number,
+				)
+			}
+		})((page) =>
+			Effect.gen(function* () {
+				const older = HtmlLocator.role("button", { name: "Older pull requests" })
+				const newer = HtmlLocator.role("button", { name: "Newer pull requests" })
+				yield* page.expect(Locator.text("No open pull request has failing checks")).toBeAbsent()
+				yield* page.click(older)
+				yield* page.expect(link("Limit the rate")).toExist()
+				yield* page.expect(older).toBeAbsent()
+				yield* page.click(newer)
+				yield* page.expect(link("Limit the rate")).toBeAbsent()
+				yield* page.expect(older).toExist()
+			}),
+		))
+
 	it("narrows to the ones whose checks fail", () =>
 		opened("failing")((page) =>
 			Effect.gen(function* () {

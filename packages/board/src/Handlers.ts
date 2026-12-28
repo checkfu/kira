@@ -1143,8 +1143,11 @@ export const handlers = (
 				pulls: board.pullRequests.sessionPulls(),
 				seen: board.pullRequests.told(),
 			})),
-		PullsOpen: (_) =>
-			acting(() => ({ ...board.pullRequests.listed(), seen: board.pullRequests.told() })),
+		PullsOpen: (page) =>
+			acting(() => ({
+				...board.pullRequests.listed(page?.after),
+				seen: board.pullRequests.told(),
+			})),
 		PullGet: ({ id }) =>
 			acting(() => {
 				const pull = board.pullRequests.one(id)

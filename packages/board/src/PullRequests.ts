@@ -9,7 +9,7 @@ import { IssueRef } from "./Issues.ts"
 import type { Issue, Status } from "./Issues.ts"
 import { STANDARD_MERGE } from "./PullMerge.ts"
 import type { MergeMethod } from "./PullMerge.ts"
-import { isRefused } from "./Refused.ts"
+import { isRefused, refusal } from "./Refused.ts"
 import { any, rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
 import type { Actor, Change } from "./Values.ts"
@@ -76,6 +76,14 @@ export type PullRequest = typeof PullRequest.Type
 
 /** How many open pull requests one read lists: those that changed last. */
 const PULLS_SHOWN = 100
+const readCursor = Schema.decodeUnknownOption(
+	Schema.fromJsonString(
+		Schema.Struct({
+			changedAt: Schema.Int,
+			id: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(300)),
+		}),
+	),
+)
 
 /** What its reviewers say of a pull request together: the last verdict of each who may merge there. */
 const PullReviewed = Schema.Literals(["approved", "changes_requested"])
@@ -361,7 +369,7 @@ export const makePullRequests = (
 		}
 	}
 	/** What the members among its reviewers say of each of these: one who asks for changes outweighs the rest. */
-	const reviewsOf = (which: string, args: ReadonlyArray<string>) => {
+	const reviewsOf = (which: string, args: ReadonlyArray<string | number>) => {
 		const last = new Map<string, Map<string, PullReviewed>>()
 		for (const { change, author, verdict } of rows(
 			sql,
@@ -380,7 +388,11 @@ export const makePullRequests = (
 		}
 	}
 	/** Pull requests as a page shows them, the last changed first: those `which` picks of code_changes, called c. */
-	const listing = (which: string, args: ReadonlyArray<string>, most: number): Array<PullListed> => {
+	const listing = (
+		which: string,
+		args: ReadonlyArray<string | number>,
+		most: number,
+	): Array<PullListed> => {
 		const found = rows(
 			sql,
 			Schema.Struct({
@@ -652,9 +664,27 @@ export const makePullRequests = (
 			).map(shown),
 
 		/** The open pull requests on every project's repository, the last changed first, and whether there are more. */
-		listed: () => {
-			const found = listing("c.state = 'open'", [], PULLS_SHOWN + 1)
-			return { open: found.slice(0, PULLS_SHOWN), more: found.length > PULLS_SHOWN }
+		listed: (after?: string) => {
+			let which = "c.state = 'open'"
+			const args: Array<string | number> = []
+			if (after !== undefined) {
+				const cursor = readCursor(after)
+				if (cursor._tag === "None") {
+					throw refusal("BadInput", "Use the cursor from the previous page of pull requests.")
+				}
+				which += " AND (coalesce(c.told_at, c.at), c.id) < (?, ?)"
+				args.push(cursor.value.changedAt, cursor.value.id)
+			}
+			const found = listing(which, args, PULLS_SHOWN + 1)
+			const open = found.slice(0, PULLS_SHOWN)
+			const last = open.at(-1)
+			return found.length > PULLS_SHOWN && last !== undefined
+				? {
+						open,
+						more: true,
+						cursor: JSON.stringify({ changedAt: last.changedAt, id: last.pullRequest.id }),
+					}
+				: { open, more: false }
 		},
 
 		/** One pull request the code host told of, open or not, by its id: "owner/name#7". */

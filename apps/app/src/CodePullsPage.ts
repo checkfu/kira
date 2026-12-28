@@ -1,8 +1,8 @@
 import * as stylex from "@stylexjs/stylex"
 import type { PullListed } from "@kira/board/PullRequests"
 import { Option, Schema } from "effect"
-import { Command, Head, Router, UiSchema } from "effect/ui"
-import { Html } from "effect/ui/html"
+import { Command, Component, Head, Router, UiSchema } from "effect/ui"
+import { Html, HtmlCommand } from "effect/ui/html"
 import { ago } from "./Dates.ts"
 import { keptDrawn } from "./Drawn.ts"
 import { GitHubConnectionOf } from "./GitHubConnection.ts"
@@ -22,7 +22,7 @@ import {
 	PullsShown,
 } from "./routes.ts"
 import { FrameIcon, Page, PageColumn } from "./ui/uicontext/components/AppFrame.ts"
-import { ButtonLink } from "./ui/uicontext/components/Button.ts"
+import { Button, ButtonLink } from "./ui/uicontext/components/Button.ts"
 import { EmptyState } from "./ui/uicontext/components/EmptyState.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { PillRow } from "./ui/uicontext/components/PillRow.ts"
@@ -111,18 +111,31 @@ const isMine = (pull: PullListed, email: string | undefined, login: string | nul
 	(email !== undefined && pull.from?.owner === email) ||
 	(login !== null && pull.author?.toLowerCase() === login.toLowerCase())
 
-const CodePullsMessage = UiSchema.TaggedEnum({ Chose: { show: PullsShown } })
+const Filters = Html.ref("CodePulls.filters", "div")
+const backToFilters = HtmlCommand.focus(Filters, () => Component.noop)
+
+const CodePullsMessage = UiSchema.TaggedEnum({
+	Chose: { show: PullsShown },
+	Older: { cursor: Schema.String },
+	Newer: {},
+})
 
 export const CodePullsPage = Html.component({
 	name: "CodePullsPage",
 	reads: { looking: lookingSource, locale: localeSource, now: nowSource },
 	/** which of them, read from the address */
 	props: Schema.Struct({ show: PullsShown }),
-	model: Schema.Struct({}),
+	model: Schema.Struct({ pages: Schema.Array(Schema.String) }),
 	message: CodePullsMessage,
 	queries: {
 		me: { query: GetMe, args: () => ({}) },
-		pulls: { query: PullsOpen, args: () => ({}) },
+		pulls: {
+			query: PullsOpen,
+			args: ({ model }) => {
+				const after = model.pages.at(-1)
+				return { payload: after === undefined ? undefined : { after } }
+			},
+		},
 		// who they are on GitHub, which only "Mine" goes by
 		github: {
 			query: GitHubConnectionOf,
@@ -130,10 +143,12 @@ export const CodePullsPage = Html.component({
 		},
 	},
 }).make({
-	init: () => ({}),
+	init: () => ({ pages: [] }),
 	update: {
+		Older: ($, { cursor }) => $.evolve({ pages: [...$.model.pages, cursor] }).run(backToFilters),
+		Newer: ($) => $.evolve({ pages: $.model.pages.slice(0, -1) }).run(backToFilters),
 		Chose: ($, { show }) =>
-			$.run(
+			$.evolve({ pages: [] }).run(
 				Router.replace(
 					AppRoute,
 					AppRoute.CodePulls({ search: show === "open" ? {} : { show } }),
@@ -141,7 +156,7 @@ export const CodePullsPage = Html.component({
 			),
 	},
 	head: () => [Head.title("Pull requests")],
-	view: keptDrawn((h) => {
+	view: keptDrawn((h, model) => {
 		const { show } = h.props
 		const prefix = prefixShown(h.queries.me)
 		const now = nowOf(h)
@@ -149,6 +164,7 @@ export const CodePullsPage = Html.component({
 		const connection = Option.getOrUndefined(stillOpen(h.queries.github))
 		const read = Option.getOrUndefined(stillOpen(h.queries.pulls))
 		const all = read?.open ?? []
+		const paged = model.pages.length > 0 || read?.more === true
 		const pulls = all.filter(
 			(pull) =>
 				show === "open" ||
@@ -223,26 +239,31 @@ export const CodePullsPage = Html.component({
 			PageColumn(
 				h,
 				{ style: styles.column },
-				PillRow(h, {
-					key: "show",
-					label: "Which pull requests",
-					value: show,
-					options: [
-						{ value: "open", label: "All open" },
-						{ value: "mine", label: "Mine" },
-						{ value: "failing", label: "Failing checks" },
-						{ value: "review", label: "Waiting for review" },
-					],
-					onChange: (value) =>
-						CodePullsMessage.Chose({
-							show: Schema.is(PullsShown)(value) ? value : "open",
+				h.div
+					.ref(Filters)
+					.attrs({ tabindex: "-1" })
+					.children(
+						PillRow(h, {
+							key: "show",
+							label: "Which pull requests",
+							value: show,
+							options: [
+								{ value: "open", label: "All open" },
+								{ value: "mine", label: "Mine" },
+								{ value: "failing", label: "Failing checks" },
+								{ value: "review", label: "Waiting for review" },
+							],
+							onChange: (value) =>
+								CodePullsMessage.Chose({
+									show: Schema.is(PullsShown)(value) ? value : "open",
+								}),
 						}),
-				}),
+					),
 				readFailed(h.queries.pulls)
 					? NotLoaded(h, { key: "not-loaded", props: { what: "the pull requests" } })
 					: read !== undefined && pulls.length === 0
 						? EmptyState(h, {
-								title: EMPTY[show],
+								title: paged ? "No matching pull requests on this page" : EMPTY[show],
 								density: "comfortable",
 								placement: "page",
 								...(read.seen === 0
@@ -274,7 +295,21 @@ export const CodePullsPage = Html.component({
 							.children("sign in to GitHub"),
 						".",
 					),
+				paged &&
+					h.div
+						.attrs({ role: "group", "aria-label": "Pull request pages", ...sx(styles.row) })
+						.children(
+							model.pages.length > 0 &&
+								Button(h, { size: "sm", emphasis: "outline" })
+									.on("click", CodePullsMessage.Newer())
+									.children("Newer pull requests"),
+							read?.cursor !== undefined &&
+								Button(h, { size: "sm", emphasis: "outline" })
+									.on("click", CodePullsMessage.Older({ cursor: read.cursor }))
+									.children("Older pull requests"),
+						),
 				read?.more === true &&
+					read.cursor === undefined &&
 					h.p
 						.attrs(sx(styles.note))
 						.children(`Only the ${all.length} that changed last are looked at. More are open.`),

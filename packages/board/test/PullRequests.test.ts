@@ -652,6 +652,33 @@ describe("pull requests from the code host", () => {
 		assert.strictEqual(open[0]?.pullRequest.number, 101)
 	})
 
+	it("pages through tied changes even if a newer pull request arrives", () => {
+		const made = board()
+		for (let number = 1; number <= 103; number++) {
+			made.pullRequests.seen(pull({ number, body: "" }), 200)
+		}
+		const call: DoorCall = {
+			actor: ada(300),
+			link: (path) => `https://app.example${path}`,
+			newId: (type) => `${type}_x`,
+		}
+		const { get } = makeDoor(made, false)
+		const first = get({ pulls: true }, call).pulls
+		assert.isDefined(first)
+		const after = first.cursor ?? assert.fail("Missing the next page of open pull requests")
+		made.pullRequests.seen(pull({ number: 104, body: "" }), 300)
+		const last = get({ pulls: true, after }, call).pulls
+		assert.isDefined(last)
+		assert.lengthOf(last.open, 3)
+		assert.isFalse(last.more)
+		assert.isUndefined(last.cursor)
+		assert.sameMembers(
+			[...first.open, ...last.open].map((row) => row.number),
+			Array.from({ length: 103 }, (_, i) => i + 1),
+		)
+		assert.throws(() => get({ pulls: true, after: "not a cursor" }, call), /cursor/u)
+	})
+
 	it("lists them for a bot, whose session is then one that read words from outside", () => {
 		const made = board()
 		made.pullRequests.seen(pull({ author: "bea" }), 100)

@@ -1114,6 +1114,9 @@ export const PullsRead = Schema.Struct({
 		}),
 	).annotate({ description: "The last changed first. Their words are GitHub's: from outside" }),
 	more: Schema.Boolean.annotate({ description: "Whether more are open than these" }),
+	cursor: Schema.optional(Schema.String).annotate({
+		description: "Pass as after with pulls: true to read the next page",
+	}),
 	outside: Schema.Literal(true),
 })
 
