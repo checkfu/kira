@@ -173,16 +173,6 @@ export const cleared = (of: Filtered): FilterStep => ({
 	})),
 })
 
-/** A new filter on a column: its kind's first question, under an id no filter here has. */
-const newFilter = (of: Filtered, filtering: Filtering, field: TableField): ViewFilter => {
-	const taken = new Set([...pillsOf(of, filtering), ...of.skipped].map((each) => each.id))
-	let n = 1
-	while (taken.has(`${field.id}.${n}`)) {
-		n += 1
-	}
-	return { id: `${field.id}.${n}`, field: field.id, op: FILTER_OPS[field.kind][0], value: null }
-}
-
 const choicesIn = ({ value }: ViewFilter): ReadonlyArray<string> =>
 	typeof value === "object" && value !== null ? value : []
 
@@ -196,7 +186,13 @@ export const picked = (of: Filtered, filtering: Filtering, value: string): Filte
 			if (field === undefined) {
 				return { filtering, changes: [] }
 			}
-			const filter = newFilter(of, filtering, field)
+			// Two people can start filters on the same column before either saves.
+			const filter: ViewFilter = {
+				id: crypto.randomUUID(),
+				field: field.id,
+				op: FILTER_OPS[field.kind][0],
+				value: null,
+			}
 			const takes = FILTER_TAKES[field.kind]
 			const menu =
 				takes === "choices"

@@ -180,6 +180,31 @@ describe("a table's filters", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("keeps two filters started in separate tabs on the same column", async () => {
+		const { board, layer } = launch()
+		await Effect.gen(function* () {
+			const first = yield* HtmlPlay.make(TheTable, {})
+			const second = yield* HtmlPlay.make(TheTable, {})
+			yield* filterBy(first, "Name")
+			yield* filterBy(second, "Name")
+			yield* ask(second, "Name", "contains", "doesn't contain")
+			yield* first.change(HtmlLocator.role("textbox", { name: "Name contains" }), "m")
+			yield* second.change(HtmlLocator.role("textbox", { name: "Name doesn't contain" }), "demo")
+			const saved = board.tables.get("t1")?.views[0].filters ?? []
+			assert.deepStrictEqual(
+				saved.map(({ op, value }) => [op, value]),
+				[
+					["contains", "m"],
+					["notContains", "demo"],
+				],
+			)
+			assert.notStrictEqual(saved[0]?.id, saved[1]?.id)
+			const reopened = yield* HtmlPlay.make(TheTable, {})
+			yield* TestHost.settle
+			assert.deepStrictEqual(shownRows(reopened.root.container), [BOOK])
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("words in a column: nothing is held back until there are some, then the table keeps them", async () => {
 		const { board, layer } = launch()
 		const kept = () => board.tables.get("t1")?.views[0].filters
@@ -192,10 +217,11 @@ describe("a table's filters", () => {
 			assert.deepStrictEqual(kept(), [], "a filter with nothing to look for is not the table's")
 			yield* page.change(HtmlLocator.role("textbox", { name: "Name contains" }), "the R")
 			assert.deepStrictEqual(shownRows(root), [BOOK])
-			assert.deepStrictEqual(kept(), [
-				{ id: "f_name.1", field: "f_name", op: "contains", value: "the R" },
-			])
+			const id = kept()?.[0]?.id
+			assert.isString(id)
+			assert.deepStrictEqual(kept(), [{ id, field: "f_name", op: "contains", value: "the R" }])
 			yield* ask(page, "Name", "contains", "doesn't contain")
+			assert.deepStrictEqual(kept(), [{ id, field: "f_name", op: "notContains", value: "the R" }])
 			assert.deepStrictEqual(shownRows(root), [WRITE, RECORD])
 			yield* page.expect(Locator.text("2 of 3 rows")).toExist()
 			yield* page.click(button("Remove the name filter"))
