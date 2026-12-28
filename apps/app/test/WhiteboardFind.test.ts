@@ -33,6 +33,10 @@ const shapes = [
 ]
 
 describe("finding words on a board", () => {
+	it("finds a Greek prefix ending in sigma inside a longer word", () => {
+		assert.deepStrictEqual(matchesOf([shape("note", 0, 0, { text: "ΚΟΣΜΟΣ" })], "ΚΟΣ"), ["note"])
+	})
+
 	it("looks in text, labels, notes and frame names, in reading order", () => {
 		assert.deepStrictEqual(matchesOf(shapes, "login"), ["words", "note", "frame"])
 		assert.deepStrictEqual(matchesOf(shapes, " the  LOGIN "), ["note"])

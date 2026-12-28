@@ -1,3 +1,4 @@
+import { searchFold } from "@kira/board/SearchTerms"
 import { Schema } from "effect"
 
 // Which of a record's threads are shown: those still open, those settled, or all of them, and of
@@ -35,10 +36,10 @@ export const threadsShown = <M extends Said>(
 	words: string,
 	linkedRoot?: string,
 ): ReadonlyArray<M> => {
-	const sought = words.trim().toLowerCase()
+	const sought = searchFold(words.trim())
 	const says = (message: M) =>
-		(!message.archived && message.body.toLowerCase().includes(sought)) ||
-		(message.spot?.quote.toLowerCase().includes(sought) ?? false)
+		(!message.archived && searchFold(message.body).includes(sought)) ||
+		(message.spot !== null && searchFold(message.spot.quote).includes(sought))
 	const holdsReplies = (first: M) =>
 		first.parent === null &&
 		((first.replies?.count ?? 0) > 0 ||

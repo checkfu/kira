@@ -1,3 +1,4 @@
+import { searchFold } from "@kira/board/SearchTerms"
 import { Schema } from "effect"
 import { boundsOf, indexScene, isHidden } from "../ui/uicontext/components/canvas/Scene.ts"
 import type { Shape } from "../ui/uicontext/components/canvas/Scene.ts"
@@ -25,7 +26,7 @@ export const NOTHING_SOUGHT: Finding = { open: false, words: "", at: 0, ask: 0 }
 const saidBy = (shape: Shape) => (shape.kind === "frame" ? shape.name : (shape.text ?? ""))
 
 /** Lowercase, with any run of spaces as one: a phrase is found over the end of a line. */
-const plain = (words: string) => words.toLowerCase().replaceAll(/\s+/gu, " ")
+const plain = (words: string) => searchFold(words).replaceAll(/\s+/gu, " ")
 
 /** The ids of the shapes that say `words`, as they are read: from the top down, then across. */
 export const matchesOf = (
