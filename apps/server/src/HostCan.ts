@@ -46,6 +46,7 @@ export const CURRENT_HOST: HostCan = {
 /** A release as kira keeps it: its calls ("get /v1/sessions/{session_id}") and what it can do. */
 export interface HostRelease {
 	readonly routes: ReadonlySet<string>
+	readonly keyedPosts: ReadonlySet<string>
 	readonly can: HostCan
 	readonly requiresHarness: boolean
 }
@@ -99,6 +100,21 @@ const partAt = (document: Schema.Json, reference: string): Schema.Json | undefin
 			document,
 		)
 
+/** A host that ignores the key could do the same paid work twice. */
+const takesKey = (post: Schema.Json | undefined) => {
+	const parameters = isObject(post) ? post["parameters"] : undefined
+	return (
+		isList(parameters) &&
+		parameters.some(
+			(parameter) =>
+				isObject(parameter) &&
+				parameter["in"] === "header" &&
+				typeof parameter["name"] === "string" &&
+				parameter["name"].toLowerCase() === "idempotency-key",
+		)
+	)
+}
+
 /** Reads a release's document down to what kira keeps of it. */
 export const releaseOf = (document: typeof OpenApi.Type): HostRelease => {
 	const words = new Map<string, ReadonlySet<string>>()
@@ -108,13 +124,19 @@ export const releaseOf = (document: typeof OpenApi.Type): HostRelease => {
 		words.set(path, said)
 		return needed.every((word) => said.has(word))
 	}
-	const routes = new Set(
-		Object.entries(document.paths).flatMap(([path, methods]) =>
-			Object.keys(methods).map((method) => `${method.toLowerCase()} ${path}`),
-		),
-	)
+	const routes = new Set<string>()
+	const keyedPosts = new Set<string>()
+	for (const [path, methods] of Object.entries(document.paths)) {
+		for (const method of Object.keys(methods)) {
+			routes.add(`${method.toLowerCase()} ${path}`)
+		}
+		if (takesKey(methods["post"])) {
+			keyedPosts.add(path)
+		}
+	}
 	return {
 		routes,
+		keyedPosts,
 		requiresHarness: wordsIn(document, document.paths["/v1/agents"]?.["post"]).has("harness"),
 		can: {
 			botTools: has("botTools"),

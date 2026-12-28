@@ -1415,7 +1415,12 @@ const route = async (
 				? missing(`No saved file at ${path}.`)
 				: ok({
 						...(process.env["STANDIN_RELEASE"] === "newest"
-							? { type: "session_workspace_file", path, size: Buffer.byteLength(content) }
+							? {
+									type: "session_workspace_file",
+									path,
+									size: Buffer.byteLength(content),
+									sha256: createHash("sha256").update(content).digest("hex"),
+								}
 							: {}),
 						encoding: "utf8",
 						content,
