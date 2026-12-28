@@ -1,4 +1,5 @@
 import { Option } from "effect"
+import type { Schema } from "effect"
 import { assert, describe, it } from "vitest"
 import { makeBoard } from "../src/Board.ts"
 import { keysShown } from "../src/DocGuest.ts"
@@ -12,7 +13,7 @@ import { memory } from "./sqlite.ts"
 
 const ADA = "ada@example.com"
 const at = (file: string) => `/f/${file}`
-const chart = (asked: Readonly<Record<string, string>>) =>
+const chart = (asked: Readonly<Record<string, Schema.Json>>) =>
 	`\`\`\`kira-chart\n${JSON.stringify(asked)}\n\`\`\``
 const STATUS = chart({ title: "By status", view: "lake_issues", group: "status" })
 const digest = (id: string) => id.slice(-1).repeat(64)
@@ -46,8 +47,8 @@ const start = (text: string, by: Actor = person(ADA, 5)) => {
 	const share = (id: string, given: Partial<NewPublicLink> = {}, when = 10) => {
 		board.publicLinks.make(link(id, given), person(ADA, when))
 	}
-	const seen = (id: string) =>
-		Option.getOrUndefined(board.publicLinks.view(digest(id), 20, at))?.body ?? "nothing"
+	const seen = (id: string, now = 20) =>
+		Option.getOrUndefined(board.publicLinks.view(digest(id), now, at))?.body ?? "nothing"
 	return { sql, board, share, seen }
 }
 
@@ -126,6 +127,35 @@ describe("a doc shared with someone outside", () => {
 				),
 			"That isn't here.",
 		)
+	})
+
+	it("uses the sharing member's today for due date filters", () => {
+		const { board, share, seen } = start(
+			chart({
+				title: "Due today",
+				view: "lake_issues",
+				bucket: "day",
+				when: "due",
+				filters: [{ column: "due", op: "since", value: 1 }],
+				shape: "table",
+			}),
+		)
+		for (const due of [20_260_705, 20_260_706]) {
+			board.issues.file({ id: `i${due}`, title: "Task", due }, person(ADA, 6), `file-${due}`)
+		}
+		const when = Date.UTC(2026, 6, 6, 2)
+		share("link_a", { chartTime: { offset: -240 } }, when)
+		const local = seen("link_a", when)
+		assert.include(local, "2026-07-05")
+		assert.notInclude(local, "2026-07-06")
+		board.publicLinks.refresh(
+			"link_a",
+			{ site: null, confirmed: null, keys: null },
+			person(ADA, when + 1),
+		)
+		const utc = seen("link_a", when + 1)
+		assert.include(utc, "2026-07-06")
+		assert.notInclude(utc, "2026-07-05")
 	})
 
 	it("names nobody in a chart, and says a chart that can't be asked is not shown", () => {
