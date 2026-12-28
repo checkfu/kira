@@ -809,6 +809,50 @@ describe("Carrying a session on from Code's home", () => {
 		assert.include(board.code.toldOf(started.id) ?? "", "Agent: Half of it is done.")
 	})
 
+	for (const primary of [true, false]) {
+		it(`continues with ${primary ? "the primary pull request" : "the default branch"} when another repository has a newer pull request`, async () => {
+			const { board, layer } = earlier(BEA, true)
+			board.projects.edit(
+				"p1",
+				"more_repos",
+				null,
+				"https://github.com/acme/docs",
+				person(BEA, 6),
+				"repos",
+			)
+			const pull = (repo: string, number: number, branch: string, at: number) =>
+				board.pullRequests.seen(
+					{
+						repo,
+						number,
+						branch,
+						title: "Changes",
+						state: "open",
+						body: "",
+						fork: false,
+						url: `https://github.com/${repo}/pull/${number}`,
+					},
+					at,
+				)
+			if (primary) {
+				pull("acme/web", 7, "kira/code_one", 7)
+			}
+			pull("acme/web", 8, "unrelated", 8)
+			pull("acme/docs", 8, "kira/code_one", 9)
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(After, {})
+				yield* page.keydown(prompt, "Enter")
+				yield* page.expect(prompt).toHaveValue("")
+			}).pipe(Effect.scoped, Effect.provide([layer, door]), Effect.runPromise)
+			const next = board.code.wentOnIn("code_one")
+			assert.isNotNull(next)
+			assert.deepStrictEqual(
+				board.code.get(next.id)?.base,
+				primary ? { kind: "pull", number: 7, branch: "kira/code_one", fork: false } : null,
+			)
+		})
+	}
+
 	it("starts empty after one that finished: what comes next is its person's to say, not the same ask again", async () => {
 		const { layer } = earlier(BEA, true, "finished")
 		await Effect.gen(function* () {

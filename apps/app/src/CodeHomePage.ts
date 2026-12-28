@@ -1,3 +1,4 @@
+import { repoName } from "@kira/board/Projects"
 import { lookingOf, lookingSource } from "./Looking.ts"
 import { Command, Head, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
@@ -573,7 +574,16 @@ export const CodeAfter = Html.component({
 		if (carryOnOf({ session, me: me.email, wentOnIn })._tag === "None") {
 			return gone
 		}
-		const pull = found.pullRequests.find(({ state }) => state === "open")
+		// The start form resolves a pull number in the project's primary repository.
+		const primary = liveProjectsOf(h.queries.projects).find(
+			(each) => each.id === session.project,
+		)?.repo
+		const pull =
+			primary === null || primary === undefined
+				? undefined
+				: found.pullRequests.find(
+						({ state, repo }) => state === "open" && repo === repoName(primary).toLowerCase(),
+					)
 		return CodeHome(h, {
 			key: "home",
 			props: {
