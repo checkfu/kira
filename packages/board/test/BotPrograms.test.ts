@@ -151,6 +151,30 @@ describe("a program for a bot", () => {
 		assert.strictEqual(board.botPrograms.list(MAX, ada())[0]?.command, "npx")
 	})
 
+	it("checks the requested machine on Add and retry, keeping earlier clients compatible", () => {
+		const board = setUp()
+		const request = { ...notes, machine: MINI }
+		board.hosted.edit(MAX, { engine: { ...ENGINE, machine: OTHER } }, ada())
+		assert.strictEqual(
+			refusedAs(() => board.botPrograms.add(request, ada())),
+			"Changed",
+		)
+		assert.deepStrictEqual(board.botPrograms.onMachine(OTHER), [])
+		board.hosted.edit(MAX, { engine: ENGINE }, ada(T0 + 1))
+		const added = board.botPrograms.add(request, ada(T0 + 2))
+		assert.deepStrictEqual(board.botPrograms.add(request, ada(T0 + 3)), added)
+		assert.deepStrictEqual(board.botPrograms.add(notes, ada(T0 + 4)), added)
+		assert.lengthOf(board.botPrograms.onMachine(MINI), 1)
+		board.hosted.edit(MAX, { engine: { ...ENGINE, machine: OTHER } }, ada(T0 + 5))
+		assert.strictEqual(
+			refusedAs(() => board.botPrograms.add(request, ada(T0 + 6))),
+			"Changed",
+		)
+		assert.deepStrictEqual(board.botPrograms.onMachine(OTHER), [])
+		board.hosted.edit(MAX, { engine: ENGINE }, ada(T0 + 7))
+		assert.deepStrictEqual(board.botPrograms.add(request, ada(T0 + 8)), added)
+	})
+
 	it("is one of so many", () => {
 		const board = setUp()
 		board.hosted.edit(MAX, { engine: ENGINE }, ada())
