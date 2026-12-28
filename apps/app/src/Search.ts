@@ -83,7 +83,7 @@ import { saidIn } from "./Mentions.ts"
 import { projectStatusLabel } from "./Project.ts"
 import {
 	AppRoute,
-	atMessage,
+	messageHref,
 	botChatHref,
 	botGroupHref,
 	codeSessionHref,
@@ -554,39 +554,25 @@ const groupsOf = (
 		},
 		{
 			name: "Messages",
-			hits: found.messages.flatMap((message) =>
-				// where it was said: on an issue, a project, a doc or a row, or in a channel with the
-				// message's thread beside it
-				placed(
-					message.homeNumber === null && message.homeType === "channel"
-						? AppRoute.Channel({ params: { id: message.home }, search: { thread: message.id } })
-						: placeRoute(prefix, {
-								type: message.homeNumber === null ? message.homeType : "issue",
-								id: message.home,
-								number: message.homeNumber,
-								title: message.homeTitle,
-							}),
-					{
-						id: message.id,
-						key: "",
-						lead: { icon: "chat" },
-						title: excerpt(message.body, query, people),
-						context:
-							message.homeNumber !== null
-								? `on ${prefix}-${message.homeNumber}`
-								: message.homeType === "channel"
-									? saidWhere({ id: message.home, title: message.homeTitle })
-									: message.homeType === "project"
-										? `on ${message.homeTitle}`
-										: `in ${message.homeTitle}`,
-						// on an archived record: found, said to be archived, and below what stands
-						archived: message.homeArchived,
-						// found by its words, never by a title
-						rank: message.homeArchived ? ARCHIVED_SAID : SAID,
-					},
-					message.id,
-				),
-			),
+			hits: found.messages.map((message): Hit => ({
+				href: messageHref(prefix, message),
+				id: message.id,
+				key: "",
+				lead: { icon: "chat" },
+				title: excerpt(message.body, query, people),
+				context:
+					message.homeNumber !== null
+						? `on ${prefix}-${message.homeNumber}`
+						: message.homeType === "channel"
+							? saidWhere({ id: message.home, title: message.homeTitle })
+							: message.homeType === "project"
+								? `on ${message.homeTitle}`
+								: `in ${message.homeTitle}`,
+				// on an archived record: found, said to be archived, and below what stands
+				archived: message.homeArchived,
+				// found by its words, never by a title
+				rank: message.homeArchived ? ARCHIVED_SAID : SAID,
+			})),
 		},
 	]
 	// each group as high as its best hit; the board gives each kind in its order already
@@ -686,13 +672,8 @@ const byName = <A extends { readonly title: string; readonly archived: boolean }
 	).slice(0, EACH)
 
 /** A hit where its record opens; none for a record with no page of its own. */
-const placed = (
-	route: PlaceRoute | undefined,
-	hit: Omit<Hit, "href">,
-	/** a message: its page opens at it, as an inbox notice of it does */
-	at: string | null = null,
-): ReadonlyArray<Hit> =>
-	route === undefined ? [] : [{ ...hit, href: `${AppRoute.print(route)}${atMessage(at)}` }]
+const placed = (route: PlaceRoute | undefined, hit: Omit<Hit, "href">): ReadonlyArray<Hit> =>
+	route === undefined ? [] : [{ ...hit, href: AppRoute.print(route) }]
 
 const bestOf = (group: Group) => Math.min(...group.hits.map((hit) => hit.rank))
 

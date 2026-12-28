@@ -129,6 +129,16 @@ const linked = () =>
 			person(BEA, 5),
 			"m1",
 		)
+		board.docs.create(
+			{ id: "canvas", title: "Sketch", kind: "whiteboard" },
+			person(BEA, 6),
+			"canvas",
+		)
+		board.messages.post(
+			{ id: "pin", homeType: "doc", home: "canvas", body: "Draw /doc/plan here" },
+			person(BEA, 7),
+			"pin",
+		)
 	})
 
 describe("where a doc is mentioned", () => {
@@ -138,7 +148,7 @@ describe("where a doc is mentioned", () => {
 			const page = yield* HtmlPlay.make(docStage("plan"), {})
 			// the count stands alone until it is pressed
 			yield* page.expect(section).toBeAbsent()
-			yield* page.click(HtmlLocator.role("button", { name: "Mentioned in 3 places" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Mentioned in 4 places" }))
 			yield* page.expect(HtmlLocator.role("heading", { name: "Mentioned in" })).toExist()
 			yield* page
 				.expect(HtmlLocator.role("link", { name: /Ship it/u }).pipe(Locator.inside(section)))
@@ -153,6 +163,13 @@ describe("where a doc is mentioned", () => {
 					),
 				)
 				.toHaveAttribute("href", "/chat/general?thread=said1#message-said1")
+			yield* page
+				.expect(
+					HtmlLocator.role("link", { name: /Draw \/doc\/plan here/u }).pipe(
+						Locator.inside(section),
+					),
+				)
+				.toHaveAttribute("href", "/whiteboard/canvas#message-pin")
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 

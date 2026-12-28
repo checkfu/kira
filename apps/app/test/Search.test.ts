@@ -452,6 +452,31 @@ describe("search", () => {
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
 	})
 
+	it("opens a matching canvas comment on its design or whiteboard at the comment", async () => {
+		const { layer } = world((board) => {
+			for (const kind of ["design", "whiteboard"] as const) {
+				board.docs.create({ id: kind, title: "Plan", kind }, person(BEA, 2), kind)
+				board.messages.post(
+					{ id: "m-" + kind, homeType: "doc", home: kind, body: "Rollout on " + kind },
+					person(BEA, 3),
+					"m-" + kind,
+				)
+			}
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(ThePalette, {})
+			yield* page.press("k", { meta: true })
+			yield* page.type(HtmlLocator.role("combobox", { name: "Search" }), "rollout")
+			yield* TestClock.adjust("200 millis")
+			yield* TestHost.settle
+			for (const kind of ["design", "whiteboard"]) {
+				yield* page
+					.expect(option("Rollout on " + kind))
+					.toHaveAttribute("href", "/" + kind + "/" + kind + "#message-m-" + kind)
+			}
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
+	})
+
 	// SEEN on the stage: a comment found on an issue opened the issue at its top, not at the comment,
 	// though an inbox notice of the same comment lands on it.
 	it("opens a comment found on an issue at the comment, by its link and by Enter", async () => {

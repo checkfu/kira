@@ -6,6 +6,7 @@ import { FieldKind } from "./DataTables.ts"
 import { DesignAnswer, DrawnBy } from "./DesignReads.ts"
 import { Estimate, Status } from "./Issues.ts"
 import { LookRegion, LookScale } from "./Looks.ts"
+import { HomeType } from "./Messages.ts"
 import { ProjectStatus } from "./Projects.ts"
 import { Question } from "./Questions.ts"
 import { FilterOp } from "./TableFilters.ts"
@@ -328,11 +329,17 @@ export const IssueInFull = Schema.Struct({
 export const MessageHit = Schema.Struct({
 	in: Schema.String.annotate({
 		description:
-			"The issue's key or the project's name whose thread holds it, or the channel as \"# name\"; get reads the thread",
+			"Issue key, project name, channel or direct conversation, doc title, or a row's table title",
 	}),
+	homeType: HomeType,
+	home: Schema.String.annotate({
+		description:
+			"ID of the record holding the message. For docs, designs and whiteboards, pass this as doc to get.",
+	}),
+	url: Schema.String.annotate({ description: "Where a person opens this message in the app" }),
 	id: Schema.String,
 	by: Schema.String,
-	said: Schema.String.annotate({ description: "Its words, cut at 300 characters" }),
+	said: Schema.String.annotate({ description: "Up to 300 characters around the first match" }),
 	at: Schema.String,
 })
 
