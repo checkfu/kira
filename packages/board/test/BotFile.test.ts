@@ -256,6 +256,107 @@ describe("a file of bots, brought in", () => {
 	}
 	const first = { time: 1, zone: "Asia/Tokyo" }
 
+	const skill = (index: number) => ({
+		id: `skill_${index}`,
+		name: `report-${index}`,
+		when: "Writing a report",
+		text: "Be brief.",
+	})
+	const crewWith = (count: number) => {
+		const source = bobs()
+		const actor = person(BOB, NOW)
+		const bots: Array<string> = []
+		for (let start = 0; start < count; start += 16) {
+			const id = `agent_${start.toString(16).padStart(32, "0")}`
+			source.hosted.make(
+				{ id, name: `Bot ${start}`, emoji: "drop-blue", instructions: "" },
+				actor,
+				null,
+			)
+			const skills = Array.from({ length: Math.min(16, count - start) }, (_, offset) => {
+				const words = skill(start + offset)
+				return source.skills.make(words, actor, words.id).id
+			})
+			source.skills.give(id, [], skills, actor, `give:${id}`)
+			bots.push(id)
+		}
+		source.botGroups.create({ id: GROUP, title: "Crew", bots, lead: bots[0] }, actor, "group")
+		const made = source.botFiles.of({ _tag: "Group", id: GROUP }, actor)
+		assert.deepStrictEqual(made.left, [])
+		const read = readBotFile(JSON.stringify(made.file))
+		if ("why" in read) {
+			throw new Error(read.why)
+		}
+		return read.file
+	}
+	const draft = (b: ReturnType<typeof bobs>, index: number) =>
+		b.skills.bring(
+			skill(index),
+			{ source: "A ZIP", origin: null, files: [] },
+			person(BOB, NOW),
+			`zip:${index}`,
+		)
+
+	it.each([50, 51, 96])("imports a group with %i skills as private, undoable drafts", (count) => {
+		const file = crewWith(count)
+		const b = bobs()
+		const actor = person(BOB, NOW)
+		const review = b.botFiles.look(file, first.zone, actor)
+		assert.lengthOf(
+			review.skills.filter(({ stands }) => stands === "draft"),
+			count,
+		)
+		assert.lengthOf(b.skills.list(false, BOB), 0)
+		const made = b.botFiles.bring(file, first, actor, null)
+		assert.lengthOf(b.botGroups.get(made.group ?? "")?.members ?? [], file.bots.length)
+		assert.isTrue(made.bots.every((bot) => b.hosted.get(bot)?.skills.length === 0))
+		const drafts = b.skills.list(false, BOB)
+		assert.lengthOf(drafts, count)
+		assert.isTrue(drafts.every(({ saved }) => saved === null))
+		assert.lengthOf(b.skills.list(false, ADA), 0)
+		assert.deepStrictEqual(b.botFiles.bring(file, first, actor, null), made)
+		assert.throws(() => draft(b, 100), /draft/i)
+		const created = b.history("skill", drafts[0]?.id ?? "").find(({ field }) => field === "created")
+		b.undo(created?.seq ?? 0, actor, "undo")
+		assert.lengthOf(b.skills.list(false, BOB), count - 1)
+	})
+
+	it("counts only new drafts at review and refuses the whole group if there is no room", () => {
+		const file = crewWith(96)
+		const b = bobs()
+		const actor = person(BOB, NOW)
+		draft(b, 100)
+		assert.throws(() => b.botFiles.look(file, first.zone, actor), /Save or put away 1 skill draft/u)
+		assert.throws(
+			() => b.botFiles.bring(file, first, actor, null),
+			/Save or put away 1 skill draft/u,
+		)
+		assert.lengthOf(b.hosted.of(BOB), 0)
+		assert.lengthOf(b.skills.list(false, BOB), 1)
+		b.skills.make(skill(0), actor, "local")
+		const review = b.botFiles.look(file, first.zone, actor)
+		assert.lengthOf(
+			review.skills.filter(({ stands }) => stands === "draft"),
+			95,
+		)
+		const { bots } = b.botFiles.bring(file, first, actor, null)
+		assert.deepStrictEqual(b.hosted.get(bots[0] ?? "")?.skills, [skill(0).id])
+		assert.lengthOf(b.skills.list(false, BOB), 97)
+	})
+
+	it("checks the workspace skill limit before confirming a group import", () => {
+		const b = bobs()
+		const actor = person(BOB, NOW)
+		for (let index = 100; index < 550; index++) {
+			b.skills.make(skill(index), actor, `add:${index}`)
+		}
+		const file = crewWith(51)
+		assert.throws(() => b.botFiles.look(file, first.zone, actor), /Put away 1 skill/u)
+		assert.throws(() => b.botFiles.bring(file, first, actor, null), /Put away 1 skill/u)
+		assert.lengthOf(b.skills.list(false, BOB), 450)
+		assert.lengthOf(b.hosted.of(BOB), 0)
+	})
+
 	it("can carry paused work through a second move without turning anything on", () => {
 		const original = crew()
 		const b = bobs()
