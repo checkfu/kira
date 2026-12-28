@@ -70,10 +70,8 @@ const lastMatch = Effect.gen(function* () {
 const marks = Effect.gen(function* () {
 	const { host } = yield* TestHost.TestHost
 	const editor = host.mounts().find((each) => each.mount.name === "Editor.Attach")
-	return (
-		Schema.decodeUnknownSync(EditorArgs)(editor?.mount.args).found?.map((mark) => mark.current) ??
-		[]
-	)
+	const { found } = yield* Schema.decodeUnknownEffect(EditorArgs)(editor?.mount.args)
+	return found?.map((mark) => mark.current) ?? []
 })
 
 describe("the find bar of a doc", () => {
