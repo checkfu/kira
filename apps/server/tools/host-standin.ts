@@ -219,7 +219,7 @@ const ranOn = (session: Session, turn: number) => {
 	return { provider, model: model.join("/") }
 }
 
-const page = (data: ReadonlyArray<Json>): Json => ({ data, next_page: null })
+const page = (data: ReadonlyArray<Json>) => ({ data, next_page: null })
 /** `what`: in the service's own words, since kira reads from them which thing it no longer knows. */
 const missing = (what: string) => ({
 	status: 404,
