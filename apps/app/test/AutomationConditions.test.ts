@@ -55,6 +55,74 @@ const asking = (definition: Definition) =>
 		made.automations.saveDraft("a1", 0, definition, person(BEA, 4), "d1")
 	})
 
+for (const kind of ["event", "queue"] as const) {
+	const onDay = (day: number): Definition =>
+		kind === "event"
+			? asks("issue", [{ field: "due", is: 20_270_200 + day }])
+			: {
+					...asks("issue", []),
+					trigger: {
+						kind: "queue",
+						view: "lake_issues",
+						filters: [{ column: "due", op: "lt", value: Date.UTC(2027, 1, day) }],
+						on: ["issue"],
+					},
+				}
+	const label = kind === "event" ? "Value for condition 1" : "Value for filter 1"
+	const day = Locator.inside(
+		HtmlLocator.role("group", { name: label }),
+		HtmlLocator.role("spinbutton", { name: "Day" }),
+	)
+	const save = HtmlLocator.role("button", { name: "Save draft" })
+	const clear = HtmlLocator.role("button", { name: `Clear ${label.toLowerCase()}` })
+
+	it(`keeps the ${kind} draft open until a due day is complete and valid`, async () => {
+		const { board, layer } = asking(onDay(15))
+		const saved = () => board.automations.versions("a1")[0]?.definition.trigger
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheAutomation, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Edit" }))
+			yield* page.type(day, "7")
+			yield* page.focus(day)
+			yield* page.keydown(day, "Delete")
+			yield* page.click(save)
+			assert.deepStrictEqual(saved(), onDay(15).trigger)
+			yield* page.expect(save).toExist()
+			yield* page.focus(day)
+			yield* page.keydown(day, "2")
+			yield* page.keydown(day, "9")
+			yield* page.expect(Locator.text("February 2027 has 28 days.")).toExist()
+			yield* page.click(save)
+			assert.deepStrictEqual(saved(), onDay(15).trigger)
+			yield* page.focus(day)
+			yield* page.keydown(day, "2")
+			yield* page.keydown(day, "Enter")
+			yield* page.click(save)
+			yield* page.expect(save).toBeAbsent()
+			assert.deepStrictEqual(saved(), onDay(2).trigger)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it(`handles an explicit Clear of a ${kind} date after an incomplete edit`, async () => {
+		const { board, layer } = asking(onDay(15))
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheAutomation, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Edit" }))
+			yield* page.keydown(day, "Delete")
+			yield* page.click(clear)
+			yield* page.click(save)
+			const saved = board.automations.versions("a1")[0]?.definition.trigger
+			if (kind === "event") {
+				yield* page.expect(save).toBeAbsent()
+				assert.deepStrictEqual(saved, asks("issue", [{ field: "due", is: null }]).trigger)
+			} else {
+				yield* page.expect(save).toExist()
+				assert.deepStrictEqual(saved, onDay(15).trigger)
+			}
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+}
+
 describe("a start's conditions, by name", () => {
 	it("reads each on its page by what its fields and values are called", async () => {
 		const { layer } = asking(

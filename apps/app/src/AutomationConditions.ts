@@ -121,7 +121,7 @@ const valuePart = <M>(
 	condition: FormCondition,
 	called: string,
 	names: Names,
-	set: (value: string) => M,
+	set: (value: string | null) => M,
 ): View.Input<M, never> => {
 	if (!takesValue(condition.op)) {
 		// "is empty" compares with nothing: no value to pick
@@ -179,8 +179,11 @@ const valuePart = <M>(
 					: new Date(value).toISOString().slice(0, 10)
 		return DateField(h, {
 			key: label,
-			props: { label, hideLabel: true, value: iso === "" ? null : iso },
-			onEmit: { Committed: ({ value: day }) => set(day ?? ""), RequestedOpen: () => undefined },
+			props: { label, hideLabel: true, reportIncomplete: true, value: iso === "" ? null : iso },
+			onEmit: {
+				Committed: ({ value: day, incomplete }) => set(incomplete === true ? null : (day ?? "")),
+				RequestedOpen: () => undefined,
+			},
 		})
 	}
 	return Input(h, { style: styles.grow })
@@ -260,14 +263,14 @@ export const ConditionsPart = <M>(
 				const { holds } = fieldAsked(trigger.on, condition.field, columns).words
 				const operators = operatorsFor(holds)
 				const waits = waitsFor(trigger.on, condition, columns)
-				const set = (field: "field" | "op" | "value") => (value: string) =>
+				const set = (field: "field" | "op" | "value") => (value: string | null) =>
 					edit({
 						_tag: "SetCondition",
 						...group,
 						index,
 						field,
 						value,
-						column: kindOf(field === "field" ? value : condition.field),
+						column: kindOf(field === "field" && value !== null ? value : condition.field),
 					})
 				return h.li
 					.key(String(index))
