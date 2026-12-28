@@ -14,11 +14,10 @@ const wordsOf = (asked: string): ReadonlyArray<string> =>
 const readAs = (line: string): string => line.trim().replace(MARKS, "").trim()
 
 // Lowercase can be longer than the original, as in İ → i plus a combining dot.
-export const matchOffset = (line: string, asked: string): number => {
+export const matchOffset = (line: string, asked: string | ReadonlyArray<string>): number => {
 	const held = line.toLowerCase()
-	const places = wordsOf(asked)
-		.map((word) => held.indexOf(word))
-		.filter((at) => at >= 0)
+	const terms = typeof asked === "string" ? wordsOf(asked) : asked.map((term) => term.toLowerCase())
+	const places = terms.map((word) => held.indexOf(word)).filter((at) => at >= 0)
 	const offset = places.length === 0 ? 0 : Math.min(...places)
 	if (held.length === line.length) {
 		return offset

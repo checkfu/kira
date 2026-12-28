@@ -1457,6 +1457,72 @@ describe("the door", () => {
 		assert.deepStrictEqual(search({ text: "safari", status: "open" }, call).messages, [])
 	})
 
+	it("opens each matching comment on the right record, even where the titles are identical", () => {
+		const { board, call, search, get } = door()
+		const ada = person(ADA, 2)
+		board.issues.file({ id: "i", title: "Plan" }, ada, "i")
+		board.projects.create({ id: "p", title: "Plan" }, ada, "p")
+		for (const [id, kind] of [
+			["a", "doc"],
+			["b", "doc"],
+			["d", "design"],
+			["w", "whiteboard"],
+		] as const) {
+			board.docs.create({ id, title: "Plan", kind }, ada, id)
+		}
+		board.tables.create({ id: "table", title: "Ledger" }, ada, "table", [
+			{ id: "name", name: "Name", kind: "text" },
+		])
+		for (const id of ["r1", "r2"]) {
+			board.tables.addRow({ id, table: "table", cells: { name: id } }, ada, id)
+		}
+		const places = [
+			["issue", "i", "/issue/KIR-1"],
+			["project", "p", "/project/p"],
+			["doc", "a", "/doc/a"],
+			["doc", "b", "/doc/b"],
+			["doc", "d", "/design/d"],
+			["doc", "w", "/whiteboard/w"],
+			["row", "r1", "/row/r1"],
+			["row", "r2", "/row/r2"],
+		] as const
+		for (const [homeType, home] of places) {
+			const id = "comment-" + home
+			board.messages.post({ id, homeType, home, body: "Silverleaf" }, ada, id)
+		}
+		const found = search({ text: "silverleaf" }, call)
+		assert.isEmpty(found.docs)
+		assert.isEmpty(found.rows)
+		assert.lengthOf(found.messages, places.length)
+		for (const [type, home, path] of places) {
+			const id = "comment-" + home
+			const hit = found.messages.find((each) => each.id === id)
+			assert.isDefined(hit)
+			assert.deepStrictEqual(
+				[hit.homeType, hit.home, hit.url],
+				[type, home, call.link(path + "#message-" + id)],
+			)
+			if (hit.homeType === "doc") {
+				assert.strictEqual(get({ doc: hit.home }, call).doc?.thread[0]?.id, id)
+			}
+		}
+	})
+
+	it("keeps the matched phrase in long previews without cutting a Unicode character", () => {
+		const { board, call, search } = door()
+		const ada = person(ADA, 2)
+		board.issues.file({ id: "i", title: "Plan" }, ada, "i")
+		const body = "İ".repeat(400) + "🪴".repeat(200) + "Silver leaf" + "🪴".repeat(200)
+		board.messages.post({ id: "m", homeType: "issue", home: "i", body }, ada, "m")
+		for (const text of ['"silver leaf"', "leaf!"]) {
+			const [hit] = search({ text }, call).messages
+			assert.isDefined(hit)
+			assert.include(hit.said, "Silver leaf")
+			assert.isAtMost(hit.said.length, 300)
+			assert.notMatch(hit.said, /\p{Cs}/u)
+		}
+	})
+
 	// KIR-1120: a contact's messages read by its id ("tracker:u2") where the app names them
 	it("names a contact an import met as the app does, in a thread and in search", () => {
 		const { board, call, get, search } = door()
@@ -4103,6 +4169,38 @@ describe("the door", () => {
 			board.channels.start({ id: "dm-bob-cy", with: [CY] }, person(BOB, 5), "d2")
 			return made
 		}
+
+		it("links to the matched reply only in conversations the caller can read", () => {
+			const { board, call, search } = setup()
+			for (const home of ["c1", "dm-ada-bob", "dm-bob-cy"]) {
+				const parent = "root-" + home
+				const id = "reply-" + home
+				board.messages.post(
+					{ id: parent, homeType: "channel", home, body: "Ready?" },
+					person(BOB, 6),
+					parent,
+				)
+				board.messages.post(
+					{ id, parent, homeType: "channel", home, body: "Silverleaf" },
+					person(BOB, 7),
+					id,
+				)
+			}
+			const hits = search({ text: "silverleaf" }, call).messages
+			assert.lengthOf(hits, 2)
+			for (const [home, label] of [
+				["c1", "# general"],
+				["dm-ada-bob", "a direct conversation with Bob"],
+			] as const) {
+				const id = "reply-" + home
+				const hit = hits.find((each) => each.id === id)
+				assert.isDefined(hit)
+				assert.deepStrictEqual(
+					[hit.in, hit.homeType, hit.home, hit.url],
+					[label, "channel", home, call.link("/chat/" + home + "?thread=" + id + "#message-" + id)],
+				)
+			}
+		})
 
 		// SEEN 2026-12-19 (KIR-1289): a post to an archived channel was told there was no such
 		// channel and to have a person make one, so the agent asked for a second channel so named

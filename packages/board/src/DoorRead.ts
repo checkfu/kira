@@ -15,6 +15,8 @@ import { refusal } from "./Refused.ts"
 import { labelOf } from "./ModelProviders.ts"
 import { copiesOutside } from "./Repeats.ts"
 import type { IssueListed } from "./Issues.ts"
+import { searchTerms } from "./Issues.ts"
+import { matchOffset, previewSlice } from "./DocLine.ts"
 import type { IssueTemplate } from "./IssueTemplates.ts"
 import type { Change } from "./Values.ts"
 import type { HomeType } from "./Messages.ts"
@@ -369,13 +371,31 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 	 * Messages with these words, newest first, named as threads name people: only what the agent's
 	 * person may read, so a direct conversation's only for one of its members.
 	 */
-	const messagesWith = (words: string, reader: string): ReadonlyArray<MessageHit> => {
+	const messagesWith = (words: string, call: DoorCall): ReadonlyArray<MessageHit> => {
+		const reader = board.readerOf(call.actor)
 		const nameOf = namer()
+		const terms = searchTerms(words)
+		const preview = (body: string) => {
+			if (body.length <= 300) {
+				return body
+			}
+			// Leave room for an ellipsis on each side.
+			const from = Math.max(0, Math.min(matchOffset(body, terms) - 100, body.length - 298))
+			return previewSlice(body, from, from + 298)
+		}
 		// an agent's search is as it was: messages on a record that stands
 		return board.messages.find(words, 50, reader, undefined, "active").map((message) => {
 			const direct = message.homeType === "channel" ? board.channels.get(message.home) : undefined
 			const person = nameOf(message.author)
 			const via = message.by === message.author ? undefined : board.botName(message.by)
+			const issue = message.homeNumber === null ? null : keyOf(message.homeNumber)
+			const home = encodeURIComponent(message.home)
+			const page =
+				message.homeType === "channel"
+					? `/chat/${home}?thread=${encodeURIComponent(message.id)}`
+					: issue === null
+						? `/${message.homeKind ?? message.homeType}/${home}`
+						: `/issue/${issue}`
 			return {
 				in:
 					direct?.direct === true
@@ -387,12 +407,13 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 							}`
 						: message.homeType === "channel"
 							? `# ${message.homeTitle}`
-							: message.homeNumber === null
-								? message.homeTitle
-								: keyOf(message.homeNumber),
+							: (issue ?? message.homeTitle),
+				homeType: message.homeType,
+				home: message.home,
+				url: call.link(`${page}#message-${message.id}`),
 				id: message.id,
 				by: via === undefined ? person : `${person} via ${via}`,
-				said: message.body.length > 300 ? `${message.body.slice(0, 299)}…` : message.body,
+				said: preview(message.body),
 				at: new Date(message.createdAt).toISOString(),
 			}
 		})
