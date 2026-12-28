@@ -21,6 +21,7 @@ import { IsoDate } from "../ui/uicontext/components/DateField.ts"
 import { DatePicker, datePickerTrigger } from "../ui/uicontext/components/DatePicker.ts"
 import { only } from "../ui/uicontext/components/Emit.ts"
 import { Input } from "../ui/uicontext/components/FormControls.ts"
+import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { Menu } from "../ui/uicontext/components/Menu.ts"
 import { choice } from "../ui/uicontext/components/tokens.stylex.ts"
 import { kindGlyph } from "../ui/uicontext/components/domain/RecordQuery.ts"
@@ -43,19 +44,20 @@ export const TableFilterMenu = UiSchema.TaggedEnum({
 })
 export type TableFilterMenu = typeof TableFilterMenu.Type
 
+export const FilterText = Schema.Struct({
+	filter: Schema.String,
+	text: Schema.String,
+	invalid: Schema.optional(Schema.Boolean),
+})
+
 /** What this page holds of one view's filters: its menu, and the one not finished. */
 export const Filtering = Schema.Struct({
 	/** the view they are of: another view's tab starts with none */
 	view: Schema.String.pipe(Schema.withDecodingDefaultKey(Effect.succeed(""))),
 	menu: TableFilterMenu,
 	draft: Schema.NullOr(ViewFilter),
-	/**
-	 * the words in a pill's field since it was last left: the field shows these, so the page drawn
-	 * again while a person types (the menu leaving, someone else's edit) takes none of them away
-	 */
-	typing: Schema.NullOr(Schema.Struct({ filter: Schema.String, text: Schema.String })).pipe(
-		Schema.withDecodingDefaultKey(Effect.succeed(null)),
-	),
+	/** The field keeps unsaved text across redraws and after an invalid number is entered. */
+	typing: Schema.NullOr(FilterText).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	/**
 	 * rows made or edited here while something narrowed them: they stay shown, whatever they hold,
 	 * until what narrows them changes, so a new row or an edit never vanishes under the caret
@@ -335,8 +337,7 @@ export const filterPills = <M>(
 		/** the reader may not change the view: its filters are said, with nothing to press */
 		readonly fixed: boolean
 		readonly asked: (filter: ViewFilter, op: FilterOp) => M
-		/** the words in a filter's field, not left yet */
-		readonly typed: (filter: string, text: string) => M
+		readonly typed: (typing: typeof FilterText.Type) => M
 		readonly valued: (filter: ViewFilter) => M
 		readonly removed: (id: string) => M
 		readonly reopened: (id: string) => M
@@ -371,12 +372,15 @@ export const filterPills = <M>(
 				},
 			}),
 		})
+	const invalid = filtering.typing?.invalid === true ? filtering.typing.filter : null
+	const errorId = h.id("filter-number-error")
 	const typed = (filter: ViewFilter, field: TableField, number: boolean) => {
-		const input = Input(h).attrs({
+		const input = Input(h, { invalid: invalid === filter.id }).attrs({
 			type: "text",
 			inputmode: number ? "decimal" : undefined,
 			maxlength: "200",
 			"aria-label": `${field.name} ${asks(field, filter.op)}`,
+			"aria-describedby": invalid === filter.id ? errorId : undefined,
 			placeholder: number ? "Number" : "Words",
 			...chipInput(),
 		})
@@ -388,18 +392,16 @@ export const filterPills = <M>(
 						? ""
 						: String(filter.value),
 			)
-			.on("input", ({ value }) => options.typed(filter.id, value))
+			.on("input", ({ value }) => options.typed({ filter: filter.id, text: value }))
 			.on("change", ({ value }) => {
 				const words = value.trim()
 				const asNumber = Number(words)
+				if (number && !Number.isFinite(asNumber)) {
+					return options.typed({ filter: filter.id, text: value, invalid: true })
+				}
 				return options.valued({
 					...filter,
-					value:
-						words === "" || (number && !Number.isFinite(asNumber))
-							? null
-							: number
-								? asNumber
-								: words,
+					value: words === "" ? null : number ? asNumber : words,
 				})
 			})
 	}
@@ -509,6 +511,15 @@ export const filterPills = <M>(
 	})
 	return FilterChipRow(h, {
 		chips: [...applied, ...skipped],
+		more:
+			!options.fixed &&
+			applied.some((chip) => chip.key === invalid) &&
+			InlineNotice(h, {
+				id: errorId,
+				tone: "danger",
+				size: "sm",
+				text: "Enter a number to apply this filter.",
+			}),
 		fixed: options.fixed,
 		removed: options.removed,
 		reopened: options.reopened,

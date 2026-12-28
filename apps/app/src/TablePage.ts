@@ -106,6 +106,7 @@ import {
 	filteredBy,
 	Filtering,
 	filterPills,
+	FilterText,
 	FilterValue,
 	filteringOf,
 	notFiltering,
@@ -526,8 +527,8 @@ const TablePageMessage = UiSchema.TaggedEnum({
 	ReopenedFilter: { filter: Schema.String },
 	/** a filter asked another way, or compared with something else */
 	AskedFilter: { filter: ViewFilter, op: FilterOp },
-	/** words typed in a filter's field, before it is left */
-	TypedFilterValue: { filter: Schema.String, text: Schema.String },
+	/** words held locally while editing or correcting a filter */
+	TypedFilterValue: { typing: FilterText },
 	ValuedFilter: { filter: ViewFilter },
 	RemovedFilter: { filter: Schema.String },
 	ClearedFilters: {},
@@ -1250,8 +1251,7 @@ export const TablePage = Html.component({
 					filtering: { ...filtering, menu: TableFilterMenu.Values({ filter, query: "" }) },
 				}),
 			AskedFilter: ({ filter, op }) => filterTo((of, held) => askedBy(of, held, filter, op)),
-			TypedFilterValue: ({ filter, text }) =>
-				$.evolve({ filtering: { ...filtering, typing: { filter, text } } }),
+			TypedFilterValue: ({ typing }) => $.evolve({ filtering: { ...filtering, typing } }),
 			ValuedFilter: ({ filter }) => filterTo((of, held) => edited(of, held, filter)),
 			RemovedFilter: ({ filter }) => filterTo((of, held) => removed(of, held, filter)),
 			ClearedFilters: () => filterTo(cleared),
@@ -1815,7 +1815,7 @@ export const TablePage = Html.component({
 					people,
 					fixed: locked,
 					asked: (filter, op) => TablePageMessage.AskedFilter({ filter, op }),
-					typed: (filter, text) => TablePageMessage.TypedFilterValue({ filter, text }),
+					typed: (typing) => TablePageMessage.TypedFilterValue({ typing }),
 					valued: (filter) => TablePageMessage.ValuedFilter({ filter }),
 					removed: (filter) => TablePageMessage.RemovedFilter({ filter }),
 					reopened: (filter) => TablePageMessage.ReopenedFilter({ filter }),
