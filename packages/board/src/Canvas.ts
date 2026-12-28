@@ -359,7 +359,16 @@ interface Strict<Value> {
 	readonly before?: Value | undefined
 }
 
+interface RenameMode {
+	readonly _tag: "RenameMode"
+	readonly from: string
+	readonly to: string | null
+	readonly values: Readonly<Record<string, string>>
+	readonly frames: ReadonlyArray<{ readonly layer: string; readonly part?: string | undefined }>
+}
+
 export type Op =
+	| (RenameMode & { readonly id: string })
 	| {
 			readonly id: string
 			readonly _tag: "AddPage"
@@ -502,6 +511,9 @@ export type Op =
 			readonly value: string | null
 			readonly dark?: string | null | undefined
 			readonly beforeDark?: string | null | undefined
+			/** Compare just the supplied mode values or description, keeping the live default. */
+			readonly patch?: true | undefined
+			readonly beforeDescription?: string | undefined
 			/** its values in other modes, null taking one away; a mode left out keeps what it had */
 			readonly modes?: Readonly<Record<string, string | null>> | undefined
 			readonly beforeModes?: Readonly<Record<string, string>> | undefined
@@ -1429,6 +1441,63 @@ const sameValue = (one: TextStyleValue | null, other: TextStyleValue | null) =>
 
 const TEXT_STYLE_LONGHANDS: ReadonlySet<string> = new Set(Object.values(TEXT_STYLE_PROPS))
 
+/** An older server receives an ordinary strict write, with the default the person saw. */
+export const tokenPatch = (
+	token: Token,
+	changes: Pick<Extract<Op, { _tag: "SetToken" }>, "modes" | "dark" | "description">,
+) => ({
+	_tag: "SetToken" as const,
+	token: token.name,
+	value: token.value,
+	strict: true as const,
+	patch: true as const,
+	before: token.value,
+	...(changes.modes !== undefined && { beforeModes: token.modes ?? {} }),
+	...(changes.dark !== undefined && { beforeDark: token.dark ?? null }),
+	...(changes.description !== undefined && { beforeDescription: token.description ?? "" }),
+	...changes,
+})
+
+/** Capture only the values and assignments a rename or removal will change. */
+export const modeRenamed = (
+	canvas: Canvas,
+	from: string,
+	to: string | null,
+): RenameMode | string => {
+	const frames: Array<{ layer: string; part?: string }> = []
+	for (const layer of canvas.layers.values()) {
+		if (layer.deleted) {
+			continue
+		}
+		for (const prop of layer.props) {
+			const option =
+				prop._tag === "Choice"
+					? prop.options.find((each) =>
+							Object.values(each.parts).some((part) => part.styles?.["mode"] === from),
+						)
+					: undefined
+			if (option !== undefined) {
+				return `The ${option.name} choice of ${prop.name} is drawn in this mode. Change the choice first.`
+			}
+		}
+		if (layer.styles.get("mode") === from) {
+			frames.push({ layer: layer.id })
+		}
+		for (const [part, change] of layer.parts) {
+			if (change.styles?.get("mode") === from) {
+				frames.push({ layer: layer.id, part })
+			}
+		}
+	}
+	const values = Object.fromEntries(
+		tokensOf(canvas).flatMap((token) => {
+			const value = valueIn(token, from)
+			return value === undefined ? [] : [[token.name, value] as const]
+		}),
+	)
+	return { _tag: "RenameMode", from, to, values, frames }
+}
+
 const applied = (canvas: Canvas): Result => ({ canvas, outcome: "applied" })
 
 /**
@@ -2090,15 +2159,89 @@ export const apply = (canvas: Canvas, op: Op, mayLoad: MayLoad = loadsNothing): 
 				withLayer(canvas, op.id, { ...layer, styles, textStyle: keeps ? layer.textStyle : null }),
 			)
 		}
+		case "RenameMode": {
+			const { from, to } = op
+			if (
+				!isModeName(from) ||
+				from === DARK ||
+				(to !== null && (!isModeName(to) || to === DARK || to === from))
+			) {
+				return refuse("BadValue")
+			}
+			const current = modeRenamed(canvas, from, to)
+			if (
+				typeof current === "string" ||
+				!sameModes(current.values, op.values) ||
+				current.frames.length !== op.frames.length ||
+				(to !== null && tokensOf(canvas).some((token) => valueIn(token, to) !== undefined))
+			) {
+				return refuse("Changed")
+			}
+			const expected = new Set(op.frames.map(({ layer, part }) => JSON.stringify([layer, part])))
+			// Validate the final palette, never an intermediate one with both names at the limit.
+			const tokens = new Map(canvas.tokens)
+			for (const [name, value] of Object.entries(current.values)) {
+				const token = tokens.get(name)
+				if (token === undefined) {
+					return refuse("Changed")
+				}
+				const { modes: _, ...rest } = token
+				tokens.set(name, {
+					...rest,
+					...valuesAfter(token, { modes: { [from]: null, ...(to !== null && { [to]: value }) } }),
+				})
+			}
+			let next: Canvas = { ...canvas, tokens }
+			if (refusedModes(tokensOf(next)) !== undefined) {
+				return refuse("BadStyle")
+			}
+			for (const { layer, part } of current.frames) {
+				if (!expected.has(JSON.stringify([layer, part]))) {
+					return refuse("Changed")
+				}
+				const base = { id: op.id, layer, prop: "mode", value: to }
+				const result = apply(
+					{ ...next, seen: empty.seen },
+					part === undefined
+						? { ...base, _tag: "SetStyle" }
+						: { ...base, _tag: "SetPartStyle", part },
+					mayLoad,
+				)
+				if (result.outcome !== "applied") {
+					return refuse(result.outcome)
+				}
+				next = result.canvas
+			}
+			return applied({ ...next, seen: new Set(canvas.seen).add(op.id) })
+		}
 		case "SetToken": {
 			if (!TOKEN_NAME.test(op.token)) {
 				return refuse("BadValue")
 			}
 			const held = canvas.tokens.get(op.token)
 			const was = held === undefined || held.deleted ? null : held.value
+			if (op.patch === true) {
+				if (
+					held === undefined ||
+					held.deleted ||
+					op.value === null ||
+					(op.description !== undefined && op.beforeDescription !== (held.description ?? "")) ||
+					(op.dark !== undefined && op.beforeDark !== (held.dark ?? null)) ||
+					Object.keys(op.modes ?? {}).some(
+						(mode) =>
+							valueIn(held, mode) !==
+							(Object.hasOwn(op.beforeModes ?? {}, mode) ? op.beforeModes?.[mode] : undefined),
+					)
+				) {
+					return refuse("Changed")
+				}
+				return apply(canvas, { ...op, patch: undefined, strict: false, value: held.value }, mayLoad)
+			}
 			if (
 				op.strict === true &&
 				(was !== (op.before ?? null) ||
+					(op.beforeDescription !== undefined &&
+						op.beforeDescription !== (was === null ? "" : (held?.description ?? ""))) ||
 					(op.beforeDark !== undefined &&
 						op.beforeDark !== (was === null ? null : (held?.dark ?? null))) ||
 					(op.beforeModes !== undefined &&

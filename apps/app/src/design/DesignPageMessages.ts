@@ -486,6 +486,9 @@ export const pageMessages = {
 	/** an edit answered: refused or not, and the layers it added, which the canvas read holds now */
 	Edited: {
 		reason: Schema.NullOr(Schema.String),
+		renamedMode: Schema.optional(
+			Schema.Struct({ from: Schema.String, to: Schema.NullOr(Schema.String) }),
+		),
 		added: Schema.optional(Schema.Array(Schema.String)),
 		/** layers someone deleted before it reached the board, which keep it out of sight */
 		gone: Schema.optional(Schema.Array(Gone)),

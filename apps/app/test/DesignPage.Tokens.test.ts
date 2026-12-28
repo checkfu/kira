@@ -1,3 +1,4 @@
+import { modeRenamed } from "@kira/board/Canvas"
 import { FIRST_PAGE } from "@kira/board/Designs"
 import { person } from "@kira/board/Values"
 import { Effect, Layer } from "effect"
@@ -15,7 +16,7 @@ import { homeFor, TOOL_KEYS } from "../src/design/DesignPageRead.ts"
 import { Track } from "../src/design/StageTrack.ts"
 import { TypeWords } from "../src/design/TypeWords.ts"
 import { DESIGN_KEYS, pressOf } from "../src/design/Keys.ts"
-import { BEA, world } from "./world.ts"
+import { BEA, beaIsMember, world } from "./world.ts"
 import {
 	File,
 	inTrail,
@@ -1713,4 +1714,247 @@ it("makes a mode, draws a frame in it, renames it with its frame, and takes it a
 	}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	assert.isUndefined(card())
 	assert.isUndefined(token()?.modes)
+})
+
+describe("editing a theme while another person works", () => {
+	const other = person("ada@example.com", 12)
+	const compact = HtmlLocator.label("Token spacing-gap in compact")
+	const setup = (extra: Record<string, string> = {}, wait: Effect.Effect<void> | null = null) => {
+		const { board, layer, nudge } = seeded(wait)
+		beaIsMember(board)
+		board.designs.edit(
+			"f",
+			0,
+			[
+				{
+					id: "gap",
+					_tag: "SetToken",
+					token: "spacing-gap",
+					value: "16px",
+					modes: { compact: "8px", ...extra },
+				},
+				{
+					id: "edge",
+					_tag: "SetToken",
+					token: "spacing-edge",
+					value: "24px",
+					modes: { compact: "12px" },
+				},
+				{ id: "compact", _tag: "SetStyle", layer: "card", prop: "mode", value: "compact" },
+			],
+			person(BEA, 10),
+		)
+		const gap = () => board.designs.canvas("f").tokens.get("spacing-gap")
+		const shown = () => board.designs.canvas("f").layers.get("card")?.styles.get("mode")
+		let edits = 0
+		const editGap = (
+			value: string,
+			options: { modes?: Record<string, string>; dark?: string; description?: string } = {},
+		) =>
+			board.designs.edit(
+				"f",
+				0,
+				[
+					{
+						id: `change-${edits++}`,
+						_tag: "SetToken",
+						token: "spacing-gap",
+						value,
+						...options,
+					},
+				],
+				other,
+			)
+		return { board, layer, gap, shown, editGap, nudge }
+	}
+
+	it("keeps a newer default and other modes when editing one mode", async () => {
+		const { layer, gap, editGap } = setup()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("radio", { name: "Theme" }))
+			yield* page.change(HtmlLocator.label("Mode shown"), "compact")
+			editGap("18px", { dark: "20px", modes: { wide: "28px" } })
+			yield* page.change(compact, "6px")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.deepStrictEqual(
+			[gap()?.value, gap()?.dark, gap()?.modes],
+			["18px", "20px", { compact: "6px", wide: "28px" }],
+		)
+	})
+
+	it("orders two changes in a mode while the first waits for the board", async () => {
+		const { state, wait, letGo } = holding()
+		const { gap, layer } = setup({}, wait)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("radio", { name: "Theme" }))
+			yield* page.change(HtmlLocator.label("Mode shown"), "compact")
+			state.on = true
+			yield* page.change(compact, "6px")
+			yield* page.change(compact, "4px")
+			yield* letGo
+			yield* page.expect(compact).toHaveValue("4px")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.deepStrictEqual(gap()?.modes, {
+			compact: "4px",
+		})
+	})
+
+	it("guards the default and description from competing edits", async () => {
+		const { layer, gap, editGap } = setup()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("radio", { name: "Theme" }))
+			editGap("20px")
+			yield* page.change(HtmlLocator.label("Token spacing-gap", { exact: true }), "18px")
+			yield* page.click(HtmlLocator.role("button", { name: "Actions for spacing-gap" }))
+			yield* page.click(HtmlLocator.role("menuitem", { name: "Add a description" }))
+			editGap("20px", { description: "Between cards" })
+			yield* page.change(HtmlLocator.label("Description of spacing-gap"), "Between buttons")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.deepStrictEqual([gap()?.value, gap()?.description], ["20px", "Between cards"])
+	})
+
+	for (const action of ["edit", "rename", "delete"]) {
+		it(`refuses a stale ${action} of a mode without touching its frames or other tokens`, async () => {
+			const { board, layer, gap, shown, editGap } = setup()
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(File, {})
+				yield* page.click(HtmlLocator.role("radio", { name: "Theme" }))
+				yield* page.change(HtmlLocator.label("Mode shown"), "compact")
+				editGap("16px", { modes: { compact: "4px" } })
+				if (action === "edit") {
+					yield* page.change(compact, "6px")
+				} else if (action === "rename") {
+					yield* page.change(HtmlLocator.label("Name of the mode"), "dense")
+				} else {
+					yield* page.click(HtmlLocator.role("button", { name: "Delete the mode compact" }))
+				}
+				yield* page.expect(Locator.text("Someone changed that first. Try again.")).toExist()
+				yield* page.expect(compact).toHaveValue("4px")
+			}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+			assert.deepStrictEqual(
+				[shown(), gap()?.modes, board.designs.canvas("f").tokens.get("spacing-edge")?.modes],
+				["compact", { compact: "4px" }, { compact: "12px" }],
+			)
+		})
+	}
+
+	it("leaves a frame picked by someone else alone when renaming a mode", async () => {
+		const { board, layer, gap, shown } = setup()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("radio", { name: "Theme" }))
+			yield* page.change(HtmlLocator.label("Mode shown"), "compact")
+			board.designs.edit(
+				"f",
+				0,
+				[{ id: "new", _tag: "SetStyle", layer: "card", prop: "mode", value: "dark" }],
+				other,
+			)
+			yield* page.change(HtmlLocator.label("Name of the mode"), "dense")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.deepStrictEqual([shown(), gap()?.modes], ["dark", { compact: "8px" }])
+	})
+
+	const atLimit = Object.fromEntries(
+		Array.from({ length: 10 }, (_, index) => [`m-${index}`, "9px"]),
+	)
+	const shownMode = HtmlLocator.label("Mode shown")
+	const option = (name: string) => Locator.inside(shownMode, HtmlLocator.role("option", { name }))
+	const nameOfMode = HtmlLocator.label("Name of the mode")
+
+	for (const action of ["rename", "delete"]) {
+		it(`drops a missing selection after undo and redo of a mode ${action}`, async () => {
+			const { layer } = setup(atLimit)
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(File, {})
+				yield* page.click(HtmlLocator.role("radio", { name: "Theme" }))
+				yield* page.change(shownMode, "compact")
+				if (action === "rename") {
+					yield* page.change(nameOfMode, "dense")
+					yield* page.expect(option("dense")).toHaveAttribute("selected", "")
+				} else {
+					yield* page.click(HtmlLocator.role("button", { name: "Delete the mode compact" }))
+				}
+				yield* page.press("z", { code: "KeyZ", meta: true })
+				yield* page.expect(option("compact")).toExist()
+				yield* page.expect(option("dense")).toBeAbsent()
+				yield* page.expect(option("Default")).toHaveAttribute("selected", "")
+				yield* page.change(shownMode, "compact")
+				yield* page.press("z", { code: "KeyZ", meta: true, shift: true })
+				yield* page.expect(option("compact")).toBeAbsent()
+				yield* page.expect(option("Default")).toHaveAttribute("selected", "")
+				if (action === "rename") {
+					yield* page.expect(option("dense")).toExist()
+				}
+			}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		})
+	}
+
+	for (const to of ["dense", null]) {
+		it(`edits the displayed default after a teammate ${to === null ? "removes" : "renames"} the selected mode`, async () => {
+			const { layer, nudge, board, gap } = setup()
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(File, {})
+				yield* page.click(HtmlLocator.role("radio", { name: "Theme" }))
+				yield* page.change(shownMode, "compact")
+				const change = modeRenamed(board.designs.canvas("f"), "compact", to)
+				if (typeof change === "string") {
+					throw new Error(change)
+				}
+				board.designs.edit("f", 0, [{ id: "move", ...change }], other)
+				yield* nudge("f")
+				yield* TestHost.settle
+				yield* page.expect(option("compact")).toBeAbsent()
+				yield* page.expect(option("Default")).toHaveAttribute("selected", "")
+				yield* page.change(HtmlLocator.label("Token spacing-gap", { exact: true }), "20px")
+			}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+			assert.strictEqual(gap()?.value, "20px")
+			assert.deepStrictEqual(gap()?.modes, to === null ? undefined : { dense: "8px" })
+		})
+	}
+
+	it("keeps an empty mode draft through a refresh and drops it after undoing its first saved value", async () => {
+		const { layer, nudge, editGap } = setup()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("radio", { name: "Theme" }))
+			yield* page.click(HtmlLocator.role("button", { name: "New mode" }))
+			yield* page.change(nameOfMode, "spacious")
+			editGap("20px")
+			yield* nudge("f")
+			yield* TestHost.settle
+			yield* page.expect(option("spacious")).toHaveAttribute("selected", "")
+			const field = HtmlLocator.label("Token spacing-gap in spacious")
+			yield* page.change(field, "#ffffff")
+			yield* page.expect(option("spacious")).toHaveAttribute("selected", "")
+			yield* page.change(field, "26px")
+			yield* page.expect(field).toHaveValue("26px")
+			yield* page.press("z", { code: "KeyZ", meta: true })
+			yield* page.expect(option("spacious")).toBeAbsent()
+			yield* page.expect(option("Default")).toHaveAttribute("selected", "")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("renames a mode shared by two tokens at the limit and keeps a newer default", async () => {
+		const { board, layer, gap, shown, editGap } = setup(atLimit)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("radio", { name: "Theme" }))
+			yield* page.change(HtmlLocator.label("Mode shown"), "compact")
+			editGap("18px")
+			yield* page.change(HtmlLocator.label("Name of the mode"), "dense")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.deepStrictEqual(
+			[
+				shown(),
+				gap()?.value,
+				gap()?.modes,
+				board.designs.canvas("f").tokens.get("spacing-edge")?.modes,
+			],
+			["dense", "18px", { ...atLimit, dense: "8px" }, { dense: "12px" }],
+		)
+	})
 })

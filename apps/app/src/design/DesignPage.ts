@@ -24,6 +24,7 @@ import {
 	readFile,
 	motionsOf,
 	textStylesOf,
+	themeModeOf,
 	tokensOf,
 	SAVES,
 	TOOL_KEYS,
@@ -1323,7 +1324,7 @@ const DesignPageMade = DesignPageSpec.make({
 								query: model.themeQuery ?? "",
 								describing: model.describing ?? null,
 								tokens: tokensOf(canvas),
-								mode: model.themeMode ?? null,
+								mode: themeModeOf(canvas, model.themeMode),
 								textStyles: textStylesOf(canvas),
 								fonts: fontsOf(canvas),
 								missing: MissingFonts(h, {

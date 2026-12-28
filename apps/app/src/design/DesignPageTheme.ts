@@ -4,13 +4,16 @@ import { drawnIn, keyedIn, stateOf } from "./LayerStates.ts"
 import {
 	motionsOf,
 	isLocked,
+	themeModeOf,
 	tokensOf,
 	textStylesOf,
 	PLAIN_TYPE,
 	typeOf,
 } from "./DesignPageRead.ts"
 import { tokenAdded, tokenCopied, themePasted, textStylesPasted } from "./ThemeEdits.ts"
-import { modeRenamed, tokenDeleted } from "@kira/board/TokenEdits"
+import { modeRenamed, tokenPatch } from "@kira/board/Canvas"
+import { TOO_MANY } from "./DesignPageParts.ts"
+import { tokenDeleted } from "@kira/board/TokenEdits"
 import { isModeName, modesOf, saidByMode } from "@kira/board/TokenKinds"
 import { CopyText } from "../Clipboard.ts"
 import { themeCss, readTheme } from "@kira/board/ThemeCss"
@@ -21,7 +24,7 @@ import { CANVAS_OPS } from "@kira/board/Designs"
 import { ToastProvider, showToast } from "../ui/uicontext/components/Toast.ts"
 import { HtmlCommand } from "effect/ui/html"
 import { ThemeSearchRef } from "./Theme.ts"
-import { nextToken } from "./Layers.ts"
+import { engineCanvas, nextToken } from "./Layers.ts"
 import { DesignPageSpec } from "./DesignPageSpec.ts"
 import { INSIDE, up } from "./SideLevel.ts"
 import { scopeOf } from "./DesignPageScope.ts"
@@ -37,7 +40,10 @@ export const themeUpdates = {
 			return $.model
 		}
 		if (value !== null) {
-			return edit([{ _tag: "SetToken", token: name, value }])
+			const token = tokensOf(canvas).find((each) => each.name === name)
+			return token === undefined
+				? $.model
+				: edit([{ _tag: "SetToken", token: name, value, strict: true, before: token.value }])
 		}
 		const changes = tokenDeleted(canvas, name)
 		return typeof changes === "string" ? said(changes) : atOnce(changes, "kept")
@@ -45,17 +51,10 @@ export const themeUpdates = {
 	SetTokenInMode: DesignPageSpec.update("SetTokenInMode", ($, { name, value }) => {
 		const { canvas, edit } = scopeOf($)
 		const token = tokensOf(canvas).find((each) => each.name === name)
-		const mode = $.model.themeMode ?? null
+		const mode = themeModeOf(canvas, $.model.themeMode)
 		return token === undefined || mode === null || isLocked($)
 			? $.model
-			: edit([
-					{
-						_tag: "SetToken",
-						token: name,
-						value: token.value,
-						...saidByMode({ [mode]: value === "" ? null : value }),
-					},
-				])
+			: edit([tokenPatch(token, saidByMode({ [mode]: value === "" ? null : value }))])
 	}),
 	PickedThemeMode: DesignPageSpec.update("PickedThemeMode", ($, { mode }) => {
 		return $.evolve({ themeMode: mode })
@@ -63,17 +62,19 @@ export const themeUpdates = {
 	// a mode is there once a token has a value in it: until then only the theme shows it
 	AddedMode: DesignPageSpec.update("AddedMode", ($) => {
 		const { canvas } = scopeOf($)
-		const taken = [...modesOf(tokensOf(canvas)), $.model.themeMode ?? ""]
+		const taken = [...modesOf(tokensOf(canvas)), themeModeOf(canvas, $.model.themeMode) ?? ""]
 		return $.evolve({
-			themeMode: nextToken(
-				taken.map((name) => ({ name })),
-				"mode",
-			),
+			themeMode: {
+				draft: nextToken(
+					taken.map((name) => ({ name })),
+					"mode",
+				),
+			},
 		})
 	}),
 	RenamedMode: DesignPageSpec.update("RenamedMode", ($, { to: written }) => {
 		const { canvas, atOnce, said } = scopeOf($)
-		const from = $.model.themeMode ?? null
+		const from = themeModeOf(canvas, $.model.themeMode)
 		const to = written === null ? null : written.trim()
 		if (canvas === undefined || from === null || to === from) {
 			return $.model
@@ -85,10 +86,17 @@ export const themeUpdates = {
 		if (to !== null && modes.includes(to)) {
 			return said(`There is a mode named ${to} already.`)
 		}
-		const changes = modeRenamed(canvas, from, to)
-		return typeof changes === "string"
-			? said(changes)
-			: (changes.length === 0 ? $.evolve({}) : atOnce(changes)).evolve({ themeMode: to })
+		const change = modeRenamed(engineCanvas(canvas), from, to)
+		if (typeof change === "string") {
+			return said(change)
+		}
+		const count = Object.keys(change.values).length + change.frames.length
+		if (count > CANVAS_OPS) {
+			return said(TOO_MANY)
+		}
+		return count === 0
+			? $.evolve({ themeMode: to === null ? null : { draft: to } })
+			: atOnce([change]).evolve({ themeMode: to })
 	}),
 	AddedToken: DesignPageSpec.update("AddedToken", ($, { kind }) => {
 		const { taken, naming } = scopeOf($)

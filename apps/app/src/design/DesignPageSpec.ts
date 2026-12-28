@@ -17,7 +17,7 @@ import { Places } from "./ViewKept.ts"
 import { Side } from "./Side.ts"
 import { SideLevel } from "./SideLevel.ts"
 import { Naming, NAME_SHOWN } from "./FileTitle.ts"
-import { Framing } from "./DesignPageRead.ts"
+import { Framing, ThemeMode } from "./DesignPageRead.ts"
 import { TabPoint, DesignPageMessage } from "./DesignPageMessages.ts"
 import { LayerTold } from "@kira/board/Designs"
 import { Drag } from "./Drag.ts"
@@ -122,7 +122,7 @@ export const DesignPageSpec = Html.component({
 		/** what is looked for in the theme */
 		themeQuery: Schema.optional(Schema.String),
 		/** the mode whose values the theme shows and sets, the default ones when none */
-		themeMode: Schema.optional(Schema.NullOr(Schema.String)),
+		themeMode: Schema.optional(Schema.NullOr(ThemeMode)),
 		/** the token whose description is being written, though it has none yet */
 		describing: Schema.optional(Schema.NullOr(Schema.String)),
 		/**

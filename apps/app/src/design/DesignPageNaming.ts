@@ -13,7 +13,7 @@ import { shownAs } from "./TextParts.ts"
 import { RUN_PROPS } from "@kira/board/Runs"
 import type { Change } from "./DesignPageRead.ts"
 import { CANVAS_OPS } from "@kira/board/Designs"
-import { TOKEN_NAME } from "@kira/board/Canvas"
+import { TOKEN_NAME, tokenPatch } from "@kira/board/Canvas"
 import { tokenRenamed } from "@kira/board/TokenEdits"
 import { DesignPageSpec } from "./DesignPageSpec.ts"
 import { scopeOf } from "./DesignPageScope.ts"
@@ -67,7 +67,7 @@ export const namingUpdates = {
 		const description = describedAs(words)
 		return token === undefined || isLocked($) || description === (token.description ?? "")
 			? $.evolve({ describing: null })
-			: edit([{ _tag: "SetToken", token: name, value: token.value, description }]).evolve({
+			: edit([tokenPatch(token, { description })]).evolve({
 					describing: null,
 				})
 	}),

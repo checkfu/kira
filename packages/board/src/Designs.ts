@@ -183,11 +183,19 @@ const CHANGES = {
 		before: Schema.optional(Schema.NullOr(Schema.String)),
 		...strict,
 	},
+	RenameMode: {
+		from: Schema.String,
+		to: Schema.NullOr(Schema.String),
+		values: Schema.Record(Schema.String, Schema.String),
+		frames: Schema.Array(Schema.Struct({ layer: Part, part: Schema.optional(Schema.String) })),
+	},
 	SetToken: {
 		token: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(40)),
 		value: Schema.NullOr(Schema.String),
 		dark: Schema.optional(Schema.NullOr(Schema.String)),
 		beforeDark: Schema.optional(Schema.NullOr(Schema.String)),
+		patch: Schema.optional(Schema.Literal(true)),
+		beforeDescription: Schema.optional(Schema.String.check(Schema.isMaxLength(DESCRIPTION_LIMIT))),
 		/** its values in other modes, null taking one away; a mode left out keeps what it had */
 		modes: Schema.optional(Schema.Record(Schema.String, Schema.NullOr(Schema.String))),
 		beforeModes: Schema.optional(Schema.Record(Schema.String, Schema.String)),
@@ -234,6 +242,7 @@ export const CanvasChange = Schema.Union([
 	Schema.TaggedStruct("SetPartStyle", CHANGES.SetPartStyle),
 	Schema.TaggedStruct("SetPartLayer", CHANGES.SetPartLayer),
 	Schema.TaggedStruct("SetGiven", CHANGES.SetGiven),
+	Schema.TaggedStruct("RenameMode", CHANGES.RenameMode),
 	Schema.TaggedStruct("SetToken", CHANGES.SetToken),
 	Schema.TaggedStruct("SetFont", CHANGES.SetFont),
 	Schema.TaggedStruct("SetTextStyle", CHANGES.SetTextStyle),
@@ -251,6 +260,7 @@ export const CanvasOp = Schema.Union([
 	Schema.TaggedStruct("SetPartStyle", { id: Part, ...CHANGES.SetPartStyle }),
 	Schema.TaggedStruct("SetPartLayer", { id: Part, ...CHANGES.SetPartLayer }),
 	Schema.TaggedStruct("SetGiven", { id: Part, ...CHANGES.SetGiven }),
+	Schema.TaggedStruct("RenameMode", { id: Part, ...CHANGES.RenameMode }),
 	Schema.TaggedStruct("SetToken", { id: Part, ...CHANGES.SetToken }),
 	Schema.TaggedStruct("SetFont", { id: Part, ...CHANGES.SetFont }),
 	Schema.TaggedStruct("SetTextStyle", { id: Part, ...CHANGES.SetTextStyle }),
@@ -928,6 +938,15 @@ export const makeDesigns = (
 					[...before.layers.values()].filter((layer) => layer.textStyle === style && !layer.deleted)
 						.length
 				for (const op of ops) {
+					if (
+						op._tag === "RenameMode" &&
+						Object.keys(op.values).length + op.frames.length > CANVAS_OPS
+					) {
+						throw refusal(
+							"BadInput",
+							`A mode can change at most ${CANVAS_OPS} tokens and frames at once.`,
+						)
+					}
 					if (op._tag === "SetTextStyle" && op.value !== null && users(op.style) > CANVAS_OPS) {
 						throw refusal(
 							"BadInput",

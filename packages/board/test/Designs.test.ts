@@ -1,6 +1,7 @@
 import { assert, describe, it } from "vitest"
 import { ALL_BUILT_ON } from "../src/Docs.ts"
 import type { FontFaces } from "../src/FontFile.ts"
+import { modeRenamed } from "../src/Canvas.ts"
 import type { Canvas, Layer, Op } from "../src/Canvas.ts"
 import { copiedHtml, pastedFrom, webHtml } from "../src/CopiedWords.ts"
 import { makeBoard } from "../src/Board.ts"
@@ -2341,4 +2342,140 @@ it("keeps layer exports through replay, undo, restore and backup", () => {
 	assert.isNull(layerOf(made, "card")?.exportSettings)
 	made.designs.restore("f", kept?.mark ?? 0, ada(26), "restore-settings")
 	assert.strictEqual(layerOf(made, "card")?.exportSettings, value)
+})
+
+describe("undoing edits to a design theme", () => {
+	const gap = (id: string, value = "16px") => token(id, "spacing-gap", value)
+	const setup = () => {
+		const made = board()
+		const bob = "bob@example.com"
+		let at = 20
+		made.people.invite(bob, ada(2))
+		made.people.join(bob, "Bob", person(bob, 3))
+		const edit = (ops: ReadonlyArray<Op>, who = ADA) => {
+			assert.deepStrictEqual(
+				made.designs.edit("f", 0, ops, person(who, at++)).outcomes,
+				ops.map(() => "applied"),
+			)
+			return (
+				made
+					.history("doc", "f")
+					.filter((line) => line.field === "canvas")
+					.at(-1)?.seq ?? 0
+			)
+		}
+		const undo = (seq: number) => made.undo(seq, ada(at++), `undo-${seq}`)
+		const read = () => made.designs.read("f", 0).tokens.find((each) => each.name === "spacing-gap")
+		return { made, bob, edit, undo, read }
+	}
+
+	it("leaves a later description on undo and redo of a mode", () => {
+		const { edit, undo, read, bob } = setup()
+		edit([{ ...gap("base"), description: "Gap", modes: { compact: "8px" } }])
+		const mine = edit([{ ...gap("mine"), modes: { compact: "4px" } }])
+		edit([{ ...gap("theirs"), description: "Between cards" }], bob)
+		const back = undo(mine)
+		assert.deepStrictEqual(
+			[read()?.description, read()?.modes],
+			["Between cards", { compact: "8px" }],
+		)
+		undo(back.line ?? 0)
+		assert.deepStrictEqual(
+			[read()?.description, read()?.modes],
+			["Between cards", { compact: "4px" }],
+		)
+	})
+
+	it("keeps later changes to a default and another mode, and leaves the competing field alone", () => {
+		const { edit, undo, read, bob } = setup()
+		edit([gap("base")])
+		const mine = edit([
+			{ ...gap("mine"), description: "Gap", dark: "14px", modes: { compact: "4px" } },
+		])
+		edit([{ ...gap("theirs", "24px"), dark: "20px", modes: { wide: "28px" } }], bob)
+		assert.strictEqual(undo(mine).left, 1)
+		assert.deepStrictEqual(
+			[read()?.value, read()?.description, read()?.dark, read()?.modes],
+			["24px", undefined, "20px", { wide: "28px" }],
+		)
+	})
+
+	it("leaves a token someone described after its creation", () => {
+		const { edit, undo, read, bob } = setup()
+		const mine = edit([gap("mine")])
+		edit([{ ...gap("theirs"), description: "Between cards" }], bob)
+		assert.strictEqual(
+			refusedAs(() => undo(mine)),
+			"Changed",
+		)
+		assert.strictEqual(read()?.description, "Between cards")
+	})
+
+	const moving = (to: string | null, extraModes = 10) => {
+		const { made, edit, undo, bob, read } = setup()
+		const extra = Object.fromEntries(
+			Array.from({ length: extraModes }, (_, i) => [`m-${i}`, "9px"]),
+		)
+		edit([
+			frame,
+			style("compact", "mode", "compact"),
+			{ ...gap("base"), modes: { ...extra, compact: "8px" } },
+			{ ...token("edge", "spacing-edge", "24px"), modes: { compact: "12px" } },
+		])
+		const move = modeRenamed(made.designs.canvas("f"), "compact", to)
+		if (typeof move === "string") {
+			throw new Error(move)
+		}
+		const seq = edit([{ id: "mode", ...move }])
+		const state = () => {
+			const shown = made.designs.read("f", 0)
+			return [
+				shown.layers.find((each) => each.id === "card")?.styles["mode"],
+				read()?.modes,
+				shown.tokens.find((each) => each.name === "spacing-edge")?.modes,
+			]
+		}
+		return { edit, undo, seq, state, read, bob, extra }
+	}
+
+	for (const to of ["dense", null]) {
+		it(`undoes and redoes a mode ${to === null ? "removal" : "rename"} at capacity over a later description and default`, () => {
+			const { edit, undo, seq, state, read, bob, extra } = moving(to)
+			const moved = state()
+			edit([{ ...gap("theirs", "18px"), description: "Between cards" }], bob)
+			const back = undo(seq)
+			assert.deepStrictEqual(state(), [
+				"compact",
+				{ ...extra, compact: "8px" },
+				{ compact: "12px" },
+			])
+			assert.deepStrictEqual([read()?.value, read()?.description], ["18px", "Between cards"])
+			edit([{ ...gap("later", "18px"), description: "Between rows" }], bob)
+			undo(back.line ?? 0)
+			assert.deepStrictEqual(state(), moved)
+			assert.deepStrictEqual([read()?.value, read()?.description], ["18px", "Between rows"])
+		})
+	}
+
+	it("keeps a removed mode off its frame if someone used its last slot", () => {
+		const { edit, undo, seq, state, bob } = moving(null)
+		edit([{ ...gap("more"), modes: { full: "48px" } }], bob)
+		const later = state()
+		assert.strictEqual(
+			refusedAs(() => undo(seq)),
+			"Changed",
+		)
+		assert.deepStrictEqual(state(), later)
+	})
+
+	it("does not split a rename when someone else switched the frame to another mode", () => {
+		const { edit, undo, seq, state, bob } = moving("dense", 0)
+		edit([style("switch", "mode", "dark")], bob)
+		const later = state()
+		assert.strictEqual(
+			refusedAs(() => undo(seq)),
+			"Changed",
+		)
+		assert.deepStrictEqual(state(), later)
+	})
 })
