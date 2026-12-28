@@ -1,3 +1,4 @@
+import { searchFold } from "@kira/board/SearchTerms"
 import { carriedOf } from "./Carried.ts"
 import { penOf, disarmed, penAway, playEnded, Mode } from "./Mode.ts"
 import { scrolled, pinched } from "./StageReads.ts"
@@ -398,7 +399,7 @@ export const cameraUpdates = {
 					return $.model
 				}
 				const find = $.model.find ?? ""
-				const words = find.trim().toLowerCase()
+				const words = searchFold(find.trim())
 				return revealRow(selected.id)
 					.evolve({
 						renaming: selected.id,

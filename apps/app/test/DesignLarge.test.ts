@@ -27,8 +27,8 @@ const large = () => {
 			kind: "text",
 			home: { parent: "card" },
 			place: `x${String(at).padStart(3, "0")}`,
-			name: `Row ${at}`,
-			content: `Said ${at}`,
+			name: at === 7 ? "ΚΟΣΜΟΣ" : `Row ${at}`,
+			content: at === 4 ? "ΚΟΣΜΟΣ" : `Said ${at}`,
 			styles: {},
 		})),
 		person(BEA, 12),
@@ -124,6 +124,21 @@ describe("the layers of a large design", () => {
 			yield* page.expect(name).toHaveValue("Row 3")
 			yield* page.expect(name).toBeFocused()
 			yield* page.expect(find).toHaveValue("said 3")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("finds Greek prefixes in names and content and keeps the search during Rename", async () => {
+		const { layer } = large()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.type(find, "ΚΟΣ")
+			yield* page.expect(button("ΚΟΣΜΟΣ")).toExist()
+			yield* page.click(button("Row 4"))
+			yield* page.focus(canvas)
+			yield* page.press("r", { code: "KeyR", ctrl: true })
+			yield* page.expect(name).toHaveValue("Row 4")
+			yield* page.expect(name).toBeFocused()
+			yield* page.expect(find).toHaveValue("ΚΟΣ")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })

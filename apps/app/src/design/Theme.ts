@@ -1,3 +1,4 @@
+import { searchFold } from "@kira/board/SearchTerms"
 import { TEXT_STYLE_PARTS } from "@kira/board/Canvas"
 import type { TextStyleValue } from "@kira/board/Canvas"
 import {
@@ -113,8 +114,8 @@ export const ThemeWordsRef = HtmlMake.ref("DesignTheme.words", "input")
 
 /** Whether a search finds something by any of its words. */
 const finds = (query: string, ...words: ReadonlyArray<string>): boolean => {
-	const asked = query.trim().toLowerCase()
-	return asked === "" || words.some((each) => each.toLowerCase().includes(asked))
+	const asked = searchFold(query.trim())
+	return asked === "" || words.some((each) => searchFold(each).includes(asked))
 }
 
 /** The Theme tab: what the side shows in place of the pages and layers. */

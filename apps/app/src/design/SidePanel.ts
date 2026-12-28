@@ -1,3 +1,4 @@
+import { searchFold } from "@kira/board/SearchTerms"
 import type { CanvasVersion } from "@kira/board/Designs"
 import type { Pressed } from "./Keys.ts"
 import { Effect } from "effect"
@@ -93,8 +94,8 @@ const shownRows = (
 }
 
 export const matchesLayer = (layer: Layer, beside: ReadonlyArray<Layer>, words: string) =>
-	labelOf(layer, beside).toLowerCase().includes(words) ||
-	(layer.kind === "text" && layer.content.toLowerCase().includes(words))
+	searchFold(labelOf(layer, beside)).includes(words) ||
+	(layer.kind === "text" && searchFold(layer.content).includes(words))
 
 /**
  * The layers of the page with `text` in their names or, of a text, in its words, as a list: the
@@ -106,7 +107,7 @@ export const foundLayers = (
 	inside: (frame: string) => ReadonlyArray<Layer>,
 	text: string,
 ): ReadonlyArray<Layer> => {
-	const words = text.trim().toLowerCase()
+	const words = searchFold(text.trim())
 	return words === ""
 		? []
 		: shownRows(tops, inside, new Set()).flatMap(({ layer }) =>

@@ -1,3 +1,4 @@
+import { searchFold } from "@kira/board/SearchTerms"
 import type { ChoicePickerItem } from "../ui/uicontext/components/ChoicePicker.core.ts"
 import { fontStack } from "./Fonts.ts"
 
@@ -77,8 +78,8 @@ export const fontChoices = (options: {
 	/** whether the browser can be asked for this computer's */
 	readonly asks: boolean
 }): ReadonlyArray<ChoicePickerItem> => {
-	const typed = options.query.trim().toLowerCase()
-	const matches = (name: string) => name.toLowerCase().includes(typed)
+	const typed = searchFold(options.query.trim())
+	const matches = (name: string) => searchFold(name).includes(typed)
 	const has = new Set(options.carried.map((family) => family.toLowerCase()))
 	const apart = (family: string) => !has.has(family.toLowerCase()) && matches(family)
 	const stacks = [
