@@ -60,9 +60,32 @@ describe("an agent reads the coding sessions of its person", () => {
 			],
 			more: false,
 		})
+		assert.strictEqual(get({ code }, call).code?.tool, "codex")
 		assert.deepStrictEqual(get({ codes: true }, callOf(BENS, BEN)).codes?.sessions, [])
 		board.code.edit(code ?? "", "archived", false, true, person(ADA, 101), "away")
 		assert.deepStrictEqual(get({ codes: true }, call).codes?.sessions, [])
+		assert.strictEqual(get({ code }, call).code?.tool, "codex")
+	})
+
+	it("uses the saved tool name or the harness in both the list and the session", () => {
+		const { board, call, get } = door()
+		const local = { machine: STUDIO, harness: "acp", project: "p1" } as const
+		board.code.start(
+			{ ...local, id: "named", title: "Review", agent: "gemini", agentName: "Gemini CLI" },
+			person(ADA, 3),
+			"named",
+		)
+		board.code.start({ ...local, id: "older", title: "Earlier" }, person(ADA, 4), "older")
+		board.code.host({ id: "cloud", title: "Test", prompt: "Run tests" }, person(ADA, 5), "cloud")
+		const listed = get({ codes: true }, call).codes?.sessions
+		for (const [code, tool] of [
+			["named", "Gemini CLI"],
+			["older", "acp"],
+			["cloud", "pi"],
+		] as const) {
+			assert.strictEqual(listed?.find((session) => session.id === code)?.tool, tool)
+			assert.strictEqual(get({ code }, call).code?.tool, tool)
+		}
 	})
 
 	it("says when something said to one is not with its agent yet", () => {
