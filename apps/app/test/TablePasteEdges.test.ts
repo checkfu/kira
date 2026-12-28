@@ -4,6 +4,7 @@ import { Effect } from "effect"
 import { HtmlLocator } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { afterEach, assert, beforeEach, describe, it, vi } from "vitest"
+import { pastedRows } from "../src/PastedRows.ts"
 import { appLayer, opened, seeded, standInBrowser } from "./boardApp.ts"
 import type { Board } from "./boardApp.ts"
 import { BEA } from "./world.ts"
@@ -41,6 +42,47 @@ const withNeighbors = () => {
 }
 
 describe("a paste into a table's cells", () => {
+	it("copies a tag with a comma separately from a pair of tags through both paste paths", async () => {
+		const board = seeded()
+		const choices = ["North, East", "North", "East", "West", '["West"]', "New York, NY"]
+		board.tables.addField(
+			"t1",
+			{ id: "tags", name: "Tags", kind: "multi", choices: choices.map((name) => ({ name })) },
+			person(BEA, 21),
+			"tags",
+		)
+		const fields = board.tables.get("t1")?.fields ?? []
+		const given = [
+			["Single", "North, East"],
+			["Pair", "North\nEast"],
+			["Mixed", "West\nNorth, East"],
+			["Literal", '["West"]'],
+		] as const
+		for (const [id, tags] of given) {
+			board.tables.addRow({ id, table: "t1", cells: { f_name: id, tags } }, person(BEA, 22), id)
+		}
+		const copied = vi.spyOn(navigator.clipboard, "writeText")
+		const fromDialog = (text: string) => pastedRows("Tags\n" + text, fields).rows[0]?.["tags"]
+		await Effect.gen(function* () {
+			const page = yield* opened
+			for (const [id, tags] of given) {
+				yield* page.click(HtmlLocator.role("gridcell", { name: new RegExp(id, "u") }))
+				yield* page.keydown(grid, "ArrowRight")
+				yield* page.keydown(grid, "c", { ctrl: true })
+				yield* TestHost.settle
+				const text = copied.mock.calls.at(-1)?.[0] ?? assert.fail("Nothing copied")
+				yield* page.click(HtmlLocator.role("gridcell", { name: /Post/u }))
+				yield* page.keydown(grid, "ArrowRight")
+				yield* page.fire(grid, "paste", { text, files: [] })
+				yield* TestHost.settle
+				assert.strictEqual(board.tables.row("r1")?.cells["tags"], tags)
+				assert.strictEqual(fromDialog(text), tags)
+			}
+		}).pipe(Effect.scoped, Effect.provide(appLayer("/table/t1", { board })), Effect.runPromise)
+		assert.strictEqual(fromDialog("North, East"), "North\nEast")
+		assert.strictEqual(fromDialog("New York, NY"), "New York, NY")
+	})
+
 	it("keeps quoted spreadsheet cells whole without writing into the next row", async () => {
 		const board = withNeighbors()
 		await Effect.gen(function* () {

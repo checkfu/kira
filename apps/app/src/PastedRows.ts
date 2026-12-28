@@ -62,10 +62,9 @@ const cellOf = (field: TableField, text: string, prefix: string): CellValue | un
 		case "phone":
 			return linkedCell(field.kind, trimmed)
 		case "multi": {
-			const names = namesIn(trimmed)
-			return names.every((name) => field.choices.some((choice) => choice.name === name))
-				? choicesCell(names)
-				: undefined
+			const offers = (name: string) => field.choices.some((choice) => choice.name === name)
+			const names = namesIn(trimmed, offers)
+			return names.every(offers) ? choicesCell(names) : undefined
 		}
 		case "choice":
 		case "status":

@@ -1,3 +1,4 @@
+import { namesText } from "./CellText.ts"
 import { CHECKED, choicesIn } from "./DataTables.ts"
 import type { DataRow, DataTable, TableField } from "./DataTables.ts"
 import { dayText, PRIORITY_WORDS, STATUS_WORDS } from "./FieldWords.ts"
@@ -52,7 +53,7 @@ const said = (field: TableField, row: DataRow, called: Called): string | number 
 		return linkSaid(value, row.links, called.prefix)
 	}
 	return field.kind === "multi"
-		? choicesIn(value).join(", ")
+		? namesText(choicesIn(value))
 		: field.kind === "person"
 			? called.person(String(value))
 			: value

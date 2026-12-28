@@ -1,4 +1,4 @@
-import { tooLargeForCell } from "@kira/board/CellText"
+import { namesIn, namesText, tooLargeForCell } from "@kira/board/CellText"
 import { Command, Component, Mount, UiSchema } from "effect/ui"
 import { browserClipboardLayer } from "./BrowserClipboard.ts"
 import { writeClipboard } from "./Clipboard.ts"
@@ -883,6 +883,7 @@ const copiedText = (property: Property, value: Value, locale: string | undefined
 		case "person":
 			return typeof value === "string" ? label(value) : ""
 		case "multiSelect":
+			return isList(value) ? namesText(value.map(label)) : ""
 		case "relation":
 			return isList(value) ? value.map(label).join(", ") : ""
 		case "attachment":
@@ -897,20 +898,21 @@ const copiedText = (property: Property, value: Value, locale: string | undefined
 	}
 }
 
-/** Reads pasted text as a value of the property's kind: choices by label or value, lists by comma. */
+/** Reads pasted text as a value of the property's kind, choices by label or value. */
 const pastedValue = (property: Property, text: string): Value => {
 	const trimmed = text.trim()
 	if (trimmed === "") {
 		return property.kind === "attachment" ? [] : null
 	}
-	const choice = (t: string) =>
-		property.options?.find((o) => o.value === t || o.label.toLowerCase() === t.toLowerCase())
-			?.value ?? t
+	const known = (t: string) =>
+		property.options?.find((o) => o.value === t || o.label.toLowerCase() === t.toLowerCase())?.value
+	const choice = (t: string) => known(t) ?? t
 	switch (property.kind) {
 		case "select":
 		case "person":
 			return choice(trimmed)
 		case "multiSelect":
+			return namesIn(trimmed, (name) => known(name) !== undefined).map(choice)
 		case "relation":
 			// one record alone: a comma is part of its title
 			if (property.relation?.multiple === false) {

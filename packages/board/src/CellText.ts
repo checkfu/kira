@@ -29,15 +29,29 @@ export const checkIn = (text: string): boolean | undefined => {
 	return CHECKED_WORDS.has(said) ? true : UNCHECKED_WORDS.has(said) ? false : undefined
 }
 
-/** The names a text lists, with commas or lines between. */
-export const namesIn = (text: string): ReadonlyArray<string> =>
-	text
-		.split(/[,\n]/u)
-		.map((name) => name.trim())
-		.filter((name) => name !== "")
-
 const readJson = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Json))
 const readNames = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Array(Schema.String)))
+
+/** Keep plain lists readable and quote a list that could be read as different choices. */
+export const namesText = (names: ReadonlyArray<string>): string =>
+	names[0]?.startsWith("[") || names.some((name) => /[,\n]/u.test(name))
+		? JSON.stringify(names)
+		: names.join(", ")
+
+/** Older sheets used commas even inside a name. Keep a whole choice when the parts don't fit. */
+export const namesIn = (
+	text: string,
+	offers?: (name: string) => boolean,
+): ReadonlyArray<string> => {
+	const list = text.trimStart().startsWith("[") ? Option.getOrUndefined(readNames(text)) : undefined
+	const names =
+		list ??
+		text
+			.split(/[,\n]/u)
+			.map((name) => name.trim())
+			.filter((name) => name !== "")
+	return offers?.(text) && (names.length === 0 || !names.every(offers)) ? [text] : names
+}
 
 /**
  * A cell written as text, as the door takes it for its column: nothing written empties the cell. A
@@ -48,9 +62,7 @@ export const cellGiven = (field: TableField, value: Schema.Json): Schema.Json =>
 	if (field.kind === "multi" && Array.isArray(value)) {
 		// a list a run filled in arrives as one text
 		return value.flatMap((each) =>
-			typeof each !== "string" || offers(each)
-				? [each]
-				: Option.getOrElse(readNames(each), () => namesIn(each)),
+			typeof each !== "string" || offers(each) ? [each] : namesIn(each),
 		)
 	}
 	if (typeof value !== "string") {
@@ -67,7 +79,7 @@ export const cellGiven = (field: TableField, value: Schema.Json): Schema.Json =>
 		case "checkbox":
 			return checkIn(value) ?? value
 		case "multi":
-			return Option.getOrElse(readNames(value), () => namesIn(value))
+			return namesIn(value)
 		case "link":
 			// a link of another row arrives as what the cell holds
 			return value.trim().startsWith("{")
