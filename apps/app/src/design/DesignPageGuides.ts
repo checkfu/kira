@@ -1,5 +1,5 @@
 import { heightProp } from "./FramePresets.ts"
-import { toggled, shown, closed, opening } from "./Side.ts"
+import { toggled, fromPin, closed, opening } from "./Side.ts"
 import { armedOf, Mode, pointsClosed } from "./Mode.ts"
 import { alsoOf, isLocked } from "./DesignPageRead.ts"
 import { sweptWith, inView } from "./Walk.ts"
@@ -44,7 +44,7 @@ export const guidesUpdates = {
 	}),
 	ClickedPin: DesignPageSpec.update("ClickedPin", ($, { comment }) => {
 		const { opened } = scopeOf($)
-		return opened(comment).evolve({ side: shown })
+		return opened(comment).evolve({ side: fromPin($.model.side) })
 	}),
 	CanceledComment: DesignPageSpec.update("CanceledComment", ($) => {
 		return $.evolve({ selected: null, side: closed })

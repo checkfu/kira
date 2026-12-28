@@ -4,7 +4,7 @@ import { Effect, Schema } from "effect"
 import { Router } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { Locator } from "effect/ui/testing"
+import { Locator, TestHost } from "effect/ui/testing"
 import { afterEach, assert, beforeEach, describe, it, vi } from "vitest"
 import { DesignPage } from "../src/design/DesignPage.ts"
 import { designHref } from "../src/routes.ts"
@@ -90,6 +90,45 @@ describe("a link to a design, a page or a layer", () => {
 			yield* page.expect(Locator.text("Is it ready?")).toExist()
 			yield* page.click(HtmlLocator.role("button", { name: /^Comments/u }))
 			yield* page.expect(Locator.text("Is it ready?")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("switches between a pin and a resolved link with the comments closed or open", async () => {
+		const { board, layer } = seeded()
+		const by = person(BEA, 9)
+		const home = { homeType: "doc" as const, home: "f" }
+		board.messages.post({ ...home, id: "old", body: "Already addressed" }, by, "post")
+		board.messages.edit("old", "resolved", false, true, by, "resolve")
+		board.messages.post(
+			{
+				...home,
+				id: "pin",
+				body: "Add a footer",
+				spot: { quote: "Page 1", at: 0, place: { page: FIRST_PAGE, x: 40, y: 24 } },
+			},
+			by,
+			"pinned",
+		)
+		await Effect.gen(function* () {
+			const router = yield* Router.Router
+			const link = "/design/f#message-old"
+			yield* router.navigate(link)
+			const page = yield* HtmlPlay.make(Opened, { layer: null })
+			const old = Locator.text("Already addressed")
+			yield* page.expect(old).toExist()
+			const pin = HtmlLocator.role("button", { name: /^Open comment at a point on/u })
+			const open = Locator.text("Add a footer")
+			for (const closeFirst of [true, false]) {
+				if (closeFirst) {
+					yield* page.click(HtmlLocator.role("button", { name: /^Comments/u }))
+					yield* page.expect(old).toBeAbsent()
+				}
+				yield* page.click(pin)
+				yield* page.expect(open).toExist()
+				yield* router.navigate(link)
+				yield* TestHost.settle
+				yield* page.expect(old).toExist()
+			}
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 

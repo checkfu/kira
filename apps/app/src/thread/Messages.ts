@@ -114,6 +114,7 @@ export const ThreadMessage = UiSchema.TaggedEnum({
 	ToggledAlso: { box: Schema.String, on: Schema.Boolean },
 	/** which threads to show: those open, those settled, or all */
 	PickedShowing: { showing: Showing },
+	PressedCommentPin: {},
 	/** typed in the search over them */
 	TypedSought: { words: Schema.String },
 	/** the button over a record's thread: the conversations before these */

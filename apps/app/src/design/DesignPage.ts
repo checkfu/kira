@@ -1822,6 +1822,7 @@ const DesignPageMade = DesignPageSpec.make({
 											},
 								gone: commented.flatMap(({ id, gone }) => (gone ? [id] : [])),
 								finds: true,
+								pinPresses: model.side.pinPresses ?? 0,
 								order: commented.toSorted((a, b) => a.place - b.place).map((each) => each.id),
 								open: model.side.open,
 							},
