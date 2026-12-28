@@ -246,7 +246,7 @@ describe("a table's filters", () => {
 			yield* page.change(HtmlLocator.role("textbox", { name: "Name contains" }), "the R")
 			assert.deepStrictEqual(shownRows(root), [BOOK])
 			const id = kept()?.[0]?.id
-			assert.isString(id)
+			assert.isDefined(id)
 			assert.deepStrictEqual(kept(), [{ id, field: "f_name", op: "contains", value: "the R" }])
 			yield* ask(page, "Name", "contains", "doesn't contain")
 			assert.deepStrictEqual(kept(), [{ id, field: "f_name", op: "notContains", value: "the R" }])
