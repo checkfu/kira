@@ -201,7 +201,7 @@ export const held = (
 	kind: "frame" | "text",
 	parent: string | null,
 	styles: Readonly<Record<string, string>> = {},
-) => ({ id, kind, parent, styles, deleted: false, master: null })
+) => ({ id, kind, parent, styles, deleted: false, master: null, locked: false })
 
 /** Each side of a box's property, with one value. */
 export const four = (prefix: string, suffix: string, value: string) =>
