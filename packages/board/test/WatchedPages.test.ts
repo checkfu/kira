@@ -83,6 +83,24 @@ describe("a page a bot watches", () => {
 		assert.strictEqual(watch()?.runs, 1)
 	})
 
+	it("keeps the first reading after a resume when the request is repeated after reopening", () => {
+		const { b, sql, add } = setUp()
+		add()
+		b.watches.pageRead(WATCH, priced("$10"), true, T0)
+		b.watches.pause(WATCH, true, person(ADA, T0 + 1))
+		b.watches.pause(WATCH, false, person(ADA, T0 + HOUR))
+		b.watches.pageRead(WATCH, priced("$20"), true, T0 + HOUR)
+		assert.isNull(b.watches.due(T0 + HOUR))
+
+		const { watches } = makeBoard(sql)
+		const resumed = watches.pause(WATCH, false, person(ADA, T0 + HOUR + 1))
+		assert.strictEqual(resumed.page?.checkedAt, T0 + HOUR)
+		assert.strictEqual(watches.pagesDue(1)[0]?.due, T0 + 2 * HOUR)
+		watches.pageRead(WATCH, priced("$25"), true, T0 + 2 * HOUR)
+		assert.lengthOf(watches.wake(T0 + 2 * HOUR), 1)
+		assert.isNull(watches.due(T0 + 2 * HOUR))
+	})
+
 	it("is not to be read once its person blocks its website, though it was watched before", () => {
 		const { b, add } = setUp()
 		add()

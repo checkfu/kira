@@ -164,6 +164,21 @@ describe("a connected app a bot watches", () => {
 		assert.isNull(watch()?.page?.fault)
 	})
 
+	it("still waits for the same app run when resume is repeated", () => {
+		const { b, add, answered } = setUp()
+		add()
+		b.watches.pause(WATCH, true, person(ADA, T0 + 1))
+		b.watches.pause(WATCH, false, person(ADA, T0 + 2))
+		answered(["Bob"], T0 + 3)
+		const next = T0 + 3 + HOUR
+		b.watches.appAsked(WATCH, "run_1", next, next + 5000)
+		b.watches.pause(WATCH, false, person(ADA, next + 1))
+		assert.deepInclude(b.watches.appsDue(1)[0], { run: "run_1", runAt: next, due: next + 5000 })
+		answered(["Bob", "Cleo"], next + 5000)
+		assert.lengthOf(b.watches.wake(next + 5000), 1)
+		assert.include(b.hosted.unstarted(1)[0]?.first, '"Cleo"')
+	})
+
 	it("asks only a tool that reads, that a person confirmed and left on, and only a person sets it", () => {
 		const { b, add, policy } = setUp()
 		assert.match(

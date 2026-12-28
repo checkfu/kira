@@ -155,6 +155,24 @@ describe("a bot's watches", () => {
 		assert.isNull(b.watches.due(T0 + 7))
 	})
 
+	it("keeps messages since resume when asked again and checks whose watch it is each time", () => {
+		const { b, say } = board()
+		b.watches.add(OUTAGE, person(ADA, T0))
+		const paused = b.watches.pause(WATCH, true, person(ADA, T0 + 1))
+		assert.deepStrictEqual(b.watches.pause(WATCH, true, person(ADA, T0 + 2)), paused)
+		refused("NotYours", () => b.watches.pause(WATCH, true, person(BOB, T0 + 3)))
+		say("outage while paused", person(BOB, T0 + 4))
+		const active = b.watches.pause(WATCH, false, person(ADA, T0 + 5))
+		assert.isNull(b.watches.due(T0 + 5))
+		say("outage after resume", person(BOB, T0 + 6))
+		refused("NotYours", () => b.watches.pause(WATCH, false, person(BOB, T0 + 7)))
+		assert.deepStrictEqual(b.watches.pause(WATCH, false, person(ADA, T0 + 8)), active)
+		assert.lengthOf(b.watches.wake(T0 + 9), 1)
+		const first = b.hosted.unstarted(1)[0]?.first ?? ""
+		assert.include(first, "outage after resume")
+		assert.notInclude(first, "outage while paused")
+	})
+
 	it("is set and stopped by the bot itself at the door, for its person, and whoami lists it", () => {
 		const { b } = board()
 		const door = makeDoor(b)
