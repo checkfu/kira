@@ -136,7 +136,7 @@ const machineOf = (mine: ReadonlyArray<Mine>, where: Where) => {
 	const online = mine.find((machine) => machine.online)
 	return online === undefined || where._tag !== "Machine"
 		? online
-		: (mine.find((machine) => machine.id === where.id) ?? online)
+		: mine.find((machine) => machine.id === where.id)
 }
 
 /**
@@ -230,7 +230,10 @@ const noAgentWords = (machine: string, why: Exclude<Offered, { _tag: "Agents" }>
 }
 
 /** What a session on a machine starts on: an agent of the machine's, by its id. */
-const Runs = Schema.TaggedStruct("Agent", { id: Schema.String })
+const Runs = Schema.TaggedStruct("Agent", {
+	id: Schema.String,
+	machine: Schema.optionalKey(Schema.String),
+})
 type Runs = typeof Runs.Type
 
 /** What the picker starts out on: none named, so the machine's first. */
@@ -243,6 +246,22 @@ export const runsOf = (picked: Runs, offered: Offered): Runs => {
 	}
 	const chosen = offered.agents.find((each) => each.id === picked.id) ?? offered.agents[0]
 	return chosen === undefined ? picked : { _tag: "Agent", id: chosen.id }
+}
+
+const revoked = (mine: ReadonlyArray<Mine>, where: Where) =>
+	where._tag === "Machine" && !mine.some(({ id }) => id === where.id)
+
+const NO_MACHINE = "The machine you chose is no longer connected. Choose where to run this."
+const NO_ACCOUNT = "The agent you chose is no longer available. Choose another agent."
+
+/** An explicit account belongs to its machine. Only an unpicked account takes the default. */
+const agentOn = (picked: Runs, machine: Mine | null | undefined, offered: Offered) => {
+	if (picked.id === "" || (picked.machine !== undefined && picked.machine !== machine?.id)) {
+		return runsOf(STARTS_ON, offered)
+	}
+	return offered._tag === "Agents" && !offered.agents.some(({ id }) => id === picked.id)
+		? undefined
+		: picked
 }
 
 const styles = stylex.create({
@@ -384,13 +403,13 @@ const OneOf = <M>(
 		readonly picked: (id: string) => M
 	},
 ) => {
-	const name = options.among.find((each) => each.id === options.value)?.name ?? options.value
-	return options.among.length < 2
+	const name = options.among.find((each) => each.id === options.value)?.name
+	return options.among.length < 2 && name !== undefined
 		? h.span.key(options.key).attrs(sx(styles.whyNot)).children(options.only(name))
 		: Menu(h, {
 				key: options.key,
 				props: {
-					label: name,
+					label: name ?? (options.key === "machine" ? "Choose a machine" : "Choose an agent"),
 					title: options.title,
 					emphasis: "ghost",
 					size: "sm",
@@ -417,7 +436,7 @@ const WhereToggle = <M>(
 	h: Html.H<M>,
 	options: {
 		/** the machine it runs on; null for the host */
-		readonly machine: Mine | null
+		readonly machine: Mine | null | undefined
 		/** the host has something to run a session on */
 		readonly cloudReady: boolean
 		readonly machines: ReadonlyArray<Mine>
@@ -427,10 +446,11 @@ const WhereToggle = <M>(
 	const online = options.machines.filter((machine) => machine.online)
 	const on =
 		options.machine !== null &&
+		(options.machine !== undefined || online.length > 0) &&
 		OneOf(h, {
 			key: "machine",
 			title: "Runs on",
-			value: options.machine.id,
+			value: options.machine?.id ?? "",
 			among: namedApart(
 				options.machines.filter(({ id, online: here }) => here || id === options.machine?.id),
 			).map(({ id, label, online: here }) => ({ id, name: here ? label : `${label} (offline)` })),
@@ -438,7 +458,9 @@ const WhereToggle = <M>(
 			picked: options.picked,
 		})
 	if (!options.cloudReady) {
-		return h.span.attrs(sx(styles.where)).children(on)
+		return h.span
+			.attrs(sx(styles.where))
+			.children(on || ButtonLink(h, codeMachinesHref(), { size: "sm" }).children("Machines"))
 	}
 	const [first] = options.machines
 	const offline =
@@ -497,7 +519,7 @@ const pickers = <M>(
 		/** The caller's own machines, and which are reachable now. */
 		readonly machines: ReadonlyArray<Mine>
 		/** The machine to run on; null when it runs on the host. */
-		readonly machine: Mine | null
+		readonly machine: Mine | null | undefined
 		readonly pickedMachine: (machine: string) => M
 		/** why the last send was refused, as the box says it: not said here a second time */
 		readonly refusal: string | null
@@ -516,14 +538,18 @@ const pickers = <M>(
 			readonly fork: boolean | null
 		}) => M
 	},
-) =>
-	h.span.attrs(sx(styles.tools)).children(
-		WhereToggle(h, {
-			machine: options.machine,
-			cloudReady: options.models.length > 0,
-			machines: options.machines,
-			picked: options.pickedMachine,
-		}),
+) => {
+	const where = WhereToggle(h, {
+		machine: options.machine,
+		cloudReady: options.models.length > 0,
+		machines: options.machines,
+		picked: options.pickedMachine,
+	})
+	if (options.machine === undefined) {
+		return where
+	}
+	return h.span.attrs(sx(styles.tools)).children(
+		where,
 		options.startFrom !== null &&
 			options.project !== null &&
 			StartFromPicker(h, {
@@ -572,6 +598,7 @@ const pickers = <M>(
 				onPick: options.pickedLeeway,
 			}),
 	)
+}
 
 /** A message a session starts from: its words, and who wrote it and where, as a thread says it. */
 export const StartFrom = Schema.Struct({
@@ -1139,7 +1166,15 @@ export const StartSession = Html.component({
 				PickedProject: ({ project }) =>
 					$.set($.model).emit(StartSessionEvents.PickedProject({ project })),
 				PickedModel: ({ model }) => $.evolve({ model }),
-				PickedAgent: ({ id }) => $.evolve({ runs: { _tag: "Agent", id } as const }),
+				PickedAgent: ({ id }) => {
+					const machine = startsOn($.model, $.queries)
+					return machine === undefined || machine === null
+						? $.model
+						: $.evolve({
+								where: { _tag: "Machine", id: machine.id } as const,
+								runs: { _tag: "Agent", id, machine: machine.id } as const,
+							})
+				},
 				PickedMachine: ({ machine }) =>
 					$.evolve({
 						where: machine === HOST ? { _tag: "Host" } : { _tag: "Machine", id: machine },
@@ -1187,10 +1222,16 @@ export const StartSession = Html.component({
 									args: { ...session, model, ...startsWith($.model.leeway) },
 								})
 					}
-					const machine = machineOf(mineOf($.queries), $.model.where)
+					const mine = mineOf($.queries)
+					const machine = machineOf(mine, $.model.where)
 					if (machine === undefined) {
 						return $.evolve({
-							outcome: refused(request, "None of your machines is online to run this."),
+							outcome: refused(
+								request,
+								revoked(mine, $.model.where)
+									? NO_MACHINE
+									: "None of your machines is online to run this.",
+							),
 						})
 					}
 					if (!machine.online) {
@@ -1205,6 +1246,10 @@ export const StartSession = Html.component({
 					const offered = offeredOn($.queries.setup)
 					if (offered._tag !== "Agents") {
 						return $.evolve({ outcome: refused(request, noAgentWords(machine.name, offered)) })
+					}
+					const agent = agentOn($.model.runs, machine, offered)
+					if (agent === undefined) {
+						return $.evolve({ outcome: refused(request, NO_ACCOUNT) })
 					}
 					const asked = askedFolder($.props.project, $.queries.projects, $.queries.setup)
 					const { folder } = $.model
@@ -1233,7 +1278,7 @@ export const StartSession = Html.component({
 						args: {
 							...session,
 							machine: machine.id,
-							...agentOf(runsOf($.model.runs, offered), offered),
+							...agentOf(agent, offered),
 							...($.model.tools ? { tools: true } : {}),
 							...($.model.tools && $.model.mayStart ? { mayStart: true } : {}),
 							...($.model.browser && givesBrowser($.queries.setup) ? { browser: true } : {}),
@@ -1340,7 +1385,7 @@ export const StartSession = Html.component({
 				return h.div
 			}
 			// nowhere to run one: say what a person can do about it, the nearest thing first
-			if (machine === undefined) {
+			if (machine === undefined && !revoked(mine, model.where)) {
 				// a viewer starts none anywhere: there is nothing for them to connect or to set up
 				if (looking) {
 					return h.div
@@ -1407,24 +1452,34 @@ export const StartSession = Html.component({
 					)
 			}
 			const offered = offeredOn(h.queries.setup)
+			const picked = agentOn(model.runs, machine, offered)
+			const showDetails = !looking && machine !== undefined
+			const missing =
+				machine === undefined
+					? NO_MACHINE
+					: machine !== null && picked === undefined
+						? NO_ACCOUNT
+						: null
 			const saved = savedBefore(h.props.project, h.queries)
 			const namesHere =
-				machine === null
-					? saved === undefined
-						? []
-						: filesNamed(
-								{ changed: [], folder: h.queries.folder, found: h.queries.found },
-								saved.root,
+				machine === undefined
+					? []
+					: machine === null
+						? saved === undefined
+							? []
+							: filesNamed(
+									{ changed: [], folder: h.queries.folder, found: h.queries.found },
+									saved.root,
+									model.naming,
+								)
+						: localNames(
+								[],
 								model.naming,
+								h.props.project ?? "",
+								machine.id,
+								h.queries.tracked,
+								firstFolder(h.props.after ?? null, model, h.queries, machine),
 							)
-					: localNames(
-							[],
-							model.naming,
-							h.props.project ?? "",
-							machine.id,
-							h.queries.tracked,
-							firstFolder(h.props.after ?? null, model, h.queries, machine),
-						)
 			const from = h.props.from
 			const issue = model.offIssue ? null : (h.props.issue ?? null)
 			// on someone else's code it is given nothing of the project's
@@ -1497,7 +1552,7 @@ export const StartSession = Html.component({
 					props: {
 						label: "Start a session",
 						disabledReason: lookingWords(looking),
-						sendDisabled: machine !== null && offered._tag === "Reading",
+						sendDisabled: missing !== null || (machine !== null && offered._tag === "Reading"),
 						agentId: "code-start",
 						placeholder:
 							after !== null && after.asked === ""
@@ -1547,7 +1602,7 @@ export const StartSession = Html.component({
 							pickers(h, {
 								project: h.props.project,
 								offered,
-								runs: runsOf(model.runs, offered),
+								runs: picked ?? STARTS_ON,
 								pickedAgent: (id) => StartSessionMessage.PickedAgent({ id }),
 								pickedModel: (picked) => StartSessionMessage.PickedModel({ model: picked }),
 								machines: mine,
@@ -1571,7 +1626,11 @@ export const StartSession = Html.component({
 							}),
 					},
 				}),
-				!looking && [
+				!looking &&
+					missing !== null &&
+					refusalOf(model.outcome) !== missing &&
+					h.p.attrs({ role: "status", ...sx(styles.note) }).children(missing),
+				showDetails && [
 					// a pull request from a fork is someone else's code: said before the session starts
 					!inItsFolder(after, machine) &&
 						notOurs &&
@@ -1739,6 +1798,7 @@ export const StartSession = Html.component({
 						const { project } = h.props
 						if (
 							machine === null ||
+							picked === undefined ||
 							project === null ||
 							after !== null ||
 							from !== null ||
@@ -1748,7 +1808,7 @@ export const StartSession = Html.component({
 						) {
 							return []
 						}
-						const { agent, agentName } = agentOf(runsOf(model.runs, offered), offered)
+						const { agent, agentName } = agentOf(picked, offered)
 						const without = offeredTools(h.queries, "machine").flatMap(({ key }) =>
 							model.without.includes(key) ? [key] : [],
 						)

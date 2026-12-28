@@ -50,6 +50,7 @@ const setUp = (agents: ReadonlyArray<{ id: string; name: string; command: string
 const SET_UP = setUp(AGENTS)
 /** What opens the ticks of what a session is given besides its project. */
 const gives = HtmlLocator.role("button", { name: "Change what it is given" })
+const readDisabled = Schema.decodeUnknownSync(Schema.Struct({ sendDisabled: Schema.Boolean }))
 /** Why a start was refused, as the Composer is told it. */
 const readRefused = Schema.decodeUnknownSync(
 	Schema.Struct({ outcome: Schema.TaggedStruct("Refused", { reason: Schema.String }) }),
@@ -97,11 +98,11 @@ const WEB = detailOf(
  * A session on one of the machine's agents: an agent session of the machine, told which, with the
  * name its person knows it by.
  */
-const startsOnAgent = (agent: string) =>
+const startsOnAgent = (agent: string, machine = STUDIO) =>
 	StartCode.make({
 		prompt: "Tidy up",
 		project: null,
-		machine: STUDIO,
+		machine,
 		agent,
 		agentName: AGENTS.find((each) => each.id === agent)?.name ?? agent,
 		askedIn: null,
@@ -607,6 +608,87 @@ describe("starting a session", () => {
 		})
 	})
 
+	it("requires a new choice when the selected machine is revoked, even with one alternative", () => {
+		scene((s) => {
+			const laptop = machine(LAPTOP, "Laptop", BEA)
+			const choose = (value: string) => ({
+				_tag: "RequestedPickRadio" as const,
+				group: "machine",
+				value,
+			})
+			s.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
+				.loaded("machines", [laptop, machine(STUDIO, "Studio", BEA)])
+				.loaded("projects", [])
+				.loaded("models", [])
+				.loaded("keys", { service: { connected: false, canKeepKeys: false }, providers: [] })
+				.loaded("setup", SET_UP)
+				.childEmit(Menu, "machine", choose(STUDIO))
+				.loaded("setup", SET_UP)
+				.loaded("machines", [laptop])
+				.expect(Locator.text("The machine you chose is no longer connected.", { exact: false }))
+				.toExist()
+				.childEmit(Composer, "start", sent)
+				.expectNone()
+			assert.isTrue(readDisabled(Scene.children(s.view, Composer)[0]?.props).sendDisabled)
+			s.childEmit(Menu, "machine", choose(LAPTOP))
+				.loaded("setup", SET_UP)
+				.childEmit(Composer, "start", sent)
+				.expectExact(startsOnAgent("omp", LAPTOP))
+				.resolve(StartCode, { id: "code_1" })
+				.emitted(StartSessionEvents.Started({ id: "code_1" }))
+		})
+	})
+
+	it("keeps an account on its original machine even if another has the same agent id", () => {
+		scene((s) => {
+			const laptop = machine(LAPTOP, "Laptop", BEA)
+			s.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
+				.loaded("machines", [machine(STUDIO, "Studio", BEA), laptop])
+				.loaded("projects", [])
+				.loaded("models", [])
+				.loaded("keys", { service: { connected: false, canKeepKeys: false }, providers: [] })
+				.loaded("setup", SET_UP)
+				.childEmit(Menu, "agent", { _tag: "RequestedPickRadio", group: "agent", value: "helper" })
+				.loaded("machines", [laptop])
+				.expect(Locator.text("The machine you chose is no longer connected.", { exact: false }))
+				.toExist()
+				.childEmit(Menu, "machine", { _tag: "RequestedPickRadio", group: "machine", value: LAPTOP })
+				.loaded("setup", SET_UP)
+				.childEmit(Composer, "start", sent)
+				.expectExact(startsOnAgent("omp", LAPTOP))
+				.resolve(StartCode, { id: "code_1" })
+				.emitted(StartSessionEvents.Started({ id: "code_1" }))
+		})
+	})
+
+	it("does not switch accounts when a selected one disappears during editing", () => {
+		scene((s) => {
+			const choose = (value: string) => ({
+				_tag: "RequestedPickRadio" as const,
+				group: "agent",
+				value,
+			})
+			s.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
+				.loaded("machines", [machine(STUDIO, "Studio", BEA)])
+				.loaded("projects", [])
+				.loaded("models", [])
+				.loaded("keys", { service: { connected: false, canKeepKeys: false }, providers: [] })
+				.loaded("setup", SET_UP)
+				.childEmit(Menu, "agent", choose("helper"))
+				.loaded("setup", setUp(AGENTS.slice(0, 1)))
+				.expect(Locator.text("The agent you chose is no longer available.", { exact: false }))
+				.toExist()
+				.childEmit(Composer, "start", sent)
+				.expectNone()
+			assert.isTrue(readDisabled(Scene.children(s.view, Composer)[0]?.props).sendDisabled)
+			s.childEmit(Menu, "agent", choose("omp"))
+				.childEmit(Composer, "start", sent)
+				.expectExact(startsOnAgent("omp"))
+				.resolve(StartCode, { id: "code_1" })
+				.emitted(StartSessionEvents.Started({ id: "code_1" }))
+		})
+	})
+
 	it("with no host and one machine, starts what was typed there with the tool picked, and warns of nothing", () => {
 		scene((s) => {
 			s.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
@@ -936,6 +1018,32 @@ describe("starting a session", () => {
 				),
 			),
 		)
+
+	it("only defaults to the remaining machine when no machine was chosen", () => {
+		const ready = (s: Effect.Success<ReturnType<typeof start>>) =>
+			s
+				.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
+				.loaded("machines", [machine(LAPTOP, "Laptop", BEA)])
+				.loaded("projects", [])
+				.loaded("models", [])
+				.loaded("keys", { service: { connected: false, canKeepKeys: false }, providers: [] })
+		goingOn((s) => {
+			ready(s)
+				.expect(Locator.text("The machine you chose is no longer connected.", { exact: false }))
+				.toExist()
+				.childEmit(Composer, "start", sent)
+				.expectNone()
+			assert.isTrue(readDisabled(Scene.children(s.view, Composer)[0]?.props).sendDisabled)
+		})
+		scene((s) => {
+			ready(s)
+				.loaded("setup", SET_UP)
+				.childEmit(Composer, "start", sent)
+				.expectExact(startsOnAgent("omp", LAPTOP))
+				.resolve(StartCode, { id: "code_1" })
+				.emitted(StartSessionEvents.Started({ id: "code_1" }))
+		})
+	})
 
 	it("going on from a session on a machine stands on that machine, and says its folder goes along", () => {
 		goingOn((s) => {
