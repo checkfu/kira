@@ -1293,14 +1293,15 @@ interface WordsRead {
  * is more than words, unless the element is said to be `text`.
  */
 const onlyWords = (element: Element, text = false): WordsRead | undefined => {
+	// A saved text layer writes its exact spaces and line ends between the tags.
+	const literal = text && element.attrs.has("data-layer")
 	const pieces: Array<Piece> = []
 	const left: Array<string> = []
 	const hidden: Array<WordsRead["hidden"][number]> = []
 	const visit = (each: Element, over: ReadonlyMap<string, string>): boolean =>
 		each.children.every((child) => {
 			if (child._tag === "Words") {
-				// a line's end in the markup is a space: only a break breaks the line
-				pieces.push({ text: child.text.replaceAll("\n", " "), styles: over })
+				pieces.push({ text: literal ? child.text : child.text.replaceAll("\n", " "), styles: over })
 				return true
 			}
 			if (child.tag === "br") {
@@ -1343,7 +1344,9 @@ const onlyWords = (element: Element, text = false): WordsRead | undefined => {
 			}
 			return visit(child, styles)
 		})
-	return visit(element, new Map()) ? { rich: richOf(collapsed(pieces)), left, hidden } : undefined
+	return visit(element, new Map())
+		? { rich: richOf(literal ? pieces : collapsed(pieces)), left, hidden }
+		: undefined
 }
 
 /**

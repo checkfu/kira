@@ -105,6 +105,13 @@ describe("a text with parts of it drawn differently", () => {
 		)
 	})
 
+	it("keeps a text layer's literal line breaks and spacing across runs", () => {
+		const content = "  First\n\nSecond  line\n"
+		const runs = [{ ...RED, from: 2, to: 15 }]
+		const multi = ran(page, [words("6", content, runs)])
+		assert.deepStrictEqual(textOf(layerHtml(multi, title(multi))), { content, runs })
+	})
+
 	it("is what an instance draws, until the instance has words of its own", () => {
 		const made = ran(rich, [
 			{ id: "7", _tag: "SetLayer", layer: "card", slot: "component", value: "1" },
@@ -127,6 +134,13 @@ describe("a text with parts of it drawn differently", () => {
 })
 
 describe("HTML's marks within a text", () => {
+	it("collapses layout whitespace in ordinary HTML around and inside a span", () => {
+		assert.deepStrictEqual(textOf("<p>\n  First\n   <b>next\n  words</b>  \n</p>"), {
+			content: "First next words",
+			runs: [{ from: 6, to: 16, styles: { "font-weight": "700" } }],
+		})
+	})
+
 	it("keeps hidden inline layers out of the visible words without breaking the line", () => {
 		const read = fromHtml(
 			'<p>Ship <span hidden data-name="Old">Draft</span> <b>it<em hidden>later</em> now</b>!<br>G<br hidden>o</p>',

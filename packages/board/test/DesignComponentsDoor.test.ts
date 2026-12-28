@@ -33,6 +33,24 @@ const refusedBy = (work: () => void): string | undefined => {
 // KIR-804: the components' scenarios as an agent walks them, one command after another through
 // the door, each read back from the board as the overview tells an agent to.
 describe("a design's components, walked through the door", () => {
+	it("keeps line breaks when another design draws the HTML returned by get", () => {
+		const { act, get, board, call } = door()
+		const draw = (title: string, html: string) => {
+			const design = act({ command: "DesignCreate", input: { title } }, call).doc?.id ?? ""
+			act({ command: "DesignDraw", input: { design, html } }, call)
+			return design
+		}
+		const first = draw("Original", '<div style="width:200px"><p>Line A<br>Line B</p></div>')
+		const copy = draw("Copy", get({ doc: first }, call).doc?.pages?.[0]?.html ?? "")
+		for (const design of [first, copy]) {
+			const text = [...board.designs.canvas(design).layers.values()].find(
+				(layer) => layer.kind === "text",
+			)
+			assert.strictEqual(text?.content, "Line A\nLine B")
+			assert.strictEqual(text?.styles.get("white-space"), "pre-wrap")
+		}
+	})
+
 	it("keeps hidden inline text in a component when drawn, read back and undone", () => {
 		const { act, get, board, call } = door()
 		const design = act({ command: "DesignCreate", input: { title: "Labels" } }, call).doc?.id ?? ""
