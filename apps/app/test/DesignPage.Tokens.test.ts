@@ -1073,6 +1073,22 @@ describe("a design file's page", () => {
 		assert.strictEqual(board.docs.get("f")?.title, "Launch page")
 	})
 
+	it("adds a shape outside a locked frame selected in Layers", async () => {
+		const { board, layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Lock Card" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Add ellipse" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Add ellipse" }))
+			yield* page.expect(HtmlLocator.role("button", { name: "Ellipse" })).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		const layers = read(board)
+		const ellipse = layers.find((each) => each.name === "Ellipse")
+		assert.isDefined(ellipse)
+		assert.notStrictEqual(ellipse.parent, "card")
+	})
+
 	// A shape is a frame, but a bare one: with it selected a new shape goes beside it, not in it.
 	it("adds a shape beside the shape selected, into the frame they are both in", async () => {
 		const { board, layer } = seeded()
@@ -1099,13 +1115,18 @@ describe("a design file's page", () => {
 		const other = held("other", "frame", null)
 		const shape = held("shape", "frame", "screen", { width: "120px" })
 		const words = held("words", "text", "screen")
-		const all = [screen, other, shape, words]
+		const locked = { ...held("locked", "frame", null), locked: true }
+		const inside = held("inside", "text", "locked")
+		const all = [screen, other, shape, words, locked, inside]
 		const byId = new Map(all.map((each) => [each.id, each]))
 		// what is picked, what the pointer is over (the stage says the frame), where it goes;
 		// undefined: on empty canvas, in a frame of its own
 		const rows: ReadonlyArray<readonly [string | null, string | null, string | undefined]> = [
 			[null, null, undefined],
 			[null, "screen", "screen"],
+			[null, "locked", undefined],
+			["inside", null, undefined],
+			["locked", "other", "other"],
 			[null, "other", "other"],
 			// over a bare shape: beside it, in the frame it is in
 			[null, "shape", "screen"],

@@ -29,7 +29,7 @@ export type Change = typeof CanvasChange.Type
 type StyleChange = Extract<Change, { readonly _tag: "SetStyle" }>
 
 /** What of a layer says whether it holds others. */
-type Held = Pick<Layer, "id" | "kind" | "parent" | "styles" | "deleted" | "master">
+type Held = Pick<Layer, "id" | "kind" | "parent" | "styles" | "deleted" | "master" | "locked">
 
 /**
  * The frame a new layer goes in. A selected frame takes it when it is one that holds layers:
@@ -50,7 +50,8 @@ export const holderFor = (
 		(selected.parent === null ||
 			(selected.styles["display"] ?? "") !== "" ||
 			layers.some((each) => each.parent === selected.id && !each.deleted))
-	return holds ? selected.id : (selected.parent ?? undefined)
+	const frame = holds ? selected : layers.find((each) => each.id === selected.parent)
+	return frame?.locked || frame?.deleted ? undefined : frame?.id
 }
 
 /** What a person is told when what they paste is not a frame and no frame is there to take it. */
