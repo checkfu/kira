@@ -1676,7 +1676,8 @@ export const CodeSessionPage = Html.component({
 			onMachine || hostWork !== undefined
 				? null
 				: Option.getOrNull(Option.map(AsyncResult.error(h.queries.work), refusalWords))
-		const changesOffered = changed > 0 || work._tag === "unread" || hostUnread !== null
+		const changesOffered =
+			changed > 0 || pulls.length > 0 || work._tag === "unread" || hostUnread !== null
 		const changesOpen = model.panel === "changes" && changesOffered
 		// a session on the agents' host: the files its host saved of it, read beside the conversation
 		const filesOpen = model.panel === "files" && card !== undefined

@@ -1081,6 +1081,36 @@ describe("A hosted session's page", () => {
 			}).pipe(Effect.scoped, over(options), Effect.runPromise)
 		})
 
+		it("opens pull request comments even when there is no local diff", async () => {
+			const reviewed = (board: Board) => {
+				inProject(null)(board)
+				const pull = { repo: "acme/web", number: 7, url: "https://github.com/acme/web/pull/7" }
+				board.pullRequests.seen(
+					{ ...pull, title: "Go", state: "open", body: "", branch: "kira/code_one" },
+					6,
+				)
+				board.pullComments.heard(
+					{
+						...pull,
+						id: "comment:1",
+						writer: "member",
+						author: "grace",
+						body: "Change the endpoint",
+						verdict: null,
+						path: null,
+						line: null,
+						did: "written",
+					},
+					7,
+				)
+			}
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(Page, {})
+				yield* page.click(HtmlLocator.role("button", { name: "Changes" }))
+				yield* page.expect(Locator.text("Change the endpoint")).toExist()
+			}).pipe(Effect.scoped, over(null, false, "running", reviewed), Effect.runPromise)
+		})
+
 		it("offers the project's saved prompts alongside the agent's commands", async () => {
 			const project = (board: Board) => {
 				const who = person(BEA, 6)
