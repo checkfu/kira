@@ -68,6 +68,8 @@ gh workflow run deploy -f ref=<sha>   # specific commit
 
 In the repository, set the variable `KIRA_STAGE` (the stage to deploy) and the secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. The settings above go there too: `CHECKFU_URL`, `CHECKFU_API_KEY` and `GITHUB_WEBHOOK_SECRET` as secrets, the rest as variables. This way deploys no agent service: without `CHECKFU_URL` and `CHECKFU_API_KEY`, kira has no built-in bots or cloud sessions. `CLOUDFLARE_API_TOKEN` needs Edit on Workers Scripts, Workers KV Storage, Workers R2 Storage, Secrets Store, and Access: Apps and Policies, plus Read on Access: Organizations and Account Settings.
 
+Start the workflow from `main`, even when `-f ref` selects another revision. Before the full test suite, the workflow reads the Cloudflare account members and the Zero Trust organization. Run `gh workflow run rehearsal-preflight.yml --ref main` to check those reads alone. This check does not verify Edit permissions or deploy anything.
+
 Only your account's own Zero Trust team can sign people in. After changing the team's domain, deploy again, or nobody can sign in.
 
 ## Team and privacy

@@ -59,8 +59,17 @@ jobs:
             git rev-parse --verify --end-of-options "$REF^{commit}")
           echo "revision=$revision" >> "$GITHUB_OUTPUT"
 
-  check:
+  preflight:
     needs: resolve
+    if: github.ref == 'refs/heads/main'
+    permissions: {}
+    uses: ./.github/workflows/rehearsal-preflight.yml
+    secrets:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+  check:
+    needs: [resolve, preflight]
     uses: ./.github/workflows/check.yml
     with:
       revision: ${{ needs.resolve.outputs.revision }}
