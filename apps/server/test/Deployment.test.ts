@@ -78,6 +78,7 @@ describe("the workflows' actions", () => {
 			used.filter(
 				(line) =>
 					line !== "deploy.yml: ./.github/workflows/check.yml" &&
+					line !== "deploy.yml: ./.github/workflows/rehearsal-preflight.yml" &&
 					!/@[0-9a-f]{40} # v\d+\.\d+\.\d+$/u.test(line),
 			),
 			[],
@@ -118,6 +119,19 @@ describe("the stage a rehearsal's name stands for", () => {
 describe("the deploy workflow", () => {
 	const deploy = read(".github/workflows/deploy.yml")
 	const check = read(".github/workflows/check.yml")
+
+	it("requires the live account reads from main before the full check", () => {
+		const preflight = read(".github/workflows/rehearsal-preflight.yml")
+		assert.include(preflight, "workflow_call:")
+		assert.include(preflight, "if: github.ref == 'refs/heads/main'")
+		assert.include(preflight, "environment: live")
+		assert.include(
+			deploy,
+			"preflight:\n    needs: resolve\n    if: github.ref == 'refs/heads/main'",
+		)
+		assert.include(deploy, "uses: ./.github/workflows/rehearsal-preflight.yml")
+		assert.include(deploy, "check:\n    needs: [resolve, preflight]")
+	})
 
 	it("requires the full parallel check before the live job", () => {
 		assert.include(deploy, "uses: ./.github/workflows/check.yml")
