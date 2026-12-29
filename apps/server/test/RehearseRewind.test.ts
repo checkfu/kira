@@ -18,7 +18,7 @@ interface State {
 	readonly docs: ReadonlyArray<{ readonly id: string; readonly title: string }>
 }
 
-/** A stage with a clock, a history of its states, and a bucket; `forgets` is one that rewinds nothing. */
+/** A stage with a clock, bookmarks of its states, and a bucket; `forgets` is one that rewinds nothing. */
 const stage = (
 	options: {
 		readonly forgets?: boolean
@@ -28,14 +28,13 @@ const stage = (
 ) => {
 	let clock = 1_000_000
 	let state: State = { issues: [], docs: [] }
-	const history: Array<{ readonly at: number; readonly state: State }> = []
+
 	const bookmarks = new Map<string, State>()
 	const bucket = new Map<string, string>((options.noted ?? []).map((key) => [key, "x"]))
 	const said: Array<string> = []
 	const changed = (next: State) => {
 		clock += 10
 		state = next
-		history.push({ at: clock, state })
 	}
 	const at = () => new Date(clock).toISOString()
 	const ask = () => {
@@ -44,11 +43,17 @@ const stage = (
 			return { status: 404, text: "Nothing to rewind" }
 		}
 		bucket.delete(REWIND_KEY)
-		const request: { at?: number; bookmark?: string } = JSON.parse(left)
-		const target =
-			request.bookmark === undefined
-				? history.findLast((entry) => entry.at <= (request.at ?? 0))?.state
-				: bookmarks.get(request.bookmark)
+		if (left === JSON.stringify("checkpoint")) {
+			const path = `bookmarks/${clock}-checkpoint.txt`
+			bookmarks.set("before", state)
+			bucket.set(path, "before")
+			return { status: 200, text: path }
+		}
+		const request: { bookmark?: string } = JSON.parse(left)
+		if (request.bookmark === undefined) {
+			return { status: 502, text: "This database has no history." }
+		}
+		const target = bookmarks.get(request.bookmark)
 		const note = `bookmarks/${clock}-before-rewind.txt`
 		const undo = `mark-${bookmarks.size + 1}`
 		bookmarks.set(undo, state)
@@ -72,7 +77,6 @@ const stage = (
 			return Promise.resolve()
 		},
 		say: (line) => void said.push(line),
-		now: () => clock,
 		read: (key) => Promise.resolve(bucket.get(key) ?? ""),
 		keys: (prefix) => Promise.resolve([...bucket.keys()].filter((key) => key.startsWith(prefix))),
 		call: (tool, args) => {
@@ -153,6 +157,23 @@ describe("the rewind rehearsal", () => {
 		)
 	})
 
+	it("stops before changing the seeded data if the checkpoint is missing", async () => {
+		const { world, said } = stage()
+		const commands: Array<unknown> = []
+		assert.isFalse(
+			await rehearse({
+				...world,
+				read: () => Promise.resolve(""),
+				call: (tool, args) => {
+					commands.push(args["command"])
+					return world.call(tool, args)
+				},
+			}),
+		)
+		assert.deepStrictEqual(commands, ["IssueFile", "IssueFile", "IssueFile", "DocCreate"])
+		assert.isTrue(said.some((line) => line.startsWith("FAIL  2 ")))
+	})
+
 	it("accepts a missing issue or doc reported as an MCP tool error", async () => {
 		const absent = {
 			ok: false,
@@ -175,7 +196,7 @@ describe("the rewind rehearsal", () => {
 				const passed = await rehearse({
 					...world,
 					read: (key) => {
-						readBookmark = true
+						readBookmark ||= key.endsWith("-before-rewind.txt")
 						return world.read(key)
 					},
 				})

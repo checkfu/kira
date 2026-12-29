@@ -8,7 +8,7 @@
 //
 // Credentials are the ones `cf` already has; nothing is read or printed here.
 import { Schema } from "effect"
-import { REWIND_KEY, RewindAsk } from "../src/RewindRoute.ts"
+import { NOTHING_TO_REWIND, REWIND_KEY, RewindAsk } from "../src/RewindRoute.ts"
 
 /** What the step needs of the world, so a test can stand in for it. */
 export interface RewindWorld {
@@ -75,7 +75,7 @@ export const rewind = async (ask: typeof RewindAsk.Type, world: RewindWorld): Pr
 	for (let tried = 0; tried < CLOCK_TRIES; tried += 1) {
 		await world.pause(RESTART_WAIT)
 		const next = await world.ask().catch(() => ({ status: 0, text: "no answer" }))
-		if (next.status === 404) {
+		if (next.status === 404 && next.text === NOTHING_TO_REWIND) {
 			world.say("The workspace is back, and its clocks are running.")
 			return true
 		}

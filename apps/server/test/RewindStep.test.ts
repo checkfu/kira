@@ -79,6 +79,16 @@ describe("the deployer's rewind step", () => {
 		assert.include(one.said.at(-1), "clocks are running")
 	})
 
+	it("never treats a platform 404 as confirmation that the workspace restarted", async () => {
+		const one = world([
+			{ status: 500, text: "Script not found" },
+			{ status: 404, text: "<!DOCTYPE html>" },
+		])
+		assert.isFalse(await rewind({ bookmark: "mark-1" }, one.stand))
+		assert.strictEqual(one.asks(), 1 + CLOCK_TRIES)
+		assert.isFalse(one.said.some((line) => line.includes("clocks are running")))
+	})
+
 	it("says it was not rewound when the workspace never opens", async () => {
 		const one = world([{ status: 500, text: "Internal Server Error" }])
 		assert.isFalse(await rewind({ bookmark: "mark-1" }, one.stand))

@@ -3,15 +3,16 @@
 // prints each step as PASS or FAIL. Everything it touches is made here, under its own titles.
 //
 //   1  seed       three issues and a doc, through the stage's MCP door
-//   2  moment     a moment after the seed, taken from the stage's own clock
+//   2  checkpoint an exact bookmark after the seed
 //   3  change     rename one issue, archive another, file a new one; rename the doc, make a second doc
-//   4  rewind     the CLI's own step, to that moment; the stage notes the bookmark that undoes it
+//   4  rewind     the CLI's own step, to that bookmark; the stage notes the bookmark that undoes it
 //   5  back       the renamed, the archived, the new: all as they were at the moment
 //   6  forward    the same step, to the undo bookmark read from the bucket
-//   7  later      the changes made after the moment are all there again
+//   7  later      the changes made after the checkpoint are all there again
 //   8  upgrade    whether a bookmark noted before a table step is in the bucket (told, never failed)
 import { Data, Predicate, Schema } from "effect"
 import { BOOKMARK_PREFIX } from "../src/Recovery.ts"
+import { REWIND_KEY } from "../src/RewindRoute.ts"
 import { rewind } from "./RewindStep.ts"
 import type { RewindWorld } from "./RewindStep.ts"
 
@@ -31,7 +32,6 @@ export interface RehearsalWorld extends RewindWorld {
 	readonly call: (tool: "act" | "get", args: Fields) => Promise<Answer>
 	readonly read: (key: string) => Promise<string>
 	readonly keys: (prefix: string) => Promise<ReadonlyArray<string>>
-	readonly now: () => number
 }
 
 /** Only a stage made for a rewind may be rehearsed on: `rewind539`, or what the rehearsal workflow makes of it. */
@@ -108,8 +108,6 @@ const THINGS = {
 	docAfter: "Rewind rehearsal doc 2, made after",
 } as const
 
-/** How long the stage is given between a seed, the moment, and the changes: its clock is its own. */
-const APART = 4000
 const READY_TRIES = 20
 const READY_EVERY = 3000
 
@@ -117,7 +115,6 @@ const READY_EVERY = 3000
 interface Made {
 	readonly keys: ReadonlyArray<string>
 	readonly doc: string
-	readonly at: number
 	readonly after?: string
 	readonly docAfter?: string
 }
@@ -202,6 +199,7 @@ export const rehearse = async (world: RehearsalWorld): Promise<boolean> => {
 
 	let made: Made | undefined
 	let note = ""
+	let checkpoint = ""
 	let passed = true
 	const step = async (name: string, work: () => Promise<void>) => {
 		if (!passed) {
@@ -225,21 +223,18 @@ export const rehearse = async (world: RehearsalWorld): Promise<boolean> => {
 		}
 		const docText = await act("DocCreate", { title: THINGS.doc, markdown: "Kept from before." })
 		const doc = fieldOf(docText, "id")
-		const stamped = Date.parse(String(fieldOf(docText, "updatedAt")))
-		// the stage's own clock, a moment after its last write: a skew between here and there is no matter
-		await world.pause(APART)
-		made = {
-			keys,
-			doc: typeof doc === "string" ? doc : fail("the doc was made without an id"),
-			at: Number.isFinite(stamped) ? stamped + APART / 2 : world.now() - APART,
-		}
+		made = { keys, doc: typeof doc === "string" ? doc : fail("the doc was made without an id") }
 	})
-	await step("2 moment: after the seed, before every change", async () => {
-		const { at } = kept()
-		if (at >= world.now()) {
-			fail(`the moment ${at} is not in the past`)
+	await step("2 checkpoint: after the seed, before every change", async () => {
+		await world.put(REWIND_KEY, JSON.stringify("checkpoint"))
+		const answer = await world.ask()
+		if (answer.status !== 200 || !/^bookmarks\/\d+-checkpoint\.txt$/u.test(answer.text)) {
+			fail("the stage did not record a checkpoint")
 		}
-		await world.pause(APART)
+		checkpoint = await world.read(answer.text)
+		if (checkpoint.trim() === "") {
+			fail("the checkpoint is empty")
+		}
 	})
 	await step("3 change: rename, archive, file, rename the doc, make a doc", async () => {
 		const [first = "", second = ""] = kept().keys
@@ -262,9 +257,9 @@ export const rehearse = async (world: RehearsalWorld): Promise<boolean> => {
 		await expect("issue", m.after ?? "", { title: THINGS.after, archived: false }, "filed after")
 		await expect("doc", m.doc, { title: THINGS.docChanged, archived: false }, "doc renamed")
 	})
-	await step("4 rewind to the moment, as the CLI does", async () => {
+	await step("4 rewind to the checkpoint, as the CLI does", async () => {
 		note =
-			noteIn(await rewound({ at: kept().at })) ??
+			noteIn(await rewound({ bookmark: checkpoint })) ??
 			fail("the rewind did not say where the undo bookmark is")
 		await ready(kept().keys[0] ?? "")
 	})
@@ -290,7 +285,7 @@ export const rehearse = async (world: RehearsalWorld): Promise<boolean> => {
 		await rewound({ bookmark })
 		await ready(kept().keys[0] ?? "")
 	})
-	await step("7 later: every change made after the moment is back", async () => {
+	await step("7 later: every change made after the checkpoint is back", async () => {
 		const m = kept()
 		await expect("issue", m.keys[0] ?? "", { title: THINGS.changed, archived: false }, "renamed")
 		await expect("issue", m.keys[1] ?? "", { title: THINGS.issues[1], archived: true }, "archived")
