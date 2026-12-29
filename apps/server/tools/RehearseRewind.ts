@@ -50,6 +50,9 @@ export const refusalFor = (args: {
 		return `Stage "${args.stage}" is not one to rehearse on: its name is rewind and letters or digits, or rehearsal_rewind… .`
 	}
 	const slug = slugOf(args.stage)
+	// Alchemy names resources <stack>-<resource>-<stage>-<hash>. Match the entire stage.
+	const doorName = new RegExp(`^kira-door-${slug}-[a-z0-9]+$`, "u")
+	const bucketName = new RegExp(`^(?:kira-files|[a-z0-9]+)-${slug}-[a-z0-9]+$`, "u")
 	const host = (() => {
 		try {
 			return new URL(args.door).hostname
@@ -57,10 +60,10 @@ export const refusalFor = (args: {
 			return ""
 		}
 	})()
-	if (!host.includes(slug)) {
+	if (!doorName.test(host.split(".")[0] ?? "")) {
 		return `The door ${host === "" ? args.door : host} does not name stage ${args.stage}.`
 	}
-	return args.bucket.includes(slug)
+	return bucketName.test(args.bucket)
 		? undefined
 		: `The bucket ${args.bucket} does not name stage ${args.stage}.`
 }
