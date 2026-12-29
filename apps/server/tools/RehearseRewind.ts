@@ -148,10 +148,18 @@ export const rehearse = async (world: RehearsalWorld): Promise<boolean> => {
 	}
 	const seen = async (tool: "issue" | "doc", id: string): Promise<Seen | undefined> => {
 		const answer = await world.call("get", { [tool]: id })
-		const title = doneWith(answer) ? fieldOf(answer.text, "title") : undefined
-		return typeof title === "string"
-			? { title, archived: fieldOf(answer.text, "archived") === true }
-			: undefined
+		const result = parsed(answer.text)
+		const refused = result?.["refused"]
+		// The door can mark NotFound as an MCP tool error.
+		if (refused === "NotFound") {
+			return undefined
+		}
+		const thing = objectOf(result?.[tool]) ?? result
+		const title = thing?.["title"]
+		if (!answer.ok || refused !== undefined || typeof title !== "string") {
+			return fail(`Could not verify ${tool} ${id}. Expected the record or NotFound.`)
+		}
+		return { title, archived: thing?.["archived"] === true }
 	}
 	const expect = async (
 		tool: "issue" | "doc",

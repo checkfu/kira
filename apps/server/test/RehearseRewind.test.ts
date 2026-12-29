@@ -3,7 +3,7 @@ import { Schema } from "effect"
 import { REWIND_KEY } from "../src/RewindRoute.ts"
 import { keysIn } from "../tools/CfWorld.ts"
 import { refusalFor, rehearse, slugOf, upgradeNoted } from "../tools/RehearseRewind.ts"
-import type { RehearsalWorld } from "../tools/RehearseRewind.ts"
+import type { Answer, RehearsalWorld } from "../tools/RehearseRewind.ts"
 
 // KIR-539. The rehearsal, run against a stand-in stage that keeps its history and goes back in it.
 
@@ -20,7 +20,11 @@ interface State {
 
 /** A stage with a clock, a history of its states, and a bucket; `forgets` is one that rewinds nothing. */
 const stage = (
-	options: { readonly forgets?: boolean; readonly noted?: ReadonlyArray<string> } = {},
+	options: {
+		readonly forgets?: boolean
+		readonly noted?: ReadonlyArray<string>
+		readonly missing?: Partial<Record<"issue" | "doc", Answer>>
+	} = {},
 ) => {
 	let clock = 1_000_000
 	let state: State = { issues: [], docs: [] }
@@ -76,7 +80,14 @@ const stage = (
 			if (tool === "get") {
 				const issue = state.issues.find((each) => each.key === args["issue"])
 				const doc = state.docs.find((each) => each.id === args["doc"])
-				return answer(issue ?? doc ?? { refused: "NotFound", reason: "there is none" })
+				const found = issue ?? doc
+				if (found !== undefined) {
+					return answer(found)
+				}
+				const missing = options.missing?.[args["issue"] === undefined ? "doc" : "issue"]
+				return missing === undefined
+					? answer({ refused: "NotFound", reason: "there is none" })
+					: Promise.resolve(missing)
 			}
 			const input: Readonly<Record<string, string>> = Schema.is(Strings)(args["input"])
 				? args["input"]
@@ -141,6 +152,39 @@ describe("the rewind rehearsal", () => {
 			["PASS  ", "PASS  ", "PASS  ", "PASS  ", "PASS  ", "PASS  ", "PASS  ", "NOTE  ", "PASS  "],
 		)
 	})
+
+	it("accepts a missing issue or doc reported as an MCP tool error", async () => {
+		const absent = {
+			ok: false,
+			text: JSON.stringify({ refused: "NotFound", reason: "there is none" }),
+		}
+		const { world } = stage({ missing: { issue: absent, doc: absent } })
+		assert.isTrue(await rehearse(world))
+	})
+
+	for (const tool of ["issue", "doc"] as const) {
+		for (const [why, answer] of [
+			["HTTP 503", { ok: false, text: "503" }],
+			["an empty reply", { ok: true, text: "" }],
+			["another refusal", { ok: true, text: JSON.stringify({ refused: "NotAllowedHere" }) }],
+			["a nested refusal", { ok: true, text: JSON.stringify({ [tool]: { refused: "NotFound" } }) }],
+		] as const) {
+			it(`stops before going forward when the missing ${tool} check gets ${why}`, async () => {
+				const { world, said } = stage({ missing: { [tool]: answer } })
+				let readBookmark = false
+				const passed = await rehearse({
+					...world,
+					read: (key) => {
+						readBookmark = true
+						return world.read(key)
+					},
+				})
+				assert.isFalse(passed)
+				assert.isTrue(said.some((line) => line.startsWith("FAIL  5 back")))
+				assert.isFalse(readBookmark)
+			})
+		}
+	}
 
 	it("fails at the step where the data is not back, and goes no further", async () => {
 		const { world, said } = stage({ forgets: true })
