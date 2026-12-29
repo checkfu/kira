@@ -601,6 +601,17 @@ const userText = (event: { readonly [key: string]: Json }): string => {
 			: ""
 }
 
+const completedRun = () => ({
+	type: "session_run",
+	status: "completed",
+	usage: null,
+	tool_calls: [],
+	tool_call_count: 0,
+	error: null,
+	output: null,
+	output_grade: null,
+})
+
 const completed = (held: Session) =>
 	held.events
 		.filter(
@@ -612,23 +623,16 @@ const completed = (held: Session) =>
 				event["stop_reason"]["type"] === "end_turn",
 		)
 		.map((event, index, ends) => ({
-			type: "session_run",
+			...completedRun(),
 			id: `run_${held.id}_${event.seq}`,
 			session_id: held.id,
 			turn: index + 1,
-			status: "completed",
 			stop_reason: event["stop_reason"] ?? null,
 			text: null,
-			usage: null,
-			tool_calls: [],
-			tool_call_count: 0,
-			error: null,
 			first_event_seq: (ends[index - 1]?.seq ?? 0) + 1,
 			last_event_seq: event.seq,
 			started_at: held.events[ends[index - 1]?.seq ?? 0]?.["created_at"] ?? null,
 			completed_at: event["created_at"] ?? null,
-			output: null,
-			output_grade: null,
 		}))
 
 const savedDiff = (run: ReturnType<typeof completed>[number]): Json => {
@@ -793,16 +797,23 @@ const route = async (
 		// one question, answered at once: the first words of what was asked, as a name would be
 		const asked = String(body["prompt"] ?? "")
 		const [, talk] = /<conversation>\n([^]*)\n<\/conversation>/u.exec(asked) ?? []
-		if (talk !== undefined) {
-			// what a bot learned: the first thing its person said
-			const [, first = ""] = /Person: (.*)/u.exec(talk) ?? []
-			return ok({
-				type: "session_run",
+		const at = now()
+		const answer = (text: string) =>
+			ok({
+				...completedRun(),
 				id: idOf("run"),
 				session_id: idOf("ses"),
-				status: "completed",
-				text: JSON.stringify({ notes: [{ path: "learned.md", text: first }] }),
+				turn: 1,
+				stop_reason: { type: "end_turn" },
+				text,
+				first_event_seq: null,
+				last_event_seq: null,
+				started_at: at,
+				completed_at: at,
 			})
+		if (talk !== undefined) {
+			const [, first = ""] = /Person: (.*)/u.exec(talk) ?? []
+			return answer(JSON.stringify({ notes: [{ path: "learned.md", text: first }] }))
 		}
 		const words = asked
 			.replaceAll(/<[^>]*>/gu, " ")
@@ -810,13 +821,7 @@ const route = async (
 			.split(/\s+/u)
 			.slice(0, 5)
 			.join(" ")
-		return ok({
-			type: "session_run",
-			id: idOf("run"),
-			session_id: idOf("ses"),
-			status: "completed",
-			text: `About: ${words}`,
-		})
+		return answer(`About: ${words}`)
 	}
 	if (method === "GET" && path === "/v1/usage") {
 		const usage = { input_tokens: 120, output_tokens: 40, total_tokens: 160, cost_micro_usd: 900 }
