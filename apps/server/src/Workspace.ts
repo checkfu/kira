@@ -885,7 +885,10 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 							),
 							Effect.provideContext(runtime),
 						),
-					over: Effect.asVoid(Effect.promise(() => storage.delete(RESTORING))),
+					next: (pending) =>
+						pending === undefined
+							? Effect.asVoid(Effect.promise(() => storage.delete(RESTORING)))
+							: Effect.promise(() => storage.put(RESTORING, pending)),
 				})
 				// everything that runs on time, on the one alarm
 				const thumbs = makeDesignThumbsClock(

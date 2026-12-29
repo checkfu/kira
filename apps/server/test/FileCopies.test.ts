@@ -99,9 +99,10 @@ const workspace = (first = bucketOf(), second = bucketOf()) => {
 					reports.push(text)
 				}
 			}),
-		over: Effect.sync(() => {
-			restoring = undefined
-		}),
+		next: (pending) =>
+			Effect.sync(() => {
+				restoring = pending
+			}),
 	})
 	const ring = Effect.gen(function* () {
 		const now = yield* Clock.currentTimeMillis
@@ -257,6 +258,50 @@ describe("a workspace restored into an empty one", () => {
 			yield* fresh.ring
 			assert.deepStrictEqual(fresh.board.size().files, { kept: 2, waiting: 0, missing: 0 })
 			assert.strictEqual(lost.second.held.get("blob-notes"), "the notes")
+			assert.lengthOf(fresh.reports, 2)
+			assert.strictEqual(fresh.first.held.get(RECEIPT_KEY), digestOf(fresh.reports[1] ?? ""))
+			assert.deepStrictEqual(yield* Schema.decodeEffect(Report)(fresh.reports[1] ?? ""), {
+				kept: 2,
+				missing: [],
+			})
+			assert.isTrue(yield* Effect.promise(() => restore(memory(), command(fresh, lost.backup))))
+		}),
+	)
+
+	it.effect("does not count a new file in place of a missing one that was purged", () =>
+		Effect.gen(function* () {
+			const lost = yield* withTwoFiles
+			lost.second.held.delete("blob-plan")
+			const fresh = workspace(bucketOf(), lost.second)
+			fresh.first.held.set(SEED_LINES_KEY, lost.backup)
+			yield* fresh.seed
+			yield* fresh.ring
+			fresh.board.issues.edit("i2", "archived", false, true, ada(DAY), "archived")
+			fresh.board.issues.purge("i2", ada(DAY), "purged")
+			fresh.attach("replacement", "other")
+			yield* TestClock.adjust("1 day")
+			yield* fresh.ring
+			assert.deepStrictEqual(fresh.board.size().files, { kept: 2, waiting: 0, missing: 0 })
+			assert.lengthOf(fresh.reports, 1)
+			assert.isFalse(fresh.first.held.has(RECEIPT_KEY))
+			assert.isFalse(yield* Effect.promise(() => restore(memory(), command(fresh, lost.backup))))
+		}),
+	)
+
+	it.effect("never certifies changed evidence of a missing file", () =>
+		Effect.gen(function* () {
+			const lost = yield* withTwoFiles
+			lost.second.held.delete("blob-notes")
+			const fresh = workspace(bucketOf(), lost.second)
+			fresh.first.held.set(SEED_LINES_KEY, lost.backup)
+			yield* fresh.seed
+			yield* fresh.ring
+			const original = fresh.first.held.get(RESTORED_KEY) ?? ""
+			fresh.first.held.set(RESTORED_KEY, original.replace("blob-notes", "blob-plan"))
+			fresh.first.held.set("blob-notes", "the notes")
+			yield* TestClock.adjust("1 day")
+			yield* fresh.ring
+			assert.isFalse(fresh.first.held.has(RECEIPT_KEY))
 		}),
 	)
 

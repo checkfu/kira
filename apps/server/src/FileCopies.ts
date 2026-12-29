@@ -2,8 +2,10 @@ import type { Wanted } from "@kira/board/BlobCopies"
 import type { Board } from "@kira/board/Board"
 import * as Effect from "effect/Effect"
 import * as Stream from "effect/Stream"
+import * as Schema from "effect/Schema"
 import { createHash } from "node:crypto"
-import type { Clock, NothingDone } from "./Scheduler.ts"
+import { NothingDone } from "./Scheduler.ts"
+import type { Clock } from "./Scheduler.ts"
 
 /**
  * Keeps every file's bytes in two buckets, so losing one loses no file. Whichever has them gives them
@@ -16,7 +18,15 @@ import type { Clock, NothingDone } from "./Scheduler.ts"
 export const RESTORED_KEY = "restore/files.json"
 export const RECEIPT_KEY = "restore/receipt.sha256"
 /** An older deployment may still be checking files without a digest. */
-export type Restoring = true | { readonly backup: string }
+export type Restoring = true | { readonly backup: string; readonly incomplete?: string }
+export const FileReport = Schema.fromJsonString(
+	Schema.Struct({
+		at: Schema.Int,
+		backup: Schema.optionalKey(Schema.String),
+		kept: Schema.Int,
+		missing: Schema.Array(Schema.Struct({ name: Schema.String, blob: Schema.String })),
+	}),
+)
 /** The most files looked at in one ring of the alarm. */
 const AT_ONCE = 20
 
@@ -73,7 +83,7 @@ export const makeFileCopies = <E>(
 	restore: {
 		readonly going: Effect.Effect<Restoring | undefined>
 		readonly write: (key: string, text: string) => Effect.Effect<void, NothingDone>
-		readonly over: Effect.Effect<void>
+		readonly next: (state: Restoring | undefined) => Effect.Effect<void>
 	},
 ) => {
 	const give = (from: CopyBucket<E>, to: CopyBucket<E>, file: Wanted) =>
@@ -101,9 +111,32 @@ export const makeFileCopies = <E>(
 				Effect.as(Effect.logWarning("files: one could not be copied", cause), "failed" as const),
 			),
 		)
-	const toSay = Effect.map(restore.going, (going) =>
-		going && board.copies.count().waiting === 0 ? going : undefined,
-	)
+	/** Recheck the exact blobs in the original report. Unrelated uploads and purges change the totals. */
+	const repaired = (digest: string) =>
+		Effect.gen(function* () {
+			const previous = yield* files.get(RESTORED_KEY)
+			if (previous === null) {
+				return undefined
+			}
+			const text = yield* previous.body.pipe(Stream.decodeText, Stream.mkString)
+			if (createHash("sha256").update(text).digest("hex") !== digest) {
+				return undefined
+			}
+			const report = Schema.decodeSync(FileReport)(text)
+			const blobs = [...new Set(report.missing.map((file) => file.blob))]
+			return board.copies.allKept(blobs) ? report.kept + blobs.length : undefined
+		}).pipe(
+			Effect.mapError(() => new NothingDone({ why: "the prior restore report could not be read" })),
+		)
+	const toSay = Effect.map(restore.going, (going) => {
+		if (going === undefined) {
+			return undefined
+		}
+		const { waiting, missing } = board.copies.count()
+		return waiting === 0 && (going === true || going.incomplete === undefined || missing === 0)
+			? going
+			: undefined
+	})
 	const clock: Clock = {
 		name: "copies of files",
 		nextDue: (now) => Effect.map(toSay, (say) => (say ? now : board.copies.nextDue())),
@@ -120,15 +153,23 @@ export const makeFileCopies = <E>(
 				const ready = yield* toSay
 				if (ready !== undefined) {
 					const backup = ready === true ? undefined : ready.backup
-					const { kept } = board.copies.count()
-					const missing = board.copies.lost()
+					const incomplete = ready === true ? undefined : ready.incomplete
+					const kept =
+						incomplete === undefined ? board.copies.count().kept : yield* repaired(incomplete)
+					if (kept === undefined) {
+						return yield* restore.next(undefined)
+					}
+					const missing = incomplete === undefined ? board.copies.lost() : []
 					const report = JSON.stringify({ at: now, backup, kept, missing }, null, "\t")
+					const digest = createHash("sha256").update(report).digest("hex")
 					if (backup !== undefined && missing.length === 0) {
 						// Publish the report last, so even an interrupted command can verify it on retry.
-						yield* restore.write(RECEIPT_KEY, createHash("sha256").update(report).digest("hex"))
+						yield* restore.write(RECEIPT_KEY, digest)
 					}
 					yield* restore.write(RESTORED_KEY, report)
-					yield* restore.over
+					yield* restore.next(
+						backup !== undefined && missing.length > 0 ? { backup, incomplete: digest } : undefined,
+					)
 				}
 			}),
 	}

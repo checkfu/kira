@@ -1,6 +1,6 @@
 import { Schema } from "effect"
 import type { Sql } from "./Sql.ts"
-import { rows } from "./Sql.ts"
+import { any, rows } from "./Sql.ts"
 
 /**
  * Whether each file's bytes are in both buckets: the one they are read from, and a second that is
@@ -92,6 +92,23 @@ export const makeBlobCopies = (sql: Sql) => ({
 			`SELECT f.id, f.name, f.blob FROM blob_copies c JOIN files f ON f.blob = c.blob
 			WHERE c.state = 'missing' ORDER BY f.name, f.id`,
 		),
+	/** A purged blob is no longer missing, but was never recovered. */
+	allKept: (blobs: ReadonlyArray<string>): boolean => {
+		// Bound the size of each JSON bind even for a workspace with many missing files.
+		for (let at = 0; at < blobs.length; at += 1000) {
+			const missing = any(
+				sql,
+				`SELECT 1 FROM json_each(?) AS wanted WHERE NOT EXISTS (
+					SELECT 1 FROM blob_copies WHERE blob = wanted.value AND state = 'kept'
+				) LIMIT 1`,
+				JSON.stringify(blobs.slice(at, at + 1000)),
+			)
+			if (missing) {
+				return false
+			}
+		}
+		return true
+	},
 	count: (): FileCopies => {
 		const of = new Map(
 			rows(sql, Counted, "SELECT state, count(*) AS count FROM blob_copies GROUP BY state").map(

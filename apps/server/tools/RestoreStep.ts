@@ -9,7 +9,7 @@ import { restoringLines } from "@kira/board/BackupLines"
 import { rows } from "@kira/board/Sql"
 import type { Sql } from "@kira/board/Sql"
 import { DUMP_PREFIX, newestLeftAt } from "../src/DumpRoute.ts"
-import { RECEIPT_KEY, RESTORED_KEY } from "../src/FileCopies.ts"
+import { FileReport, RECEIPT_KEY, RESTORED_KEY } from "../src/FileCopies.ts"
 import { SEED_LINES_KEY } from "../src/SeedRoute.ts"
 
 /** What the step needs of the world, so a test can stand in for it. */
@@ -40,14 +40,6 @@ const FileRow = Schema.Struct({
 	size: Schema.Int,
 	digest: Schema.String,
 })
-const Report = Schema.fromJsonString(
-	Schema.Struct({
-		at: Schema.Int,
-		backup: Schema.optionalKey(Schema.String),
-		kept: Schema.Int,
-		missing: Schema.Array(Schema.Struct({ name: Schema.String, blob: Schema.String })),
-	}),
-)
 /** What a workspace that holds something answers (a refusal, IdTaken). */
 const HOLDS_SOMETHING = 409
 export const REPORT_WAIT = 10_000
@@ -133,7 +125,7 @@ export const restore = async (sql: Sql, world: RestoreWorld): Promise<boolean> =
 		)
 		return false
 	}
-	const { backup, kept, missing } = Schema.decodeSync(Report)(text)
+	const { backup, kept, missing } = Schema.decodeSync(FileReport)(text)
 	// An older command hashed the lines and the report together. Only accept it on retry.
 	const matches =
 		backup === undefined
