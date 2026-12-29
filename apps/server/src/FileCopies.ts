@@ -122,7 +122,7 @@ export const makeFileCopies = <E>(
 			if (createHash("sha256").update(text).digest("hex") !== digest) {
 				return undefined
 			}
-			const report = Schema.decodeSync(FileReport)(text)
+			const report = yield* Schema.decodeEffect(FileReport)(text)
 			const blobs = [...new Set(report.missing.map((file) => file.blob))]
 			return board.copies.allKept(blobs) ? report.kept + blobs.length : undefined
 		}).pipe(
