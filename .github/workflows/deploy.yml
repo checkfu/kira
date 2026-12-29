@@ -44,6 +44,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       revision: ${{ steps.commit.outputs.revision }}
+      stage: ${{ steps.target.outputs.stage }}
     steps:
       # The whole history, so a short commit id resolves: checkout itself takes
       # only a branch, a tag or a full id, and failed on a short one.
@@ -51,6 +52,16 @@ jobs:
         with:
           ref: main
           fetch-depth: 0
+      - id: target
+        env:
+          LIVE: ${{ vars.KIRA_STAGE }}
+          REHEARSAL: ${{ inputs.rehearsal }}
+        run: |
+          stage=$LIVE
+          if [ -n "$REHEARSAL" ]; then
+            stage=$(sh .github/rehearsal-stage.sh "$REHEARSAL" "$LIVE")
+          fi
+          echo "stage=$stage" >> "$GITHUB_OUTPUT"
       - id: commit
         env:
           REF: ${{ inputs.ref || 'main' }}
@@ -79,6 +90,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: live
+    env:
+      STAGE: ${{ needs.resolve.outputs.stage }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -90,22 +103,15 @@ jobs:
         with:
           bun-version-file: package.json
       - run: bun install --frozen-lockfile
-      # A rehearsal's stage always starts with rehearsal_, so no name given here can be the
-      # live board's stage; anything but letters and digits is refused.
-      - name: Pick the stage
+      - name: Deploy the rehearsal
+        if: inputs.rehearsal != ''
+        run: bun run deploy --from-checkout --stage "$STAGE" --yes
         env:
-          LIVE: ${{ vars.KIRA_STAGE }}
-          REHEARSAL: ${{ inputs.rehearsal }}
-        run: |
-          if [ -z "$REHEARSAL" ]; then
-            echo "STAGE=$LIVE" >> "$GITHUB_ENV"
-          elif printf '%s' "$REHEARSAL" | grep -Eq '^[a-z0-9]{1,20}$'; then
-            echo "STAGE=rehearsal_$REHEARSAL" >> "$GITHUB_ENV"
-          else
-            echo "A rehearsal's name is 1 to 20 lower-case letters and digits." >&2
-            exit 1
-          fi
-      - run: bun run deploy --from-checkout --stage "$STAGE" --yes
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      - name: Deploy the live workspace
+        if: inputs.rehearsal == ''
+        run: bun run deploy --from-checkout --stage "$STAGE" --yes
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

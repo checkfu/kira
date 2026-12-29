@@ -100,16 +100,21 @@ describe("the workflows' dependencies", () => {
 })
 
 describe("the stage a rehearsal's name stands for", () => {
-	const stageOf = (name: string) => {
-		const { status, stdout } = spawnSync("sh", [join(ROOT, ".github/rehearsal-stage.sh"), name], {
-			encoding: "utf8",
-		})
+	const stageOf = (name: string, live = "live_you") => {
+		const { status, stdout } = spawnSync(
+			"sh",
+			[join(ROOT, ".github/rehearsal-stage.sh"), name, live],
+			{
+				encoding: "utf8",
+			},
+		)
 		return status === 0 ? stdout.trim() : null
 	}
 
 	it("always starts with rehearsal_, so no name reaches the live board", () => {
 		assert.strictEqual(stageOf("try1"), "rehearsal_try1")
 		assert.strictEqual(stageOf("live"), "rehearsal_live")
+		assert.isNull(stageOf("try1", "rehearsal_try1"))
 		for (const refused of ["", "live_you", "rehearsal_try1", "a b", "try1\nlive", "../x", "Try"]) {
 			assert.isNull(stageOf(refused), refused)
 		}
@@ -119,6 +124,26 @@ describe("the stage a rehearsal's name stands for", () => {
 describe("the deploy workflow", () => {
 	const deploy = read(".github/workflows/deploy.yml")
 	const check = read(".github/workflows/check.yml")
+
+	it("keeps the live integrations out of the rehearsal deploy", () => {
+		const steps = deploy.split("\n      - ").filter((step) => step.includes("bun run deploy "))
+		const rehearsal = steps.find((step) => step.includes("if: inputs.rehearsal != ''")) ?? ""
+		const live = steps.find((step) => step.includes("if: inputs.rehearsal == ''")) ?? ""
+		assert.lengthOf(steps, 2)
+		assert.include(rehearsal, "CLOUDFLARE_API_TOKEN")
+		for (const name of [
+			"CHECKFU_URL",
+			"CHECKFU_API_KEY",
+			"TRACKER_API_URL",
+			"KIRA_EMAIL_ADDRESS",
+			"KIRA_PREVIEW_DOMAIN",
+			"KIRA_DESIGN_BROWSER",
+			"GITHUB_WEBHOOK_SECRET",
+		]) {
+			assert.notInclude(rehearsal, name)
+			assert.include(live, name)
+		}
+	})
 
 	it("requires the live account reads from main before the full check", () => {
 		const preflight = read(".github/workflows/rehearsal-preflight.yml")

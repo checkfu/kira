@@ -70,6 +70,10 @@ In the repository, set the variable `KIRA_STAGE` (the stage to deploy) and the s
 
 Start the workflow from `main`, even when `-f ref` selects another revision. Before the full test suite, the workflow reads the Cloudflare account members and the Zero Trust organization. Run `gh workflow run rehearsal-preflight.yml --ref main` to check those reads alone. This check does not verify Edit permissions or deploy anything.
 
+Use `gh workflow run deploy --ref main -f rehearsal=try1` for a separate stage named `rehearsal_try1`. Rehearsals use the same Cloudflare account and omit the live workspace’s Checkfu connection, tracker, webhook, email, preview domain and design browser settings.
+
+When the rehearsal is over, run `gh workflow run destroy-rehearsal.yml --ref main -f rehearsal=try1`. The copies bucket is retained. If Cloudflare reports `BucketNotEmpty`, verify the exact rehearsal bucket and preserve any files you need before emptying it. Run the destroy workflow again to finish removing the stage.
+
 Only your account's own Zero Trust team can sign people in. After changing the team's domain, deploy again, or nobody can sign in.
 
 ## Team and privacy
