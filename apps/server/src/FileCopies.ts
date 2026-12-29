@@ -1,7 +1,8 @@
 import type { Wanted } from "@kira/board/BlobCopies"
 import type { Board } from "@kira/board/Board"
 import * as Effect from "effect/Effect"
-import type * as Stream from "effect/Stream"
+import * as Stream from "effect/Stream"
+import { createHash } from "node:crypto"
 import type { Clock, NothingDone } from "./Scheduler.ts"
 
 /**
@@ -39,11 +40,27 @@ export interface CopyBucket<E> {
 const hex = (bytes: ArrayBuffer) =>
 	Array.from(new Uint8Array(bytes), (byte) => byte.toString(16).padStart(2, "0")).join("")
 
-/** Whether a bucket holds these very bytes, by the checksum it took them with. */
-const holds = (held: Held | null, { size, digest }: Wanted) =>
-	held !== null &&
-	held.size === size &&
-	(held.checksums.sha256 === undefined || hex(held.checksums.sha256) === digest)
+/** Objects uploaded without a checksum must be read to tell whether they hold the file. */
+const holds = <E>(bucket: CopyBucket<E>, file: Wanted) =>
+	Effect.gen(function* () {
+		const held = yield* bucket.head(file.blob)
+		if (held === null || held.size !== file.size) {
+			return false
+		}
+		if (held.checksums.sha256 !== undefined) {
+			return hex(held.checksums.sha256) === file.digest
+		}
+		const found = yield* bucket.get(file.blob)
+		if (found === null) {
+			return false
+		}
+		const hash = yield* Stream.runFold(
+			found.body,
+			() => createHash("sha256"),
+			(hash, bytes) => hash.update(bytes),
+		)
+		return hash.digest("hex") === file.digest
+	})
 
 export const makeFileCopies = <E>(
 	board: Pick<Board, "copies">,
@@ -70,11 +87,11 @@ export const makeFileCopies = <E>(
 		})
 	const look = (file: Wanted) =>
 		Effect.gen(function* () {
-			const [first, second] = yield* Effect.all([files.head(file.blob), copies.head(file.blob)])
-			if (holds(first, file)) {
-				return holds(second, file) ? "kept" : yield* give(files, copies, file)
+			const [first, second] = yield* Effect.all([holds(files, file), holds(copies, file)])
+			if (first) {
+				return second ? "kept" : yield* give(files, copies, file)
 			}
-			return holds(second, file) ? yield* give(copies, files, file) : "missing"
+			return second ? yield* give(copies, files, file) : "missing"
 		}).pipe(
 			Effect.catchCause((cause) =>
 				Effect.as(Effect.logWarning("files: one could not be copied", cause), "failed" as const),

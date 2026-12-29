@@ -31,7 +31,7 @@ const Report = Schema.fromJsonString(
 
 const bucketOf = () => {
 	const held = new Map<string, string>()
-	const there = { up: true, puts: 0 }
+	const there = { up: true, puts: 0, gets: 0, checksums: true, interrupted: false }
 	const whenUp = <A>(work: () => A) =>
 		Effect.suspend(() => (there.up ? Effect.sync(work) : Effect.fail("the bucket did not answer")))
 	const bucket: CopyBucket<string> = {
@@ -42,13 +42,25 @@ const bucketOf = () => {
 					? null
 					: {
 							size: text.length,
-							checksums: { sha256: Uint8Array.from(Buffer.from(digestOf(text), "hex")).buffer },
+							checksums: there.checksums
+								? { sha256: Uint8Array.from(Buffer.from(digestOf(text), "hex")).buffer }
+								: {},
 						}
 			}),
 		get: (key) =>
 			whenUp(() => {
+				there.gets += 1
 				const text = held.get(key)
-				return text === undefined ? null : { body: Stream.make(new TextEncoder().encode(text)) }
+				if (text === undefined) {
+					return null
+				}
+				const bytes = new TextEncoder().encode(text)
+				return {
+					body: Stream.concat(
+						Stream.make(bytes.subarray(0, 1)),
+						there.interrupted ? Stream.fail("the read stopped") : Stream.make(bytes.subarray(1)),
+					),
+				}
 			}),
 		put: (key, bytes, { sha256 }) =>
 			Effect.gen(function* () {
@@ -272,6 +284,88 @@ describe("the second bucket", () => {
 			yield* days(4)
 			assert.isFalse(kira.second.held.has("blob-plan"))
 			assert.isTrue(kira.second.held.has("blob-notes"))
+		}),
+	)
+})
+
+describe("verifying an attachment in the two buckets", () => {
+	const blob = "blob-plan"
+	const good = "the plan"
+	const wrong = "bad plan"
+	const attached = Effect.gen(function* () {
+		const kira = workspace()
+		kira.board.people.join(ADA, "Ada", ada(1))
+		kira.board.issues.file({ id: "i1", title: "One" }, ada(1), "i1")
+		kira.attach("plan", good)
+		yield* TestClock.adjust("2 minutes")
+		return kira
+	})
+
+	for (const bad of ["first", "second"] as const) {
+		it.effect(`repairs the ${bad} copy even when both lack checksums and sizes match`, () =>
+			Effect.gen(function* () {
+				const kira = yield* attached
+				kira.first.there.checksums = false
+				kira.second.there.checksums = false
+				kira.second.held.set(blob, good)
+				kira[bad].held.set(blob, wrong)
+				yield* kira.ring
+				assert.strictEqual(kira.first.held.get(blob), good)
+				assert.strictEqual(kira.second.held.get(blob), good)
+				assert.strictEqual(kira[bad].there.puts, 1)
+				assert.strictEqual(kira.board.copies.count().kept, 1)
+			}),
+		)
+	}
+
+	for (const primary of [true, false]) {
+		const left = primary ? "two wrong copies" : "a lone wrong backup"
+		it.effect(`marks the file missing with ${left}`, () =>
+			Effect.gen(function* () {
+				const kira = yield* attached
+				kira.first.there.checksums = false
+				kira.second.there.checksums = false
+				if (primary) {
+					kira.first.held.set(blob, wrong)
+				} else {
+					kira.first.held.delete(blob)
+				}
+				kira.second.held.set(blob, wrong)
+				yield* kira.ring
+				assert.deepStrictEqual(kira.board.copies.count(), { kept: 0, waiting: 0, missing: 1 })
+				assert.strictEqual(kira.first.there.puts + kira.second.there.puts, 0)
+			}),
+		)
+	}
+
+	it.effect("reads only the body without a checksum and leaves both good copies in place", () =>
+		Effect.gen(function* () {
+			const kira = yield* attached
+			kira.second.there.checksums = false
+			kira.second.held.set(blob, good)
+			yield* kira.ring
+			assert.strictEqual(kira.first.there.gets, 0)
+			assert.strictEqual(kira.second.there.gets, 1)
+			assert.strictEqual(kira.first.there.puts + kira.second.there.puts, 0)
+			assert.strictEqual(kira.board.copies.count().kept, 1)
+		}),
+	)
+
+	it.effect("retries an interrupted read before restoring a missing primary", () =>
+		Effect.gen(function* () {
+			const kira = yield* attached
+			kira.first.held.delete(blob)
+			kira.second.held.set(blob, good)
+			kira.second.there.checksums = false
+			kira.second.there.interrupted = true
+			yield* kira.ring
+			assert.deepStrictEqual(kira.board.copies.count(), { kept: 0, waiting: 1, missing: 0 })
+			assert.isFalse(kira.first.held.has(blob))
+			kira.second.there.interrupted = false
+			yield* TestClock.adjust("1 hour")
+			yield* kira.ring
+			assert.strictEqual(kira.first.held.get(blob), good)
+			assert.strictEqual(kira.board.copies.count().kept, 1)
 		}),
 	)
 })
