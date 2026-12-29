@@ -196,9 +196,9 @@ export const canary = async (
 				: "No matching reply or bot start within 120 s.",
 		)
 	})
-	const first = "canary-" + stamp + "-first.txt"
-	const second = "canary-" + stamp + "-second.txt"
-	const witness = "canary-" + stamp + "-fork.txt"
+	const first = "/workspace/canary-" + stamp + "-first.txt"
+	const second = "/workspace/canary-" + stamp + "-second.txt"
+	const witness = "/workspace/canary-" + stamp + "-fork.txt"
 	const start = write(first, word)
 	const follow = write(second, word + "b")
 	const turn = async (id: string, prompt: string, after = 0) => {
@@ -213,8 +213,7 @@ export const canary = async (
 		}
 		return stop(id + " did not finish the requested turn within 120 s.")
 	}
-	const saved = async (id: string, name: string, text: string | null) => {
-		const path = "/" + name
+	const saved = async (id: string, path: string, text: string | null) => {
 		const file = await api(
 			"GET",
 			sessionPath(id) + "/files/content?path=" + encodeURIComponent(path),
@@ -227,7 +226,7 @@ export const canary = async (
 				? file.body["_tag"] !== "Gone"
 				: file.body["_tag"] !== "Text" || file.body["text"] !== text)
 		) {
-			stop("Unexpected saved contents for " + name + " in " + id)
+			stop("Unexpected saved contents for " + path + " in " + id)
 		}
 	}
 	let id = ""
@@ -307,7 +306,7 @@ export const canary = async (
 			offer.status !== 200 ||
 			!isObject(file) ||
 			file["kind"] !== "removed" ||
-			(file["path"] !== second && file["path"] !== "/" + second)
+			file["path"] !== second
 		) {
 			return stop("The offer did not remove just the second file.")
 		}
