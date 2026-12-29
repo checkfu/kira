@@ -55,8 +55,8 @@ describe("the stand-in agent service", () => {
 					url: `http://localhost:${port}`,
 					key: Redacted.make("made-up"),
 				})
-				const title = yield* host.askOnce({ beside: null, system: "Name it", text: "Kira launch" })
-				assert.strictEqual(title.said, "About: Kira launch")
+				const title = yield* host.askOnce({ beside: null, system: "Name it", text: "kira launch" })
+				assert.strictEqual(title.said, "About: kira launch")
 				const notes = yield* host.askAs(BOT.kiraId, {
 					system: "Remember",
 					text: "<conversation>\nPerson: Tuesday\n</conversation>",
