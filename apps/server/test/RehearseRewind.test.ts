@@ -224,6 +224,23 @@ describe("the rewind rehearsal", () => {
 		assert.strictEqual(slugOf("rehearsal_rewind539"), "rehearsal-rewind539")
 	})
 
+	it("rejects a partial stage, the other deployment mode and a stage in the domain", () => {
+		const target = {
+			stage: "rewind5",
+			door: "https://kira-door-rewind5-abc.example",
+			bucket: "kira-files-rewind5-def",
+		}
+		assert.isUndefined(refusalFor(target))
+		for (const other of ["rewind539", "rehearsal-rewind5", "live-rewind5", "rewind5-copy"]) {
+			assert.isString(refusalFor({ ...target, door: target.door.replace("rewind5", other) }), other)
+			assert.isString(
+				refusalFor({ ...target, bucket: target.bucket.replace("rewind5", other) }),
+				other,
+			)
+		}
+		assert.isString(refusalFor({ ...target, door: "https://kira-door-live-abc.rewind5.example" }))
+	})
+
 	it("reads the keys out of the bucket's listing, whatever it looks like", () => {
 		const listing = JSON.stringify({
 			result: [{ key: "bookmarks/1-before-step-2.txt" }, { key: "bookmarks/9-before-rewind.txt" }],
