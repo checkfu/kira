@@ -1,15 +1,7 @@
 // The command line for RestoreStep.ts: `bun run restore --help`. Credentials are the ones `cf` already
 // has; nothing is read or printed here.
 import { execFileSync } from "node:child_process"
-import {
-	closeSync,
-	createReadStream,
-	mkdtempSync,
-	openSync,
-	readFileSync,
-	rmSync,
-	writeFileSync,
-} from "node:fs"
+import { closeSync, createReadStream, mkdtempSync, openSync, readFileSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import process from "node:process"
@@ -106,28 +98,24 @@ const putBack = async (): Promise<boolean> => {
 		return false
 	}
 	const { from } = values
+	const file = join(folder, "file")
 	return restore(databaseAt(join(folder, "check.sqlite")), {
 		backup: () => createInterface({ input: createReadStream(path), crlfDelay: Infinity }),
 		leave: (key) => Promise.resolve(send(files, key, path, "application/x-ndjson")),
 		from:
 			from === undefined
 				? undefined
-				: (key) => {
-						const file = join(folder, "file")
-						return Promise.resolve(save(from, key, file) ? readFileSync(file) : undefined)
+				: {
+						current: (key) => (save(copies, key, file) ? createReadStream(file) : undefined),
+						fetch: (key) =>
+							save(from, key, file)
+								? { body: createReadStream(file), put: (kind) => send(copies, key, file, kind) }
+								: undefined,
 					},
-		copies: {
-			keys: cfBucket(cf, copies).keys,
-			put: (key, bytes, kind) => {
-				const file = join(folder, "file")
-				writeFileSync(file, bytes)
-				return Promise.resolve(send(copies, key, file, kind))
-			},
-		},
 		ask: () => askDoor(door.replace(/\/+$/u, ""), "/seed"),
 		read: (key) => {
-			const file = join(folder, "report.json")
-			return Promise.resolve(save(files, key, file) ? readFileSync(file, "utf8") : undefined)
+			const report = join(folder, "report.json")
+			return Promise.resolve(save(files, key, report) ? readFileSync(report, "utf8") : undefined)
 		},
 		pause: (ms) =>
 			new Promise((resolve) => {

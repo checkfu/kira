@@ -181,7 +181,6 @@ const command = (fresh: ReturnType<typeof workspace>, text: string): RestoreWorl
 	},
 	leave: (key) => Promise.resolve(void fresh.first.held.set(key, text)),
 	from: undefined,
-	copies: { keys: () => Promise.resolve([]), put: () => Promise.resolve() },
 	read: (key) => Promise.resolve(fresh.first.held.get(key)),
 	ask: async () => ({ status: (await Effect.runPromise(fresh.seed)).status, text: "" }),
 	pause: () => Effect.runPromise(fresh.ring),
@@ -196,6 +195,35 @@ const withTitle = (title: string) => {
 }
 
 describe("a workspace restored into an empty one", () => {
+	it("repairs stale bytes before the workspace fills its first bucket from the second", async () => {
+		const original = makeBoard(memory())
+		original.people.join(ADA, "Ada", ada(1))
+		original.issues.file({ id: "i1", title: "One" }, ada(1), "i1")
+		const key = "files/plan"
+		original.files.begin(
+			{ id: "plan", name: "plan.txt", kind: "text/plain", size: 4, digest: digestOf("plan") },
+			key,
+			ada(2),
+		)
+		original.files.attach("plan", "issue", "i1", ada(2), "attach")
+		const fresh = workspace()
+		fresh.second.held.set(key, "PLAN")
+		const restored = await restore(memory(), {
+			...command(fresh, original.backupLines(3).next(3) ?? ""),
+			from: {
+				current: (blob) => [new TextEncoder().encode(fresh.second.held.get(blob))],
+				fetch: (blob) => ({
+					body: [new TextEncoder().encode("plan")],
+					put: () => void fresh.second.held.set(blob, "plan"),
+				}),
+			},
+		})
+		assert.isTrue(restored)
+		assert.strictEqual(fresh.second.held.get(key), "plan")
+		assert.strictEqual(fresh.first.held.get(key), "plan")
+		assert.deepStrictEqual(fresh.board.copies.count(), { kept: 1, waiting: 0, missing: 0 })
+	})
+
 	it("confirms a retry even if the command stopped before it saw the report", async () => {
 		const fresh = workspace()
 		const attempt = command(fresh, withTitle("One"))

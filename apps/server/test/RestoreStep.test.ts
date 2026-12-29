@@ -22,7 +22,7 @@ const workspace = (title: string) => {
 	board.issues.file({ id: "i1", title }, person(ADA, 2), "k1")
 	for (const id of ["plan", "notes"]) {
 		board.files.begin(
-			{ id, name: `${id}.txt`, kind: "text/plain", size: 3, digest: digestOf(id) },
+			{ id, name: `${id}.txt`, kind: "text/plain", size: id.length, digest: digestOf(id) },
 			`files/${id}`,
 			person(ADA, 3),
 		)
@@ -50,6 +50,7 @@ const deployment = (given: {
 }) => {
 	const files = new Map<string, string>()
 	const copies = new Map<string, string>()
+	const uploads: Array<string> = []
 	const said: Array<string> = []
 	let asked = 0
 	let waited = 0
@@ -62,14 +63,26 @@ const deployment = (given: {
 		from:
 			source === undefined
 				? undefined
-				: (key) => {
-						const text = source.get(key)
-						return Promise.resolve(text === undefined ? undefined : new TextEncoder().encode(text))
+				: {
+						current: (key) => {
+							const text = copies.get(key)
+							return text === undefined ? undefined : [new TextEncoder().encode(text)]
+						},
+						fetch: (key) => {
+							const text = source.get(key)
+							if (text === undefined) {
+								return undefined
+							}
+							const bytes = new TextEncoder().encode(text)
+							return {
+								body: [bytes.subarray(0, 1), bytes.subarray(1)],
+								put: () => {
+									uploads.push(key)
+									copies.set(key, text)
+								},
+							}
+						},
 					},
-		copies: {
-			keys: (prefix) => Promise.resolve([...copies.keys()].filter((key) => key.startsWith(prefix))),
-			put: (key, bytes) => Promise.resolve(void copies.set(key, new TextDecoder().decode(bytes))),
-		},
 		ask: () => {
 			const answer = given.answers[asked] ?? { status: 0, text: "" }
 			asked += 1
@@ -87,7 +100,7 @@ const deployment = (given: {
 		},
 		say: (line) => void said.push(line),
 	}
-	return { world, files, copies, said, asks: () => asked }
+	return { world, files, copies, uploads, said, asks: () => asked }
 }
 const RESTORED = { status: 200, text: "Restored" }
 const HOLDS = { status: 409, text: "This workspace already holds something." }
@@ -140,6 +153,28 @@ describe("the deployer's restore step", () => {
 		} finally {
 			rmSync(folder, { recursive: true, force: true })
 		}
+	})
+
+	it("repairs a stale copy from the matching source and skips both on retry", async () => {
+		const one = deployment({
+			lines: backupLines(),
+			source: new Map([
+				["files/plan", "plan"],
+				["files/notes", "wrong"],
+			]),
+			answers: [RESTORED, HOLDS],
+			report: complete,
+		})
+		one.copies.set("files/plan", "PLAN")
+		one.copies.set("files/notes", "notes")
+		assert.isTrue(await restore(memory(), one.world))
+		assert.strictEqual(one.copies.get("files/plan"), "plan")
+		assert.strictEqual(one.copies.get("files/notes"), "notes")
+		assert.deepStrictEqual(one.uploads, ["files/plan"])
+		assert.include(one.said.join("\n"), "Copied 1 file, and 1 was there already.")
+		assert.isTrue(await restore(memory(), one.world))
+		assert.deepStrictEqual(one.uploads, ["files/plan"])
+		assert.include(one.said.join("\n"), "Copied 0 files, and 2 were there already.")
 	})
 
 	it("copies the files, restores, and names the one that is missing", async () => {
