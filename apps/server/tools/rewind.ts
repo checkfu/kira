@@ -20,7 +20,7 @@ Everything written since is gone, except files. The bookmark that undoes it is l
   --bucket <name>     the deployment's files bucket
   --door <url>        the deployment's door address
   --bookmark <text>   a bookmark noted under bookmarks/ in the bucket
-  --at <time>         ms since 1970, or a date
+  --at <time>         ms since 1970, YYYY-MM-DD (UTC), or an ISO time with Z or an offset
   --cf <path>         the cf command, if it is not on the path`
 if (values.help || values.bucket === undefined || values.door === undefined) {
 	process.stdout.write(`${USAGE}\n`)

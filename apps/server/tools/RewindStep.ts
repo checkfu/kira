@@ -7,6 +7,7 @@
 //   bun apps/server/tools/rewind.ts --bucket <name> --door <url> --at <ms since 1970 | ISO time>
 //
 // Credentials are the ones `cf` already has; nothing is read or printed here.
+import { isCalendarDay } from "@kira/board/Values"
 import { Schema } from "effect"
 import { NOTHING_TO_REWIND, REWIND_KEY, RewindAsk } from "../src/RewindRoute.ts"
 
@@ -31,10 +32,21 @@ export const RESTART_WAIT = 5000
 /** How many times the clocks are asked for, a few seconds apart, while the workspace is starting. */
 export const CLOCK_TRIES = 6
 
-/** A moment as given on the command line: ms since 1970, or a time a Date reads. */
 export const momentOf = (text: string): number | undefined => {
-	const at = /^\d+$/.test(text) ? Number(text) : Date.parse(text)
-	return Number.isSafeInteger(at) ? at : undefined
+	if (/^\d+$/u.test(text)) {
+		const at = Number(text)
+		return Number.isNaN(new Date(at).getTime()) ? undefined : at
+	}
+	if (
+		!/^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2}))?$/iu.test(text)
+	) {
+		return undefined
+	}
+	if (!isCalendarDay(text.slice(0, 10))) {
+		return undefined
+	}
+	const at = Date.parse(text)
+	return Number.isNaN(at) ? undefined : at
 }
 
 /** The request the arguments name, or why they don't. */
@@ -51,7 +63,10 @@ export const requestOf = (args: {
 	}
 	const at = momentOf(args.at ?? "")
 	return at === undefined
-		? { problem: "That is not a moment: give ms since 1970 or a date." }
+		? {
+				problem:
+					"Give milliseconds since 1970, YYYY-MM-DD (UTC), or an ISO time with a zone like 2026-01-02T03:04:05Z.",
+			}
 		: { ask: { at } }
 }
 
