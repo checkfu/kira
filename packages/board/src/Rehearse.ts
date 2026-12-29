@@ -90,8 +90,8 @@ export const heldBy = (sql: Sql) => ({
 	),
 	botOwners: rows(
 		sql,
-		Schema.Struct({ id: Schema.String, owner: Schema.String }),
-		"SELECT id, owner FROM bots WHERE owner IN (SELECT email FROM people WHERE state = 'active')",
+		Schema.Struct({ id: Schema.String, owner: Schema.String, connected: Schema.Int }),
+		"SELECT id, owner, connected FROM bots WHERE owner IN (SELECT email FROM people WHERE state = 'active')",
 	),
 	memories: idsOf(sql, "docs", "id", "WHERE memory_of IS NOT NULL"),
 	// a row's docs are read with their row, and a list of docs leaves them out
@@ -175,6 +175,8 @@ const readerOf = (sql: Sql) =>
 const HOMES = ["issue", "project", "channel", "doc", "row"] as const
 const isHome = (type: string): type is (typeof HOMES)[number] => HOMES.some((home) => home === type)
 
+const as = (email: string) => ({ headers: { [ACTOR_HEADER]: email } })
+
 /**
  * Every read the Api serves, and how it is made here: with its default arguments, and once for
  * each record it is named by. A new read RPC does not typecheck until it is given a line.
@@ -182,14 +184,33 @@ const isHome = (type: string): type is (typeof HOMES)[number] => HOMES.some((hom
 export const readsOf = (
 	api: RpcClient.RpcClient<RpcGroup.Rpcs<typeof Api>>,
 	held: Held,
-	who: { readonly headers: { readonly [ACTOR_HEADER]: string } },
+	reader: "owners" | { readonly headers: { readonly [ACTOR_HEADER]: string } },
 	me: string,
 ) => {
+	const who = reader === "owners" ? as(me) : reader
 	const each = <Of>(
 		items: ReadonlyArray<Of>,
 		of: (item: Of) => string,
 		call: (item: Of) => Effect.Effect<unknown, Refused>,
 	): ReadonlyArray<Read> => items.map((item) => one(of(item), call(item)))
+	const hosted = new Set(held.hosted)
+	const owners = held.botOwners.filter((bot) => hosted.has(bot.id))
+	const live = owners.filter((bot) => bot.connected === 1)
+	const retiredBy = new Set([
+		me,
+		...owners.filter((bot) => bot.connected === 0).map((bot) => bot.owner),
+	])
+	const retiredReaders = reader === "owners" ? [...retiredBy].map(as) : [reader]
+	// With a fixed caller, the privacy tests ask for every id, including ones that should be refused.
+	const eachHosted = (
+		bots: typeof owners,
+		call: (id: string, actor: typeof who) => Effect.Effect<unknown, Refused>,
+	) => {
+		const read = (id: string, actor: typeof who) => one(`hosted_bots ${id}`, call(id, actor))
+		return reader === "owners"
+			? bots.map(({ id, owner }) => read(id, as(owner)))
+			: held.hosted.map((id) => read(id, reader))
+	}
 	const everyDoc = [...held.docs, ...held.designs, ...held.whiteboards]
 	return {
 		Me: [one("", api.Me(undefined, who))],
@@ -201,12 +222,10 @@ export const readsOf = (
 		BotNames: [one("", api.BotNames(undefined, who))],
 		HostedBots: [one("", api.HostedBots(undefined, who))],
 		HostedBotsShared: [one("", api.HostedBotsShared(undefined, who))],
-		HostedBotVersions: each(
-			held.botOwners.filter((bot) => bot.owner === me && held.hosted.includes(bot.id)),
-			(bot) => `hosted_bots ${bot.id}`,
-			(bot) => api.HostedBotVersions({ id: bot.id }, who),
+		HostedBotVersions: eachHosted(live, (id, actor) => api.HostedBotVersions({ id }, actor)),
+		HostedBotsRetired: retiredReaders.map((actor) =>
+			one("", api.HostedBotsRetired(undefined, actor)),
 		),
-		HostedBotsRetired: [one("", api.HostedBotsRetired(undefined, who))],
 		BotReplyPins: [one("", api.BotReplyPins(undefined, who))],
 		BotChatsMine: [one("", api.BotChatsMine(undefined, who))],
 		BotPlacesGet: [one("", api.BotPlacesGet(undefined, who))],
@@ -251,11 +270,7 @@ export const readsOf = (
 			(chat) => `code_sessions ${chat.id}`,
 			(chat) => api.BotChatCosts({ id: chat.id }, who),
 		),
-		BotSpend: each(
-			held.botOwners.filter((bot) => bot.owner === me && held.hosted.includes(bot.id)),
-			(bot) => `hosted_bots ${bot.id}`,
-			(bot) => api.BotSpend({ bot: bot.id }, who),
-		),
+		BotSpend: eachHosted(live, (bot, actor) => api.BotSpend({ bot }, actor)),
 		SecretAsks: each(
 			held.hosted,
 			(bot) => `hosted_bots ${bot}`,
@@ -329,21 +344,9 @@ export const readsOf = (
 			(bot) => `bots ${bot.id}`,
 			(bot) => api.BotNoteProposals({ bot: bot.id }, who),
 		),
-		BotSuggestions: each(
-			held.hosted,
-			(bot) => `hosted_bots ${bot}`,
-			(bot) => api.BotSuggestions({ bot }, who),
-		),
-		BotCheckIn: each(
-			held.hosted,
-			(bot) => `hosted_bots ${bot}`,
-			(bot) => api.BotCheckIn({ bot }, who),
-		),
-		BotLearning: each(
-			held.botOwners.filter((bot) => bot.owner === me && held.hosted.includes(bot.id)),
-			(bot) => `hosted_bots ${bot.id}`,
-			(bot) => api.BotLearning({ bot: bot.id }, who),
-		),
+		BotSuggestions: eachHosted(live, (bot, actor) => api.BotSuggestions({ bot }, actor)),
+		BotCheckIn: eachHosted(live, (bot, actor) => api.BotCheckIn({ bot }, actor)),
+		BotLearning: eachHosted(owners, (bot, actor) => api.BotLearning({ bot }, actor)),
 		BotNoteHistory: each(
 			held.botOwners.filter((bot) => bot.owner === me),
 			(bot) => `bots ${bot.id}`,
@@ -609,11 +612,7 @@ export const readsOf = (
 		BotTimeline: each(
 			held.botOwners,
 			(bot) => `bots ${bot.id}`,
-			(bot) =>
-				api.BotTimeline(
-					{ asked: { bot: bot.id, take: TIMELINE_MOST } },
-					{ headers: { [ACTOR_HEADER]: bot.owner } },
-				),
+			(bot) => api.BotTimeline({ asked: { bot: bot.id, take: TIMELINE_MOST } }, as(bot.owner)),
 		),
 		Stars: [one("", api.Stars(undefined, who))],
 		WhiteboardItems: [one("", api.WhiteboardItems(undefined, who))],
@@ -998,12 +997,7 @@ export const rehearse = (
 		const api = yield* RpcTest.makeClient(Api).pipe(
 			Effect.provide(served(Effect.sync(() => handlers(board, PLAIN_HEADERS, { hosted: true })))),
 		)
-		const plan: { readonly [name: string]: ReadonlyArray<Read> } = readsOf(
-			api,
-			held,
-			{ headers: { [ACTOR_HEADER]: me } },
-			me,
-		)
+		const plan: { readonly [name: string]: ReadonlyArray<Read> } = readsOf(api, held, "owners", me)
 		const findings: Array<Finding> = []
 		let reads = 0
 		for (const [read, each] of Object.entries(plan)) {

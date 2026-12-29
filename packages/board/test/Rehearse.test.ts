@@ -2,6 +2,7 @@ import { assert, describe, it } from "@effect/vitest"
 import { Effect } from "effect"
 import { backupLines } from "../src/BackupLines.ts"
 import { makeBoard } from "../src/Board.ts"
+import { REFUSALS } from "../src/Refused.ts"
 import { rehearse } from "../src/Rehearse.ts"
 import { person } from "../src/Values.ts"
 import { memory } from "./sqlite.ts"
@@ -107,6 +108,76 @@ describe("what goes with a message yet to be sent", () => {
 })
 
 describe("a deploy rehearsed against a backup", () => {
+	it.effect(
+		"reads private suggestions and check-ins as each bot's owner, even for shared bots",
+		() =>
+			Effect.gen(function* () {
+				const { sql, made } = workspace()
+				const ben = person("ben@example.com", 30)
+				made.people.invite(ben.by, ada(29))
+				made.people.join(ben.by, "Ben", ben)
+				const rex = `agent_${"b".repeat(32)}`
+				const pal = `agent_${"d".repeat(32)}`
+				for (const [id, name] of [
+					[rex, "Rex"],
+					[pal, "Pal"],
+				] as const) {
+					made.hosted.make({ id, name, emoji: "🦊", instructions: "" }, ben, null)
+					made.hosted.made(id, { agent: `host_${name}`, vault: `v_${name}`, keyDigest: name }, 31)
+				}
+				made.hosted.edit(pal, { shared: true }, ben)
+				assert.throws(() => made.botSuggestions.of(pal, ada(32)), REFUSALS.NotFound)
+				assert.throws(() => made.botSuggestions.checkIn(pal, ada(32)), REFUSALS.NotFound)
+				made.botSuggestions.setCheckIn(MAX, true, "UTC", ada(33))
+				made.botSuggestions.setCheckIn(pal, true, "UTC", ben)
+				const bots = [MAX, rex, pal]
+				for (const bot of bots) {
+					made.botSuggestions.suggestTask(
+						{
+							id: bot,
+							what: "Read the plan",
+							cron: "0 10 * * *",
+							timezone: "UTC",
+							why: "It changes daily.",
+						},
+						{ by: bot, kind: "agent", for: bot === MAX ? ADA : ben.by, door: "mcp", at: 34 },
+					)
+				}
+				assert.deepStrictEqual((yield* rehearse(memory(), made.backup(), 100)).findings, [])
+
+				sql.run("UPDATE bot_suggestions SET kind = 'unknown'")
+				sql.run("UPDATE main_bots SET task = 'unknown'")
+				const { findings } = yield* rehearse(memory(), made.backup(), 100)
+				assert.sameMembers(
+					findings.map(({ read, of }) => `${read} ${of}`),
+					bots.flatMap((bot) => [
+						`BotSuggestions hosted_bots ${bot}`,
+						`BotCheckIn hosted_bots ${bot}`,
+					]),
+				)
+			}),
+	)
+
+	it.effect("reads a teammate's retired bots without opening their live settings", () =>
+		Effect.gen(function* () {
+			const sql = memory()
+			const made = makeBoard(sql)
+			const ben = person("ben@example.com", 3)
+			made.people.join(ADA, "Ada", ada(1))
+			made.people.invite(ben.by, ada(2))
+			made.people.join(ben.by, "Ben", ben)
+			made.hosted.make({ id: MAX, name: "Max", emoji: "🦊", instructions: "" }, ben, null)
+			made.disconnectBot(MAX, ben)
+			assert.deepStrictEqual((yield* rehearse(memory(), made.backup(), 100)).findings, [])
+			sql.run("UPDATE hosted_bots SET emoji = ''")
+			const { findings } = yield* rehearse(memory(), made.backup(), 100)
+			assert.include(
+				findings.map((finding) => finding.read),
+				"HostedBotsRetired",
+			)
+		}),
+	)
+
 	it.effect(
 		"rehearses the current download and rejects a missing trailer without leaving rows",
 		() =>
