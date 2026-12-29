@@ -175,6 +175,8 @@ const readerOf = (sql: Sql) =>
 const HOMES = ["issue", "project", "channel", "doc", "row"] as const
 const isHome = (type: string): type is (typeof HOMES)[number] => HOMES.some((home) => home === type)
 
+const as = (email: string) => ({ headers: { [ACTOR_HEADER]: email } })
+
 /**
  * Every read the Api serves, and how it is made here: with its default arguments, and once for
  * each record it is named by. A new read RPC does not typecheck until it is given a line.
@@ -185,7 +187,6 @@ export const readsOf = (
 	reader: "owners" | { readonly headers: { readonly [ACTOR_HEADER]: string } },
 	me: string,
 ) => {
-	const as = (email: string) => ({ headers: { [ACTOR_HEADER]: email } })
 	const who = reader === "owners" ? as(me) : reader
 	const each = <Of>(
 		items: ReadonlyArray<Of>,
