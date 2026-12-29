@@ -14,6 +14,9 @@ import type { Clock, NothingDone } from "./Scheduler.ts"
 
 /** Where whoever deploys kira reads what a restore could not bring back. */
 export const RESTORED_KEY = "restore/files.json"
+export const RECEIPT_KEY = "restore/receipt.sha256"
+/** An older deployment may still be checking files without a digest. */
+export type Restoring = true | { readonly backup: string }
 /** The most files looked at in one ring of the alarm. */
 const AT_ONCE = 20
 
@@ -68,8 +71,9 @@ export const makeFileCopies = <E>(
 	copies: CopyBucket<E>,
 	/** a restore whose files are still being looked at, and where what came of it is left */
 	restore: {
-		readonly going: Effect.Effect<boolean>
-		readonly over: (report: string) => Effect.Effect<void, NothingDone>
+		readonly going: Effect.Effect<Restoring | undefined>
+		readonly write: (key: string, text: string) => Effect.Effect<void, NothingDone>
+		readonly over: Effect.Effect<void>
 	},
 ) => {
 	const give = (from: CopyBucket<E>, to: CopyBucket<E>, file: Wanted) =>
@@ -97,8 +101,9 @@ export const makeFileCopies = <E>(
 				Effect.as(Effect.logWarning("files: one could not be copied", cause), "failed" as const),
 			),
 		)
-	/** A restore whose every file has been looked at: what came of it is still to be said. */
-	const toSay = Effect.map(restore.going, (going) => going && board.copies.count().waiting === 0)
+	const toSay = Effect.map(restore.going, (going) =>
+		going && board.copies.count().waiting === 0 ? going : undefined,
+	)
 	const clock: Clock = {
 		name: "copies of files",
 		nextDue: (now) => Effect.map(toSay, (say) => (say ? now : board.copies.nextDue())),
@@ -112,10 +117,18 @@ export const makeFileCopies = <E>(
 						}),
 					{ concurrency: 4, discard: true },
 				)
-				if (yield* toSay) {
+				const ready = yield* toSay
+				if (ready !== undefined) {
+					const backup = ready === true ? undefined : ready.backup
 					const { kept } = board.copies.count()
 					const missing = board.copies.lost()
-					yield* restore.over(JSON.stringify({ at: now, kept, missing }, null, "\t"))
+					const report = JSON.stringify({ at: now, backup, kept, missing }, null, "\t")
+					if (backup !== undefined && missing.length === 0) {
+						// Publish the report last, so even an interrupted command can verify it on retry.
+						yield* restore.write(RECEIPT_KEY, createHash("sha256").update(report).digest("hex"))
+					}
+					yield* restore.write(RESTORED_KEY, report)
+					yield* restore.over
 				}
 			}),
 	}

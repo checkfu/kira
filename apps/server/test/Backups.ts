@@ -80,4 +80,5 @@ export const seedBucket = (
 			}
 		}),
 	together: togetherIn({ transaction }),
+	restoring: () => Effect.void,
 })

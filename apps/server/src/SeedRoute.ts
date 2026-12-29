@@ -8,6 +8,7 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
 import * as Stream from "effect/Stream"
+import { createHash } from "node:crypto"
 import { recovering } from "./Recover.ts"
 
 /**
@@ -33,28 +34,35 @@ interface SeedBucket<E, R> {
 		R
 	>
 	readonly delete: (keys: Array<string>) => Effect.Effect<void, E, R>
+	readonly restoring: (backup: string) => Effect.Effect<void>
 	/** All that `work` writes to the database, or none of it when it fails; nothing else runs meanwhile. */
 	readonly together: <A, F, S>(work: Effect.Effect<A, F, S>) => Effect.Effect<A, F, S>
 }
 
 /** Takes the backup left in lines, a line at a time: the key it was under, or undefined for none. */
 const fromLines = <E, R>(board: Board, bucket: SeedBucket<E, R>, at: number) =>
-	bucket.together(
-		Effect.gen(function* () {
-			const left = yield* bucket.get(SEED_LINES_KEY)
-			if (left === null) {
-				return undefined
-			}
-			const into = board.seeding()
-			yield* left.body.pipe(
-				Stream.decodeText,
-				Stream.splitLines,
-				Stream.runForEach((line) => asking(() => into.take(line))),
-			)
-			yield* asking(() => into.done(at))
-			return SEED_LINES_KEY
-		}),
-	)
+	Effect.gen(function* () {
+		const left = yield* bucket.get(SEED_LINES_KEY)
+		if (left === null) {
+			return undefined
+		}
+		const into = board.seeding()
+		const digest = createHash("sha256")
+		yield* left.body.pipe(
+			Stream.decodeText,
+			Stream.splitLines,
+			Stream.runForEach((line) =>
+				asking(() => {
+					into.take(line)
+					digest.update(line).update("\n")
+				}),
+			),
+		)
+		yield* asking(() => into.done(at))
+		// Record what this transaction consumed, even if a second upload replaced the seed.
+		yield* bucket.restoring(digest.digest("hex"))
+		return SEED_LINES_KEY
+	})
 
 /** Takes the backup left as one text, the same. */
 const fromText = <E, R>(board: Board, bucket: SeedBucket<E, R>, at: number) =>
@@ -63,15 +71,15 @@ const fromText = <E, R>(board: Board, bucket: SeedBucket<E, R>, at: number) =>
 		if (left === null) {
 			return undefined
 		}
-		const backup = Option.getOrUndefined(
-			Schema.decodeOption(Schema.fromJsonString(Backup))(yield* left.text()),
-		)
+		const text = yield* left.text()
+		const backup = Option.getOrUndefined(Schema.decodeOption(Schema.fromJsonString(Backup))(text))
 		yield* asking(() => {
 			if (backup === undefined) {
 				throw refusal("BadInput", "That is not a backup.")
 			}
 			board.seed(backup, at)
 		})
+		yield* bucket.restoring(createHash("sha256").update(text).digest("hex"))
 		return SEED_KEY
 	})
 
@@ -95,7 +103,10 @@ export const makeSeedRoute = <E, R>(
 		const at = yield* Clock.currentTimeMillis
 		const seeded = yield* Effect.gen(function* () {
 			return (yield* fromLines(board, bucket, at)) ?? (yield* fromText(board, bucket, at))
-		}).pipe(Effect.catchIf(isRefused, (refusal) => Effect.succeed(refusal)))
+		}).pipe(
+			bucket.together,
+			Effect.catchIf(isRefused, (refusal) => Effect.succeed(refusal)),
+		)
 		if (seeded === undefined) {
 			return HttpServerResponse.text("Nothing to restore", { status: 404 })
 		}

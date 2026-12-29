@@ -10,9 +10,11 @@ import { createHash } from "node:crypto"
 import { memory } from "../../../packages/board/test/sqlite.ts"
 import { readBackupRecord } from "../src/BackupRecord.ts"
 import { makeBackupKeeping } from "../src/DumpRoute.ts"
-import { makeFileCopies } from "../src/FileCopies.ts"
-import type { CopyBucket } from "../src/FileCopies.ts"
+import { makeFileCopies, RECEIPT_KEY, RESTORED_KEY } from "../src/FileCopies.ts"
+import type { CopyBucket, Restoring } from "../src/FileCopies.ts"
 import { makeSeedRoute, SEED_LINES_KEY } from "../src/SeedRoute.ts"
+import { restore } from "../tools/RestoreStep.ts"
+import type { RestoreWorld } from "../tools/RestoreStep.ts"
 import { recordStore, seedBucket, writing } from "./Backups.ts"
 
 // Every file in two buckets, and what a restore brings back: two workspaces and four buckets in
@@ -86,15 +88,20 @@ const bucketOf = () => {
 /** A workspace over these buckets; `ring` runs the copying as the alarm would, until it has no more to do. */
 const workspace = (first = bucketOf(), second = bucketOf()) => {
 	const board = makeBoard(memory())
-	let restoring = false
+	let restoring: Restoring | undefined
 	const reports: Array<string> = []
 	const { clock } = makeFileCopies(board, first.bucket, second.bucket, {
 		going: Effect.sync(() => restoring),
-		over: (report) =>
+		write: (key, text) =>
 			Effect.sync(() => {
-				restoring = false
-				reports.push(report)
+				first.held.set(key, text)
+				if (key === RESTORED_KEY) {
+					reports.push(text)
+				}
 			}),
+		over: Effect.sync(() => {
+			restoring = undefined
+		}),
 	})
 	const ring = Effect.gen(function* () {
 		const now = yield* Clock.currentTimeMillis
@@ -130,10 +137,14 @@ const workspace = (first = bucketOf(), second = bucketOf()) => {
 	)
 	const seed = makeSeedRoute(
 		board,
-		seedBucket(first.held),
-		Effect.sync(() => {
-			restoring = true
-		}),
+		{
+			...seedBucket(first.held),
+			restoring: (backup) =>
+				Effect.sync(() => {
+					restoring = { backup }
+				}),
+		},
+		Effect.void,
 	)
 	const attach = (id: string, text: string, issue = "i1") => {
 		const digest = digestOf(text)
@@ -163,7 +174,66 @@ const withTwoFiles = Effect.gen(function* () {
 	return { ...kira, backup: kira.second.held.get(backup) ?? "" }
 })
 
+const command = (fresh: ReturnType<typeof workspace>, text: string): RestoreWorld => ({
+	async *backup() {
+		yield* text.trimEnd().split("\n")
+	},
+	leave: (key) => Promise.resolve(void fresh.first.held.set(key, text)),
+	from: undefined,
+	copies: { keys: () => Promise.resolve([]), put: () => Promise.resolve() },
+	read: (key) => Promise.resolve(fresh.first.held.get(key)),
+	ask: async () => ({ status: (await Effect.runPromise(fresh.seed)).status, text: "" }),
+	pause: () => Effect.runPromise(fresh.ring),
+	say: () => {},
+})
+
+const withTitle = (title: string) => {
+	const donor = makeBoard(memory())
+	donor.people.join(ADA, "Ada", ada(1))
+	donor.issues.file({ id: "i1", title }, ada(2), "k1")
+	return donor.backupLines(3).next(3) ?? ""
+}
+
 describe("a workspace restored into an empty one", () => {
+	it("confirms a retry even if the command stopped before it saw the report", async () => {
+		const fresh = workspace()
+		const attempt = command(fresh, withTitle("One"))
+		await attempt.leave(SEED_LINES_KEY)
+		assert.strictEqual((await attempt.ask()).status, 200)
+		await Effect.runPromise(fresh.ring)
+		assert.isTrue(await restore(memory(), attempt))
+	})
+
+	it("confirms only the backup the workspace took when two restores overlap", async () => {
+		const fresh = workspace()
+		const alpha = command(fresh, withTitle("Alpha"))
+		const beta = command(fresh, withTitle("Beta"))
+		const staged = Promise.withResolvers<void>()
+		const replaced = Promise.withResolvers<void>()
+		const first = restore(memory(), {
+			...alpha,
+			ask: async () => {
+				staged.resolve()
+				await replaced.promise
+				return alpha.ask()
+			},
+		})
+		await staged.promise
+		const second = restore(memory(), {
+			...beta,
+			ask: async () => {
+				replaced.resolve()
+				await first
+				return beta.ask()
+			},
+		})
+		const answers = await Promise.all([first, second])
+		assert.strictEqual(fresh.board.issues.get("i1")?.title, "Beta")
+		assert.deepStrictEqual(answers, [false, true])
+		assert.isFalse(await restore(memory(), alpha))
+		assert.isTrue(await restore(memory(), beta))
+	})
+
 	it.effect("has its files back from the second bucket, and names the one that is in neither", () =>
 		Effect.gen(function* () {
 			const lost = yield* withTwoFiles
@@ -180,6 +250,7 @@ describe("a workspace restored into an empty one", () => {
 				missing: [{ name: "notes.txt", blob: "blob-notes" }],
 			})
 			assert.deepStrictEqual(fresh.board.size().files, { kept: 1, waiting: 0, missing: 1 })
+			assert.isFalse(fresh.first.held.has(RECEIPT_KEY))
 			// put back by hand, it is found a day later
 			fresh.first.held.set("blob-notes", "the notes")
 			yield* TestClock.adjust("1 day")
