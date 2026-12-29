@@ -56,13 +56,15 @@ const world = (service: Service = {}) => {
 		if (url.pathname.endsWith("/files/content")) {
 			const name = url.searchParams.get("path")
 			const text =
-				name === "/canary-1234-first.txt"
+				name === "/workspace/canary-1234-first.txt"
 					? service.wrongFirst
 						? "wrong"
 						: WORD
-					: name === "/" + FILE && second
+					: name === "/workspace/" + FILE && second
 						? WORD + "b"
-						: name === "/canary-1234-fork.txt" && forked && (path.includes(FORK) || service.leaked)
+						: name === "/workspace/canary-1234-fork.txt" &&
+							  forked &&
+							  (path.includes(FORK) || service.leaked)
 							? WORD
 							: null
 			return reply(
@@ -75,7 +77,10 @@ const world = (service: Service = {}) => {
 				200,
 				service.noBack
 					? { _tag: "Cannot" }
-					: { _tag: "Offered", work: { files: [{ path: FILE, kind: "removed" }], more: 0 } },
+					: {
+							_tag: "Offered",
+							work: { files: [{ path: "/workspace/" + FILE, kind: "removed" }], more: 0 },
+						},
 			)
 		}
 		if (method === "POST" && path.endsWith("/files-back")) {
