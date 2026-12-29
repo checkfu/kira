@@ -1,7 +1,7 @@
 name: destroy rehearsal
 
 # Removes what a rehearsal deployed: its Workers, its sign-in application, its KV namespace and its
-# bucket with every file in it. Someone starts it by hand with the name the rehearsal was given:
+# empty files bucket. Copies are retained. Start it by hand with the rehearsal name.
 #
 #   gh workflow run destroy-rehearsal.yml -f rehearsal=try1
 #
@@ -36,8 +36,7 @@ jobs:
           LIVE: ${{ vars.KIRA_STAGE }}
           REHEARSAL: ${{ inputs.rehearsal }}
         run: |
-          stage=$(sh .github/rehearsal-stage.sh "$REHEARSAL")
-          test "$stage" != "$LIVE"
+          stage=$(sh .github/rehearsal-stage.sh "$REHEARSAL" "$LIVE")
           echo "STAGE=$stage" >> "$GITHUB_ENV"
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:

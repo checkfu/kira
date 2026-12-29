@@ -1,6 +1,9 @@
 #!/bin/sh
-# rehearsal-stage.sh <name>: the stage a rehearsal's name stands for, or a refusal. What it prints
-# always starts with rehearsal_, so no name given to it can be the live board's stage.
+# rehearsal-stage.sh <name> <live stage> is shared by deployment and teardown.
+if [ "rehearsal_$1" = "${2:-}" ]; then
+	echo "A rehearsal cannot use the live stage." >&2
+	exit 1
+fi
 if printf '%s' "$1" | grep -Eq '^[a-z0-9]{1,20}$' && [ "$(printf '%s' "$1" | wc -l)" -eq 0 ]; then
 	echo "rehearsal_$1"
 else
