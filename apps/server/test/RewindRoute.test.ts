@@ -50,6 +50,16 @@ const made = (
 }
 
 describe("rewinding the workspace", () => {
+	it.effect("records a rehearsal checkpoint without changing the database or restarting", () =>
+		Effect.gen(function* () {
+			const one = made(JSON.stringify("checkpoint"))
+			assert.strictEqual(yield* one.status, 200)
+			assert.deepStrictEqual([...one.held], [[`bookmarks/${NOW}-checkpoint.txt`, "stands"]])
+			assert.deepStrictEqual(one.did, [])
+			assert.strictEqual(yield* one.status, 404)
+		}),
+	)
+
 	it.effect("does what is left in the bucket, once, and notes how to undo it", () =>
 		Effect.gen(function* () {
 			const one = made(JSON.stringify({ bookmark: "mark-1" }))

@@ -59,6 +59,5 @@ const world: RehearsalWorld = {
 	call,
 	read: bucket.read,
 	keys: bucket.keys,
-	now: () => Date.now(),
 }
 process.exit((await (values["upgrade-only"] ? upgradeNoted(world) : rehearse(world))) ? 0 : 1)

@@ -12,6 +12,7 @@ import { BOOKMARK_PREFIX } from "./Recovery.ts"
  */
 export const REWIND_PATH = "/api/rewind"
 export const REWIND_KEY = "rewind/ask.json"
+export const NOTHING_TO_REWIND = "Nothing to rewind"
 
 /** How far back the platform keeps a database. */
 const KEPT_FOR = 30 * 24 * 60 * 60 * 1000
@@ -23,6 +24,10 @@ export const RewindAsk = Schema.Union([
 	}),
 	Schema.Struct({ at: Schema.Int }),
 ])
+
+const RecoveryRequest = Schema.fromJsonString(
+	Schema.Union([RewindAsk, Schema.Literal("checkpoint")]),
+)
 
 /** The platform would not say, or would not go back: in local development it never does. */
 class NotRewound extends Data.TaggedError("NotRewound")<{ readonly cause: unknown }> {}
@@ -62,11 +67,9 @@ export const makeRewindRoute = <E, R>(
 		if (left === null) {
 			// asked again after a rewind, this starts the clocks of the workspace as it is now
 			yield* wake
-			return HttpServerResponse.text("Nothing to rewind", { status: 404 })
+			return HttpServerResponse.text(NOTHING_TO_REWIND, { status: 404 })
 		}
-		const ask = Option.getOrUndefined(
-			Schema.decodeOption(Schema.fromJsonString(RewindAsk))(yield* left.text()),
-		)
+		const ask = Option.getOrUndefined(Schema.decodeOption(RecoveryRequest)(yield* left.text()))
 		// gone before anything is done: one that could not be deleted is not done, or every call
 		// after it would rewind again
 		yield* bucket.delete(REWIND_KEY)
@@ -74,6 +77,11 @@ export const makeRewindRoute = <E, R>(
 			return HttpServerResponse.text("That is not a request to rewind", { status: 400 })
 		}
 		const now = yield* Clock.currentTimeMillis
+		if (ask === "checkpoint") {
+			const key = `${BOOKMARK_PREFIX}${now}-checkpoint.txt`
+			yield* bucket.put(key, yield* asked(database.current))
+			return HttpServerResponse.text(key)
+		}
 		if ("at" in ask && (ask.at >= now || ask.at < now - KEPT_FOR)) {
 			return HttpServerResponse.text("Only a moment in the last thirty days can be gone back to", {
 				status: 400,
