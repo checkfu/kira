@@ -9,8 +9,10 @@ import { restoringLines } from "@kira/board/BackupLines"
 import { rows } from "@kira/board/Sql"
 import type { Sql } from "@kira/board/Sql"
 import { DUMP_PREFIX, newestLeftAt } from "../src/DumpRoute.ts"
-import { RESTORED_KEY } from "../src/FileCopies.ts"
+import { FileReport, RECEIPT_KEY, RESTORED_KEY } from "../src/FileCopies.ts"
 import { SEED_LINES_KEY } from "../src/SeedRoute.ts"
+
+type FileBody = AsyncIterable<Uint8Array> | Iterable<Uint8Array>
 
 /** What the step needs of the world, so a test can stand in for it. */
 export interface RestoreWorld {
@@ -18,18 +20,20 @@ export interface RestoreWorld {
 	readonly backup: () => AsyncIterable<string>
 	/** Leaves the backup in the empty deployment's files bucket. */
 	readonly leave: (key: string) => Promise<void>
-	/** The bucket another deployment kept its files in, when they are not in this one's own. */
-	readonly from: ((key: string) => Promise<Uint8Array | undefined>) | undefined
-	/** This deployment's second bucket: kira itself fills the first from it. */
-	readonly copies: {
-		readonly keys: (prefix: string) => Promise<ReadonlyArray<string>>
-		readonly put: (key: string, bytes: Uint8Array, kind: string) => Promise<void>
-	}
+	/** With --from, check this deployment's second bucket before fetching a replacement. */
+	readonly from:
+		| {
+				readonly current: (key: string) => FileBody | undefined
+				/** Upload the very file that was checked, without keeping it in memory. */
+				readonly fetch: (
+					key: string,
+				) => { readonly body: FileBody; readonly put: (kind: string) => void } | undefined
+		  }
+		| undefined
 	/** Asks the door to restore: the status of its answer, and what it said. */
 	readonly ask: () => Promise<{ readonly status: number; readonly text: string }>
 	/** A text in the files bucket; undefined when it is not there. */
 	readonly read: (key: string) => Promise<string | undefined>
-	readonly write: (key: string, text: string) => Promise<void>
 	readonly pause: (ms: number) => Promise<void>
 	readonly say: (line: string) => void
 }
@@ -41,17 +45,21 @@ const FileRow = Schema.Struct({
 	size: Schema.Int,
 	digest: Schema.String,
 })
-const Report = Schema.fromJsonString(
-	Schema.Struct({
-		at: Schema.Int,
-		kept: Schema.Int,
-		missing: Schema.Array(Schema.Struct({ name: Schema.String, blob: Schema.String })),
-	}),
-)
+const matchesFile = async (file: typeof FileRow.Type, body: FileBody | undefined) => {
+	if (body === undefined) {
+		return false
+	}
+	const hash = createHash("sha256")
+	let size = 0
+	for await (const chunk of body) {
+		size += chunk.byteLength
+		hash.update(chunk)
+	}
+	return size === file.size && hash.digest("hex") === file.digest
+}
+
 /** What a workspace that holds something answers (a refusal, IdTaken). */
 const HOLDS_SOMETHING = 409
-/** Only a completed restore can tie a files report to the backup that produced it. */
-const RECEIPT = "restore/receipt.sha256"
 export const REPORT_WAIT = 10_000
 /** How long the report is waited for: files are looked at 20 at a time. */
 export const REPORT_TRIES = 360
@@ -89,15 +97,17 @@ export const restore = async (sql: Sql, world: RestoreWorld): Promise<boolean> =
 	world.say(`The backup is whole. It names ${fileCount(files.length)}.`)
 
 	if (world.from !== undefined && files.length > 0) {
-		const there = new Set(await world.copies.keys("files/"))
+		let present = 0
 		let copied = 0
-		const needed = files.filter(({ blob }) => !there.has(blob))
-		const present = files.length - needed.length
-		for (const file of needed) {
-			const bytes = await world.from(file.blob)
+		for (const file of files) {
+			if (await matchesFile(file, world.from.current(file.blob))) {
+				present += 1
+				continue
+			}
+			const source = world.from.fetch(file.blob)
 			// one that is gone, or not the bytes it was, is said by name in the report
-			if (bytes !== undefined && createHash("sha256").update(bytes).digest("hex") === file.digest) {
-				await world.copies.put(file.blob, bytes, file.kind)
+			if (source !== undefined && (await matchesFile(file, source.body))) {
+				source.put(file.kind)
 				copied += 1
 			}
 		}
@@ -109,20 +119,21 @@ export const restore = async (sql: Sql, world: RestoreWorld): Promise<boolean> =
 	const before = await world.read(RESTORED_KEY)
 	await world.leave(SEED_LINES_KEY)
 	const answer = await world.ask()
+	let text: string | undefined
 	if (answer.status === HOLDS_SOMETHING) {
 		world.say(`${answer.text} Nothing in it was changed.`)
-		if (before === undefined) {
+		text = await world.read(RESTORED_KEY)
+		if (text === undefined) {
 			return false
 		}
 		world.say("This is what the last restore into it said:")
 	} else if (answer.status === 200) {
-		world.say("The workspace is back. Waiting while its files are looked for.")
+		world.say("Waiting for the workspace to confirm the backup and check its files.")
 	} else {
 		world.say(`Not restored (${answer.status}): ${answer.text}. Run this again.`)
 		return false
 	}
 
-	let text = answer.status === 200 ? undefined : before
 	for (let tried = 0; text === undefined && tried < REPORT_TRIES; tried += 1) {
 		await world.pause(REPORT_WAIT)
 		const now = await world.read(RESTORED_KEY)
@@ -134,24 +145,24 @@ export const restore = async (sql: Sql, world: RestoreWorld): Promise<boolean> =
 		)
 		return false
 	}
-	const { kept, missing } = Schema.decodeSync(Report)(text)
+	const { backup, kept, missing } = Schema.decodeSync(FileReport)(text)
+	// An older command hashed the lines and the report together. Only accept it on retry.
+	const matches =
+		backup === undefined
+			? answer.status === HOLDS_SOMETHING &&
+				(await world.read(RECEIPT_KEY)) === receipt.update(text).digest("hex")
+			: backup === receipt.digest("hex") &&
+				(missing.length > 0 ||
+					(await world.read(RECEIPT_KEY)) === createHash("sha256").update(text).digest("hex"))
+	if (!matches) {
+		world.say("The last report does not confirm that this backup was restored.")
+		return false
+	}
 	world.say(
 		`${fileCount(kept)} ${kept === 1 ? "is" : "are"} there, and ${missing.length} ${missing.length === 1 ? "is" : "are"} missing.`,
 	)
 	for (const file of missing) {
 		world.say(`  missing: ${file.name} (${file.blob})`)
 	}
-	if (missing.length !== 0) {
-		return false
-	}
-	const digest = receipt.update(text).digest("hex")
-	if (answer.status === HOLDS_SOMETHING) {
-		if ((await world.read(RECEIPT)) !== digest) {
-			world.say("The last report does not confirm that this backup was restored.")
-			return false
-		}
-	} else {
-		await world.write(RECEIPT, digest)
-	}
-	return true
+	return missing.length === 0
 }

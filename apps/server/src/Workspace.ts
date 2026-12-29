@@ -46,8 +46,8 @@ import { SEED_PATH, makeSeedRoute } from "./SeedRoute.ts"
 import { STARTING_BACKUP_KEY, startFrom } from "./StartingBackup.ts"
 import { NothingDone } from "./Scheduler.ts"
 import { TAKE_OUT_PATHS, takeOutRoute } from "./TakeOutRoute.ts"
-import { makeFileCopies, RESTORED_KEY } from "./FileCopies.ts"
-import type { CopyBucket } from "./FileCopies.ts"
+import { makeFileCopies } from "./FileCopies.ts"
+import type { CopyBucket, Restoring } from "./FileCopies.ts"
 import { backupClock } from "./BackupClock.ts"
 import { readBackupRecord, readGoing } from "./BackupRecord.ts"
 import { BACKUP_PATH, backupRoute } from "./BackupRoute.ts"
@@ -875,10 +875,9 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 							)) satisfies CopyBucket<Cloudflare.R2.R2Error>["put"],
 				})
 				const fileCopies = makeFileCopies(board, bucketOf(bucket), bucketOf(second), {
-					going: Effect.promise(async () => (await storage.get(RESTORING)) === true),
-					over: (report) =>
-						bucket.put(RESTORED_KEY, report).pipe(
-							Effect.andThen(Effect.promise(() => storage.delete(RESTORING))),
+					going: Effect.promise(() => storage.get<Restoring>(RESTORING)),
+					write: (key, text) =>
+						bucket.put(key, text).pipe(
 							Effect.asVoid,
 							Effect.mapError(
 								() =>
@@ -886,6 +885,10 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 							),
 							Effect.provideContext(runtime),
 						),
+					next: (pending) =>
+						pending === undefined
+							? Effect.asVoid(Effect.promise(() => storage.delete(RESTORING)))
+							: Effect.promise(() => storage.put(RESTORING, pending)),
 				})
 				// everything that runs on time, on the one alarm
 				const thumbs = makeDesignThumbsClock(
@@ -1063,11 +1066,9 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						get: (key) => bucket.get(key),
 						delete: (keys) => Effect.asVoid(bucket.delete(keys)),
 						together: togetherIn(storage),
+						restoring: (backup) => Effect.promise(() => storage.put(RESTORING, { backup })),
 					},
-					Effect.andThen(
-						Effect.promise(() => storage.put(RESTORING, true)),
-						scheduler.wake,
-					),
+					scheduler.wake,
 				)
 				const rewind = rewindingWith(
 					// its answer goes first: ending the object ends every request it holds

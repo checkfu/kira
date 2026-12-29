@@ -4,6 +4,7 @@ import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
 import { TestClock } from "effect/testing"
+import { createHash } from "node:crypto"
 import { SEED_KEY, SEED_LINES_KEY, makeSeedRoute } from "../src/SeedRoute.ts"
 import { seedBucket } from "./Backups.ts"
 
@@ -100,10 +101,15 @@ describe("seeding an empty workspace from its bucket", () => {
 			const board = makeBoard(sql)
 			const nothing = board.backup()
 			let woken = 0
+			const digests: Array<string> = []
 			const seedWith = (left: string) => {
 				const held = new Map([[SEED_LINES_KEY, left]])
 				const wake = Effect.sync(() => void (woken += 1))
-				return Effect.map(makeSeedRoute(board, seedBucket(held, transaction), wake), (answer) => ({
+				const bucket = {
+					...seedBucket(held, transaction),
+					restoring: (backup: string) => Effect.sync(() => void digests.push(backup)),
+				}
+				return Effect.map(makeSeedRoute(board, bucket, wake), (answer) => ({
 					status: answer.status,
 					kept: held.has(SEED_LINES_KEY),
 				}))
@@ -118,9 +124,38 @@ describe("seeding an empty workspace from its bucket", () => {
 				assert.deepStrictEqual(board.backup(), nothing)
 			}
 			assert.strictEqual(woken, 0)
-			assert.deepStrictEqual(yield* seedWith(text), { status: 200, kept: false })
+			assert.deepStrictEqual(digests, [])
+			assert.deepStrictEqual(yield* seedWith(text.trimEnd().replaceAll("\n", "\r\n")), {
+				status: 200,
+				kept: false,
+			})
+			assert.deepStrictEqual(digests, [createHash("sha256").update(text).digest("hex")])
 			assert.deepStrictEqual(board.backup(), from.backup())
 			assert.strictEqual(woken, 1)
+		}),
+	)
+
+	it.effect("rolls back a seed interrupted before the report can be scheduled", () =>
+		Effect.gen(function* () {
+			const from = makeBoard(memory())
+			from.people.join(ADA, "Ada", person(ADA, 1))
+			for (const [key, text] of [
+				[SEED_LINES_KEY, from.backupLines(1).next(1) ?? ""],
+				[SEED_KEY, JSON.stringify(from.backup())],
+			] as const) {
+				const { sql, transaction } = memoryStorage()
+				const board = makeBoard(sql)
+				const held = new Map([[key, text]])
+				const bucket = seedBucket(held, transaction)
+				const stop = makeSeedRoute(
+					board,
+					{ ...bucket, restoring: () => Effect.die("interrupted") },
+					Effect.void,
+				)
+				assert.strictEqual((yield* stop).status, 502)
+				assert.deepStrictEqual(board.people.list(), [])
+				assert.strictEqual((yield* makeSeedRoute(board, bucket, Effect.void)).status, 200)
+			}
 		}),
 	)
 

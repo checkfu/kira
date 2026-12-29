@@ -6,7 +6,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { createHash } from "node:crypto"
 import { memory } from "../../../packages/board/test/sqlite.ts"
-import { RESTORED_KEY } from "../src/FileCopies.ts"
+import { RECEIPT_KEY, RESTORED_KEY } from "../src/FileCopies.ts"
 import { SEED_LINES_KEY } from "../src/SeedRoute.ts"
 import { newestBackup, restore } from "../tools/RestoreStep.ts"
 import { seedFile } from "../tools/SeedFile.ts"
@@ -22,7 +22,7 @@ const workspace = (title: string) => {
 	board.issues.file({ id: "i1", title }, person(ADA, 2), "k1")
 	for (const id of ["plan", "notes"]) {
 		board.files.begin(
-			{ id, name: `${id}.txt`, kind: "text/plain", size: 3, digest: digestOf(id) },
+			{ id, name: `${id}.txt`, kind: "text/plain", size: id.length, digest: digestOf(id) },
 			`files/${id}`,
 			person(ADA, 3),
 		)
@@ -46,10 +46,11 @@ const deployment = (given: {
 	readonly lines: ReadonlyArray<string>
 	readonly source?: Map<string, string>
 	readonly answers: ReadonlyArray<{ readonly status: number; readonly text: string }>
-	readonly report?: string
+	readonly report?: (backup: string) => string
 }) => {
 	const files = new Map<string, string>()
 	const copies = new Map<string, string>()
+	const uploads: Array<string> = []
 	const said: Array<string> = []
 	let asked = 0
 	let waited = 0
@@ -62,36 +63,73 @@ const deployment = (given: {
 		from:
 			source === undefined
 				? undefined
-				: (key) => {
-						const text = source.get(key)
-						return Promise.resolve(text === undefined ? undefined : new TextEncoder().encode(text))
+				: {
+						current: (key) => {
+							const text = copies.get(key)
+							return text === undefined ? undefined : [new TextEncoder().encode(text)]
+						},
+						fetch: (key) => {
+							const text = source.get(key)
+							if (text === undefined) {
+								return undefined
+							}
+							const bytes = new TextEncoder().encode(text)
+							return {
+								body: [bytes.subarray(0, 1), bytes.subarray(1)],
+								put: () => {
+									uploads.push(key)
+									copies.set(key, text)
+								},
+							}
+						},
 					},
-		copies: {
-			keys: (prefix) => Promise.resolve([...copies.keys()].filter((key) => key.startsWith(prefix))),
-			put: (key, bytes) => Promise.resolve(void copies.set(key, new TextDecoder().decode(bytes))),
-		},
 		ask: () => {
 			const answer = given.answers[asked] ?? { status: 0, text: "" }
 			asked += 1
 			return Promise.resolve(answer)
 		},
 		read: (key) => Promise.resolve(files.get(key)),
-		write: (key, text) => Promise.resolve(void files.set(key, text)),
 		pause: () => {
 			waited += 1
 			if (waited === 3 && given.report !== undefined) {
-				files.set(RESTORED_KEY, given.report)
+				const text = given.report(digestOf(given.lines.join("\n") + "\n"))
+				files.set(RECEIPT_KEY, digestOf(text))
+				files.set(RESTORED_KEY, text)
 			}
 			return Promise.resolve()
 		},
 		say: (line) => void said.push(line),
 	}
-	return { world, files, copies, said, asks: () => asked }
+	return { world, files, copies, uploads, said, asks: () => asked }
 }
 const RESTORED = { status: 200, text: "Restored" }
 const HOLDS = { status: 409, text: "This workspace already holds something." }
+const complete = (backup: string) => JSON.stringify({ at: 5, kept: 2, missing: [], backup })
 
 describe("the deployer's restore step", () => {
+	it("does not certify a new report with an absent or different seed digest", async () => {
+		for (const backup of [undefined, digestOf("other")]) {
+			const one = deployment({
+				lines: backupLines(),
+				answers: [RESTORED],
+				report: () => JSON.stringify({ at: 5, kept: 2, missing: [], backup }),
+			})
+			assert.isFalse(await restore(memory(), one.world))
+		}
+	})
+
+	it("confirms a legacy retry only with its original backup and report", async () => {
+		const lines = backupLines()
+		const one = deployment({ lines, answers: [HOLDS, HOLDS, HOLDS] })
+		const report = JSON.stringify({ at: 5, kept: 2, missing: [] })
+		one.files.set(RESTORED_KEY, report)
+		assert.isFalse(await restore(memory(), one.world))
+		one.files.set(RECEIPT_KEY, digestOf([...lines, report].join("\n")))
+		assert.isTrue(await restore(memory(), one.world))
+		lines.splice(0, lines.length, ...backupLines("Changed"))
+		assert.isFalse(await restore(memory(), one.world))
+	})
+
 	it("prepares an older JSON backup as the same seed format, including its attachments", async () => {
 		const folder = mkdtempSync(join(tmpdir(), "seed-test-"))
 		try {
@@ -104,7 +142,7 @@ describe("the deployer's restore step", () => {
 			const one = deployment({
 				lines: readFileSync(seed, "utf8").trimEnd().split("\n"),
 				answers: [RESTORED, HOLDS],
-				report: JSON.stringify({ at: 5, kept: 2, missing: [] }),
+				report: complete,
 			})
 			const sql = memory()
 			assert.isTrue(await restore(sql, one.world))
@@ -117,6 +155,28 @@ describe("the deployer's restore step", () => {
 		}
 	})
 
+	it("repairs a stale copy from the matching source and skips both on retry", async () => {
+		const one = deployment({
+			lines: backupLines(),
+			source: new Map([
+				["files/plan", "plan"],
+				["files/notes", "wrong"],
+			]),
+			answers: [RESTORED, HOLDS],
+			report: complete,
+		})
+		one.copies.set("files/plan", "PLAN")
+		one.copies.set("files/notes", "notes")
+		assert.isTrue(await restore(memory(), one.world))
+		assert.strictEqual(one.copies.get("files/plan"), "plan")
+		assert.strictEqual(one.copies.get("files/notes"), "notes")
+		assert.deepStrictEqual(one.uploads, ["files/plan"])
+		assert.include(one.said.join("\n"), "Copied 1 file, and 1 was there already.")
+		assert.isTrue(await restore(memory(), one.world))
+		assert.deepStrictEqual(one.uploads, ["files/plan"])
+		assert.include(one.said.join("\n"), "Copied 0 files, and 2 were there already.")
+	})
+
 	it("copies the files, restores, and names the one that is missing", async () => {
 		const one = deployment({
 			lines: backupLines(),
@@ -126,11 +186,13 @@ describe("the deployer's restore step", () => {
 				["files/notes", "other"],
 			]),
 			answers: [RESTORED],
-			report: JSON.stringify({
-				at: 5,
-				kept: 1,
-				missing: [{ id: "notes", name: "notes.txt", blob: "files/notes" }],
-			}),
+			report: (backup) =>
+				JSON.stringify({
+					backup,
+					at: 5,
+					kept: 1,
+					missing: [{ id: "notes", name: "notes.txt", blob: "files/notes" }],
+				}),
 		})
 		assert.isFalse(await restore(memory(), one.world))
 		assert.deepStrictEqual([...one.copies], [["files/plan", "plan"]])
@@ -147,7 +209,6 @@ describe("the deployer's restore step", () => {
 	})
 
 	it("run again, goes on after a failure, and tells what was missing once it was restored", async () => {
-		const report = JSON.stringify({ at: 5, kept: 2, missing: [] })
 		const one = deployment({
 			lines: backupLines(),
 			source: new Map([
@@ -155,7 +216,7 @@ describe("the deployer's restore step", () => {
 				["files/notes", "notes"],
 			]),
 			answers: [{ status: 502, text: "The backup couldn't be read" }, RESTORED, HOLDS],
-			report,
+			report: complete,
 		})
 		assert.isFalse(await restore(memory(), one.world))
 		assert.isTrue(await restore(memory(), one.world))
@@ -170,7 +231,7 @@ describe("the deployer's restore step", () => {
 		const one = deployment({
 			lines,
 			answers: [RESTORED, HOLDS],
-			report: JSON.stringify({ at: 5, kept: 2, missing: [] }),
+			report: complete,
 		})
 		assert.isTrue(await restore(memory(), one.world))
 		lines.splice(0, lines.length, ...backupLines("Changed after that backup"))
@@ -180,11 +241,15 @@ describe("the deployer's restore step", () => {
 	it("requires the original report as well as the original backup on retry", async () => {
 		const one = deployment({
 			lines: backupLines(),
-			answers: [RESTORED, HOLDS],
-			report: JSON.stringify({ at: 5, kept: 2, missing: [] }),
+			answers: [RESTORED, HOLDS, HOLDS],
+			report: complete,
 		})
 		assert.isTrue(await restore(memory(), one.world))
-		one.files.set(RESTORED_KEY, JSON.stringify({ at: 9, kept: 2, missing: [] }))
+		const report = one.files.get(RESTORED_KEY) ?? ""
+		one.files.delete(RECEIPT_KEY)
+		assert.isFalse(await restore(memory(), one.world))
+		one.files.set(RECEIPT_KEY, digestOf(report))
+		one.files.set(RESTORED_KEY, report.replace('"at":5', '"at":9'))
 		assert.isFalse(await restore(memory(), one.world))
 		assert.include(one.said.at(-1), "does not confirm")
 	})
