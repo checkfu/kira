@@ -51,6 +51,23 @@ describe("the deployer's rewind step", () => {
 		assert.isUndefined(momentOf("not a time"))
 	})
 
+	it("keeps the intended calendar day and requires a zone for clock times", () => {
+		assert.deepStrictEqual(requestOf({ at: "2028-02-29" }), { ask: { at: Date.UTC(2028, 1, 29) } })
+		assert.deepStrictEqual(requestOf({ at: "2028-02-29T00:15+01:00" }), {
+			ask: { at: Date.UTC(2028, 1, 28, 23, 15) },
+		})
+		for (const at of [
+			"-1",
+			"8640000000000001",
+			"02/03/2026",
+			"2026-02-30T00:00:00Z",
+			"2026-02-29",
+			"2026-02-28T12:00",
+		]) {
+			assert.property(requestOf({ at }), "problem", at)
+		}
+	})
+
 	it("leaves the request in the bucket before the door is asked, then asks until the clocks run", async () => {
 		const one = world([
 			{ status: 200, text: "Rewinding." },
