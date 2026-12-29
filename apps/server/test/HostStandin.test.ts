@@ -45,7 +45,7 @@ const Said = Schema.Struct({
 })
 
 describe("the stand-in agent service", () => {
-	it("reports the price of a one-shot request in the usage contract", async () => {
+	it("answers one-shot questions and reports their price under the SDK contract", async () => {
 		const server = await startStandin(0)
 		const address = server.address()
 		const port = typeof address === "object" && address !== null ? address.port : 0
@@ -55,7 +55,17 @@ describe("the stand-in agent service", () => {
 					url: `http://localhost:${port}`,
 					key: Redacted.make("made-up"),
 				})
-				assert.deepStrictEqual(yield* host.costOfOne("ses_one"), { micros: 900, unpriced: 0 })
+				const title = yield* host.askOnce({ beside: null, system: "Name it", text: "kira launch" })
+				assert.strictEqual(title.said, "About: kira launch")
+				const notes = yield* host.askAs(BOT.kiraId, {
+					system: "Remember",
+					text: "<conversation>\nPerson: Tuesday\n</conversation>",
+				})
+				assert.strictEqual(
+					notes.said,
+					JSON.stringify({ notes: [{ path: "learned.md", text: "Tuesday" }] }),
+				)
+				assert.deepStrictEqual(yield* host.costOfOne(title.session), { micros: 900, unpriced: 0 })
 			}).pipe(Effect.scoped, Effect.runPromise)
 			assert.deepStrictEqual(drifted, [])
 		} finally {
