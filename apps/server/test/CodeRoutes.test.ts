@@ -996,6 +996,52 @@ describe("Code's routes", () => {
 		}),
 	)
 
+	it.effect("a lost reply never lets the same message skip the agent's next question or plan", () =>
+		Effect.gen(function* () {
+			const { ask, board, messageFails, sent, waiting } = setUp()
+			board.code.attach(SESSION, "cf_1", person(ADA, 3), "k2")
+			const messages = `/api/code/sessions/${SESSION}/messages`
+			const body = { text: "Fix it", said: "a1b2.0" }
+			messageFails.push({ landed: true, status: 504 })
+			assert.strictEqual(yield* ask(ADA, "POST", messages, body), 502)
+			board.code.stood(SESSION, "waiting", 4)
+			waiting.push(
+				{ id: "sevt_next", tool: "ask", input: "{}" },
+				{ id: "sevt_plan", tool: "propose_plan", input: "{}" },
+			)
+			const replay = yield* ask(ADA, "POST", messages, body)
+			assert.deepStrictEqual(sent, ["cf_1: Fix it"])
+			assert.deepStrictEqual(
+				waiting.map(({ id }) => id),
+				["sevt_next", "sevt_plan"],
+			)
+			assert.strictEqual(replay, 409)
+			assert.strictEqual(yield* ask(ADA, "POST", messages, { ...body, said: "a1b2.1" }), 204)
+			assert.deepStrictEqual(waiting, [])
+		}),
+	)
+
+	it.effect("a retry respects edits and take-backs even after the agent comes to rest", () =>
+		Effect.gen(function* () {
+			const { ask, board, call, sent } = setUp()
+			board.code.attach(SESSION, "cf_1", person(ADA, 3), "k2")
+			board.code.stood(SESSION, "working", 4)
+			const base = `/api/code/sessions/${SESSION}`
+			const original = { text: "First", mode: "queue", said: "a1b2.0" }
+			const post = () => call(ADA, "POST", base + "/messages", original)
+			const first = yield* post()
+			const path = `${base}/waiting/${first.body.queued}`
+			assert.strictEqual(yield* ask(ADA, "PATCH", path, { was: "First", text: "Second" }), 204)
+			board.code.stood(SESSION, "idle", 5)
+			assert.deepStrictEqual(yield* post(), first)
+			assert.deepStrictEqual(sent, [])
+			assert.strictEqual(yield* ask(ADA, "DELETE", path, { was: "Second" }), 204)
+			board.code.stood(SESSION, "working", 6)
+			assert.deepStrictEqual(yield* post(), first)
+			assert.deepStrictEqual(board.codeWaiting.list(SESSION, person(ADA, 7)), [])
+		}),
+	)
+
 	it.effect("a message sent again after no answer came is taken once, now or in the queue", () =>
 		Effect.gen(function* () {
 			const { ask, board, call, messageFails, sent } = setUp()

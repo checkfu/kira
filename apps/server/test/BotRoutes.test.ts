@@ -1436,9 +1436,52 @@ describe("a connected server's form", () => {
 			assert.deepStrictEqual([sent.map(({ text }) => text), confirmed], [["yes"], []])
 		}),
 	)
+	it.effect("a retry leaves the next form open after deliberately skipping the first", () =>
+		Effect.gen(function* () {
+			const { ask, board, held, questions, sent } = setUpForm()
+			const [first] = held
+			const message = { text: "Change the booking", said: "booking.0" }
+			assert.strictEqual(yield* ask(ADA, message), 204)
+			if (first === undefined) {
+				return assert.fail("expected a form")
+			}
+			board.hosted.stood(CHAT, "waiting", 9)
+			held.push({ ...first, id: "ask_next" })
+			assert.strictEqual(yield* ask(ADA, message), 409)
+			assert.lengthOf(sent, 1)
+			assert.deepStrictEqual(
+				questions.map(({ ask }) => ask),
+				["ask_f"],
+			)
+			assert.deepStrictEqual(
+				held.map(({ id }) => id),
+				["ask_next"],
+			)
+		}),
+	)
 })
 
 describe("a plain yes or no in a chat", () => {
+	it.effect("a repeated answer leaves a later call for the person to decide", () =>
+		Effect.gen(function* () {
+			const { ask, held, confirmed } = setUp()
+			const answer = { text: "Yes", said: "choice.0" }
+			held.push({ id: "ask_one", tool: "bash" })
+			assert.strictEqual(yield* ask(ADA, answer), 204)
+			held.push({ id: "ask_two", tool: "write" })
+			assert.strictEqual(yield* ask(ADA, answer), 409)
+			assert.deepStrictEqual(
+				confirmed.map(({ ask }) => ask),
+				["ask_one"],
+			)
+			assert.strictEqual(yield* ask(ADA, { ...answer, said: "choice.1" }), 204)
+			assert.deepStrictEqual(
+				confirmed.map(({ ask }) => ask),
+				["ask_one", "ask_two"],
+			)
+		}),
+	)
+
 	it.effect("answers the one call that waits, and is an ordinary message otherwise", () =>
 		Effect.gen(function* () {
 			const { ask, sent, confirmed, held } = setUp()
@@ -1574,7 +1617,8 @@ describe("a message sent while the bot works", () => {
 					[["Do it this way", "steer"]],
 				)
 				// queued while it works: not sent, but kept
-				assert.strictEqual(yield* ask(ADA, { text: "And then this", mode: "queue" }), 202)
+				const waiting = { text: "And then this", mode: "queue", said: "again.0" }
+				assert.strictEqual(yield* ask(ADA, waiting), 202)
 				assert.strictEqual(sent.length, 1)
 				const listed = yield* waitingOf((yield* get(routes, ADA, WAITING)).body)
 				assert.deepStrictEqual(
@@ -1599,6 +1643,7 @@ describe("a message sent while the bot works", () => {
 				const again = yield* get(routes, ADA, `${WAITING}/${id}`, "DELETE")
 				assert.strictEqual(again.status, 404)
 				assert.include(again.body, "isn't waiting any more")
+				assert.strictEqual(yield* ask(ADA, waiting), 202)
 				assert.deepStrictEqual(JSON.parse((yield* get(routes, ADA, WAITING)).body).waiting, [])
 			}),
 	)

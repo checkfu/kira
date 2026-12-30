@@ -23,7 +23,7 @@ import { Answered, askBoard } from "./Answered.ts"
 import { sentFile } from "./SentFiles.ts"
 import { givenFile, typeOfBytes } from "./UploadedFiles.ts"
 import { hostSaid, passedOn } from "./Checkfu.ts"
-import { SaidName, saidOnce, waitsAs } from "./SaidOnce.ts"
+import { SaidName, saidOnce } from "./SaidOnce.ts"
 import { sendComments, sendPullComments, turnedAway } from "./CommentSending.ts"
 import { isGone } from "./CodeFeedKeeping.ts"
 import { stand } from "./CodeRuns.ts"
@@ -494,6 +494,10 @@ export const makeCodeRoutes = (
 			}
 			// what its words name of kira is read now, before anything is done for the message
 			const read = yield* attachedAsk(board, session.owner, body.text)
+			const send = yield* saidOnce(board, id, body.said)
+			if (send.queued !== undefined) {
+				return send.queued
+			}
 			// to wait for its turn: kept here while its agent works, and sent when it rests. Its turn
 			// at rest, it goes now; waiting on a yes, it is no answer to it, and nothing is kept.
 			// Stopped at its spending limit, its agent reads nothing: it waits too, whatever it was sent as.
@@ -506,27 +510,16 @@ export const makeCodeRoutes = (
 					if (pictures.length > 0) {
 						return yield* new Answered({ status: 400, message: PICTURES_CANT_WAIT })
 					}
-					const actor = yield* caller
-					const waitingId = yield* waitsAs(id, body.said)
-					yield* askBoard(() => {
-						if (board.codeWaiting.list(id, actor).some((each) => each.id === waitingId)) {
-							return
-						}
-						board.codeWaiting.add(
-							{
-								id: waitingId,
-								session: id,
-								text: body.text,
-								read,
-								...(files.length === 0 ? {} : { attached: files }),
-							},
-							actor,
-						)
+					return yield* send.queue(yield* caller, {
+						text: body.text,
+						read,
+						...(files.length === 0 ? {} : { attached: files }),
 					})
-					return HttpServerResponse.jsonUnsafe({ queued: waitingId }, { status: 202 })
 				}
 			}
-			if (session.life._tag === "Waiting") {
+			const awaitingAnswer = session.life._tag === "Waiting"
+			yield* send.begin(awaitingAnswer)
+			if (awaitingAnswer) {
 				yield* skipQuestions(checkfu, run)
 			}
 			const taken = yield* say(
@@ -534,7 +527,7 @@ export const makeCodeRoutes = (
 				run,
 				body.text,
 				pictures,
-				yield* saidOnce(id, body.said),
+				send.name,
 				body.mode,
 				read.length === 0 && files.length === 0
 					? undefined

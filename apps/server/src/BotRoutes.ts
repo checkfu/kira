@@ -1,7 +1,6 @@
 import { ANSWER_ON_SCREEN } from "@kira/board/Approvals"
 import { ASK_TOOL, HANDOFF_TOOL } from "@kira/board/CodeFeed"
 import { heldWords, LEFT_OVER, monthOf } from "@kira/board/BotBudgets"
-import type { WaitingHeld } from "@kira/board/CodeWaiting"
 import { refusal } from "@kira/board/Refused"
 import type { Board } from "@kira/board/Board"
 import { BOT_MESSAGE_MOST } from "@kira/board/HostedBots"
@@ -14,7 +13,7 @@ import * as Effect from "effect/Effect"
 import * as Headers from "effect/http/Headers"
 import { HttpServerRequest } from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
-import { SaidName, saidOnce, waitsAs } from "./SaidOnce.ts"
+import { SaidName, saidOnce } from "./SaidOnce.ts"
 import { HttpApiBuilder } from "effect/http-api"
 import * as HttpRouter from "effect/http/HttpRouter"
 import * as HttpServer from "effect/http/HttpServer"
@@ -284,33 +283,6 @@ export const makeBotRoutes = (
 			return chat
 		})
 
-	/** Keeps a message to send later: once its turn comes, or once the bot's limit is raised. */
-	const keepWaiting = (
-		id: string,
-		{ text, attached, said }: typeof MessageRequest.Type,
-		held?: WaitingHeld,
-	) =>
-		Effect.gen(function* () {
-			const actor = yield* actorOf
-			const waitingId = yield* waitsAs(id, said)
-			yield* askBoard(() => {
-				if (board.codeWaiting.list(id, actor).some((each) => each.id === waitingId)) {
-					return
-				}
-				board.codeWaiting.add(
-					{
-						id: waitingId,
-						session: id,
-						text,
-						...(held === undefined ? {} : { held }),
-						...(attached === undefined ? {} : { attached }),
-					},
-					actor,
-				)
-			})
-			return HttpServerResponse.jsonUnsafe({ queued: waitingId }, { status: 202 })
-		})
-
 	/** A teammate's chat is told nothing while it has no key: its bot could do nothing for them. */
 	const keyed = (chat: BotChat) =>
 		Effect.gen(function* () {
@@ -347,6 +319,11 @@ export const makeBotRoutes = (
 			if (refused !== undefined) {
 				return yield* refused
 			}
+			const send = yield* saidOnce(board, id, body.said)
+			if (send.queued !== undefined) {
+				return send.queued
+			}
+			const words = { text: body.text, attached: body.attached }
 			// a microphone hears whoever is near, and the bot's own voice: spoken words neither answer
 			// what the bot waits on nor skip it
 			const spoken = body.mode === "spoken"
@@ -372,6 +349,7 @@ export const makeBotRoutes = (
 					return yield* new Answered({ status: 409, message: YES_ON_ITS_CARD })
 				}
 				if (only !== undefined && waiting.length === 1) {
+					yield* send.begin(true)
 					yield* checkfu.confirm(run, only.id, word === "yes", null)
 					const at = yield* Clock.currentTimeMillis
 					yield* askBoard(() => {
@@ -391,7 +369,7 @@ export const makeBotRoutes = (
 				if (pictures.length > 0) {
 					return yield* new Answered({ status: 400, message: PICTURES_CANT_WAIT_FOR_LIMIT })
 				}
-				return yield* keepWaiting(id, body, "limit")
+				return yield* send.queue(yield* actorOf, { ...words, held: "limit" })
 			}
 			// to wait for its turn: kept here while the bot works, and sent when it rests (as for a
 			// coding session). Its turn at rest, it goes now; waiting on a yes, it is no answer to it
@@ -403,10 +381,12 @@ export const makeBotRoutes = (
 					if (pictures.length > 0) {
 						return yield* new Answered({ status: 400, message: PICTURES_CANT_WAIT })
 					}
-					return yield* keepWaiting(id, body)
+					return yield* send.queue(yield* actorOf, words)
 				}
 			}
-			if (chat.standing === "waiting") {
+			const awaitingAnswer = chat.standing === "waiting"
+			yield* send.begin(awaitingAnswer)
+			if (awaitingAnswer) {
 				yield* skipQuestions(checkfu, run)
 			}
 			const along = chatNotes(board, id, text, yield* Clock.currentTimeMillis)
@@ -416,7 +396,7 @@ export const makeBotRoutes = (
 					run,
 					text,
 					pictures,
-					yield* saidOnce(id, body.said),
+					send.name,
 					body.mode === "spoken" ? "steer" : body.mode,
 					files.length === 0 ? undefined : { files },
 					along.notes,
