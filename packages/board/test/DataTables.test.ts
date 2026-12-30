@@ -360,6 +360,93 @@ describe("undo inside a table, and on a row's page", () => {
 		assert.isFalse(tables.row("b")?.archived)
 	})
 
+	for (const route of ["grid", "page", "import"]) {
+		it(`keeps pasted rows with a live doc or discussion during ${route} undo`, () => {
+			const made = tasks()
+			const { tables, imports, docs, messages, undoGroups } = made
+			const rows = ["Notes", "Discussion", "Cleared"].map((f_name) => ({ f_name }))
+			if (route === "import") {
+				imports.start("i1", "table-rows", person(ADA, 50), undefined, "t1")
+				tables.addBatch("i1", "t1", 0, rows, person(ADA, 51))
+				imports.stop("i1", person(ADA, 52))
+			} else {
+				tables.pasteRows(
+					{
+						table: "t1",
+						key: "paste",
+						rows: rows.map((cells, at) => ({ id: "i1-r" + (at + 1), cells })),
+					},
+					person(ADA, 51),
+				)
+			}
+			const bob = person(BOB, 53)
+			docs.create({ id: "notes", title: "Notes", home: "row:i1-r1" }, bob, "notes")
+			messages.post({ id: "m", homeType: "row", home: "i1-r2", body: "Ready?" }, bob, "post")
+			docs.create({ id: "old", title: "Old", home: "row:i1-r3" }, bob, "old")
+			docs.edit("old", "archived", false, true, bob, "archive")
+			docs.create({ id: "moved", title: "Moved", home: "row:i1-r3" }, bob, "moved")
+			docs.edit("moved", "home", "row:i1-r3", null, bob, "detach")
+			messages.post({ id: "gone", homeType: "row", home: "i1-r3", body: "Gone" }, bob, "gone")
+			messages.edit("gone", "archived", false, true, bob, "retract")
+			const undo = person(ADA, 54)
+			if (route === "grid") {
+				assert.deepStrictEqual(tables.undoPaste("t1", "paste", undo, "back"), ["i1-r3"])
+			} else if (route === "page") {
+				assert.strictEqual(
+					made.undoLast(undo, 0, "back", inTable).what,
+					"1 of your 3 new rows; 2 changed since, so they stay",
+				)
+			} else {
+				const run = undoGroups.run({ rows: "i1" }, undo, "back")
+				assert.deepStrictEqual([run.undone, run.left], [1, 2])
+			}
+			assert.deepStrictEqual(
+				docs.onRows().map(({ doc }) => doc.id),
+				["notes"],
+			)
+			assert.isFalse(tables.row("i1-r2")?.archived)
+			assert.isTrue(tables.row("i1-r3")?.archived)
+			const redo = person(ADA, 55)
+			if (route === "grid") {
+				assert.deepStrictEqual(tables.undoPaste("t1", "back", redo, "redo"), ["i1-r3"])
+			} else if (route === "page") {
+				made.undo(made.lastLine(), redo, "redo")
+			} else {
+				assert.strictEqual(undoGroups.run({ undo: "back" }, redo, "redo").undone, 1)
+			}
+			assert.isFalse(tables.row("i1-r3")?.archived)
+			docs.create({ id: "more", title: "More", home: "row:i1-r3" }, person(BOB, 56), "more")
+			const again = person(ADA, 57)
+			if (route === "grid") {
+				assert.deepStrictEqual(tables.undoPaste("t1", "redo", again, "again"), [])
+			} else if (route === "page") {
+				refused("Changed", () => made.undoLast(again, 0, "again", inTable))
+			} else {
+				assert.strictEqual(undoGroups.run({ undo: "redo" }, again, "again").undone, 0)
+			}
+			assert.isFalse(tables.row("i1-r3")?.archived)
+		})
+	}
+
+	it("takes back a row and the content the same import put on it together", () => {
+		const { tables, imports, docs, messages, undoGroups } = tasks()
+		imports.start("i1", "tracker", person(ADA, 50))
+		imports.confirm("i1", {}, [], person(ADA, 51))
+		const actor = { ...person(ADA, 52), door: "import" } as const
+		tables.addRow({ id: "x", table: "t1", cells: { f_name: "Imported" } }, actor, "import:i1:row")
+		docs.create({ id: "notes", title: "Notes", home: "row:x" }, actor, "import:i1:notes")
+		messages.post({ id: "m", homeType: "row", home: "x", body: "Ready?" }, actor, "import:i1:m")
+		imports.stop("i1", person(ADA, 53))
+		const undo = person(ADA, 54)
+		const plan = undoGroups.plan({ import: "i1" }, undo)
+		assert.strictEqual(undoGroups.run(plan, undo, "back").undone, 3)
+		assert.isTrue(tables.row("x")?.archived)
+		assert.strictEqual(undoGroups.run({ undo: "back" }, person(ADA, 55), "redo").undone, 3)
+		assert.isFalse(tables.row("x")?.archived)
+		assert.isFalse(docs.get("notes")?.archived)
+		assert.isFalse(messages.get("m")?.archived)
+	})
+
 	it("walks back a new table's columns to the one it was made with, and stops there", () => {
 		const made = board()
 		const { tables } = made

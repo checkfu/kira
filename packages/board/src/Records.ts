@@ -196,6 +196,21 @@ export const stands = (line: string): string =>
 			FROM undos WHERE undos.seq IS NOT NULL
 		) SELECT MAX(n) % 2 = 0 FROM undos WHERE seq IS NOT NULL))`
 
+// Only taking a row away hides its docs and discussion. A group runs newest first,
+// so content put away by that same undo no longer counts when it reaches the row.
+// The grid also rejects a stale step after any later archive or restore.
+const rowChanged = (undo: "grid" | "group") => `(
+	EXISTS (
+		SELECT 1 FROM changes AS later
+		WHERE later.type = 'row' AND later.record = c.record AND later.seq > c.seq
+		AND (${undo === "grid" ? "later.field = 'archived' OR " : ""}(later.undoes IS NULL AND ${stands("later")}))
+	) OR ((c.field = 'created' OR c.now = 'false') AND (
+		EXISTS (SELECT 1 FROM docs WHERE home = 'row:' || c.record AND archived = 0)
+		OR EXISTS (SELECT 1 FROM messages WHERE home_type = 'row' AND home = c.record
+			AND archived = 0 AND placeholder = 0)
+	))
+)`
+
 const CHANGE = `seq, type, record, field, was, now, by, kind, on_behalf AS for, door, at, undoes, CASE WHEN outside = 1 OR (field = 'created' AND json_array_length(now, '$.${COPIED_OUTSIDE}') > 0) THEN 'true' ELSE 'false' END AS outside, CASE WHEN instr(key, '${TAKEN_ALONG}') > 0 THEN substr(key, instr(key, '${TAKEN_ALONG}') + ${TAKEN_ALONG.length}) END AS along, (SELECT json_object('id', made.id, 'number', made.number, 'automation', made.automation, 'title', automations.title) FROM automation_runs AS made JOIN automations ON automations.id = made.automation WHERE made.id = via_run) AS run FROM changes`
 const DoorReceipt = Schema.Struct({
 	person: Schema.String,
@@ -1394,6 +1409,8 @@ export const makeRecords = (
 				`SELECT record FROM changes WHERE ${rowKeys} ORDER BY seq`,
 				...rowRange(key),
 			).map((each) => each.record),
+		rowChangedSince: (seq: number) =>
+			any(sql, `SELECT 1 FROM changes AS c WHERE c.seq = ? AND ${rowChanged("group")}`, seq),
 		/** Replaying a grid paste follows just the rows the preceding step actually changed. */
 		gridRowsUnder: (key: string, table: string, actor: Actor) =>
 			rows(
@@ -1404,11 +1421,7 @@ export const makeRecords = (
 					undoes: Schema.NullOr(Schema.Int),
 					changed: Schema.Int,
 				}),
-				`SELECT record, seq, undoes, EXISTS (
-					SELECT 1 FROM changes AS later
-					WHERE later.type = 'row' AND later.record = c.record AND later.seq > c.seq
-					AND (later.field = 'archived' OR (later.undoes IS NULL AND ${stands("later")}))
-				) AS changed
+				`SELECT record, seq, undoes, ${rowChanged("grid")} AS changed
 				FROM changes AS c WHERE ${rowKeys} AND c.by = ? AND c.on_behalf IS ?
 				AND (field = 'created' OR (field = 'archived' AND undoes IS NOT NULL))
 				AND EXISTS (SELECT 1 FROM data_rows WHERE id = c.record AND table_id = ?)
