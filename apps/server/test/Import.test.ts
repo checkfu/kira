@@ -1490,7 +1490,7 @@ describe("an import of a chat export", () => {
 const TOKEN = "fake-github-token-8M4"
 
 /** GitHub with one private repository, answering each path; `refuse` answers every read with a 401 that says the token back. */
-const privateGitHub = (refuse: boolean) => {
+const privateGitHub = (refuse: boolean, comments: ReadonlyArray<number> = [9]) => {
 	const sent: Array<{ host: string; method: string; auth: string | null }> = []
 	const repo = "/repos/acme/secret"
 	const pages = new Map<string, unknown>([
@@ -1515,15 +1515,13 @@ const privateGitHub = (refuse: boolean) => {
 		],
 		[
 			`${repo}/issues/comments`,
-			[
-				{
-					id: 9,
-					body: "Seen",
-					created_at: "2026-01-03T03:04:05Z",
-					user: { login: "someone" },
-					issue_url: "https://api.github.com/repos/acme/secret/issues/1",
-				},
-			],
+			comments.map((id) => ({
+				id,
+				body: "Seen",
+				created_at: "2026-01-03T03:04:05Z",
+				user: { login: `reader${id}` },
+				issue_url: "https://api.github.com/repos/acme/secret/issues/1",
+			})),
 		],
 	])
 	vi.stubGlobal("fetch", (input: Request | string | URL, init?: RequestInit) => {
@@ -1575,6 +1573,39 @@ describe("a GitHub import with a token", () => {
 	afterEach(() => {
 		vi.unstubAllGlobals()
 	})
+
+	it.effect("does not add or restore comments on an issue from an earlier private import", () =>
+		Effect.gen(function* () {
+			const { board, start, run } = setUp({ github: githubApi })
+			const bring = (id: string, selected: boolean, comments: ReadonlyArray<number>) =>
+				Effect.gen(function* () {
+					privateGitHub(false, comments)
+					assert.strictEqual(yield* start({ [ACTOR_HEADER]: ADA }, githubBody(id)), 200)
+					yield* run(id)
+					board.imports.confirm(id, { octo: ADA }, selected ? ["acme/secret"] : [], person(ADA, 50))
+					yield* run(id)
+					const done = board.imports.existing(id)
+					assert.strictEqual(done.state, "done")
+					assert.deepStrictEqual(done.left, [])
+					return cameIn(done)
+				})
+			assert.deepStrictEqual(yield* bring("g1", true, [9]), { issues: 1, comments: 1 })
+			assert.deepStrictEqual(yield* bring("g2", true, [9, 10]), { comments: 1 })
+			const at = person(ADA, 300)
+			board.undoGroups.run(board.undoGroups.plan({ import: "g2" }, at), at, "undo-g2")
+			const comment = (id: number) => board.messages.get(`github:acme.secret-comment-${id}`)
+			assert.isTrue(comment(10)?.archived)
+			const before = board.lastLine()
+			assert.deepStrictEqual(yield* bring("g3", false, [9, 10, 11]), {})
+			assert.strictEqual(board.lastLine(), before)
+			assert.isTrue(comment(10)?.archived)
+			assert.isUndefined(comment(11))
+			assert.isUndefined(board.contacts.get("github:reader11"))
+			assert.deepStrictEqual(yield* bring("g4", true, [9, 10, 11]), { comments: 2 })
+			assert.isFalse(comment(10)?.archived)
+			assert.isFalse(comment(11)?.archived)
+		}),
+	)
 
 	it.effect("sends it only to GitHub, and leaves it in no table, answer, storage or log", () =>
 		Effect.gen(function* () {

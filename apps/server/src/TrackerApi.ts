@@ -15,7 +15,15 @@ import { outside } from "./Outside.ts"
 /** How many records a page asks for. */
 const PAGE = 50
 
-const Ref = Schema.NullOr(Schema.Struct({ id: Schema.String }))
+const Id = Schema.Struct({ id: Schema.String })
+const Ref = Schema.NullOr(Id)
+const IssueRef = Schema.Struct({ id: Schema.String, team: Id })
+const ProjectTeams = Schema.Struct({
+	nodes: Schema.Array(Id),
+	pageInfo: Schema.Struct({ hasNextPage: Schema.Boolean, endCursor: Schema.NullOr(Schema.String) }),
+})
+const ProjectRef = Schema.NullOr(Schema.Struct({ id: Schema.String, teams: ProjectTeams }))
+const readTeams = Schema.decodeUnknownEffect(Schema.Struct({ teams: ProjectTeams }))
 const time = (iso: string) => Date.parse(iso)
 
 const PageInfo = Schema.Struct({
@@ -55,6 +63,7 @@ const Project = Schema.Struct({
 	createdAt: Schema.String,
 	creator: Ref,
 	lead: Ref,
+	teams: ProjectTeams,
 	initiatives: Schema.optional(
 		Schema.Struct({ nodes: Schema.Array(Schema.Struct({ name: Schema.String })) }),
 	),
@@ -69,9 +78,9 @@ const Issue = Schema.Struct({
 	state: Schema.Struct({ type: Schema.String }),
 	priority: Schema.Finite,
 	assignee: Ref,
-	project: Ref,
-	parent: Ref,
-	team: Schema.Struct({ id: Schema.String }),
+	project: ProjectRef,
+	parent: Schema.NullOr(IssueRef),
+	team: Id,
 })
 const Comment = Schema.Struct({
 	id: Schema.String,
@@ -79,13 +88,13 @@ const Comment = Schema.Struct({
 	createdAt: Schema.String,
 	user: Ref,
 	parent: Ref,
-	issue: Ref,
+	issue: Schema.NullOr(IssueRef),
 })
 const Relation = Schema.Struct({
 	id: Schema.String,
 	type: Schema.String,
-	issue: Schema.Struct({ id: Schema.String }),
-	relatedIssue: Schema.Struct({ id: Schema.String }),
+	issue: IssueRef,
+	relatedIssue: IssueRef,
 })
 const Document = Schema.Struct({
 	id: Schema.String,
@@ -93,8 +102,8 @@ const Document = Schema.Struct({
 	content: Schema.NullOr(Schema.String),
 	createdAt: Schema.String,
 	creator: Ref,
-	project: Ref,
-	issue: Ref,
+	project: ProjectRef,
+	issue: Schema.NullOr(IssueRef),
 	team: Ref,
 })
 
@@ -102,24 +111,30 @@ const GROUPS = new Set(["triage", "backlog", "unstarted", "started", "completed"
 /** The kinds this tracker holds: a chat export's are not among them. */
 type Held = Exclude<Paged, "labels" | "milestones" | "channels" | "messages">
 
+// A project can appear on every item in a page. Ask for a small first page of teams inline.
+const TEAM_FIELDS = "nodes { id } pageInfo { hasNextPage endCursor }"
+const TEAMS = `teams(first: 10) { ${TEAM_FIELDS} }`
+const MORE_TEAMS = `query($id: String!, $after: String!) {
+	project(id: $id) { teams(first: ${PAGE}, after: $after) { ${TEAM_FIELDS} } } }`
+
 /** The queries, by kind: each reads one page after a cursor. */
 const QUERIES: Readonly<Record<Held, string>> = {
 	projects: `query($after: String) { projects(first: ${PAGE}, after: $after) {
-		nodes { id name description createdAt creator { id } lead { id } initiatives { nodes { name } } }
+		nodes { id name description createdAt creator { id } lead { id } ${TEAMS} initiatives { nodes { name } } }
 		pageInfo { hasNextPage endCursor } } }`,
 	// the oldest first, so issues are numbered in the order they were filed: read from the end
 	issues: `query($after: String) { issues(last: ${PAGE}, before: $after, orderBy: createdAt, includeArchived: false) {
 		nodes { id identifier title description createdAt creator { id } state { type } priority
-			assignee { id } project { id } parent { id } team { id } }
+			assignee { id } project { id ${TEAMS} } parent { id team { id } } team { id } }
 		pageInfo { hasPreviousPage startCursor } } }`,
 	comments: `query($after: String) { comments(first: ${PAGE}, after: $after) {
-		nodes { id body createdAt user { id } parent { id } issue { id } }
+		nodes { id body createdAt user { id } parent { id } issue { id team { id } } }
 		pageInfo { hasNextPage endCursor } } }`,
 	relations: `query($after: String) { issueRelations(first: ${PAGE}, after: $after) {
-		nodes { id type issue { id } relatedIssue { id } }
+		nodes { id type issue { id team { id } } relatedIssue { id team { id } } }
 		pageInfo { hasNextPage endCursor } } }`,
 	documents: `query($after: String) { documents(first: ${PAGE}, after: $after) {
-		nodes { id title content createdAt creator { id } project { id } issue { id } team { id } }
+		nodes { id title content createdAt creator { id } project { id ${TEAMS} } issue { id team { id } } team { id } }
 		pageInfo { hasNextPage endCursor } } }`,
 }
 
@@ -214,6 +229,51 @@ export const trackerApi =
 				return found
 			})
 
+		/** Only a project's full team list tells whether the import leaves it out. Fetch the
+		 * rest once per project in this page, even if many issues name the same project. */
+		const membershipsOf = (projects: ReadonlyArray<typeof ProjectRef.Type>) =>
+			Effect.gen(function* () {
+				const memberships = new Map<string, ReadonlyArray<string>>()
+				for (const project of projects) {
+					if (
+						project === null ||
+						!project.teams.pageInfo.hasNextPage ||
+						memberships.has(project.id)
+					) {
+						continue
+					}
+					let { teams } = project
+					const ids = teams.nodes.map((team) => team.id)
+					const seen = new Set<string>()
+					while (teams.pageInfo.hasNextPage) {
+						const cursor = teams.pageInfo.endCursor
+						if (cursor === null || seen.has(cursor) || seen.size >= 40) {
+							return yield* new SourceError({
+								why: "The source did not list all of a project's teams.",
+							})
+						}
+						seen.add(cursor)
+						const more = yield* ask(MORE_TEAMS, { id: project.id, after: cursor })
+						const next = yield* Effect.mapError(
+							readTeams(more["project"]),
+							() => new SourceError({ why: "The source answered in a shape it shouldn't." }),
+						)
+						teams = next.teams
+						for (const team of teams.nodes) {
+							ids.push(team.id)
+						}
+					}
+					memberships.set(project.id, ids)
+				}
+				const teamIds = (project: NonNullable<typeof ProjectRef.Type>) =>
+					memberships.get(project.id) ?? project.teams.nodes.map((team) => team.id)
+				const projectOf = (project: typeof ProjectRef.Type) =>
+					project === null
+						? { projectId: null }
+						: { projectId: project.id, projectTeamIds: teamIds(project) }
+				return { teamIds, projectOf }
+			})
+
 		const page = (kind: Paged, after: string | null): Effect.Effect<SourcePage, SourceError> =>
 			kind === "labels" || kind === "milestones" || kind === "channels" || kind === "messages"
 				? Effect.succeed({ items: [], next: null })
@@ -232,6 +292,7 @@ export const trackerApi =
 				switch (kind) {
 					case "projects": {
 						const got = yield* read(Schema.decodeUnknownEffect(connectionOf(Project)))
+						const { teamIds } = yield* membershipsOf(got.nodes)
 						return {
 							items: got.nodes.map((project) => ({
 								id: project.id,
@@ -240,6 +301,7 @@ export const trackerApi =
 								createdAt: time(project.createdAt),
 								creatorId: project.creator?.id ?? null,
 								leadId: project.lead?.id ?? null,
+								teamIds: teamIds(project),
 								initiatives: project.initiatives?.nodes.map((initiative) => initiative.name) ?? [],
 							})),
 							next: forward(got.pageInfo),
@@ -247,6 +309,7 @@ export const trackerApi =
 					}
 					case "issues": {
 						const got = yield* read(Schema.decodeUnknownEffect(connectionOf(Issue)))
+						const { projectOf } = yield* membershipsOf(got.nodes.map((item) => item.project))
 						return {
 							items: got.nodes.toReversed().map((issue) => ({
 								id: issue.id,
@@ -258,8 +321,9 @@ export const trackerApi =
 								group: GROUPS.has(issue.state.type) ? issue.state.type : "backlog",
 								priority: issue.priority,
 								assigneeId: issue.assignee?.id ?? null,
-								projectId: issue.project?.id ?? null,
+								...projectOf(issue.project),
 								parentId: issue.parent?.id ?? null,
+								...(issue.parent === null ? {} : { parentTeamId: issue.parent.team.id }),
 								teamId: issue.team.id,
 							})),
 							next:
@@ -276,6 +340,7 @@ export const trackerApi =
 											{
 												id: comment.id,
 												issueId: comment.issue.id,
+												teamId: comment.issue.team.id,
 												body: comment.body,
 												authorId: comment.user?.id ?? null,
 												createdAt: time(comment.createdAt),
@@ -296,7 +361,9 @@ export const trackerApi =
 												id: relation.id,
 												kind: relation.type,
 												from: relation.issue.id,
+												fromTeamId: relation.issue.team.id,
 												to: relation.relatedIssue.id,
+												toTeamId: relation.relatedIssue.team.id,
 											},
 										]
 									: [],
@@ -306,6 +373,7 @@ export const trackerApi =
 					}
 					case "documents": {
 						const got = yield* read(Schema.decodeUnknownEffect(connectionOf(Document)))
+						const { projectOf } = yield* membershipsOf(got.nodes.map((item) => item.project))
 						return {
 							items: got.nodes.map((document) => ({
 								id: document.id,
@@ -313,8 +381,9 @@ export const trackerApi =
 								content: document.content ?? "",
 								createdAt: time(document.createdAt),
 								creatorId: document.creator?.id ?? null,
-								projectId: document.project?.id ?? null,
+								...projectOf(document.project),
 								issueId: document.issue?.id ?? null,
+								...(document.issue === null ? {} : { issueTeamId: document.issue.team.id }),
 								teamId: document.team?.id ?? null,
 							})),
 							next: forward(got.pageInfo),

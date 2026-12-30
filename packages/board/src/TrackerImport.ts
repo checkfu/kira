@@ -42,6 +42,7 @@ const TrackerProject = Schema.Struct({
 	/** Who made it there: what they wrote is outside unless they are matched to a member. */
 	creatorId: Schema.NullOr(Schema.String),
 	leadId: Schema.NullOr(Schema.String),
+	teamIds: Schema.optionalKey(Schema.Array(Schema.String)),
 	/** The initiatives it was part of there: their names go at the end of its description. */
 	initiatives: Schema.optionalKey(Schema.Array(Schema.String)),
 })
@@ -92,7 +93,9 @@ export const TrackerIssue = Schema.Struct({
 	priority: Schema.Int,
 	assigneeId: Schema.NullOr(Schema.String),
 	projectId: Schema.NullOr(Schema.String),
+	projectTeamIds: Schema.optionalKey(Schema.Array(Schema.String)),
 	parentId: Schema.NullOr(Schema.String),
+	parentTeamId: Schema.optionalKey(Schema.String),
 	teamId: Schema.String,
 	/** The labels it carries there: found here by id, or by name when one here had the name already. */
 	labels: Schema.optionalKey(Schema.Array(Named)),
@@ -106,6 +109,7 @@ export type TrackerIssue = typeof TrackerIssue.Type
 export const TrackerComment = Schema.Struct({
 	id: Schema.String,
 	issueId: Schema.String,
+	teamId: Schema.optionalKey(Schema.String),
 	body: Schema.String,
 	authorId: Schema.NullOr(Schema.String),
 	/** The writer's name there, for a writer the source did not list among its people. */
@@ -120,8 +124,10 @@ const TrackerRelation = Schema.Struct({
 	kind: Schema.Literals(["blocks", "duplicate"]),
 	/** The issue that blocks, or the duplicate. */
 	from: Schema.String,
+	fromTeamId: Schema.optionalKey(Schema.String),
 	/** The issue it blocks, or the original. */
 	to: Schema.String,
+	toTeamId: Schema.optionalKey(Schema.String),
 })
 type TrackerRelation = typeof TrackerRelation.Type
 
@@ -139,7 +145,9 @@ export const TrackerDocument = Schema.Struct({
 	/** Who started it there: its words are outside unless they are matched to a member. */
 	creatorId: Schema.NullOr(Schema.String),
 	projectId: Schema.NullOr(Schema.String),
+	projectTeamIds: Schema.optionalKey(Schema.Array(Schema.String)),
 	issueId: Schema.NullOr(Schema.String),
+	issueTeamId: Schema.optionalKey(Schema.String),
 	/** The team it belongs to there, when it names one: a private team's stays out unless ticked in. */
 	teamId: Schema.NullOr(Schema.String),
 	/** The document it sits under there: it comes in under that one, which comes first. */
@@ -359,6 +367,10 @@ export const makeTrackerImport = (board: Board, importId: string, now: number) =
 	const left = new Set(
 		running.offered.private.map((part) => part.id).filter((id) => !running.ticked.includes(id)),
 	)
+	// A previous import may have brought in the same issues and projects with other teams ticked.
+	const excluded = (team: string | undefined) => team !== undefined && left.has(team)
+	const excludedProject = (teams: ReadonlyArray<string> | undefined) =>
+		teams !== undefined && teams.length > 0 && teams.every(excluded)
 
 	/** A member's address for someone matched to one; null for anyone else. */
 	const memberOf = (personId: string | null) =>
@@ -425,6 +437,9 @@ export const makeTrackerImport = (board: Board, importId: string, now: number) =
 
 	const projects = (items: ReadonlyArray<TrackerProject>) =>
 		each("projects", items, "name", (project) => {
+			if (excludedProject(project.teamIds)) {
+				return false
+			}
 			const here = board.projects.get(idOf(project.id))
 			if (here !== undefined) {
 				return restored(
@@ -544,11 +559,15 @@ export const makeTrackerImport = (board: Board, importId: string, now: number) =
 				return restored("issue", board.issues, here, actorAt(issue.createdAt, issue.creatorId))
 			}
 			const parent =
-				issue.parentId !== null && board.issues.get(idOf(issue.parentId)) !== undefined
+				issue.parentId !== null &&
+				!excluded(issue.parentTeamId) &&
+				board.issues.get(idOf(issue.parentId)) !== undefined
 					? idOf(issue.parentId)
 					: null
 			const project =
-				issue.projectId !== null && board.projects.get(idOf(issue.projectId)) !== undefined
+				issue.projectId !== null &&
+				!excludedProject(issue.projectTeamIds) &&
+				board.projects.get(idOf(issue.projectId)) !== undefined
 					? idOf(issue.projectId)
 					: into
 			const labelled = [
@@ -614,6 +633,9 @@ export const makeTrackerImport = (board: Board, importId: string, now: number) =
 
 	const comments = (items: ReadonlyArray<TrackerComment>) =>
 		each("comments", items, "body", (comment) => {
+			if (excluded(comment.teamId)) {
+				return false
+			}
 			const home = idOf(comment.issueId)
 			const body = comment.body.trim()
 			if (board.issues.get(home) === undefined || body === "") {
@@ -646,6 +668,9 @@ export const makeTrackerImport = (board: Board, importId: string, now: number) =
 
 	const relations = (items: ReadonlyArray<TrackerRelation>) =>
 		each("relations", items, "id", (relation) => {
+			if (excluded(relation.fromTeamId) || excluded(relation.toTeamId)) {
+				return false
+			}
 			const from = board.issues.get(idOf(relation.from))
 			const to = board.issues.get(idOf(relation.to))
 			if (from === undefined || to === undefined) {
@@ -689,6 +714,9 @@ export const makeTrackerImport = (board: Board, importId: string, now: number) =
 	 */
 	const written = (document: TrackerDocument, files: Array<PageDone>): boolean => {
 		if (document.teamId !== null && left.has(document.teamId)) {
+			return false
+		}
+		if (excluded(document.issueTeamId) || excludedProject(document.projectTeamIds)) {
 			return false
 		}
 		const id = idOf(document.id)
