@@ -80,6 +80,16 @@ const routeToToolId = (route: string): ToolId => {
 /* ---------- Unified Interactive kira Window & "Own your" Rail ---------- */
 const kiraWin = document.getElementById("kira-kwin")
 let kiraCtrl: KiraController | null = null
+let pendingPreview = { route: "/issues", after: false }
+
+const showPreview = (route: string, after: boolean): void => {
+	if (kiraCtrl) {
+		kiraCtrl.show(route, after)
+	} else {
+		pendingPreview = { route, after }
+	}
+}
+
 let onAppChanged: ((toolId: ToolId) => void) | null = null
 
 const flashKira = (): void => {
@@ -114,7 +124,7 @@ const syncSuiteRail = (route: string, scrollTab = false): void => {
 
 const activateSuiteItem = (button: HTMLButtonElement): void => {
 	const route = button.dataset.suiteRoute ?? "/issues"
-	kiraCtrl?.show(route, false, false)
+	showPreview(route, false)
 	syncSuiteRail(route, true)
 }
 
@@ -342,6 +352,9 @@ const initMcpTerminal = (): void => {
 		}
 		if (step.then) {
 			await sleep(140)
+			if (token !== runToken) {
+				return
+			}
 			const okSecond = await typeCall(step.then, token)
 			if (!okSecond) {
 				return
@@ -352,7 +365,7 @@ const initMcpTerminal = (): void => {
 			return
 		}
 
-		kiraCtrl?.show(step.go, step.after)
+		showPreview(step.go, step.after)
 		flashKira()
 
 		stepIndex += 1
@@ -627,13 +640,11 @@ const initPreview = (win: HTMLElement): void => {
 		status.textContent = "Loading preview…"
 		try {
 			const screens = await loadScreens()
-			const selected = suiteItems.find((item) => item.getAttribute("aria-selected") === "true")
-			kiraCtrl = mountKiraWindow(
-				win,
-				screens,
-				selected?.dataset.suiteRoute ?? "/issues",
-				syncSuiteRail,
-			)
+			const { route, after } = pendingPreview
+			kiraCtrl = mountKiraWindow(win, screens, route, syncSuiteRail)
+			if (after) {
+				kiraCtrl?.show(route, true, true)
+			}
 		} catch {
 			status.textContent = "Couldn't load the preview."
 			retry.hidden = false
