@@ -17,8 +17,10 @@ import type { Clock } from "./Scheduler.ts"
 /** Where whoever deploys kira reads what a restore could not bring back. */
 export const RESTORED_KEY = "restore/files.json"
 export const RECEIPT_KEY = "restore/receipt.sha256"
-/** An older deployment may still be checking files without a digest. */
-export type Restoring = true | { readonly backup: string; readonly incomplete?: string }
+/** Older restores may lack a digest or the snapshot of their attachments. */
+export type Restoring =
+	| true
+	| { readonly backup: string; readonly seeded?: true; readonly incomplete?: string }
 export const FileReport = Schema.fromJsonString(
 	Schema.Struct({
 		at: Schema.Int,
@@ -84,6 +86,7 @@ export const makeFileCopies = <E>(
 		readonly going: Effect.Effect<Restoring | undefined>
 		readonly write: (key: string, text: string) => Effect.Effect<void, NothingDone>
 		readonly next: (state: Restoring | undefined) => Effect.Effect<void>
+		readonly together: (work: Effect.Effect<void>) => Effect.Effect<void>
 	},
 ) => {
 	const give = (from: CopyBucket<E>, to: CopyBucket<E>, file: Wanted) =>
@@ -128,14 +131,26 @@ export const makeFileCopies = <E>(
 		}).pipe(
 			Effect.mapError(() => new NothingDone({ why: "the prior restore report could not be read" })),
 		)
+	const finish = restore.together(
+		Effect.andThen(restore.next(undefined), Effect.sync(board.copies.forgetSeed)),
+	)
 	const toSay = Effect.map(restore.going, (going) => {
 		if (going === undefined) {
 			return undefined
 		}
-		const { waiting, missing } = board.copies.count()
-		return waiting === 0 && (going === true || going.incomplete === undefined || missing === 0)
-			? going
-			: undefined
+		const which = going !== true && going.seeded ? "seed" : "workspace"
+		const { waiting, missing, kept, gone } =
+			which === "seed" ? board.copies.seedCounts() : { ...board.copies.count(), gone: 0 }
+		if (going !== true && going.incomplete !== undefined) {
+			// No alarm can repair a purged blob. Leave the incomplete report in place.
+			if (gone > 0) {
+				return "purged"
+			}
+			if (missing > 0) {
+				return undefined
+			}
+		}
+		return waiting === 0 ? ({ going, which, kept, gone } as const) : undefined
 	})
 	const clock: Clock = {
 		name: "copies of files",
@@ -156,15 +171,18 @@ export const makeFileCopies = <E>(
 					({ close }) => Effect.sync(close),
 				)
 				const ready = yield* toSay
+				if (ready === "purged") {
+					return yield* finish
+				}
 				if (ready !== undefined) {
-					const backup = ready === true ? undefined : ready.backup
-					const incomplete = ready === true ? undefined : ready.incomplete
-					const kept =
-						incomplete === undefined ? board.copies.count().kept : yield* repaired(incomplete)
+					const { going, which } = ready
+					const backup = going === true ? undefined : going.backup
+					const incomplete = going === true ? undefined : going.incomplete
+					const kept = incomplete === undefined ? ready.kept : yield* repaired(incomplete)
 					if (kept === undefined) {
-						return yield* restore.next(undefined)
+						return yield* finish
 					}
-					const missing = incomplete === undefined ? board.copies.lost() : []
+					const missing = incomplete === undefined ? board.copies.lost(which) : []
 					const report = JSON.stringify({ at: now, backup, kept, missing }, null, "\t")
 					const digest = createHash("sha256").update(report).digest("hex")
 					if (backup !== undefined && missing.length === 0) {
@@ -172,9 +190,11 @@ export const makeFileCopies = <E>(
 						yield* restore.write(RECEIPT_KEY, digest)
 					}
 					yield* restore.write(RESTORED_KEY, report)
-					yield* restore.next(
-						backup !== undefined && missing.length > 0 ? { backup, incomplete: digest } : undefined,
-					)
+					if (going !== true && missing.length > 0 && ready.gone === 0) {
+						yield* restore.next({ ...going, incomplete: digest })
+					} else {
+						yield* finish
+					}
 				}
 			}),
 	}

@@ -228,6 +228,7 @@ export const LEFT_OUT: ReadonlyArray<{ readonly table: string; readonly why: str
 		why: "whether files are in both buckets: a restored workspace looks at each again",
 	},
 	{ table: "blobs_gone", why: "bytes the server has still to delete: a chore, not content" },
+	{ table: "restore_files", why: "the files being checked after a restore into this workspace" },
 	{ table: "backup_files_waiting", why: "pending copies for backups in this workspace's buckets" },
 	{
 		table: "hosted_vaults_gone",

@@ -31,8 +31,7 @@ const workspace = (title: string) => {
 	return board
 }
 
-const backupLines = (title = "One") => {
-	const board = workspace(title)
+const backupLines = (board = workspace("One")) => {
 	const lines: Array<string> = []
 	const reading = board.backupLines(4)
 	for (let line = reading.next(4); line !== undefined; line = reading.next(4)) {
@@ -119,6 +118,37 @@ describe("the deployer's restore step", () => {
 		}
 	})
 
+	it("rejects a signed complete report with a different number of distinct attachments", async () => {
+		for (const kept of [1, 3]) {
+			const one = deployment({
+				lines: backupLines(),
+				answers: [RESTORED, HOLDS],
+				report: (backup) => JSON.stringify({ at: 5, kept, missing: [], backup }),
+			})
+			assert.isFalse(await restore(memory(), one.world))
+			assert.isFalse(await restore(memory(), one.world))
+		}
+	})
+
+	it("counts shared bytes once and leaves unattached uploads out of a complete report", async () => {
+		const board = workspace("One")
+		const who = person(ADA, 4)
+		board.issues.edit("i1", "description", "", "[plan](/api/files/plan)", who, "mention")
+		board.issues.copy("i1", "i2", who, "copy")
+		board.files.begin(
+			{ id: "upload", name: "upload.txt", kind: "text/plain", size: 4, digest: digestOf("test") },
+			"files/upload",
+			who,
+		)
+		const one = deployment({
+			lines: backupLines(board),
+			answers: [RESTORED],
+			report: complete,
+		})
+		assert.isTrue(await restore(memory(), one.world))
+		assert.include(one.said.join("\n"), "It names 3 files")
+	})
+
 	it("confirms a legacy retry only with its original backup and report", async () => {
 		const lines = backupLines()
 		const one = deployment({ lines, answers: [HOLDS, HOLDS, HOLDS] })
@@ -127,7 +157,7 @@ describe("the deployer's restore step", () => {
 		assert.isFalse(await restore(memory(), one.world))
 		one.files.set(RECEIPT_KEY, digestOf([...lines, report].join("\n")))
 		assert.isTrue(await restore(memory(), one.world))
-		lines.splice(0, lines.length, ...backupLines("Changed"))
+		lines.splice(0, lines.length, ...backupLines(workspace("Changed")))
 		assert.isFalse(await restore(memory(), one.world))
 	})
 
@@ -235,7 +265,7 @@ describe("the deployer's restore step", () => {
 			report: complete,
 		})
 		assert.isTrue(await restore(memory(), one.world))
-		lines.splice(0, lines.length, ...backupLines("Changed after that backup"))
+		lines.splice(0, lines.length, ...backupLines(workspace("Changed after that backup")))
 		assert.isFalse(await restore(memory(), one.world))
 	})
 

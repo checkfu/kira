@@ -4628,4 +4628,13 @@ WHEN NOT EXISTS (SELECT 1 FROM files WHERE blob = old.blob) BEGIN
 	WHERE blob = old.blob;
 END;
 `,
+	// A restore checks the attachments it seeded, even if the workspace changes before the alarm.
+	`
+CREATE TABLE restore_files (
+	id TEXT PRIMARY KEY,
+	blob TEXT NOT NULL,
+	name TEXT NOT NULL
+) STRICT;
+CREATE INDEX restore_files_blob ON restore_files (blob);
+`,
 ]

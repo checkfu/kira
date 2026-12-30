@@ -171,7 +171,7 @@ export const restore = async (sql: Sql, world: RestoreWorld): Promise<boolean> =
 			: backup === receipt.digest("hex") &&
 				(missing.length > 0 ||
 					(await world.read(RECEIPT_KEY)) === createHash("sha256").update(text).digest("hex"))
-	if (!matches) {
+	if (!matches || (missing.length === 0 && kept !== new Set(files.map((file) => file.blob)).size)) {
 		world.say("The last report does not confirm that this backup was restored.")
 		return false
 	}

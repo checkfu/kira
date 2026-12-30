@@ -15,6 +15,7 @@ const AGAIN = { missing: 24 * HOUR, failed: HOUR } as const
 
 /** What came of looking: in both buckets, in neither, or not to be told now. */
 type BlobFound = "kept" | keyof typeof AGAIN
+type WhichFiles = "seed" | "workspace"
 
 const Wanted = Schema.Struct({
 	blob: Schema.String,
@@ -113,6 +114,17 @@ const pendingCopies = (sql: Sql) => {
 	}
 }
 
+const counts = (sql: Sql, query: string) => {
+	const of = new Map(rows(sql, Counted, query).map(({ state, count }) => [state, count]))
+	const has = (state: string) => of.get(state) ?? 0
+	return {
+		kept: has("kept"),
+		waiting: has("new") + has("failed"),
+		missing: has("missing"),
+		gone: has("gone"),
+	}
+}
+
 export const makeBlobCopies = (sql: Sql) => ({
 	...pendingCopies(sql),
 	/** When the next file is to be looked at; null while none is. */
@@ -138,13 +150,22 @@ export const makeBlobCopies = (sql: Sql) => ({
 			sql.run("UPDATE blob_copies SET state = 'new', due = ? WHERE state <> 'gone'", now)
 			holdPendingFiles(sql)
 		}),
-	/** The files that are in neither bucket. */
-	lost: () =>
+	/** Taken inside the seed transaction. The workspace may change before the first alarm. */
+	rememberSeed: (): void => {
+		sql.run("DELETE FROM restore_files")
+		sql.run(`INSERT INTO restore_files (id, blob, name)
+			SELECT id, blob, name FROM files WHERE home IS NOT NULL`)
+	},
+	forgetSeed: (): void => sql.run("DELETE FROM restore_files"),
+	lost: (which: WhichFiles = "workspace") =>
 		rows(
 			sql,
 			Lost,
-			`SELECT f.id, f.name, f.blob FROM blob_copies c JOIN files f ON f.blob = c.blob
-			WHERE c.state = 'missing' ORDER BY f.name, f.id`,
+			which === "seed"
+				? `SELECT f.id, f.name, f.blob FROM restore_files f LEFT JOIN blob_copies c ON c.blob = f.blob
+					WHERE c.state IS NULL OR c.state IN ('gone', 'missing') ORDER BY f.name, f.id`
+				: `SELECT f.id, f.name, f.blob FROM blob_copies c JOIN files f ON f.blob = c.blob
+					WHERE c.state = 'missing' ORDER BY f.name, f.id`,
 		),
 	/** A purged blob is no longer missing, but was never recovered. */
 	allKept: (blobs: ReadonlyArray<string>): boolean => {
@@ -163,13 +184,18 @@ export const makeBlobCopies = (sql: Sql) => ({
 		}
 		return true
 	},
+	seedCounts: () =>
+		counts(
+			sql,
+			`SELECT COALESCE(c.state, 'gone') AS state, count(*) AS count
+		FROM (SELECT DISTINCT blob FROM restore_files) f
+		LEFT JOIN blob_copies c ON c.blob = f.blob GROUP BY COALESCE(c.state, 'gone')`,
+		),
 	count: (): FileCopies => {
-		const of = new Map(
-			rows(sql, Counted, "SELECT state, count(*) AS count FROM blob_copies GROUP BY state").map(
-				({ state, count }) => [state, count],
-			),
+		const { kept, waiting, missing } = counts(
+			sql,
+			"SELECT state, count(*) AS count FROM blob_copies GROUP BY state",
 		)
-		const has = (state: string) => of.get(state) ?? 0
-		return { kept: has("kept"), waiting: has("new") + has("failed"), missing: has("missing") }
+		return { kept, waiting, missing }
 	},
 })

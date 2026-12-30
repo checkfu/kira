@@ -7,7 +7,7 @@ import * as Schema from "effect/Schema"
 import * as Stream from "effect/Stream"
 import { TestClock } from "effect/testing"
 import { createHash } from "node:crypto"
-import { memory } from "../../../packages/board/test/sqlite.ts"
+import { memory, memoryStorage } from "../../../packages/board/test/sqlite.ts"
 import { readBackupRecord } from "../src/BackupRecord.ts"
 import { makeBackupKeeping } from "../src/DumpRoute.ts"
 import { makeFileCopies, RECEIPT_KEY, RESTORED_KEY } from "../src/FileCopies.ts"
@@ -95,13 +95,20 @@ const bucketOf = () => {
 }
 
 /** A workspace over these buckets; `ring` runs the copying as the alarm would, until it has no more to do. */
-const workspace = (first = bucketOf(), second = bucketOf(), sql = memory()) => {
-	const board = makeBoard(sql)
+const workspace = (
+	first = bucketOf(),
+	second = bucketOf(),
+	storage = memoryStorage(),
+	pending?: Restoring,
+) => {
+	const board = makeBoard(storage.sql)
+	const bucket = seedBucket(first.held, storage.transaction)
 	const { sweep } = makeFileGate(board, first.drop)
-	let restoring: Restoring | undefined
+	let restoring = pending
 	const reports: Array<string> = []
 	const { clock } = makeFileCopies(board, first.bucket, second.bucket, {
 		going: Effect.sync(() => restoring),
+		together: bucket.together,
 		write: (key, text) =>
 			Effect.sync(() => {
 				first.held.set(key, text)
@@ -154,25 +161,38 @@ const workspace = (first = bucketOf(), second = bucketOf(), sql = memory()) => {
 	const seed = makeSeedRoute(
 		board,
 		{
-			...seedBucket(first.held),
-			restoring: (backup) =>
+			...bucket,
+			restoring: (state) =>
 				Effect.sync(() => {
-					restoring = { backup }
+					restoring = state
 				}),
 		},
 		Effect.void,
 	)
-	const attach = (id: string, text: string, issue = "i1") => {
+	const attach = (id: string, text: string, issue = "i1", at = 2) => {
 		const digest = digestOf(text)
 		board.files.begin(
 			{ id, name: `${id}.txt`, kind: "text/plain", size: text.length, digest },
 			`blob-${id}`,
-			ada(2),
+			ada(at),
 		)
 		first.held.set(`blob-${id}`, text)
-		board.files.attach(id, "issue", issue, ada(2), `attach-${id}`)
+		board.files.attach(id, "issue", issue, ada(at), `attach-${id}`)
 	}
-	return { board, first, second, sql, ring, keep, seed, attach, reports, sweep }
+	return {
+		board,
+		first,
+		second,
+		storage,
+		ring,
+		keep,
+		seed,
+		attach,
+		reports,
+		sweep,
+		restoring: () => restoring,
+		nextDue: clock.nextDue,
+	}
 }
 
 /** One with two files, a day in, with both copied and a backup kept. */
@@ -312,6 +332,120 @@ describe("a workspace restored into an empty one", () => {
 		}),
 	)
 
+	for (const replacement of [false, true]) {
+		it.effect(
+			`refuses a receipt when a seeded file is purged before the first check${replacement ? " and replaced" : ""}`,
+			() =>
+				Effect.gen(function* () {
+					const lost = yield* withTwoFiles
+					lost.second.held.delete("blob-plan")
+					const fresh = workspace(bucketOf(), lost.second)
+					fresh.first.held.set(SEED_LINES_KEY, lost.backup)
+					assert.strictEqual((yield* fresh.seed).status, 200)
+					fresh.board.issues.edit("i2", "archived", false, true, ada(DAY), "archived")
+					fresh.board.issues.purge("i2", ada(DAY), "purged")
+					if (replacement) {
+						fresh.attach("replacement", "other")
+					}
+					const resumed = workspace(fresh.first, fresh.second, fresh.storage, fresh.restoring())
+					yield* resumed.ring
+					assert.isFalse(resumed.first.held.has(RECEIPT_KEY))
+					assert.deepStrictEqual(yield* Schema.decodeEffect(Report)(resumed.reports[0] ?? ""), {
+						kept: 1,
+						missing: [{ name: "plan.txt", blob: "blob-plan" }],
+					})
+					assert.isUndefined(resumed.restoring())
+					assert.deepStrictEqual(resumed.board.copies.lost("seed"), [])
+					assert.isNull(yield* resumed.nextDue(DAY))
+					assert.isFalse(
+						yield* Effect.promise(() => restore(memory(), command(resumed, lost.backup))),
+					)
+				}),
+		)
+	}
+
+	it.effect("reports only seeded files while unrelated uploads wait or go missing", () =>
+		Effect.gen(function* () {
+			const lost = yield* withTwoFiles
+			lost.second.held.delete("blob-plan")
+			const fresh = workspace(bucketOf(), lost.second)
+			fresh.first.held.set(SEED_LINES_KEY, lost.backup)
+			yield* fresh.seed
+			fresh.attach("later", "other", "i1", DAY)
+			fresh.first.held.delete("blob-later")
+			fresh.attach("other", "kept")
+			yield* fresh.ring
+			assert.lengthOf(fresh.reports, 1)
+			assert.deepStrictEqual(yield* Schema.decodeEffect(Report)(fresh.reports[0] ?? ""), {
+				kept: 1,
+				missing: [{ name: "plan.txt", blob: "blob-plan" }],
+			})
+			const resumed = workspace(fresh.first, fresh.second, fresh.storage, fresh.restoring())
+			resumed.first.held.set("blob-plan", "the plan")
+			yield* TestClock.adjust("1 day")
+			yield* resumed.ring
+			assert.deepStrictEqual(resumed.board.copies.count(), { kept: 3, waiting: 0, missing: 1 })
+			assert.deepStrictEqual(yield* Schema.decodeEffect(Report)(resumed.reports[0] ?? ""), {
+				kept: 2,
+				missing: [],
+			})
+			assert.isTrue(yield* Effect.promise(() => restore(memory(), command(resumed, lost.backup))))
+		}),
+	)
+
+	it.effect("reports every seeded name for shared missing bytes and one blob when repaired", () =>
+		Effect.gen(function* () {
+			const donor = workspace()
+			donor.board.people.join(ADA, "Ada", ada(1))
+			donor.board.issues.file(
+				{ id: "i1", title: "One", description: "[plan](/api/files/plan)" },
+				ada(1),
+				"i1",
+			)
+			donor.attach("plan", "the plan")
+			donor.board.issues.copy("i1", "i2", ada(3), "copy")
+			const text = donor.board.backupLines(4).next(4) ?? ""
+			const fresh = workspace()
+			fresh.first.held.set(SEED_LINES_KEY, text)
+			yield* fresh.seed
+			fresh.board.issues.edit("i2", "archived", false, true, ada(5), "archived")
+			fresh.board.issues.purge("i2", ada(6), "purged")
+			yield* fresh.ring
+			const file = { name: "plan.txt", blob: "blob-plan" }
+			assert.deepStrictEqual(yield* Schema.decodeEffect(Report)(fresh.reports[0] ?? ""), {
+				kept: 0,
+				missing: [file, file],
+			})
+			fresh.second.held.set("blob-plan", "the plan")
+			yield* TestClock.adjust("1 day")
+			yield* fresh.ring
+			assert.deepStrictEqual(yield* Schema.decodeEffect(Report)(fresh.reports[1] ?? ""), {
+				kept: 1,
+				missing: [],
+			})
+			assert.isTrue(yield* Effect.promise(() => restore(memory(), command(fresh, text))))
+		}),
+	)
+
+	it.effect("finishes checks begun before the seed snapshot was introduced", () =>
+		Effect.gen(function* () {
+			for (const state of [true, { backup: "legacy" }] as const) {
+				const fresh = workspace(bucketOf(), bucketOf(), memoryStorage(), state)
+				fresh.board.people.join(ADA, "Ada", ada(1))
+				fresh.board.issues.file({ id: "i1", title: "One" }, ada(1), "i1")
+				fresh.attach("plan", "the plan")
+				yield* TestClock.adjust("2 minutes")
+				yield* fresh.ring
+				assert.deepStrictEqual(yield* Schema.decodeEffect(Report)(fresh.reports[0] ?? ""), {
+					kept: 1,
+					missing: [],
+				})
+				assert.strictEqual(fresh.first.held.has(RECEIPT_KEY), state !== true)
+				assert.isUndefined(fresh.restoring())
+			}
+		}),
+	)
+
 	it.effect("does not count a new file in place of a missing one that was purged", () =>
 		Effect.gen(function* () {
 			const lost = yield* withTwoFiles
@@ -328,6 +462,9 @@ describe("a workspace restored into an empty one", () => {
 			assert.deepStrictEqual(fresh.board.size().files, { kept: 2, waiting: 0, missing: 0 })
 			assert.lengthOf(fresh.reports, 1)
 			assert.isFalse(fresh.first.held.has(RECEIPT_KEY))
+			assert.isUndefined(fresh.restoring())
+			assert.deepStrictEqual(fresh.board.copies.lost("seed"), [])
+			assert.isNull(yield* fresh.nextDue(2 * DAY))
 			assert.isFalse(yield* Effect.promise(() => restore(memory(), command(fresh, lost.backup))))
 		}),
 	)
@@ -405,7 +542,7 @@ describe("the second bucket", () => {
 				yield* kira.ring
 				yield* kira.sweep
 				assert.strictEqual(kira.first.held.get("blob-plan"), "the plan")
-				const resumed = workspace(kira.first, kira.second, kira.sql)
+				const resumed = workspace(kira.first, kira.second, kira.storage)
 				kira.second.there.up = true
 				yield* TestClock.adjust("1 hour")
 				yield* resumed.ring
