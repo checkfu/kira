@@ -439,6 +439,24 @@ describe("what passes between a reader's browser and the app", () => {
 	})
 })
 
+it("passes a leading U+FEFF to the page and returns all six bytes of credit", () => {
+	const sent: Array<string | Uint8Array> = []
+	const replies: Array<Uint8Array> = []
+	const channels = makeChannels(
+		{
+			data: () => ({ send: (message) => replies.push(message), close: () => assert.fail() }),
+			sockets: () => [
+				{ channel: 3, send: (message) => sent.push(message), close: () => assert.fail() },
+			],
+		},
+		0,
+	)
+	const text = "\uFEFFabc"
+	channels.lineSaid(packFrame(3, { _tag: "Text", text }))
+	assert.deepStrictEqual(sent, [text])
+	assert.deepStrictEqual(replies, [packFrame(3, { _tag: "More", bytes: 6 })])
+})
+
 it("reads back each frame, and knows the channel of one it can't read", () => {
 	const bytes = new Uint8Array([0, 255])
 	for (const frame of [
