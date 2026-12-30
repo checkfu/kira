@@ -1,6 +1,6 @@
 import { lookingOf, lookingSource } from "./Looking.ts"
 import { lockedWords } from "./ArchivedBanner.ts"
-import { GridAttempt, GridReply } from "./kira/Tables.ts"
+import { GridAttempt, GridReply, GridStep, GridStepReply, UndoGridRows } from "./kira/Tables.ts"
 import { passesFilters, rowOrder } from "@kira/board/RowsAsked"
 import { titleFieldOf, viewName } from "@kira/board/TableViews"
 import type { TableView } from "@kira/board/TableViews"
@@ -72,7 +72,7 @@ import { viewRoute } from "./table/ViewAddress.ts"
 import { whenHidden } from "./WhenHidden.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { Button, ButtonLink } from "./ui/uicontext/components/Button.ts"
-import { DataGrid } from "./ui/uicontext/components/DataGrid.ts"
+import { DataGrid, GridRows } from "./ui/uicontext/components/DataGrid.ts"
 import { Outcome } from "./ui/uicontext/components/domain/Outcome.ts"
 import { TITLE } from "./ui/uicontext/components/domain/RecordQuery.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
@@ -166,6 +166,8 @@ const DocTableMessage = UiSchema.TaggedEnum({
 		rows: Schema.Array(Schema.Array(Schema.Struct({ key: Schema.String, value: Schema.Unknown }))),
 	},
 	MadeRows: GridReply.fields,
+	AskedGridUndo: GridStep.fields,
+	UndidGridRows: GridStepReply.fields,
 	RetryRows: {},
 	DiscardRows: {},
 	MadeRow: { id: Schema.NullOr(Schema.String), reason: Schema.NullOr(Schema.String) },
@@ -272,10 +274,10 @@ export const DocTable = Html.component({
 		focusAsks: Schema.Int,
 		/** the row sent to opens its name ready to type: one just made does, one Enter went down to does not */
 		focusEdit: Schema.Boolean,
-		/** the rows a paste made, for the grid's Undo: each set of them is an ask more */
+		/** the rows changed by a paste or its undo, for the grid's history */
 		retryRows: Schema.NullOr(GridAttempt),
 		addingRows: Schema.Boolean,
-		madeRows: Schema.Struct({ asks: Schema.Int, items: Schema.Array(Schema.String) }),
+		madeRows: Schema.optional(GridRows),
 		name: Naming,
 		column: ColumnFormState,
 		outcomes: Schema.Array(Outcome),
@@ -319,7 +321,6 @@ export const DocTable = Html.component({
 		focusEdit: false,
 		retryRows: null,
 		addingRows: false,
-		madeRows: { asks: 0, items: [] },
 		name: AS_READ,
 		column: SHUT,
 		outcomes: [],
@@ -473,13 +474,20 @@ export const DocTable = Html.component({
 			RetryRows: () =>
 				$.model.retryRows === null || $.model.addingRows ? $.model : appendRows($.model.retryRows),
 			DiscardRows: () => ($.model.addingRows ? $.model : $.evolve({ retryRows: null })),
-			MadeRows: ({ reason, ids, again }) =>
+			MadeRows: ({ key, reason, ids, again }) =>
 				$.evolve({
 					error: reason,
 					addingRows: false,
 					retryRows: again,
-					madeRows: (made) => (ids.length === 0 ? made : { asks: made.asks + 1, items: ids }),
+					...(ids.length === 0 ? {} : { madeRows: { key, items: ids } }),
 				}),
+			AskedGridUndo: ({ from, items }) =>
+				$.run(
+					UndoGridRows.make({ table: $.props.table, from, items }).pipe(
+						Command.map((reply) => DocTableMessage.UndidGridRows(reply)),
+					),
+				),
+			UndidGridRows: ({ reason, ...madeRows }) => $.evolve({ error: reason, madeRows }),
 			// Undo took back a row added here, or Redo brought it back; the rows are read again after it
 			AskedArchive: ({ items, archived }) =>
 				$.run(
@@ -848,6 +856,7 @@ export const DocTable = Html.component({
 					RequestedColumnAction: ({ key, action }) => DocTableMessage.ColumnAction({ key, action }),
 					RequestedOptions: ({ query }) => DocTableMessage.AskedLinks({ query }),
 					RequestedOpen: ({ item }) => DocTableMessage.OpenedRow({ item }),
+					RequestedUndoRows: ({ from, items }) => DocTableMessage.AskedGridUndo({ from, items }),
 					RequestedArchive: ({ items, archived }) =>
 						DocTableMessage.AskedArchive({ items, archived }),
 				}),

@@ -1385,6 +1385,30 @@ export const makeRecords = (
 				`SELECT record FROM changes WHERE ${rowKeys} ORDER BY seq`,
 				...rowRange(key),
 			).map((each) => each.record),
+		/** Replaying a grid paste follows just the rows the preceding step actually changed. */
+		gridRowsUnder: (key: string, table: string, actor: Actor) =>
+			rows(
+				sql,
+				Schema.Struct({
+					record: Schema.String,
+					seq: Schema.Int,
+					undoes: Schema.NullOr(Schema.Int),
+					changed: Schema.Int,
+				}),
+				`SELECT record, seq, undoes, EXISTS (
+					SELECT 1 FROM changes AS later
+					WHERE later.type = 'row' AND later.record = c.record AND later.seq > c.seq
+					AND (later.field = 'archived' OR (later.undoes IS NULL AND ${stands("later")}))
+				) AS changed
+				FROM changes AS c WHERE ${rowKeys} AND c.by = ? AND c.on_behalf IS ?
+				AND (field = 'created' OR (field = 'archived' AND undoes IS NOT NULL))
+				AND EXISTS (SELECT 1 FROM data_rows WHERE id = c.record AND table_id = ?)
+				ORDER BY seq`,
+				...rowRange(key),
+				actor.by,
+				actor.for,
+				table,
+			),
 		createdRowsUnder: (key: string) =>
 			rows(
 				sql,

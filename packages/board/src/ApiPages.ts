@@ -540,6 +540,12 @@ export class RowsPaste extends Rpc.make("RowsPaste", {
 	success: Schema.Array(Id),
 	error: Refused,
 }) {}
+/** Undo one grid paste or its previous undo and answer only the rows put back. */
+export class RowsPasteUndo extends Rpc.make("RowsPasteUndo", {
+	payload: { table: Id, from: Id, key: Key },
+	success: Schema.Array(Id),
+	error: Refused,
+}) {}
 /** Adds a row to a table. */
 export class RowAdd extends Rpc.make("RowAdd", {
 	payload: { row: NewRow, key: Key },
@@ -665,6 +671,7 @@ export const PageCalls = RpcGroup.make(
 	RowGet,
 	RowAdd,
 	RowsPaste,
+	RowsPasteUndo,
 	RowCells,
 	RowEdit,
 	Attachments,

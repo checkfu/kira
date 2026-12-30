@@ -488,6 +488,7 @@ export const GridPaste = Schema.Struct({
 )
 export type GridPaste = typeof GridPaste.Type
 const CreatedRow = Schema.Struct({ table: Id, cells: Cells })
+const gridKey = (actor: Actor, key: string) => JSON.stringify(["grid", actor.by, actor.for, key])
 
 export const TableField_ = Schema.Literals(["title", "project", "archived"])
 export const RowField = Schema.Literals(["assignee", "archived"])
@@ -1446,7 +1447,7 @@ export const makeDataTables = (sql: Sql, records: Records) => {
 				if (!Schema.is(GridPaste)(paste)) {
 					throw refusal("BadInput", PASTE_LIMIT)
 				}
-				const key = JSON.stringify(["grid", actor.by, actor.for, paste.key])
+				const key = gridKey(actor, paste.key)
 				const prior = records.createdRowsUnder(key)
 				if (prior.length !== 0) {
 					if (
@@ -1466,8 +1467,37 @@ export const makeDataTables = (sql: Sql, records: Records) => {
 					}
 					return prior.map((row) => row.record)
 				}
+				if (records.firstUnder(key) !== undefined) {
+					throw refusal("IdTaken")
+				}
 				made.addRows(paste.table, paste.rows, actor, key)
 				return paste.rows.map((row) => row.id)
+			}),
+
+		/** Undo or redo only the preceding grid step, including when its reply was lost. */
+		undoPaste: (table: string, from: string, actor: Actor, key: string) =>
+			sql.atomically(() => {
+				const source = records.gridRowsUnder(gridKey(actor, from), table, actor)
+				if (source.length === 0) {
+					throw refusal("NotFound")
+				}
+				const next = gridKey(actor, key)
+				const prior = records.gridRowsUnder(next, table, actor)
+				if (prior.length > 0 || records.firstUnder(next) !== undefined) {
+					const lines = new Set(source.map((line) => line.seq))
+					if (
+						prior.length === 0 ||
+						prior.some(({ undoes }) => undoes === null || !lines.has(undoes))
+					) {
+						throw refusal("IdTaken")
+					}
+					return prior.map((line) => line.record)
+				}
+				const kept = source.filter((line) => !line.changed)
+				for (const [at, line] of kept.entries()) {
+					records.undo(line.seq, actor, at === 0 ? next : `${next}${ADDED_WITH}${at}`)
+				}
+				return kept.map((line) => line.record)
 			}),
 		/**
 		 * Adds rows together: all of them, or none when one is refused, which is said by its place.

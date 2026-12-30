@@ -155,6 +155,14 @@ const { t } = labels(tableLabels)
 // marks the cell, and posts a Toast through the nearest ToastProvider. Words typed that were
 // refused go back in the cell's editor, marked, while the cell still holds what they replaced.
 
+/** The rows a paste or its undo changed. A reply names the step it put back. */
+export const GridRows = /* @__PURE__ */ Schema.Struct({
+	key: Schema.String,
+	items: Schema.Array(Schema.String),
+	from: Schema.optional(Schema.String),
+	note: Schema.optional(Schema.String),
+})
+
 export const DataGridProps = /* @__PURE__ */ Schema.Struct({
 	/** the table's accessible name: "Tasks" */
 	label: Schema.String,
@@ -197,13 +205,7 @@ export const DataGridProps = /* @__PURE__ */ Schema.Struct({
 	focusAsks: Schema.optional(Schema.Int),
 	/** an ask for `focusRecord` opens its first cell ready to type, as a row just made is */
 	focusEdit: Schema.optional(Schema.Boolean),
-	/**
-	 * Rows the app made from what was pasted past the last row, once they exist: each ask (`asks`
-	 * counts up) puts them on the grid's Undo stack, so Undo takes them back and Redo brings them back.
-	 */
-	madeRows: Schema.optional(
-		Schema.Struct({ asks: Schema.Int, items: Schema.Array(Schema.String) }),
-	),
+	madeRows: Schema.optional(GridRows),
 	/**
 	 * what the rows picked belong to, such as which rows the page shows: when it changes, nothing
 	 * is picked. Unset, the picking only ends by hand or when an action runs on it
@@ -293,8 +295,8 @@ const Change = /* @__PURE__ */ Schema.Struct({
 	key: Schema.String,
 	before: Value,
 	after: Value,
-	/** the row the app added for this reader: the entry stands for the row, which undoing archives */
-	made: Schema.optional(Schema.Boolean),
+	/** A single new row, or the board's key for the paste or undo that changed this row. */
+	made: Schema.optional(Schema.Union([Schema.Literal(true), Schema.String])),
 	/** a paste that is making rows: the rows it made join this batch, so one Undo takes back all of the paste */
 	pasted: Schema.optional(Schema.Boolean),
 })
@@ -373,6 +375,8 @@ export const DataGridModel = /* @__PURE__ */ Schema.Struct({
 	targets: Schema.Array(Schema.String),
 	/** the edits this grid asked for, newest last, each a batch Mod+Z puts back at once */
 	history: Schema.Array(Schema.Array(Change)),
+	/** The next undo waits for the board to say which rows it actually put back. */
+	replaying: Schema.optional(Schema.Boolean),
 	/** the batches Mod+Z put back, for Mod+Shift+Z */
 	future: Schema.Array(Schema.Array(Change)),
 	/** the column being dragged to a new place */
@@ -470,7 +474,7 @@ export const DataGridMessage = /* @__PURE__ */ UiSchema.TaggedEnum({
 	/** the app sent the reader to a row: now, if it is there, else once it is */
 	AskedFocus: { item: Schema.String },
 	/** the app made rows from a paste: Undo takes them back */
-	MadeRows: { items: Schema.Array(Schema.String) },
+	MadeRows: GridRows.fields,
 	/** the rows changed: a row the app sent the reader to before it was there may be now */
 	CheckedWanted: {},
 	ChangedSort: {},
@@ -490,6 +494,7 @@ export const DataGridEvents = /* @__PURE__ */ UiSchema.TaggedEnum({
 	RequestedColumnAction: { key: Schema.String, action: Schema.String },
 	/** Undo took back a row added here, or Redo brought it back: `archived` says which */
 	RequestedArchive: { items: Schema.Array(Schema.String), archived: Schema.Boolean },
+	RequestedUndoRows: { from: Schema.String, items: Schema.Array(Schema.String) },
 	/** lines were pasted past the last row: each is a new row, its cells by column (only with `create`) */
 	RequestedRows: {
 		rows: Schema.Array(Schema.Array(Schema.Struct({ key: Schema.String, value: Schema.Unknown }))),
@@ -2225,6 +2230,7 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 	slots: ["empty", "actions"],
 	restore: (model) => ({
 		...model,
+		replaying: false,
 		nonce: makeRequestNonce(),
 		wanted: null,
 		making: null,
@@ -2278,8 +2284,8 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 			dropped: NOTHING_DROPPED,
 		}),
 		onPropsChange: (props, previous) =>
-			props.madeRows !== undefined && props.madeRows.asks !== (previous.madeRows?.asks ?? 0)
-				? DataGridMessage.MadeRows({ items: props.madeRows.items })
+			props.madeRows !== undefined && props.madeRows.key !== previous.madeRows?.key
+				? DataGridMessage.MadeRows(props.madeRows)
 				: props.focusRecord !== undefined && (props.focusAsks ?? 0) !== (previous.focusAsks ?? 0)
 					? DataGridMessage.AskedFocus({ item: props.focusRecord })
 					: !Equal.equals(props.view?.sort ?? [], previous.view?.sort ?? [])
@@ -2531,18 +2537,21 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 
 					const replay = (mode: "undo" | "redo") => {
 						const batch = (mode === "undo" ? model.history : model.future).at(-1)
-						if (batch === undefined || props.readOnly !== undefined) {
+						if (batch === undefined || props.readOnly !== undefined || model.replaying === true) {
 							return $.model
 						}
 						// a row added here: Undo archives it, and Redo restores it
-						const made = batch.filter((c) => c.made === true).map((c) => c.item)
+						const rows = batch.filter((c) => c.made !== undefined)
+						const made = rows.map((c) => c.item)
 						// the words of a paste that also made rows go back with them, in the same step
-						const words = batch.filter((c) => c.made !== true)
+						const words = batch.filter((c) => c.made === undefined)
 						if (made.length > 0) {
-							// a row the page already took back (Undo with the focus elsewhere writes to the board) is
-							// not asked for twice: only the rows still as the batch left them are sent
-							const asked = made.filter((id) => layout.byId.has(id) === (mode === "undo"))
-							const rows = batch.filter((c) => c.made === true)
+							// A paste belongs to the board, including rows hidden by a filter or not loaded here.
+							const from = rows[0]?.made
+							const asked =
+								typeof from === "string"
+									? made
+									: made.filter((id) => layout.byId.has(id) === (mode === "undo"))
 							// the other half of a paste: its words put back (or put again) as a batch of their own does,
 							// the rows then joining the batch it leaves on the other stack
 							const step =
@@ -2572,9 +2581,14 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 							if (asked.length === 0) {
 								return step
 							}
-							const asking = step.emit(
-								DataGridEvents.RequestedArchive({ items: asked, archived: mode === "undo" }),
-							)
+							const asking =
+								typeof from === "string"
+									? step
+											.evolve({ replaying: true })
+											.emit(DataGridEvents.RequestedUndoRows({ from, items: asked }))
+									: step.emit(
+											DataGridEvents.RequestedArchive({ items: asked, archived: mode === "undo" }),
+										)
 							// the row going takes the focus with it, and the next Undo would then be the page's, which
 							// takes back the row's archiving: the focus goes to the row beside it, so the key stays here
 							const first = layout.cells[0]
@@ -3104,7 +3118,7 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 							const closed = $.evolve({ editing: null, draft: "", query: "", targets: [] })
 							// a row just added is not taken back from inside its cell: the editor only closes
 							return model.history.length === 0 ||
-								model.history.at(-1)?.some((c) => c.made === true)
+								model.history.at(-1)?.some((c) => c.made !== undefined)
 								? closed.run(focusCell(item, key))
 								: replay("undo")
 						},
@@ -3899,8 +3913,31 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 							}
 							return back === undefined ? step : step.run(focusBack)
 						},
-						MadeRows: ({ items }) =>
-							items.length === 0
+						MadeRows: ({ key, items, from, note }) => {
+							if (from !== undefined) {
+								const kept = new Set(items)
+								const settled = (stack: ReadonlyArray<ReadonlyArray<Change>>) =>
+									stack.flatMap((batch) => {
+										if (!batch.some((change) => change.made === from)) {
+											return [batch]
+										}
+										const next = batch.flatMap((change): ReadonlyArray<Change> =>
+											change.made !== from
+												? [change]
+												: kept.has(change.item)
+													? [{ ...change, made: key }]
+													: [],
+										)
+										return next.length === 0 ? [] : [next]
+									})
+								return $.evolve({
+									replaying: false,
+									history: settled,
+									future: settled,
+									said: note ?? "",
+								})
+							}
+							return items.length === 0
 								? $.model
 								: $.evolve({
 										// the rows join the paste's own batch, if the paste put words in rows that were there and
@@ -3911,7 +3948,7 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 												key: "",
 												before: null,
 												after: null,
-												made: true,
+												made: key,
 											}))
 											const last = stack.at(-1)
 											return last !== undefined && last.some((change) => change.pasted === true)
@@ -3925,7 +3962,8 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 												: [...stack, made].slice(-HISTORY)
 										},
 										future: [],
-									}),
+									})
+						},
 						AskedFocus: ({ item }) => {
 							// a row not laid out yet is asked for again once it is
 							return layout.byId.has(item) ? askFor(item) : $.evolve({ wanted: item })

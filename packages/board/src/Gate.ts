@@ -545,6 +545,7 @@ export const REACH = {
 	TableViewChange: { act: ["TableAddView", "TableSetView", "TableRemoveView"] },
 	RowAdd: { act: ["RowAdd"] },
 	RowsPaste: { act: ["RowAdd"] },
+	RowsPasteUndo: { person: "UndoLast" },
 	RowCells: { act: ["RowSet"] },
 	RowEdit: { act: ["RowArchive", "RowRestore"] },
 	ViewDelete: { person: "View" },

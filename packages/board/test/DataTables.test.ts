@@ -131,6 +131,32 @@ it("commits one ordered grid paste and returns its original ids after a lost rep
 		["a2", "b2"],
 	)
 })
+it("replays only unchanged rows of the caller's paste, even across retries and later edits", () => {
+	const made = tasks()
+	const paste = {
+		table: "t1",
+		key: "paste",
+		rows: ["a", "b", "c"].map((id) => ({ id, cells: { f_name: id } })),
+	}
+	made.tables.pasteRows(paste, person(ADA, 30))
+	made.tables.setCells("a", {}, { f_size: 10 }, person(BOB, 31), "resize")
+	refused("NotFound", () => made.tables.undoPaste("t1", "paste", person(BOB, 32), "undo"))
+	refused("NotFound", () => made.tables.undoPaste("other", "paste", person(ADA, 32), "undo"))
+	assert.deepStrictEqual(made.tables.undoPaste("t1", "paste", person(ADA, 33), "undo"), ["b", "c"])
+	const { tables } = makeBoard(made.sql)
+	const before = made.lastLine()
+	assert.deepStrictEqual(tables.undoPaste("t1", "paste", person(ADA, 34), "undo"), ["b", "c"])
+	assert.strictEqual(made.lastLine(), before)
+	tables.editRow("a", "archived", false, true, person(BOB, 35), "manual")
+	assert.deepStrictEqual(tables.undoPaste("t1", "undo", person(ADA, 36), "redo"), ["b", "c"])
+	assert.isTrue(tables.row("a")?.archived)
+	tables.editRow("b", "assignee", null, BOB, person(BOB, 37), "assign")
+	assert.deepStrictEqual(tables.undoPaste("t1", "redo", person(ADA, 38), "again"), ["c"])
+	assert.isFalse(tables.row("b")?.archived)
+	assert.isTrue(tables.row("c")?.archived)
+	assert.deepStrictEqual(tables.undoPaste("t1", "paste", person(ADA, 39), "old"), [])
+	refused("IdTaken", () => tables.undoPaste("t1", "undo", person(ADA, 40), "again"))
+})
 it("checks the row and UTF-8 budgets before writing any of the paste", () => {
 	const { tables } = tasks()
 	const paste = {

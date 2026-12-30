@@ -26,6 +26,7 @@ import {
 	refreshed,
 	untilAnswered,
 } from "./Client.ts"
+import { failureText } from "./Selectors.ts"
 import { InOrder } from "./InOrder.ts"
 import { outliving } from "./Outliving.ts"
 
@@ -346,6 +347,7 @@ export class AddRow extends AppCommand.Service<AddRow>()("kira/AddRow", {
 
 export const GridAttempt = Schema.Struct({ rows: Schema.Array(Cells), once: Schema.optional(Id) })
 export const GridReply = Schema.Struct({
+	key: Id,
 	ids: Schema.Array(Id),
 	reason: Schema.NullOr(Schema.String),
 	again: Schema.NullOr(GridAttempt),
@@ -370,21 +372,72 @@ export class AddRows extends AppCommand.Service<AddRows>()("kira/AddRows", {
 								rows: rows.map((cells, at) => ({ id: `row_${key}_${at}`, cells })),
 							}
 							if (!Schema.is(GridPaste)(paste)) {
-								return { ids: [], reason: PASTE_LIMIT, again: null }
+								return { key, ids: [], reason: PASTE_LIMIT, again: null }
 							}
 							return yield* landing([table], client.RowsPaste({ paste })).pipe(
 								Effect.match({
-									onSuccess: (ids) => ({ ids, reason: null, again: null }),
+									onSuccess: (ids) => ({ key, ids, reason: null, again: null }),
 									onFailure: (failure) =>
 										failure._tag === "Refused" && failure.tag !== "Unavailable"
-											? { ids: [], reason: failure.message, again: null }
-											: { ids: [], reason: null, again: { rows, once: key } },
+											? { key, ids: [], reason: failure.message, again: null }
+											: { key, ids: [], reason: null, again: { rows, once: key } },
 								}),
 							)
 						}),
 			),
 		),
 	).pipe(Layer.provide(InOrder.layer))
+}
+
+export const GridStep = Schema.Struct({
+	from: Id,
+	items: Schema.Array(Id),
+})
+export const GridStepReply = Schema.Struct({
+	...GridStep.fields,
+	key: Id,
+	reason: Schema.NullOr(Schema.String),
+	note: Schema.String,
+})
+
+export class UndoGridRows extends AppCommand.Service<UndoGridRows>()("kira/UndoGridRows", {
+	args: { table: Id, ...GridStep.fields },
+	success: GridStepReply,
+	invalidates: ({ table, items }) => [
+		RowsOf.entry({ table }),
+		TableOf.entry({ id: table }),
+		...items.map((id) => RowOf.entry({ id })),
+		ArchivedRowsOf.entry({ table }),
+		RowsOpenOf,
+	],
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client, keyed) =>
+				({ table, from, items }) =>
+					keyed((key) =>
+						untilAnswered(UiRpc.wrap(client.RowsPasteUndo({ table, from, key }))).pipe(
+							Effect.match({
+								onSuccess: (putBack) => {
+									const left = items.length - putBack.length
+									const note =
+										left === 0
+											? ""
+											: `${left} ${left === 1 ? "row changed and was" : "rows changed and were"} left alone.`
+									return { from, key, items: putBack, reason: null, note }
+								},
+								onFailure: (failure) => ({
+									from,
+									key,
+									items: [],
+									reason: failureText(failure),
+									note: "",
+								}),
+							}),
+						),
+					),
+		),
+	)
 }
 
 /** How many writes of cells are on their way to the board at once, whatever rows they are for. */
@@ -600,6 +653,7 @@ export const TablesData = together(
 	held(AddTableView),
 	held(AddRow),
 	held(AddRows),
+	held(UndoGridRows),
 	held(SetCells),
 	held(RereadRows),
 	held(RereadRow),
