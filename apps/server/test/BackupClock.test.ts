@@ -7,7 +7,7 @@ import { TestClock } from "effect/testing"
 import { memory } from "../../../packages/board/test/sqlite.ts"
 import { makeAutomationRunner } from "../src/AutomationRunner.ts"
 import { backupClock } from "../src/BackupClock.ts"
-import { readBackupRecord } from "../src/BackupRecord.ts"
+import { readBackupRecord, readGoing } from "../src/BackupRecord.ts"
 import { makeBackupKeeping } from "../src/DumpRoute.ts"
 import type { Alarm } from "../src/Scheduler.ts"
 import { Board, Pulse } from "../src/Services.ts"
@@ -30,6 +30,7 @@ type Bucket = "keeps" | "refuses" | "never answers"
 /** What a test sets of the world round the object. */
 interface World {
 	bucket: Bucket
+	secondDown: boolean
 	alarm: number | null
 }
 
@@ -37,7 +38,7 @@ const makeWorkspace = Effect.fnUntraced(function* () {
 	yield* TestClock.setTime(START)
 	const kept: Array<number> = []
 	const tries: Array<number> = []
-	const world: World = { bucket: "keeps", alarm: null }
+	const world: World = { bucket: "keeps", secondDown: false, alarm: null }
 	const store = recordStore()
 	const board = makeBoard(memory())
 	board.people.join(ADA, "Ada", person(ADA, 1))
@@ -67,7 +68,10 @@ const makeWorkspace = Effect.fnUntraced(function* () {
 				),
 				list: () => Effect.sync(() => kept.map((at) => `dump/backup-${at}.ndjson`)),
 				delete: () => Effect.void,
-				second: NO_SECOND,
+				second: {
+					...NO_SECOND,
+					copy: () => (world.secondDown ? Effect.fail("second unavailable") : Effect.succeed(true)),
+				},
 			},
 			record,
 		)
@@ -132,6 +136,30 @@ describe("the backup kept every day", () => {
 			assert.deepStrictEqual(board.notices.inbox(ADA).entries, [])
 		}),
 	)
+
+	it.effect("remembers the last confirmed second copy through an outage and a restart", () =>
+		Effect.gen(function* () {
+			const { wake, pass, world, kept } = yield* makeWorkspace()
+			const { scheduler } = yield* wake
+			yield* pass(scheduler, HOUR)
+			world.secondDown = true
+			yield* pass(scheduler, DAY)
+			const restarted = yield* wake
+			const last = restarted.record.now().last
+			assert.strictEqual(last?.at, START + DAY)
+			assert.strictEqual(last?.secondAt, START)
+			assert.strictEqual(readGoing(restarted.record.now())?.last?.secondAt, START)
+			world.secondDown = false
+			yield* pass(restarted.scheduler, DAY)
+			assert.strictEqual(restarted.record.now().last?.secondAt, START + 2 * DAY)
+			assert.deepStrictEqual(kept, [START, START + DAY, START + 2 * DAY])
+		}),
+	)
+
+	it("reads a record from before second copies were tracked without assuming one succeeded", () => {
+		const old = { last: { at: START, bytes: 12 }, trying: null }
+		assert.deepStrictEqual(readGoing(old), old)
+	})
 
 	it.effect("counts one somebody asked for: the next is a day after it", () =>
 		Effect.gen(function* () {

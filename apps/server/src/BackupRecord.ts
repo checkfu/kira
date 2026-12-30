@@ -38,7 +38,7 @@ export interface BackupRecord {
 	/** A backup is about to be read: written before it is, so a try that ends the object is known of after. */
 	readonly began: (at: number) => Effect.Effect<void>
 	readonly failed: Effect.Effect<void>
-	readonly kept: (backup: BackupKept) => Effect.Effect<void>
+	readonly kept: (backup: Pick<BackupKept, "at" | "bytes">, copied: boolean) => Effect.Effect<void>
 }
 
 /** What was stored, read; undefined for nothing, or for a record this version can't read. */
@@ -76,6 +76,10 @@ export const readBackupRecord = (store: RecordStore): Effect.Effect<BackupRecord
 							trying: { ...going.trying, failures: going.trying.failures + 1, ended: true },
 						}),
 			),
-			kept: (last) => set({ last, trying: null }),
+			kept: ({ at, bytes }, copied) =>
+				set({
+					last: { at, bytes, secondAt: copied ? at : (going.last?.secondAt ?? null) },
+					trying: null,
+				}),
 		}
 	})
