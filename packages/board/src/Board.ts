@@ -1607,8 +1607,8 @@ export const makeBoard = (
 		return line.field === "created" ? `your new ${record}` : `your ${what} ${record}`
 	}
 	/**
-	 * The rows that came with a row's making and still stand, newest first: the whole paste it came
-	 * in, which is stopped from bringing more, or every row its command added. None for one alone.
+	 * A paste keeps its edit checks even when only one row still stands. A row added
+	 * individually has no group and uses ordinary undo.
 	 */
 	const cameWith = (line: Change, actor: Actor): ReadonlyArray<Change> => {
 		if (line.type === "issue") {
@@ -1621,10 +1621,10 @@ export const makeBoard = (
 		if (line.type !== "row" || line.field !== "created") {
 			return []
 		}
-		const pasted = records.importOf(line.seq)
+		const added = records.addedWith(line.seq)
+		const pasted = added.import
 		if (pasted === undefined) {
-			const added = records.addedWith(line.seq)
-			return added.all > 1 ? added.standing : []
+			return added.grid || added.all > 1 ? added.standing : []
 		}
 		const state = imports.get(pasted)?.state
 		if (state === "uploaded" || state === "running") {
@@ -1643,6 +1643,12 @@ export const makeBoard = (
 			at === 0 ? key : `${key}${ADDED_WITH}${at}`,
 		)
 		const all = together.length
+		if (all === 1) {
+			if (ran.undone === 0) {
+				throw refusal("Changed", "Can't undo your new row: it changed since it was added.")
+			}
+			return withLine({ type: line.type, record: line.record, what: yourChange(line) }, key)
+		}
 		// the rows a paste added, the issues one press changed, or a cycle closed with the issues it moved
 		const things =
 			line.type === "issue"
@@ -3022,7 +3028,7 @@ export const makeBoard = (
 					throw refusal("NotFound", "Nothing of yours to undo here.")
 				}
 				const together = cameWith(line, actor)
-				if (together.length > 1) {
+				if (together.length > 1 || (line.type === "row" && together.length === 1)) {
 					return undoRowsTogether(line, together, actor, key)
 				}
 				try {
