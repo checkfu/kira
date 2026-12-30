@@ -14,6 +14,7 @@ import {
 } from "../src/WorkspaceExport.ts"
 import { inHand, listZip, MOST_ENTRY } from "../src/Zip.ts"
 import { columnOf } from "../src/ColumnKinds.ts"
+import type { SourcePage } from "../src/ImportJob.ts"
 import { everyPage, uploadOf, zipOf } from "./zipOf.ts"
 
 // A document workspace's export: the zip read by hand, and its pages as docs.
@@ -32,6 +33,31 @@ const everyFile = (zip: Uint8Array, budget?: { total: number; entries: number })
 		Effect.forEach((each) => Effect.map(each.bytes, (bytes) => [each.path, words(bytes)])),
 	)
 const readDocs = Schema.decodeUnknownEffect(Schema.Array(TrackerWritten))
+/** The test ZIP puts the CSV immediately after the first local entry. Count reads of its
+ * payload separately from the directory that every step opens. */
+const countedTable = (zip: Uint8Array) => {
+	const first = new DataView(zip.buffer, zip.byteOffset)
+	const csv = 30 + first.getUint16(26, true) + first.getUint32(18, true)
+	const kept = inHand(zip)
+	let reads = 0
+	return {
+		...uploadOf(zip).held,
+		reads: () => reads,
+		open: () =>
+			Effect.succeed({
+				size: kept.size,
+				read: (at: number, length: number) => {
+					if (at === csv) {
+						reads += 1
+					}
+					return kept.read(at, length)
+				},
+			}),
+	}
+}
+const step = (workspace: ReturnType<typeof workspaceSource>, after: string | null, key = "f1") =>
+	workspace(key)?.page("documents", after) ?? Effect.die("no source")
+
 /** The docs an import brings in from a zip of these files. */
 const docsIn = (files: Files) =>
 	Effect.gen(function* () {
@@ -237,6 +263,117 @@ describe("an export's pages as docs", () => {
 			const pages = yield* everyPage(source, "documents")
 			assert.strictEqual(pages.flat().length, 90)
 			assert.isAtMost(Math.max(...pages.map((each) => each.length)), MOST_STEP / MB)
+		}),
+	)
+
+	for (const stored of [true, false]) {
+		it.effect(`reads a ${stored ? "stored" : "deflated"} table once across six callbacks`, () =>
+			Effect.gen(function* () {
+				yield* TestClock.setTime(100)
+				const csv = ["Name,Amount", ...Array.from({ length: 2501 }, (_, i) => `Same,${i}`)].join(
+					"\n",
+				)
+				const held = countedTable(
+					yield* zipped(
+						[
+							file("Plan.md", `# Plan\n\n[last](Deals/Same%20${ID(1)}.md) [gone](missing.png)`),
+							file("Deals.csv", csv),
+							file(`Deals/Same ${ID(1)}.md`, "# Same\n\nAmount: 2500"),
+						],
+						stored,
+					),
+				)
+				const workspace = workspaceSource(held)
+				const pages: Array<SourcePage> = []
+				let after: string | null = null
+				do {
+					const page: SourcePage = yield* step(workspace, after)
+					pages.push(page)
+					after = page.next
+				} while (after !== null)
+				assert.strictEqual(pages.length, 6)
+				assert.strictEqual(held.reads(), 1)
+				const all = yield* readDocs(pages.flatMap((page) => page.items))
+				const rows = all.flatMap((item) => ("_tag" in item && item._tag === "Row" ? [item] : []))
+				const expected = tableIn("Deals", csv)
+				assert.deepStrictEqual(
+					rows,
+					expected.rows.map(({ id, name, cells }) => ({
+						_tag: "Row",
+						id,
+						name,
+						cells,
+						tableId: idOf("Deals"),
+						createdAt: 100,
+					})),
+				)
+				assert.deepStrictEqual(
+					all.flatMap((item) => ("_tag" in item ? [] : [item.content])),
+					[`[last](/row/workspace:${rows.at(-1)?.id}) [gone](missing.png)`],
+				)
+				assert.deepStrictEqual(
+					pages.flatMap((page) => page.left),
+					[{ what: "missing.png", why: "A page links to it, and the export doesn't hold it." }],
+				)
+				// Completion releases the table. A cold restart and a retry at the same cursor agree.
+				const cursor = pages[0]?.next ?? null
+				assert.deepStrictEqual(yield* step(workspace, cursor), pages[1])
+				assert.strictEqual(held.reads(), 2)
+				assert.deepStrictEqual(yield* step(workspace, cursor), pages[1])
+				assert.strictEqual(held.reads(), 2)
+				assert.deepStrictEqual(yield* step(workspaceSource(held), cursor), pages[1])
+				assert.strictEqual(held.reads(), 3)
+			}),
+		)
+	}
+
+	it.effect("checks the upload, its blob and its availability before reusing a table", () =>
+		Effect.gen(function* () {
+			const sheet = (name: string) =>
+				zipped([file("Plan.md", "# Plan"), file("Deals.csv", "Name\n" + `${name}\n`.repeat(1501))])
+			const first = countedTable(yield* sheet("First"))
+			const second = countedTable(yield* sheet("Second"))
+			let blob = "one"
+			let available = true
+			const workspace = workspaceSource({
+				...first,
+				blobOf: () => blob,
+				open: (id) => (available ? (id === "one" ? first : second).open() : Effect.succeed(null)),
+			})
+			const { next } = yield* step(workspace, null)
+			blob = "two"
+			const page = yield* step(workspace, next)
+			assert.deepStrictEqual(page, yield* step(workspaceSource(second), next))
+			assert.strictEqual(second.reads(), 2)
+			yield* step(workspace, next, "f2")
+			assert.strictEqual(second.reads(), 3)
+			available = false
+			assert.isTrue((yield* Effect.flip(step(workspace, next, "f2"))).unusable)
+			available = true
+			yield* step(workspace, next, "f2")
+			assert.strictEqual(second.reads(), 4)
+		}),
+	)
+
+	it.effect("reads a table again when its text or cell count is too large to keep", () =>
+		Effect.gen(function* () {
+			for (const csv of [
+				"Name\n" + `${"x".repeat(1100)}\n`.repeat(501),
+				`${"Column,".repeat(40)}\n` + `${"x,".repeat(40)}\n`.repeat(501),
+			]) {
+				const held = countedTable(
+					yield* zipped([file("Plan.md", "# Plan"), file("Deals.csv", csv)], true),
+				)
+				const workspace = workspaceSource(held)
+				const { next } = yield* step(workspace, null)
+				const page = yield* step(workspace, next)
+				assert.strictEqual(held.reads(), 2)
+				const items = yield* readDocs(page.items)
+				assert.lengthOf(
+					items.filter((item) => "_tag" in item && item._tag === "Row"),
+					1,
+				)
+			}
 		}),
 	)
 
