@@ -1,6 +1,8 @@
 import { BranchReviewDialog } from "./BranchReviewDialog.ts"
 import * as stylex from "@stylexjs/stylex"
-import type { CodeComment, CodeNotes } from "@kira/board/CodeComments"
+import { digestOf } from "@kira/board/TextDigest"
+import { CodeComment } from "@kira/board/CodeComments"
+import type { CodeNotes } from "@kira/board/CodeComments"
 import type { CodeSession } from "@kira/board/CodeSessions"
 import type { SessionWork } from "@kira/board/MachineWords"
 import { Option, Schema } from "effect"
@@ -194,7 +196,7 @@ const Message = UiSchema.TaggedEnum({
 	/** from the list of them all: to its file, at its line */
 	OpenedComment: { place: Place },
 	ClickedDelete: { id: Schema.String },
-	ClickedSend: { comments: Schema.Array(Schema.String) },
+	ClickedSend: { comments: Schema.Array(CodeComment) },
 	/** its owner looked whether what was sent without word arrived */
 	ClickedArrived: { arrived: Schema.Boolean },
 	/** what was asked of the board or the agent happened, or why it did not */
@@ -538,10 +540,15 @@ export const CodeChangesPage = Html.component({
 			// one press at a time: the next waits for what became of this one
 			ClickedSend: ({ comments }) =>
 				isBusy($.model.asked) ||
-				Object.values($.model.edits).some((edit) => edit !== null && comments.includes(edit.id))
+				Object.values($.model.edits).some(
+					(edit) => edit !== null && comments.some((comment) => comment.id === edit.id),
+				)
 					? $.model
 					: $.evolve({ asked: BUSY }).run(
-							SendComments.make({ id: $.props.id, comments }).pipe(sent),
+							SendComments.make({
+								id: $.props.id,
+								reviewed: Object.fromEntries(comments.map((c) => [c.id, digestOf(c.text)])),
+							}).pipe(sent),
 						),
 			ClickedArrived: ({ arrived }) =>
 				isBusy($.model.asked)
@@ -549,7 +556,7 @@ export const CodeChangesPage = Html.component({
 					: $.evolve({ asked: BUSY }).run(
 							SendComments.make({
 								id: $.props.id,
-								comments: [],
+								reviewed: {},
 								settle: arrived ? "arrived" : "not_arrived",
 							}).pipe(sent),
 						),
@@ -724,7 +731,7 @@ export const CodeChangesPage = Html.component({
 							Button(h, { size: "sm" })
 								.attr("aria-label", `Send the comment on ${where} to the agent`)
 								.disabled(busy || editing(comment.id))
-								.on("click", Message.ClickedSend({ comments: [comment.id] }))
+								.on("click", Message.ClickedSend({ comments: [comment] }))
 								.children("Send to the agent"),
 						),
 				)
@@ -756,7 +763,7 @@ export const CodeChangesPage = Html.component({
 								.children("The session ended, so its agent takes no comments.")
 						: Button(h, { size: "sm", tone: "accent" })
 								.disabled(busy || blocked !== undefined)
-								.on("click", Message.ClickedSend({ comments: waiting.map(({ id }) => id) }))
+								.on("click", Message.ClickedSend({ comments: waiting }))
 								.children(`Send ${plural(waiting.length, "comment")} to the agent`)),
 				sends &&
 					blocked !== undefined &&
@@ -912,7 +919,8 @@ export const CodeChangesPage = Html.component({
 													Edited: ({ edit }) => Message.Edited({ place: open, edit }),
 													Wrote: ({ text }) => Message.Wrote({ place: open, text }),
 													Closed: () => Message.ClosedLines(),
-													AskedToSend: ({ id }) => Message.ClickedSend({ comments: [id] }),
+													AskedToSend: ({ comment }) =>
+														Message.ClickedSend({ comments: [comment] }),
 												},
 											}),
 										),

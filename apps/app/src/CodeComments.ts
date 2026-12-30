@@ -236,7 +236,7 @@ const ThreadMessage = UiSchema.TaggedEnum({
 	Typed: { text: Schema.String },
 	ClickedEdit: { comment: CodeComment },
 	ClickedDelete: { id: Schema.String },
-	ClickedSend: { id: Schema.String },
+	ClickedSend: { comment: CodeComment },
 	ClickedSave: {},
 	ClickedCancel: {},
 	/** the comment is kept, or why it is not */
@@ -250,7 +250,7 @@ const CodeThreadEvents = UiSchema.TaggedEnum({
 	Wrote: { text: Schema.String },
 	Closed: {},
 	/** one comment, to the agent by itself */
-	AskedToSend: { id: Schema.String },
+	AskedToSend: { comment: CodeComment },
 })
 
 const saved = settledAs((reason) => ThreadMessage.Saved({ reason }))
@@ -309,7 +309,7 @@ export const CodeThread = Html.component({
 					: $.evolve({ asked: BUSY }).run(
 							EditCodeComment.make({ id, field: "archived", was: false, to: true }).pipe(deleted),
 						),
-			ClickedSend: ({ id }) => $.evolve({}).emit(CodeThreadEvents.AskedToSend({ id })),
+			ClickedSend: ({ comment }) => $.evolve({}).emit(CodeThreadEvents.AskedToSend({ comment })),
 			ClickedSave: () => {
 				const { asked } = $.model
 				const writing = $.props.edit
@@ -390,7 +390,7 @@ export const CodeThread = Html.component({
 											comment.state._tag === "Draft" &&
 											h.props.sends &&
 											Button(h, { size: "sm", emphasis: "ghost" })
-												.on("click", ThreadMessage.ClickedSend({ id: comment.id }))
+												.on("click", ThreadMessage.ClickedSend({ comment }))
 												.children("Send to the agent"),
 										writes &&
 											comment.state._tag !== "Sending" &&

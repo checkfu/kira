@@ -8,6 +8,7 @@ import { noteOf } from "./SentWith.ts"
 import type { KnownNote } from "./SentWith.ts"
 import { any, Flag, rows } from "./Sql.ts"
 import type { Sql, Value } from "./Sql.ts"
+import { digestOf } from "./TextDigest.ts"
 import { Id, personFor } from "./Values.ts"
 import type { Actor } from "./Values.ts"
 
@@ -419,19 +420,28 @@ export const makeCodeComments = (
 		 * A batch sent before without word of how it went is the first again, whole and unchanged, so
 		 * the host takes it once. Otherwise as many of `ids` not yet sent as one message holds.
 		 */
-		claim: (session: string, ids: ReadonlyArray<string>, name: string): CommentBatch | undefined =>
+		claim: (
+			session: string,
+			ids: ReadonlyArray<string>,
+			name: string,
+			reviewed?: Readonly<Record<string, string>>,
+		): CommentBatch | undefined =>
 			sql.atomically(() => {
 				const waiting = live(session).filter((row) => row.sentAt === null)
+				const picked = waiting.filter((row) => ids.includes(row.id))
+				if (
+					reviewed !== undefined &&
+					picked.some((row) => reviewed[row.id] !== digestOf(row.text))
+				) {
+					throw refusal("Changed", "A comment changed. Read it again before sending.")
+				}
 				const unsettled = waiting.find((row) => row.batch !== null)?.batch ?? null
 				if (unsettled !== null) {
 					return batchOf(unsettled, waiting.filter((row) => row.batch === unsettled).map(shaped))
 				}
 				const taken: Array<CodeComment> = []
-				for (const row of waiting) {
+				for (const row of picked) {
 					const comment = shaped(row)
-					if (!ids.includes(row.id)) {
-						continue
-					}
 					if (taken.length > 0 && commentsMessage([...taken, comment]).length > SENT_MOST) {
 						break
 					}

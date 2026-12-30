@@ -1,3 +1,4 @@
+import { digestOf } from "../src/TextDigest.ts"
 import { assert, describe, it } from "vitest"
 import { backup } from "../src/Backup.ts"
 import { makeBoard } from "../src/Board.ts"
@@ -47,6 +48,22 @@ const refusedAs = (work: () => void) => {
 }
 
 describe("comments on a session's lines", () => {
+	it("refuses a changed selection before claiming any comments", () => {
+		const { made } = board()
+		made.codeComments.add(comment("c1"), ada(3), "k1")
+		made.codeComments.add(comment("c2"), ben(4), "k2")
+		const reviewed = { c1: digestOf("Name this better"), c2: digestOf("Name this better") }
+		made.codeComments.edit("c2", "text", "Name this better", "Change the API", ben(5), "k3")
+		const send = () => made.codeComments.claim("code_1", ["c1", "c2"], "batch", reviewed)
+		assert.strictEqual(refusedAs(send), "Changed")
+		assert.deepStrictEqual(
+			made.codeComments.of("code_1", ada(6)).comments.map((c) => c.state._tag),
+			["Draft", "Draft"],
+		)
+		reviewed.c2 = digestOf("Change the API")
+		assert.include(send()?.text, "Change the API")
+	})
+
 	it("are written by any member, changed by their writer, and deleted and undone by line", () => {
 		const { made } = board()
 		made.codeComments.add(comment("c1"), ben(3), "k1")
