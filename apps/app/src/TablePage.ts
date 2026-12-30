@@ -8,7 +8,7 @@ import { ArchivedBanner, archivedWords, lockedWords } from "./ArchivedBanner.ts"
 import { LoadingShape, PageLoading } from "./PageLoading.ts"
 import { NoSuchPage } from "./NoSuchPage.ts"
 import { Command, Component, Head, Router, Subscription, UiSchema } from "effect/ui"
-import { leavePrompt, saveAfterPause } from "./SaveAfterPause.ts"
+import { leavePrompt, RefusedDraft, refusedDraft, saveAfterPause } from "./SaveAfterPause.ts"
 import { whenHidden } from "./WhenHidden.ts"
 import { Html, HtmlCommand } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
@@ -173,7 +173,7 @@ import { stillOpen } from "./StillOpen.ts"
 const Naming = Schema.Union([
 	Schema.TaggedStruct("Typing", { words: Schema.String, saw: Schema.String }),
 	Schema.TaggedStruct("Sent", { words: Schema.String }),
-	Schema.TaggedStruct("NotSaved", { words: Schema.String }),
+	RefusedDraft,
 ])
 type Naming = typeof Naming.Type
 
@@ -186,14 +186,12 @@ export const typedOver = (naming: Naming | null, words: string, held: string): N
 		return { _tag: "Typing", words, saw: held }
 	}
 	switch (naming._tag) {
-		case "Typing": {
-			return { ...naming, words }
-		}
 		case "Sent": {
 			return { _tag: "Typing", words, saw: naming.words }
 		}
+		case "Typing":
 		case "NotSaved": {
-			return { _tag: "NotSaved", words }
+			return { ...naming, words }
 		}
 	}
 }
@@ -1407,6 +1405,9 @@ export const TablePage = Html.component({
 				) {
 					return $.evolve({ title: null })
 				}
+				if (naming?._tag === "NotSaved" && to === naming.atWarning) {
+					return $.model
+				}
 				return $.evolve({ title: { _tag: "Sent", words: to }, error: null }).run(
 					RenameTable.make({
 						id: table.id,
@@ -1461,10 +1462,7 @@ export const TablePage = Html.component({
 			// the person has typed on since
 			NameOvertaken: ({ words }) =>
 				$.evolve({
-					title: (naming) => ({
-						_tag: "NotSaved",
-						words: naming?._tag === "Typing" ? naming.words : words,
-					}),
+					title: (naming) => refusedDraft(naming?._tag === "Typing" ? naming.words : words),
 				}),
 			Here: ({ people }) => {
 				const mine = meOf($.queries.me)?.email

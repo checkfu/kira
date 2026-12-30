@@ -288,6 +288,31 @@ describe("a project's name two people write", () => {
 			Effect.runPromise,
 		)
 	}, 30_000)
+	it("keeps their name when a refused autosave is followed by blur without edits", async () => {
+		const { board, layer, pulse } = made()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheProject, {})
+			yield* heard(pulse)
+			yield* page.type(name, "Launch week")
+			board.projects.edit("p1", "title", "Launch", "Spring launch", person(SAM, 30), "k-other")
+			yield* TestClock.adjust("2 seconds")
+			yield* TestHost.settle
+			yield* heard(pulse)
+			yield* page.expect(Locator.text(NOT_SAVED.title)).toExist()
+			yield* page.change(name, "Launch week")
+			assert.strictEqual(board.projects.get("p1")?.title, "Spring launch")
+			yield* page.expect(name).toHaveValue("Launch week")
+			yield* page.expect(Locator.text(NOT_SAVED.title)).toExist()
+			yield* page.type(name, "Launch week one")
+			yield* page.change(name, "Launch week one")
+			assert.strictEqual(board.projects.get("p1")?.title, "Launch week one")
+		}).pipe(
+			Effect.scoped,
+			Effect.provide([layer, sampleFilePicker(), TestClock.layer()]),
+			Effect.runPromise,
+		)
+	})
+
 	it("keeps the first one's when the second leaves the field after the page re-read it", async () => {
 		const { board, layer, pulse } = made()
 		await Effect.gen(function* () {
@@ -340,7 +365,7 @@ describe("a project's name two people write", () => {
 		)
 		assert.strictEqual(wasOf(typedOver(undefined, "a", null), "https://github.com/a/b"), null)
 		// told once, the next save goes against what is held then
-		assert.strictEqual(wasOf({ _tag: "NotSaved", words: "x" }, "Theirs"), "Theirs")
+		assert.strictEqual(wasOf({ _tag: "NotSaved", words: "x", atWarning: "x" }, "Theirs"), "Theirs")
 		assert.strictEqual(wasOf(undefined, "Held"), "Held")
 	})
 })

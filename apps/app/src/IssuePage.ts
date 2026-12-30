@@ -7,7 +7,13 @@ import { LoadingShape, PageLoading } from "./PageLoading.ts"
 import { NoSuchPage } from "./NoSuchPage.ts"
 import { AttachmentsOn } from "./AttachmentsOn.ts"
 import { DescriptionOn } from "./DescriptionOn.ts"
-import { leavePrompt, oneLine, saveAfterPause } from "./SaveAfterPause.ts"
+import {
+	leavePrompt,
+	oneLine,
+	RefusedDraft,
+	refusedDraft,
+	saveAfterPause,
+} from "./SaveAfterPause.ts"
 import { whenHidden } from "./WhenHidden.ts"
 import { DocsOn } from "./DocsOn.ts"
 import { IssueDelegateState } from "./IssueDelegateState.ts"
@@ -311,7 +317,7 @@ const escapeWithin = ({ key, editable, composing }: Html.KeyPayload) =>
  */
 const TitleTyped = Schema.Union([
 	Schema.TaggedStruct("Typing", { words: Schema.String, saw: Schema.String }),
-	Schema.TaggedStruct("NotSaved", { words: Schema.String }),
+	RefusedDraft,
 ])
 type TitleTyped = typeof TitleTyped.Type
 
@@ -600,6 +606,9 @@ export const IssuePage = Html.component({
 				if (line === "" || (typed?._tag === "Typing" && line === typed.saw)) {
 					return left
 				}
+				if (typed?._tag === "NotSaved" && line === oneLine(typed.atWarning)) {
+					return $.model
+				}
 				const shown = Option.getOrUndefined(issueOf($.queries.detail))
 				if (shown === undefined) {
 					return left.evolve({ error: REFUSALS.NotFound })
@@ -717,7 +726,7 @@ export const IssuePage = Html.component({
 				// theirs is kept and shown; the words refused go back in the field, or the newer
 				// ones if the person has typed on since
 				TitleOvertaken: ({ id, words }) =>
-					titled(id, { _tag: "NotSaved", words: $.model.typing[id]?.title?.words ?? words }),
+					titled(id, refusedDraft($.model.typing[id]?.title?.words ?? words)),
 				EnteredTitle: () => $.evolve({ starts: (n) => n + 1 }),
 				OpenedPicker: ({ key }) => opensPicker(key),
 				ClosedPicker: () => $.evolve({ picker: closedPicker }),

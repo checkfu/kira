@@ -11,7 +11,13 @@ import { SecureRandom } from "effect/crypto"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Component, Head, Router, Subscription, UiSchema } from "effect/ui"
 import { Html, HtmlCommand, HtmlSubscription } from "effect/ui/html"
-import { leavePrompt, oneLine, saveAfterPause } from "./SaveAfterPause.ts"
+import {
+	leavePrompt,
+	oneLine,
+	RefusedDraft,
+	refusedDraft,
+	saveAfterPause,
+} from "./SaveAfterPause.ts"
 import {
 	channelLabel,
 	directName,
@@ -371,7 +377,7 @@ type Field = typeof Field.Type
  */
 const Typed = Schema.Union([
 	Schema.TaggedStruct("Typing", { words: Schema.String, saw: Schema.String }),
-	Schema.TaggedStruct("NotSaved", { words: Schema.String }),
+	RefusedDraft,
 	Schema.TaggedStruct("NotKept", {
 		words: Schema.String,
 		saw: Schema.String,
@@ -665,11 +671,16 @@ export const ChatPage = Html.component({
 					const typed = $.model.typing[field]
 					// an empty name is none to save: the board's is shown again; nor are words this
 					// page already sent
-					return channel === undefined ||
+					if (
+						channel === undefined ||
 						to === channel[field] ||
 						(field === "title" && to === "") ||
 						(typed?._tag === "Typing" && to === typed.saw)
-						? $.evolve({ typing: ({ [field]: _, ...t }) => t })
+					) {
+						return $.evolve({ typing: ({ [field]: _, ...t }) => t })
+					}
+					return typed?._tag === "NotSaved" && to === keptAs(field, typed.atWarning)
+						? $.model
 						: write(field, to)
 				},
 				// a pause in typing saves them too, and leaves the field as the person has it (not
@@ -681,7 +692,7 @@ export const ChatPage = Html.component({
 					$.evolve({
 						typing: (t) => ({
 							...t,
-							[field]: { _tag: "NotSaved" as const, words: t[field]?.words ?? words },
+							[field]: refusedDraft(t[field]?.words ?? words),
 						}),
 					}),
 				// kept in the field with why, the next save still over what was shown as it began

@@ -9,6 +9,8 @@ import { Effect, Option, Schema, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import {
 	leavePrompt,
+	RefusedDraft,
+	refusedDraft,
 	SAVE_AFTER,
 	SAVING,
 	SAVE_AT_MOST,
@@ -258,7 +260,7 @@ const TitleTyped = Schema.Union([
 		saw: Schema.String,
 		reason: Schema.String,
 	}),
-	Schema.TaggedStruct("NotSaved", { words: Schema.String, atWarning: Schema.String }),
+	RefusedDraft,
 ])
 type TitleTyped = typeof TitleTyped.Type
 
@@ -1679,7 +1681,6 @@ export const DocBody = Html.component({
 				$.evolve({
 					title: (typed) => typedOver(typed, title, $.model.titleSent ?? $.props.title),
 				}),
-			// A change event on blur can be for words already refused during a pause.
 			ChangedTitle: ({ title }) =>
 				$.model.title?._tag === "NotSaved" &&
 				title.trim() !== "" &&
@@ -1714,10 +1715,7 @@ export const DocBody = Html.component({
 			TitleOvertaken: ({ words }) =>
 				$.evolve({
 					titleSent: null,
-					title: (typed) => {
-						const draft = typed?.words ?? words
-						return { _tag: "NotSaved", words: draft, atWarning: draft.trim() }
-					},
+					title: (typed) => refusedDraft(typed?.words ?? words),
 				}),
 			// the title this page sent is the one it holds: the next save is against what it holds
 			TitleRead: ({ title }) => $.evolve({ titleSent: (sent) => (sent === title ? null : sent) }),
