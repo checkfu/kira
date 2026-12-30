@@ -324,6 +324,32 @@ describe("an agent's smaller gaps", () => {
 		)
 	})
 
+	it("asks which archived label to restore when a name was reused", () => {
+		const { act, board, why } = door()
+		const archive = (color: string) => {
+			act("LabelCreate", { name: "Defect", color })
+			const id = board.labels.named("Defect")?.id ?? assert.fail("no label")
+			act("IssueFile", { title: color, labels: ["Defect"] })
+			act("LabelArchive", { label: "Defect" })
+			return id
+		}
+		const red = archive("red")
+		const blue = archive("blue")
+		const reason = why("LabelRestore", { label: "defect" })
+		assert.include(reason, "BadInput")
+		assert.include(reason, `${red} (red)`)
+		assert.include(reason, `${blue} (blue)`)
+		assert.include(why("LabelRestore", { label: "Other", id: blue }), "NotFound")
+		assert.deepStrictEqual(board.labels.list(), [])
+
+		act("LabelRestore", { label: "defect", id: blue })
+		assert.include(why("LabelRestore", { label: "Defect", id: red }), "NameTaken")
+		assert.strictEqual(board.labels.named("Defect")?.id, blue)
+		assert.isTrue(board.labels.get(red)?.archived)
+		assert.deepStrictEqual(board.issues.byNumber(1)?.labels, [red])
+		assert.deepStrictEqual(board.issues.byNumber(2)?.labels, [blue])
+	})
+
 	const none = {
 		status: [],
 		priority: [],

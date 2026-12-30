@@ -41,7 +41,7 @@ import { ProjectStatus } from "./Projects.ts"
 import { StartFrom } from "./StartFrom.ts"
 import { HUNKS_LIMIT } from "./Suggestions.ts"
 import { WIDTH } from "./WebPage.ts"
-import { DayText, givenOnOneLine, Priority, TitleGiven } from "./Values.ts"
+import { DayText, givenOnOneLine, Id, Priority, TitleGiven } from "./Values.ts"
 import { CLICK_SIZES, DRAW_SHAPES, DoorShape, DoorShapeEdit, Place } from "./WhiteboardDoor.ts"
 import { SHAPES, SHAPE_BYTES } from "./Whiteboards.ts"
 import { Schema } from "effect"
@@ -353,8 +353,8 @@ export const Acts = {
 		input: Schema.Struct({ label: Schema.String }),
 	},
 	LabelRestore: {
-		does: "Bring an archived label back, by its name.",
-		input: Schema.Struct({ label: Schema.String }),
+		does: "Bring an archived label back by name. If several match, give the name and one of the ids listed in the reply.",
+		input: Schema.Struct({ label: Schema.String, id: Schema.optional(Id) }),
 	},
 	IssueArchive: {
 		does: "Put an issue away. Its number is never reused. Undone by IssueRestore.",
