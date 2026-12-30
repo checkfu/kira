@@ -42,7 +42,13 @@ import {
 import { activityLines, historyRead } from "./ActivityFeed.ts"
 import type { HistoryRead } from "./ActivityFeed.ts"
 import { DescriptionOn } from "./DescriptionOn.ts"
-import { leavePrompt, oneLine, saveAfterPause } from "./SaveAfterPause.ts"
+import {
+	leavePrompt,
+	oneLine,
+	RefusedDraft,
+	refusedDraft,
+	saveAfterPause,
+} from "./SaveAfterPause.ts"
 import { whenHidden } from "./WhenHidden.ts"
 import { quiet } from "./QuietRow.ts"
 import { NOT_A_REPO } from "./RepoCheck.ts"
@@ -189,7 +195,7 @@ const tookAlongSaid = (field: "start" | "target", day: Day) =>
  */
 const Typed = Schema.Union([
 	Schema.TaggedStruct("Typing", { words: Schema.String, saw: Schema.NullOr(Schema.String) }),
-	Schema.TaggedStruct("NotSaved", { words: Schema.String }),
+	RefusedDraft,
 ])
 type Typed = typeof Typed.Type
 
@@ -550,13 +556,16 @@ export const ProjectPage = Html.component({
 				$.evolve({
 					typing: (t) => ({
 						...t,
-						[field]: { _tag: "NotSaved" as const, words: t[field]?.words ?? words },
+						[field]: refusedDraft(t[field]?.words ?? words),
 					}),
 				}),
 			EnteredTitle: () => $.evolve({ starts: (n) => n + 1 }),
 			ChangedTitle: ({ title }) => {
 				const line = oneLine(title)
 				const typed = $.model.typing.title
+				if (typed?._tag === "NotSaved" && line !== "" && line === oneLine(typed.atWarning)) {
+					return $.model
+				}
 				const done = $.evolve({ typing: ({ title: _, ...t }) => t })
 				// nothing, or the name this page already sent: nothing more to send
 				return line === "" || (typed?._tag === "Typing" && line === typed.saw)

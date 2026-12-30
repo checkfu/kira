@@ -294,8 +294,9 @@ describe("what a save of the title says it was", () => {
 
 	it("is the title held now when nothing was typed, or the person has been told", () => {
 		assert.strictEqual(titleWas(undefined, "Fix the login"), "Fix the login")
-		const told = typedOver({ _tag: "NotSaved", words: "Fix the sign-in" }, "Fix it", "Theirs")
-		assert.deepStrictEqual(told, { _tag: "NotSaved", words: "Fix it" })
+		const atWarning = "Fix the sign-in"
+		const told = typedOver({ _tag: "NotSaved", words: atWarning, atWarning }, "Fix it", "Theirs")
+		assert.deepStrictEqual(told, { _tag: "NotSaved", words: "Fix it", atWarning })
 		assert.strictEqual(titleWas(told, "Theirs"), "Theirs")
 	})
 

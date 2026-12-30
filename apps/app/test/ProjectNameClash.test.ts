@@ -365,7 +365,7 @@ describe("a project's name two people write", () => {
 		)
 		assert.strictEqual(wasOf(typedOver(undefined, "a", null), "https://github.com/a/b"), null)
 		// told once, the next save goes against what is held then
-		assert.strictEqual(wasOf({ _tag: "NotSaved", words: "x" }, "Theirs"), "Theirs")
+		assert.strictEqual(wasOf({ _tag: "NotSaved", words: "x", atWarning: "x" }, "Theirs"), "Theirs")
 		assert.strictEqual(wasOf(undefined, "Held"), "Held")
 	})
 })

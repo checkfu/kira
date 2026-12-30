@@ -785,7 +785,7 @@ describe("a channel's name and what it is for", () => {
 			"Old",
 		)
 		// told theirs came first, the next save goes against what is held then
-		assert.strictEqual(wasOf({ _tag: "NotSaved", words: "x" }, "Theirs"), "Theirs")
+		assert.strictEqual(wasOf({ _tag: "NotSaved", words: "x", atWarning: "x" }, "Theirs"), "Theirs")
 		assert.strictEqual(wasOf(undefined, "Held"), "Held")
 	})
 })

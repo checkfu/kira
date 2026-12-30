@@ -229,12 +229,13 @@ describe("what a rename says the name was", () => {
 
 	it("is the name held now when nothing was typed, or the person has been told", () => {
 		assert.strictEqual(nameWas(null, "Launch tasks"), "Launch tasks")
+		const atWarning = "Launch checklist"
 		const told = typedOver(
-			{ _tag: "NotSaved", words: "Launch checklist" },
+			{ _tag: "NotSaved", words: atWarning, atWarning },
 			"Launch",
 			"Release tasks",
 		)
-		assert.deepStrictEqual(told, { _tag: "NotSaved", words: "Launch" })
+		assert.deepStrictEqual(told, { _tag: "NotSaved", words: "Launch", atWarning })
 		assert.strictEqual(nameWas(told, "Release tasks"), "Release tasks")
 	})
 })
