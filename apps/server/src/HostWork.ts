@@ -97,16 +97,27 @@ const headerPath = (line: string): string | null => {
 	return named.startsWith("a/") || named.startsWith("b/") ? named.slice(1) : named
 }
 
-/** Each file's hunks in a unified diff, by its path (the new one, or the old for a removed file). */
-const hunksByPath = (patch: string): ReadonlyMap<string, ReadonlyArray<Hunk>> => {
-	const found = new Map<string, Array<Hunk>>()
+/** Each file's hunks by path, or null when any of its hunks was cut short. */
+const hunksByPath = (
+	patch: string,
+	files: HostRunDiff["files"] = [],
+): ReadonlyMap<string, ReadonlyArray<Hunk> | null> => {
+	const found = new Map<string, Array<Hunk> | null>()
 	const lines = patch.split("\n")
+	const fileAt = (index: number) => {
+		const old = lines[index] ?? ""
+		const next = lines[index + 1] ?? ""
+		return old.startsWith("--- ") && next.startsWith("+++ ")
+			? (headerPath(next) ?? headerPath(old))
+			: null
+	}
 	let path: string | null = null
 	let at = 0
 	while (at < lines.length) {
 		const line = lines[at] ?? ""
-		if (line.startsWith("--- ") && (lines[at + 1] ?? "").startsWith("+++ ")) {
-			path = headerPath(lines[at + 1] ?? "") ?? headerPath(line)
+		const file = fileAt(at)
+		if (file !== null) {
+			path = file
 			at += 2
 			continue
 		}
@@ -126,6 +137,16 @@ const hunksByPath = (patch: string): ReadonlyMap<string, ReadonlyArray<Hunk>> =>
 		while (at < lines.length && (oldSeen < oldCount || newSeen < newCount)) {
 			const each = lines[at] ?? ""
 			const mark = each[0]
+			// A removal and addition can look like a file header. A new file also starts a hunk.
+			const next = mark === "-" ? fileAt(at) : null
+			if (
+				next !== null &&
+				next !== path &&
+				HUNK_HEAD.test(lines[at + 2] ?? "") &&
+				files.some((entry) => entry.path === next)
+			) {
+				break
+			}
 			if (mark === " " || mark === "-" || mark === "+") {
 				body.push(each)
 				oldSeen += mark === "+" ? 0 : 1
@@ -147,15 +168,21 @@ const hunksByPath = (patch: string): ReadonlyMap<string, ReadonlyArray<Hunk>> =>
 			newNoEol ||= last === "+" || last === " "
 			at += 1
 		}
-		const hunk: Hunk = {
+		const previous = found.get(path)
+		if (oldSeen !== oldCount || newSeen !== newCount || previous === null) {
+			found.set(path, null)
+			continue
+		}
+		const hunks = previous ?? []
+		hunks.push({
 			oldStart: Number(head[1]),
 			newStart: Number(head[3]),
 			newLines: newCount,
 			lines: body,
 			oldNoEol,
 			newNoEol,
-		}
-		found.set(path, [...(found.get(path) ?? []), hunk])
+		})
+		found.set(path, hunks)
 	}
 	return found
 }
@@ -175,7 +202,10 @@ const linesOf = (text: string) => {
  * hunks do not stand where they say in that text (it was changed since, or the hunks are not
  * this text's).
  */
-const undone = (after: string, hunks: ReadonlyArray<Hunk>): string | null => {
+const undone = (after: string, hunks: ReadonlyArray<Hunk> | null): string | null => {
+	if (hunks === null) {
+		return null
+	}
 	const { lines, eol: afterEol } = linesOf(after)
 	let eol = afterEol
 	const parts: Array<Array<string>> = []
@@ -205,8 +235,10 @@ const undone = (after: string, hunks: ReadonlyArray<Hunk>): string | null => {
 }
 
 /** A file's text before its change, from its text after it and the change's hunks alone, with no header; null when they are not this text's. */
-export const textBefore = (after: string, hunks: string): string | null =>
-	undone(after, hunksByPath(`--- a/file\n+++ b/file\n${hunks}`).get("/file") ?? [])
+export const textBefore = (after: string, hunks: string): string | null => {
+	const parsed = hunksByPath(`--- a/file\n+++ b/file\n${hunks}`).get("/file")
+	return parsed === undefined ? after : undone(after, parsed)
+}
 
 /** How many lines a run's hunks for a file add and remove. */
 const counted = (hunks: ReadonlyArray<Hunk>) => {
@@ -242,7 +274,7 @@ export const workOf = (
 	>()
 	let unlisted = 0
 	for (const diff of diffs) {
-		const hunks = hunksByPath(diff.patch)
+		const hunks = hunksByPath(diff.patch, diff.files)
 		unlisted += Math.max(0, diff.file_count - diff.files.length)
 		for (const file of diff.files) {
 			// git's own folder is never anyone's change: a clone puts a whole one in a run
@@ -250,7 +282,7 @@ export const workOf = (
 				continue
 			}
 			const own = hunks.get(file.path)
-			const lines = own === undefined ? null : counted(own)
+			const lines = own ? counted(own) : null
 			const was = files.get(file.path)
 			files.set(file.path, {
 				first: was?.first ?? file.status,
@@ -313,7 +345,7 @@ export const fileChange = (
 		if (!diff.files.some((file) => file.path === path)) {
 			continue
 		}
-		const hunks = hunksByPath(diff.patch).get(path)
+		const hunks = hunksByPath(diff.patch, diff.files).get(path)
 		// listed, and its text left out of the diff: binary, too large, or past the diff's room
 		if (hunks === undefined) {
 			return { _tag: "TooLarge" }
