@@ -1,3 +1,4 @@
+import { pagesOf } from "@kira/board/Canvas"
 import { drawingSrc } from "@kira/board/CanvasHtml"
 import { actorOf } from "@kira/board/Bots"
 import { NOT_A_COLOUR } from "@kira/board/ColourText"
@@ -35,6 +36,8 @@ import {
 	corners,
 	toolInBar,
 	layerRow,
+	row as pageRow,
+	pageItem,
 	region,
 	fieldsIn,
 } from "./designFile.ts"
@@ -1869,6 +1872,49 @@ describe("a design file's page", () => {
 		assert.strictEqual(live.filter((each) => each.name === "Rectangle").length, 1)
 		const ellipse = live.find((each) => each.name === "Ellipse")
 		assert.strictEqual(ellipse?.styles["border-top-left-radius"], "50%")
+	})
+
+	it("skips a default page name taken by a rename", async () => {
+		const { board, layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.fire(pageRow("Page 1"), "dblclick")
+			yield* page.change(HtmlLocator.label("Rename page"), "Page 2")
+			yield* page.expect(pageRow("Page 2")).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Add a page" }))
+			yield* TestHost.settle
+			const pages = pagesOf(board.designs.canvas("f"))
+			assert.deepStrictEqual(
+				pages.map((each) => each.name),
+				["Page 2", "Page 3"],
+			)
+			assert.strictEqual(new Set(pages.map((each) => each.id)).size, 2)
+			yield* page.expect(pageRow("Page 3")).toHaveAttribute("aria-current", "page")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("skips a default page name still in use after deleting a middle page", async () => {
+		const { board, layer } = seeded()
+		const add = HtmlLocator.role("button", { name: "Add a page" })
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(add)
+			yield* page.expect(pageRow("Page 2")).toExist()
+			yield* page.click(add)
+			yield* page.expect(pageRow("Page 3")).toExist()
+			yield* page.fire(pageRow("Page 2"), "contextmenu", { clientX: 40, clientY: 40, button: 2 })
+			yield* page.click(pageItem("Delete"))
+			yield* page.expect(pageRow("Page 2")).toBeAbsent()
+			yield* page.click(add)
+			yield* TestHost.settle
+			const pages = pagesOf(board.designs.canvas("f"))
+			assert.deepStrictEqual(
+				pages.map((each) => each.name),
+				["Page 1", "Page 3", "Page 4"],
+			)
+			assert.strictEqual(new Set(pages.map((each) => each.id)).size, 3)
+			yield* page.expect(pageRow("Page 4")).toHaveAttribute("aria-current", "page")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
 	it("moves the selected layer back among the layers beside it, and adds a page", async () => {
