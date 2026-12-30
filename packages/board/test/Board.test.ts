@@ -2568,6 +2568,79 @@ const issue = (id: string, more: Partial<TrackerIssue>): TrackerIssue => ({
 })
 
 describe("a tracker import's pages", () => {
+	it("checks both issues against this import's selection even if both are here already", () => {
+		const made = started()
+		const offered = made.imports.existing("i1").offered
+		made.imports.confirm("i1", {}, ["t9"], ada(12))
+		makeTrackerImport(made, "i1", 100).page("issues", [
+			issue("1", { teamId: "t9" }),
+			issue("2", {}),
+		])
+		made.imports.finish("i1", { counts: { issues: 2 } }, 110)
+		const begin = (id: string, ticked: ReadonlyArray<string>) => {
+			made.imports.start(id, "tracker", ada(120))
+			made.imports.offer(id, offered)
+			made.imports.confirm(id, {}, ticked, ada(121))
+			return makeTrackerImport(made, id, 122)
+		}
+		const excluded = begin("i2", [])
+		const relations = [
+			{ id: "r1", kind: "blocks", from: "1", fromTeamId: "t9", to: "2", toTeamId: "open" },
+			{ id: "r2", kind: "duplicate", from: "2", fromTeamId: "open", to: "1", toTeamId: "t9" },
+		]
+		const before = made.lastLine()
+		assert.deepStrictEqual(excluded.page("relations", relations), {
+			counts: { relations: 0 },
+			left: [],
+		})
+		assert.deepStrictEqual(made.links.of("issue", "tracker:1"), [])
+		assert.isNull(made.issues.get("tracker:2")?.original)
+		assert.strictEqual(made.lastLine(), before)
+		made.imports.finish("i2", { counts: {} }, 130)
+		const included = begin("i3", ["t9"])
+		assert.deepStrictEqual(included.page("relations", relations).counts, { relations: 2 })
+		assert.strictEqual(made.issues.get("tracker:2")?.original, "tracker:1")
+		assert.deepStrictEqual(included.page("relations", relations).counts, { relations: 0 })
+	})
+
+	it("keeps excluded projects and their documents out while bringing in shared projects", () => {
+		const made = started()
+		made.imports.confirm("i1", {}, [], ada(12))
+		made.projects.create({ id: "tracker:earlier", title: "Earlier" }, ada(13), "earlier")
+		made.issues.file({ id: "tracker:1", title: "Here" }, ada(14), "here")
+		const run = makeTrackerImport(made, "i1", 100)
+		const project = { name: "Plan", description: "", createdAt: 20, creatorId: null, leadId: null }
+		const shared = ["t9", "open"]
+		assert.deepStrictEqual(
+			run.page("projects", [
+				{ ...project, id: "private", teamIds: ["t9"] },
+				{ ...project, id: "shared", name: "Shared", teamIds: shared },
+			]),
+			{ counts: { projects: 1 }, left: [] },
+		)
+		assert.isUndefined(made.projects.get("tracker:private"))
+		assert.deepStrictEqual(
+			run.page("documents", [
+				{ ...document("a", { issueId: "1" }), issueTeamId: "t9" },
+				{ ...document("b", { projectId: "earlier" }), projectTeamIds: ["t9"] },
+				{ ...document("c", { projectId: "shared" }), projectTeamIds: shared },
+			]),
+			{ counts: { documents: 1, files: 0 }, left: [] },
+		)
+		assert.isUndefined(made.docs.get("tracker:a"))
+		assert.isUndefined(made.docs.get("tracker:b"))
+		assert.strictEqual(made.docs.get("tracker:c")?.project, "tracker:shared")
+		run.page("issues", [
+			{
+				...issue("2", { parentId: "1", projectId: "earlier" }),
+				parentTeamId: "t9",
+				projectTeamIds: ["t9"],
+			},
+		])
+		assert.isNull(made.issues.get("tracker:2")?.parent)
+		assert.isNull(made.issues.get("tracker:2")?.project)
+	})
+
 	it("checks for a live channel name even when it matches an archived id", () => {
 		const made = started()
 		made.imports.confirm("i1", {}, [], ada(12))

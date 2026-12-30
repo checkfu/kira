@@ -156,6 +156,7 @@ const trackerIssueOf = (repo: string, issue: typeof Issue.Type): TrackerIssue | 
 const trackerCommentOf = (repo: string, comment: typeof Comment.Type): TrackerComment => ({
 	id: `${repo.replace("/", ".")}-comment-${comment.id}`,
 	issueId: issueIdOf(repo, Number(comment.issue_url.split("/").at(-1))),
+	teamId: repo,
 	body: comment.body ?? "",
 	authorId: comment.user?.login ?? null,
 	...(comment.user === null ? {} : { authorName: comment.user.login }),

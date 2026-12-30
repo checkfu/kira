@@ -12,6 +12,9 @@ afterEach(() => {
 	vi.unstubAllGlobals()
 })
 
+const askedFor = (body: string | undefined, fields: string) =>
+	assert.include((body ?? "").replaceAll(/\\[nrt]|\s/gu, ""), fields.replaceAll(/\s/gu, ""))
+
 describe("the tracker's API", () => {
 	it("is https only", () => {
 		assert.strictEqual(trackerApi(new URL("http://tracker.example.com/graphql"))(KEY), undefined)
@@ -54,6 +57,128 @@ describe("the tracker's API", () => {
 		}),
 	)
 
+	it.effect("reads team membership for projects, comments and both ends of each relation", () =>
+		Effect.gen(function* () {
+			const asked: Array<string> = []
+			const createdAt = "2026-01-02T00:00:00.000Z"
+			const issue = { id: "i1", team: { id: "t1" } }
+			const relatedIssue = { id: "i2", team: { id: "t2" } }
+			const pageInfo = { hasNextPage: false, endCursor: null }
+			vi.stubGlobal("fetch", async (input: Request | string | URL, init?: RequestInit) => {
+				asked.push(JSON.stringify(await new Request(input, init).json()))
+				return Response.json({
+					data: {
+						projects: {
+							nodes: [
+								{
+									id: "p",
+									name: "Launch",
+									description: null,
+									creator: null,
+									lead: null,
+									createdAt,
+									teams: { nodes: [issue.team, relatedIssue.team], pageInfo },
+								},
+							],
+							pageInfo,
+						},
+						comments: {
+							nodes: [{ id: "c1", body: "Hi", createdAt, user: null, parent: null, issue }],
+							pageInfo,
+						},
+						issueRelations: {
+							nodes: [{ id: "r1", type: "blocks", issue, relatedIssue }],
+							pageInfo,
+						},
+						issues: {
+							nodes: [
+								{
+									...issue,
+									identifier: "T-1",
+									title: "Task",
+									description: null,
+									createdAt,
+									creator: null,
+									state: { type: "started" },
+									priority: 1,
+									assignee: null,
+									parent: relatedIssue,
+									project: { id: "p", teams: { nodes: [relatedIssue.team], pageInfo } },
+								},
+							],
+							pageInfo,
+						},
+					},
+				})
+			})
+			const source = trackerApi(ENDPOINT)(KEY) ?? (yield* Effect.die("no source"))
+			assert.deepInclude((yield* source.page("projects", null)).items[0], { teamIds: ["t1", "t2"] })
+			assert.deepInclude((yield* source.page("comments", null)).items[0], {
+				issueId: "i1",
+				teamId: "t1",
+			})
+			assert.deepStrictEqual((yield* source.page("relations", null)).items, [
+				{ id: "r1", kind: "blocks", from: "i1", fromTeamId: "t1", to: "i2", toTeamId: "t2" },
+			])
+			assert.deepInclude((yield* source.page("issues", null)).items[0], {
+				teamId: "t1",
+				parentTeamId: "t2",
+				projectTeamIds: ["t2"],
+			})
+			assert.lengthOf(asked, 4)
+			askedFor(asked[0], "nodes { id } pageInfo { hasNextPage endCursor }")
+			askedFor(asked[1], "issue { id team { id } }")
+			askedFor(asked[2], "issue { id team { id } } relatedIssue { id team { id } }")
+			askedFor(asked[3], "parent { id team { id } }")
+		}),
+	)
+
+	it.effect("looks up a shared project's remaining teams once for a full page of documents", () =>
+		Effect.gen(function* () {
+			const asked: Array<string> = []
+			const pageInfo = { hasNextPage: false, endCursor: null }
+			const teams = {
+				nodes: [{ id: "private" }],
+				pageInfo: { hasNextPage: true, endCursor: "more" },
+			}
+			const nodes = Array.from({ length: 50 }, (_, index) => ({
+				id: String(index),
+				title: "Plan",
+				content: null,
+				createdAt: "2026-01-01T00:00:00Z",
+				creator: null,
+				project: { id: "p", teams },
+				issue: null,
+				team: null,
+			}))
+			vi.stubGlobal("fetch", async (input: Request | string | URL, init?: RequestInit) => {
+				asked.push(JSON.stringify(await new Request(input, init).json()))
+				return Response.json({
+					data:
+						asked.length === 1
+							? { documents: { nodes, pageInfo } }
+							: { project: { teams: { nodes: [{ id: "public" }], pageInfo } } },
+				})
+			})
+			const source = trackerApi(ENDPOINT)(KEY) ?? (yield* Effect.die("no source"))
+			const page = yield* source.page("documents", null)
+			assert.lengthOf(page.items, 50)
+			for (const doc of page.items) {
+				assert.deepInclude(doc, { projectTeamIds: ["private", "public"] })
+			}
+			assert.lengthOf(asked, 2)
+			askedFor(asked[1], '"id":"p"')
+			askedFor(asked[1], '"after":"more"')
+			vi.stubGlobal("fetch", () =>
+				Promise.resolve(
+					Response.json({ data: { documents: { nodes, pageInfo }, project: { teams } } }),
+				),
+			)
+			const stalled = yield* Effect.flip(source.page("documents", null))
+			assert.include(stalled.why, "did not list all")
+		}),
+	)
+
 	it.effect("reads a page of documents, asking for no more than it brings in", () =>
 		Effect.gen(function* () {
 			const asked: Array<string> = []
@@ -70,8 +195,14 @@ describe("the tracker's API", () => {
 									content: null,
 									createdAt: "2026-01-02T00:00:00.000Z",
 									creator: { id: "u1" },
-									project: null,
-									issue: { id: "i1" },
+									project: {
+										id: "p",
+										teams: {
+											nodes: [{ id: "t2" }],
+											pageInfo: { hasNextPage: false, endCursor: null },
+										},
+									},
+									issue: { id: "i1", team: { id: "t1" } },
 									team: null,
 								},
 							],
@@ -90,19 +221,18 @@ describe("the tracker's API", () => {
 						content: "",
 						createdAt: Date.parse("2026-01-02T00:00:00.000Z"),
 						creatorId: "u1",
-						projectId: null,
+						projectId: "p",
+						projectTeamIds: ["t2"],
 						issueId: "i1",
+						issueTeamId: "t1",
 						teamId: null,
 					},
 				],
 				next: "c2",
 			})
 			assert.strictEqual(asked.length, 1)
-			assert.isTrue(
-				asked[0]?.includes(
-					"nodes { id title content createdAt creator { id } project { id } issue { id } team { id } }",
-				) === true,
-			)
+			askedFor(asked[0], "nodes { id title content createdAt creator { id } project { id teams")
+			askedFor(asked[0], "issue { id team { id } } team { id }")
 			assert.isTrue(asked[0]?.includes('"after":"c1"') === true)
 		}),
 	)

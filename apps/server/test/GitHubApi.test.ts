@@ -260,6 +260,7 @@ describe("GitHub's API", () => {
 				{
 					id: "acme.app-comment-77",
 					issueId: "acme.app-5",
+					teamId: "acme/app",
 					body: "Seen it too",
 					authorId: "passer",
 					authorName: "passer",
