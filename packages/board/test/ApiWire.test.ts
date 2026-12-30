@@ -65,7 +65,7 @@ describe("the wire", () => {
 		for (const secondAt of [null, 10, 20]) {
 			const answer = { ...legacy, backup: { ...legacy.backup, secondAt } }
 			const encoded = Schema.encodeSync(current)(answer)
-			assert.deepStrictEqual(Schema.decodeUnknownSync(old)(encoded), legacy)
+			assert.deepStrictEqual(Schema.decodeSync(old)(encoded), legacy)
 			assert.deepStrictEqual(decode(encoded), answer)
 		}
 	})
