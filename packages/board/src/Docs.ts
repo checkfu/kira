@@ -1005,7 +1005,8 @@ export const makeDocs = (
 					const text = pictures?.renamed(written) ?? written
 					const cover =
 						typeof look?.cover === "string" ? (pictures?.of(look.cover) ?? look.cover) : null
-					const body = digestOf(text)
+					type.check?.("project", project)
+					const body = keep(doc.id, text, actor)
 					const fields = {
 						title: doc.title,
 						body,
@@ -1015,7 +1016,6 @@ export const makeDocs = (
 						...(cover === null ? {} : { cover }),
 						...(typeof look?.layout === "string" ? { layout: look.layout } : {}),
 					}
-					type.check?.("project", project)
 					sql.run(
 						`INSERT INTO docs (id, kind, title, body, text, home, project, icon, cover, layout, created_by, created_at, updated_at)
 						VALUES (?, ?, ?, ?, ?, NULL, NULL, ?, ?, ?, ?, ?, ?)`,
@@ -1031,7 +1031,6 @@ export const makeDocs = (
 						actor.at,
 						actor.at,
 					)
-					keep(doc.id, text, actor)
 					// placed by the same checks a move and a project change pass, before its first line is written
 					const placed = { id: doc.id, home: null, project: null }
 					if (home !== null) {

@@ -211,9 +211,6 @@ export const TrackerChatMessage = Schema.Struct({
 })
 export type TrackerChatMessage = typeof TrackerChatMessage.Type
 
-/** The most text a doc holds: a longer document comes in cut off there. */
-const DOC_TEXT = 512_000
-
 /**
  * The kinds a source reads in pages, in the order the import runs them. Documents come last:
  * each sits on a project or an issue that the pages before it brought in.
@@ -687,7 +684,7 @@ export const makeTrackerImport = (board: Board, importId: string, now: number) =
 	 * not come in (a private team not ticked in) stays out with it, and so does one that names
 	 * such a team itself.
 	 */
-	const written = (document: TrackerDocument, files: Array<PageDone>): boolean => {
+	const written = (document: TrackerDocument, extra: Array<PageDone>): boolean => {
 		if (document.teamId !== null && left.has(document.teamId)) {
 			return false
 		}
@@ -701,7 +698,7 @@ export const makeTrackerImport = (board: Board, importId: string, now: number) =
 				actorAt(document.createdAt, document.creatorId),
 			)
 			if (back) {
-				files.push(attached("doc", id, document.files, document))
+				extra.push(attached("doc", id, document.files, document))
 			}
 			return back
 		}
@@ -713,9 +710,11 @@ export const makeTrackerImport = (board: Board, importId: string, now: number) =
 					(document.rowSure === true ||
 						board.docs.list({ row: each, archived: true }).length === 0),
 			)
-		const above =
-			document.parentId === undefined || document.parentId === null ? null : idOf(document.parentId)
-		if (above !== null && board.docs.get(above) === undefined) {
+		const parent = document.parentId ?? null
+		const above = parent === null ? undefined : board.docs.get(idOf(parent))
+		const missing = parent !== null && above === undefined
+		// Workspace ZIPs have no private parts. Another source may have left a private parent out.
+		if (missing && source !== "workspace") {
 			return false
 		}
 		const issue = document.issueId === null ? null : idOf(document.issueId)
@@ -730,11 +729,11 @@ export const makeTrackerImport = (board: Board, importId: string, now: number) =
 			{
 				id,
 				title: titleOf(document.title),
-				text: document.content.slice(0, DOC_TEXT),
+				text: document.content,
 				...(row !== undefined
 					? { home: `row:${row}` }
-					: above !== null
-						? { home: `doc:${above}` }
+					: above !== undefined
+						? { home: `doc:${above.id}` }
 						: issue !== null
 							? { home: `issue:${issue}` }
 							: project !== null
@@ -744,7 +743,18 @@ export const makeTrackerImport = (board: Board, importId: string, now: number) =
 			actorAt(document.createdAt, document.creatorId),
 			keyOf("document", document.id),
 		)
-		files.push(attached("doc", id, document.files, document))
+		if (missing && row === undefined) {
+			extra.push({
+				counts: {},
+				left: [
+					{
+						what: titleOf(document.title),
+						why: "Imported at the top level because its parent could not be imported.",
+					},
+				],
+			})
+		}
+		extra.push(attached("doc", id, document.files, document))
 		return true
 	}
 
@@ -817,16 +827,16 @@ export const makeTrackerImport = (board: Board, importId: string, now: number) =
 		})
 
 	const documents = (items: ReadonlyArray<TrackerWritten>) => {
-		const files: Array<PageDone> = []
+		const extra: Array<PageDone> = []
 		const pages = items.map((item) => {
 			if (!("_tag" in item)) {
-				return each("documents", [item], "title", (document) => written(document, files))
+				return each("documents", [item], "title", (document) => written(document, extra))
 			}
 			return item._tag === "Table"
 				? each("tables", [item], "title", table)
 				: each("rows", [item], "name", row)
 		})
-		return together([{ counts: { documents: 0 }, left: [] }, ...pages, ...files])
+		return together([{ counts: { documents: 0 }, left: [] }, ...pages, ...extra])
 	}
 
 	/**

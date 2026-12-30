@@ -4,6 +4,7 @@ import { ACTOR_HEADER, AGENT_HEADER } from "@kira/board/Handlers"
 import { rows } from "@kira/board/Sql"
 import type { Sql } from "@kira/board/Sql"
 import type { Import } from "@kira/board/Imports"
+import { makeTrackerImport } from "@kira/board/TrackerImport"
 import type { Paged } from "@kira/board/TrackerImport"
 import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
@@ -32,7 +33,7 @@ import { carrying } from "../src/CarriedFiles.ts"
 import type { Carrying } from "../src/CarriedFiles.ts"
 import { chatSource } from "../src/ChatExport.ts"
 import { githubApi } from "../src/GitHubApi.ts"
-import { UploadUnread, workspaceSource } from "../src/WorkspaceExport.ts"
+import { idOf, UploadUnread, workspaceSource } from "../src/WorkspaceExport.ts"
 import { inHand } from "../src/Zip.ts"
 import { zipOf } from "./zipOf.ts"
 
@@ -403,6 +404,29 @@ describe("the same work imported again", () => {
 })
 
 describe("an import's job", () => {
+	it("keeps the children of an excluded tracker page private", () => {
+		const { board } = setUp()
+		board.imports.start("i1", "tracker", person(ADA, 10))
+		makeTrackerImport(board, "i1", 11).offer(
+			[],
+			[{ id: "private", name: "Private", private: true, members: [ADA] }],
+		)
+		board.imports.confirm("i1", {}, [], person(ADA, 12))
+		const doc = {
+			createdAt: 1,
+			creatorId: null,
+			projectId: null,
+			issueId: null,
+			content: "Private",
+		}
+		const wrote = makeTrackerImport(board, "i1", 13).page("documents", [
+			{ ...doc, id: "p", title: "Parent", teamId: "private" },
+			{ ...doc, id: "c", title: "Child", teamId: null, parentId: "p" },
+		])
+		assert.deepStrictEqual(wrote, { counts: { documents: 0 }, left: [] })
+		assert.isUndefined(board.docs.get("tracker:c"))
+	})
+
 	it.effect(
 		"offers, waits for the person's say, then reads every page once and lets the key go",
 		() =>
@@ -984,6 +1008,61 @@ const TASKS = [
 ]
 
 describe("an export's tables and files", () => {
+	it.effect("keeps a rejected page's children, links and attachments, and reports the move", () =>
+		Effect.gen(function* () {
+			const { board, bring, uploads } = yield* exported([
+				words("Parent.md", "x".repeat(512 * 1024 + 1)),
+				words("Parent/Child.md", "# Child\n\n[A](Child/A.md)"),
+				words("Parent/Child/A.md", "# A\n\n![image](A/image.png)"),
+				{ path: "Parent/Child/A/image.png", bytes: PICTURE },
+				words("Other.md", "# Other\n\nUnrelated"),
+			])
+			const { import: done } = yield* bring("i1")
+			const at = (stem: string) => board.docs.get(`workspace:${idOf(stem)}`)
+			assert.isUndefined(at("Parent"))
+			assert.strictEqual(at("Other")?.text, "Unrelated")
+			const child = at("Parent/Child")
+			const nested = at("Parent/Child/A")
+			assert.isNull(child?.home)
+			assert.strictEqual(child?.text, `[A](/doc/${nested?.id})`)
+			assert.strictEqual(nested?.home, `doc:${child?.id}`)
+			const [image] = board.files.of("doc", nested?.id ?? "")
+			assert.strictEqual(nested?.text, `![image](/api/files/${image?.id})`)
+			assert.deepStrictEqual(
+				uploads.get(board.files.bytesOf(image?.id ?? "", person(BEN, 200)).blob),
+				PICTURE,
+			)
+			assert.deepStrictEqual(cameIn(done), { documents: 3, files: 1 })
+			assert.deepStrictEqual(done?.left, [
+				{ what: "Parent", why: "A doc holds 512 KB of text at most." },
+				{
+					what: "Child",
+					why: "Imported at the top level because its parent could not be imported.",
+				},
+			])
+			assert.deepStrictEqual(cameIn((yield* bring("i2")).import), {})
+			assert.strictEqual(at("Parent/Child/A")?.home, `doc:${child?.id}`)
+			assert.lengthOf(board.files.of("doc", nested?.id ?? ""), 1)
+		}),
+	)
+
+	it.effect("names an oversized page and keeps the indentation after a row's cells", () =>
+		Effect.gen(function* () {
+			const { board, bring } = yield* exported([
+				words(`Large ${HEX("a")}.md`, "x".repeat(512 * 1024 + 1)),
+				words("Tasks.csv", "Name,Done\nOne,Yes"),
+				words(`Tasks/One ${HEX("d")}.md`, "# One\r\n\r\nDone: Yes\r\n\r\n    code"),
+			])
+			const { import: done } = yield* bring("i1")
+			assert.deepStrictEqual(done?.left, [
+				{ what: "Large", why: "A doc holds 512 KB of text at most." },
+			])
+			assert.strictEqual(done?.counts["documents"], 1)
+			assert.isUndefined(board.docs.get(`workspace:${HEX("a")}`))
+			assert.strictEqual(board.docs.get(`workspace:${HEX("d")}`)?.text, "    code")
+		}),
+	)
+
 	// as kira's own export has them: every file in one folder, beside no page
 	it.effect("says a file stayed behind only when no page brought it in", () =>
 		Effect.gen(function* () {
