@@ -5,6 +5,7 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Option from "effect/Option"
 import * as Semaphore from "effect/Semaphore"
 import type { BackupRecord } from "./BackupRecord.ts"
+import { makeFileGate } from "./FileGate.ts"
 import { recovering } from "./Recover.ts"
 
 /**
@@ -186,6 +187,7 @@ export const makeBackupKeeping = <E, R>(
 	// The bucket is waited for, and others ask meanwhile: one backup is read at a time, since each
 	// watches the tables it has still to read. Whoever asks meanwhile is told "a moment ago".
 	const one = Semaphore.makeUnsafe(1)
+	const { sweep } = makeFileGate(board, bucket.delete)
 	return Effect.gen(function* () {
 		const at = yield* Clock.currentTimeMillis
 		if (at - last < APART) {
@@ -229,6 +231,8 @@ export const makeBackupKeeping = <E, R>(
 		yield* (drop.length === 0 ? Effect.void : bucket.delete(drop)).pipe(
 			recovering("backup: the old backups could not be tidied away", undefined, "Warn"),
 		)
+		// A verified or expired copy can release bytes even in a workspace with no new uploads.
+		yield* sweep
 		return "Kept" as const
 	}).pipe(
 		one.withPermitsIfAvailable(1),

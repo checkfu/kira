@@ -343,6 +343,7 @@ const MERGED: ReadonlyArray<string> = [
 	"6a0fa73aa9eba6ed",
 	"341ca93983bb68a8",
 	"158dfbf8e6a8a690",
+	"5247bde9a4b982c7",
 ]
 
 /**
@@ -1189,6 +1190,28 @@ and say what waits', '0 9 * * 1-5', 'UTC', 0, 'conversation', 0, 1, 1800000, 4, 
 		migrate(sql, MIGRATIONS)
 		assert.deepStrictEqual(all(), before)
 		assert.deepStrictEqual(sql.all("SELECT * FROM blobs_gone"), [])
+	})
+
+	it("keep a pending attachment available to backups taken before the upgrade", () => {
+		const sql = unmigrated()
+		const step = MIGRATIONS.findIndex((entry) =>
+			entry.includes("CREATE TABLE backup_files_waiting"),
+		)
+		assert.isAbove(step, 0)
+		migrate(sql, MIGRATIONS.slice(0, step))
+		sql.run(
+			`INSERT INTO files (id, blob, name, kind, size, digest, uploader, uploaded_at, home_type, home, created_at, updated_at)
+			VALUES ('f', 'bytes', 'a.png', 'image/png', 9, 'digest', 'ada@example.com', 1, 'issue', 'i', 1, 2)`,
+		)
+		migrate(sql, MIGRATIONS)
+		sql.run("DELETE FROM files WHERE id = 'f'")
+		const board = makeBoard(sql)
+		assert.deepStrictEqual(board.files.sweep(10), [])
+		assert.deepStrictEqual(board.copies.due(10, 1), [
+			{ blob: "bytes", kind: "image/png", size: 9, digest: "digest" },
+		])
+		board.copies.found("bytes", "kept", 10)
+		assert.deepStrictEqual(board.files.sweep(11), ["bytes"])
 	})
 
 	it("keep a main bot's check-in a task", () => {

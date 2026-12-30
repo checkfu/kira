@@ -38,52 +38,106 @@ const Due = Schema.Struct({ due: Schema.NullOr(Schema.Int) })
 const Lost = Schema.Struct({ id: Schema.String, name: Schema.String, blob: Schema.String })
 const Counted = Schema.Struct({ state: Schema.String, count: Schema.Int })
 
-export const makeBlobCopies = (sql: Sql) => ({
-	/** When the next file is to be looked at; null while none is. */
-	nextDue: (): number | null =>
-		rows(sql, Due, "SELECT min(due) AS due FROM blob_copies WHERE due IS NOT NULL")[0]?.due ?? null,
-	due: (now: number, take: number): ReadonlyArray<Wanted> =>
+/** Remember how to verify a backup's pending attachments even if their last file is purged. */
+export const holdPendingFiles = (sql: Sql): void =>
+	sql.run(`INSERT OR IGNORE INTO backup_files_waiting (blob, kind, size, digest)
+		SELECT f.blob, f.kind, f.size, f.digest FROM blob_copies c
+		JOIN files f ON f.id = (SELECT min(id) FROM files WHERE blob = c.blob)
+		WHERE c.due IS NOT NULL`)
+
+const pendingCopies = (sql: Sql) => {
+	// A manual backup may expire a file while its bytes are still on their way to the second bucket.
+	const checking = new Set<string>()
+	const due = (now: number, take: number): ReadonlyArray<Wanted> =>
 		rows(
 			sql,
 			Wanted,
 			// a copy's file has the first's bytes: either says what they are
-			`SELECT c.blob, f.kind, f.size, f.digest FROM blob_copies c
-			JOIN files f ON f.id = (SELECT min(id) FROM files WHERE blob = c.blob)
+			`SELECT c.blob, COALESCE(f.kind, b.kind) AS kind, COALESCE(f.size, b.size) AS size,
+				COALESCE(f.digest, b.digest) AS digest FROM blob_copies c
+			LEFT JOIN files f ON f.id = (SELECT min(id) FROM files WHERE blob = c.blob)
+			LEFT JOIN backup_files_waiting b ON b.blob = c.blob
 			WHERE c.due <= ? ORDER BY c.due LIMIT ?`,
 			now,
 			take,
-		),
-	/** Said only of a file that is still here: one purged meanwhile stays gone. */
+		)
+
+	return {
+		due,
+		start: (now: number, take: number) => {
+			const files = due(now, take).filter(({ blob }) => !checking.has(blob))
+			for (const file of files) {
+				checking.add(file.blob)
+			}
+			return {
+				files,
+				close: () => {
+					for (const file of files) {
+						checking.delete(file.blob)
+					}
+				},
+			}
+		},
+		/**
+		 * The purged files whose bytes no kept backup can name, `oldest` being when the oldest of them was
+		 * left. One purged since the last call is counted from now, which is never too early.
+		 */
+		unnamed: (oldest: number, now: number): ReadonlyArray<string> =>
+			sql.atomically(() => {
+				sql.run("UPDATE blob_copies SET gone_at = ? WHERE state = 'gone' AND gone_at IS NULL", now)
+				const expired = rows(
+					sql,
+					Blob,
+					"SELECT blob FROM blob_copies WHERE state = 'gone' AND gone_at < ? LIMIT 1000",
+					oldest,
+				).flatMap(({ blob }) => (checking.has(blob) ? [] : [blob]))
+				if (expired.length > 0) {
+					// Stop new checks before the server waits for the second bucket to delete the bytes.
+					sql.run(
+						"UPDATE blob_copies SET due = NULL WHERE blob IN (SELECT value FROM json_each(?))",
+						JSON.stringify(expired),
+					)
+				}
+				return expired
+			}),
+		/** Their copies are deleted. */
+		dropped: (blobs: ReadonlyArray<string>): void =>
+			sql.atomically(() => {
+				const keys = JSON.stringify(blobs)
+				sql.run(
+					"DELETE FROM backup_files_waiting WHERE blob IN (SELECT value FROM json_each(?))",
+					keys,
+				)
+				sql.run("DELETE FROM blob_copies WHERE blob IN (SELECT value FROM json_each(?))", keys)
+			}),
+	}
+}
+
+export const makeBlobCopies = (sql: Sql) => ({
+	...pendingCopies(sql),
+	/** When the next file is to be looked at; null while none is. */
+	nextDue: (): number | null =>
+		rows(sql, Due, "SELECT min(due) AS due FROM blob_copies WHERE due IS NOT NULL")[0]?.due ?? null,
+	/** A purged file stays out of workspace counts even while its backup is retried. */
 	found: (blob: string, state: BlobFound, now: number): void =>
-		sql.run(
-			"UPDATE blob_copies SET state = ?, due = ? WHERE blob = ? AND state <> 'gone'",
-			state,
-			state === "kept" ? null : now + AGAIN[state],
-			blob,
-		),
+		sql.atomically(() => {
+			sql.run(
+				`UPDATE blob_copies SET state = CASE WHEN state = 'gone' THEN state ELSE ? END,
+					due = ? WHERE blob = ? AND due IS NOT NULL`,
+				state,
+				state === "kept" ? null : now + AGAIN[state],
+				blob,
+			)
+			if (state === "kept") {
+				sql.run("DELETE FROM backup_files_waiting WHERE blob = ?", blob)
+			}
+		}),
 	/** A bucket was lost and another took its place: every file is looked at again. */
 	again: (now: number): void =>
-		sql.run("UPDATE blob_copies SET state = 'new', due = ? WHERE state <> 'gone'", now),
-	/**
-	 * The purged files whose bytes no kept backup can name, `oldest` being when the oldest of them was
-	 * left. One purged since the last call is counted from now, which is never too early.
-	 */
-	unnamed: (oldest: number, now: number): ReadonlyArray<string> =>
 		sql.atomically(() => {
-			sql.run("UPDATE blob_copies SET gone_at = ? WHERE state = 'gone' AND gone_at IS NULL", now)
-			return rows(
-				sql,
-				Blob,
-				"SELECT blob FROM blob_copies WHERE state = 'gone' AND gone_at < ? LIMIT 1000",
-				oldest,
-			).map(({ blob }) => blob)
+			sql.run("UPDATE blob_copies SET state = 'new', due = ? WHERE state <> 'gone'", now)
+			holdPendingFiles(sql)
 		}),
-	/** Their copies are deleted. */
-	dropped: (blobs: ReadonlyArray<string>): void =>
-		sql.run(
-			"DELETE FROM blob_copies WHERE blob IN (SELECT value FROM json_each(?))",
-			JSON.stringify(blobs),
-		),
 	/** The files that are in neither bucket. */
 	lost: () =>
 		rows(

@@ -12,6 +12,7 @@ import { readBackupRecord } from "../src/BackupRecord.ts"
 import { makeBackupKeeping } from "../src/DumpRoute.ts"
 import { makeFileCopies, RECEIPT_KEY, RESTORED_KEY } from "../src/FileCopies.ts"
 import type { CopyBucket, Restoring } from "../src/FileCopies.ts"
+import { makeFileGate } from "../src/FileGate.ts"
 import { makeSeedRoute, seedStatus, SEED_LINES_KEY } from "../src/SeedRoute.ts"
 import { restore } from "../tools/RestoreStep.ts"
 import type { RestoreWorld } from "../tools/RestoreStep.ts"
@@ -33,7 +34,14 @@ const Report = Schema.fromJsonString(
 
 const bucketOf = () => {
 	const held = new Map<string, string>()
-	const there = { up: true, puts: 0, gets: 0, checksums: true, interrupted: false }
+	const there = {
+		up: true,
+		puts: 0,
+		gets: 0,
+		checksums: true,
+		interrupted: false,
+		duringPut: Effect.void,
+	}
 	const whenUp = <A>(work: () => A) =>
 		Effect.suspend(() => (there.up ? Effect.sync(work) : Effect.fail("the bucket did not answer")))
 	const bucket: CopyBucket<string> = {
@@ -70,6 +78,7 @@ const bucketOf = () => {
 				if (digestOf(text) !== sha256) {
 					return yield* Effect.fail("the checksum did not match")
 				}
+				yield* there.duringPut
 				there.puts += 1
 				held.set(key, text)
 			}),
@@ -86,8 +95,9 @@ const bucketOf = () => {
 }
 
 /** A workspace over these buckets; `ring` runs the copying as the alarm would, until it has no more to do. */
-const workspace = (first = bucketOf(), second = bucketOf()) => {
-	const board = makeBoard(memory())
+const workspace = (first = bucketOf(), second = bucketOf(), sql = memory()) => {
+	const board = makeBoard(sql)
+	const { sweep } = makeFileGate(board, first.drop)
 	let restoring: Restoring | undefined
 	const reports: Array<string> = []
 	const { clock } = makeFileCopies(board, first.bucket, second.bucket, {
@@ -162,7 +172,7 @@ const workspace = (first = bucketOf(), second = bucketOf()) => {
 		first.held.set(`blob-${id}`, text)
 		board.files.attach(id, "issue", issue, ada(2), `attach-${id}`)
 	}
-	return { board, first, second, ring, keep, seed, attach, reports }
+	return { board, first, second, sql, ring, keep, seed, attach, reports, sweep }
 }
 
 /** One with two files, a day in, with both copied and a backup kept. */
@@ -363,6 +373,94 @@ describe("a workspace restored into an empty one", () => {
 })
 
 describe("the second bucket", () => {
+	const pending = Effect.gen(function* () {
+		const kira = workspace()
+		const { issues, people } = kira.board
+		people.join(ADA, "Ada", ada(1))
+		issues.file({ id: "i1", title: "One", description: "[plan](/api/files/plan)" }, ada(1), "i1")
+		kira.attach("plan", "the plan")
+		issues.copy("i1", "i2", ada(3), "copy")
+		yield* TestClock.adjust("1 second")
+		assert.strictEqual(yield* kira.keep, "Kept")
+		const [key = ""] = yield* kira.second.listed("dump/backup-")
+		for (const id of ["i1", "i2"]) {
+			assert.strictEqual(kira.board.copies.count().waiting, 1)
+			issues.edit(id, "archived", false, true, ada(2000), `archive-${id}`)
+			issues.purge(id, ada(2001), `purge-${id}`)
+			yield* kira.sweep
+			assert.strictEqual(kira.first.held.get("blob-plan"), "the plan")
+		}
+		assert.deepStrictEqual(kira.board.copies.count(), { kept: 0, waiting: 0, missing: 0 })
+		assert.isFalse(kira.second.held.has("blob-plan"))
+		return { ...kira, key }
+	})
+
+	it.effect(
+		"restores shared bytes purged before their first copy, after an outage and restart",
+		() =>
+			Effect.gen(function* () {
+				const kira = yield* pending
+				kira.second.there.up = false
+				yield* TestClock.adjust("1 minute")
+				yield* kira.ring
+				yield* kira.sweep
+				assert.strictEqual(kira.first.held.get("blob-plan"), "the plan")
+				const resumed = workspace(kira.first, kira.second, kira.sql)
+				kira.second.there.up = true
+				yield* TestClock.adjust("1 hour")
+				yield* resumed.ring
+				yield* resumed.sweep
+				assert.isFalse(kira.first.held.has("blob-plan"))
+				assert.strictEqual(kira.second.held.get("blob-plan"), "the plan")
+				assert.deepStrictEqual(resumed.board.copies.count(), { kept: 0, waiting: 0, missing: 0 })
+				const fresh = workspace(bucketOf(), kira.second)
+				fresh.first.held.set(SEED_LINES_KEY, kira.second.held.get(kira.key) ?? "")
+				assert.strictEqual((yield* fresh.seed).status, 200)
+				yield* fresh.ring
+				assert.strictEqual(fresh.first.held.get("blob-plan"), "the plan")
+				assert.strictEqual(fresh.board.copies.count().kept, 1)
+			}),
+	)
+
+	const expiring = Effect.gen(function* () {
+		const kira = yield* pending
+		for (let day = 0; day < 12; day += 1) {
+			yield* TestClock.adjust("1 day")
+			yield* kira.keep
+		}
+		assert.isTrue(kira.first.held.has(kira.key))
+		assert.strictEqual(kira.first.held.get("blob-plan"), "the plan")
+		yield* TestClock.adjust("31 days")
+		yield* kira.keep
+		assert.isFalse(kira.first.held.has(kira.key))
+		assert.isFalse(kira.second.held.has(kira.key))
+		yield* TestClock.adjust("1 day")
+		return kira
+	})
+
+	it.effect("stops retrying and releases uncopied bytes once both buckets drop the backup", () =>
+		Effect.gen(function* () {
+			const kira = yield* expiring
+			yield* kira.keep
+			assert.isFalse(kira.first.held.has("blob-plan"))
+			assert.isFalse(kira.second.held.has("blob-plan"))
+			assert.isNull(kira.board.copies.nextDue())
+		}),
+	)
+
+	it.effect("still cleans up a copy that finishes while an older backup expires", () =>
+		Effect.gen(function* () {
+			const kira = yield* expiring
+			kira.second.there.duringPut = Effect.asVoid(kira.keep)
+			yield* kira.ring
+			assert.isTrue(kira.second.held.has("blob-plan"))
+			yield* TestClock.adjust("1 day")
+			yield* kira.keep
+			assert.isFalse(kira.second.held.has("blob-plan"))
+			assert.isFalse(kira.first.held.has("blob-plan"))
+		}),
+	)
+
 	it.effect(
 		"is given each file once, a minute after it is attached, and never an unattached one",
 		() =>
