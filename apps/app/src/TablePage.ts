@@ -80,7 +80,7 @@ import { menuTriggerStyle } from "./ui/uicontext/components/Menu.ts"
 import { focusOpened, pageKeys } from "./ui/uicontext/components/PageKeys.ts"
 import { Button, buttonStyle } from "./ui/uicontext/components/Button.ts"
 import { CopyLink } from "./CopyLink.ts"
-import { DataGrid, GridRows } from "./ui/uicontext/components/DataGrid.ts"
+import { DataGrid, gridPasteOf, GridRows } from "./ui/uicontext/components/DataGrid.ts"
 import { Dialog, DialogBody } from "./ui/uicontext/components/Dialog.ts"
 import { leftOutNote, pastedNote, pastedRows, unreadPreview } from "./PastedRows.ts"
 import { Input, Textarea } from "./ui/uicontext/components/FormControls.ts"
@@ -754,6 +754,7 @@ export const TablePage = Html.component({
 	restore: (model) => ({
 		...model,
 		paste: pasteAtRest(model.paste),
+		addingRows: false,
 		archiving: AS_READ,
 		rowsArchiving: AS_READ,
 	}),
@@ -1018,7 +1019,7 @@ export const TablePage = Html.component({
 				)
 			},
 			AskedRows: ({ rows }) => {
-				if ($.model.addingRows || $.model.retryRows !== null) {
+				if (gridPasteOf($.model).state !== "ready") {
 					return $.model
 				}
 				const prefix = prefixShown($.queries.me)
@@ -1888,7 +1889,7 @@ export const TablePage = Html.component({
 									...(model.focus === null ? {} : { focusRecord: model.focus }),
 									focusAsks: model.focusAsks,
 									focusEdit: model.focusEdit,
-									madeRows: model.madeRows,
+									rowPaste: gridPasteOf(model),
 									peek: "sheet",
 									openable: true,
 									...(ofAll === null ? {} : { total: ofAll }),

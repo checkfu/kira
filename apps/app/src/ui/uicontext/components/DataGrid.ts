@@ -163,6 +163,20 @@ export const GridRows = /* @__PURE__ */ Schema.Struct({
 	note: Schema.optional(Schema.String),
 })
 
+const GridPaste = /* @__PURE__ */ Schema.Struct({
+	state: Schema.Literals(["ready", "sending", "retry"]),
+	made: Schema.optional(GridRows),
+})
+
+export const gridPasteOf = (model: {
+	readonly addingRows: boolean
+	readonly retryRows: object | null
+	readonly madeRows?: typeof GridRows.Type | undefined
+}): typeof GridPaste.Type => ({
+	state: model.addingRows ? "sending" : model.retryRows === null ? "ready" : "retry",
+	made: model.madeRows,
+})
+
 export const DataGridProps = /* @__PURE__ */ Schema.Struct({
 	/** the table's accessible name: "Tasks" */
 	label: Schema.String,
@@ -205,7 +219,8 @@ export const DataGridProps = /* @__PURE__ */ Schema.Struct({
 	focusAsks: Schema.optional(Schema.Int),
 	/** an ask for `focusRecord` opens its first cell ready to type, as a row just made is */
 	focusEdit: Schema.optional(Schema.Boolean),
-	madeRows: Schema.optional(GridRows),
+	/** Present when the grid can paste past the last row. */
+	rowPaste: Schema.optional(GridPaste),
 	/**
 	 * what the rows picked belong to, such as which rows the page shows: when it changes, nothing
 	 * is picked. Unset, the picking only ends by hand or when an action runs on it
@@ -495,7 +510,7 @@ export const DataGridEvents = /* @__PURE__ */ UiSchema.TaggedEnum({
 	/** Undo took back a row added here, or Redo brought it back: `archived` says which */
 	RequestedArchive: { items: Schema.Array(Schema.String), archived: Schema.Boolean },
 	RequestedUndoRows: { from: Schema.String, items: Schema.Array(Schema.String) },
-	/** lines were pasted past the last row: each is a new row, its cells by column (only with `create`) */
+	/** lines were pasted past the last row: each is a new row, its cells by column (only with `rowPaste`) */
 	RequestedRows: {
 		rows: Schema.Array(Schema.Array(Schema.Struct({ key: Schema.String, value: Schema.Unknown }))),
 	},
@@ -2284,8 +2299,8 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 			dropped: NOTHING_DROPPED,
 		}),
 		onPropsChange: (props, previous) =>
-			props.madeRows !== undefined && props.madeRows.key !== previous.madeRows?.key
-				? DataGridMessage.MadeRows(props.madeRows)
+			props.rowPaste?.made !== undefined && props.rowPaste.made.key !== previous.rowPaste?.made?.key
+				? DataGridMessage.MadeRows(props.rowPaste.made)
 				: props.focusRecord !== undefined && (props.focusAsks ?? 0) !== (previous.focusAsks ?? 0)
 					? DataGridMessage.AskedFocus({ item: props.focusRecord })
 					: !Equal.equals(props.view?.sort ?? [], previous.view?.sort ?? [])
@@ -3643,6 +3658,14 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 							if (range === null) {
 								return $.model
 							}
+							if (props.rowPaste?.state === "sending") {
+								return $.evolve({
+									said: "Wait for the previous paste to finish, then paste again.",
+								})
+							}
+							if (props.rowPaste?.state === "retry") {
+								return $.evolve({ said: "Retry or dismiss the previous paste, then paste again." })
+							}
 							const lines = readTsv(text)
 							// one value pasted on a range fills all of it
 							const only = lines.length === 1 && lines[0]?.length === 1 ? lines[0][0] : undefined
@@ -3685,10 +3708,10 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 								}),
 							)
 							const made =
-								props.create === undefined ? [] : beyond.filter((cells) => cells.length > 0)
+								props.rowPaste === undefined ? [] : beyond.filter((cells) => cells.length > 0)
 							// without a way to make rows, the cells past the last row are left out, and counted
 							const unplaced =
-								props.create === undefined
+								props.rowPaste === undefined
 									? beyond.flatMap((cells) => cells.map((each) => inputText(each.value)))
 									: []
 							const step = commitReporting(edits, "paste", [...outside, ...unplaced])

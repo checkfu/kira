@@ -72,7 +72,7 @@ import { viewRoute } from "./table/ViewAddress.ts"
 import { whenHidden } from "./WhenHidden.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { Button, ButtonLink } from "./ui/uicontext/components/Button.ts"
-import { DataGrid, GridRows } from "./ui/uicontext/components/DataGrid.ts"
+import { DataGrid, gridPasteOf, GridRows } from "./ui/uicontext/components/DataGrid.ts"
 import { Outcome } from "./ui/uicontext/components/domain/Outcome.ts"
 import { TITLE } from "./ui/uicontext/components/domain/RecordQuery.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
@@ -287,6 +287,7 @@ export const DocTable = Html.component({
 	}),
 	message: DocTableMessage,
 	events: DocTableEvents,
+	restore: (model) => ({ ...model, addingRows: false }),
 	queries: {
 		table: { query: TableOf, args: ({ props }) => ({ id: props.table }) },
 		rows: { query: RowsOf, args: ({ props }) => ({ table: props.table }) },
@@ -459,7 +460,7 @@ export const DocTable = Html.component({
 				)
 			},
 			AskedRows: ({ rows }) => {
-				if ($.model.addingRows || $.model.retryRows !== null) {
+				if (gridPasteOf($.model).state !== "ready") {
 					return $.model
 				}
 				const prefix = prefixShown($.queries.me)
@@ -837,7 +838,7 @@ export const DocTable = Html.component({
 					...(model.focus === null ? {} : { focusRecord: model.focus }),
 					focusAsks: model.focusAsks,
 					focusEdit: model.focusEdit,
-					madeRows: model.madeRows,
+					rowPaste: gridPasteOf(model),
 					empty:
 						view.filters.length > 0 && loaded.items.length > 0
 							? { title: "No rows match this view" }
