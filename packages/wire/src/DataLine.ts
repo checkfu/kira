@@ -96,7 +96,7 @@ const TAGS = [
 const HEAD = 5
 const letters = new TextEncoder()
 const words = new TextDecoder()
-const socketText = new TextDecoder("utf-8", { ignoreBOM: true })
+const socketText = new TextDecoder("utf-8", { fatal: false, ignoreBOM: true })
 
 const OpenText = Schema.fromJsonString(Open)
 const OpenedText = Schema.fromJsonString(Opened)
