@@ -321,13 +321,24 @@ export const makeIssuesActs = (core: DoorCore) => {
 				return { done: `Renamed the label ${label.name} to ${to}` }
 			}
 			case "LabelRestore": {
-				const { label: name } = decode(Acts.LabelRestore.input, input)
+				const { label: name, id } = decode(Acts.LabelRestore.input, input)
 				const wanted = name.trim().toLowerCase()
-				const label = board.labels
+				const matches = board.labels
 					.list(true)
-					.find((each) => each.archived && each.name.toLowerCase() === wanted)
+					.filter((each) => each.archived && each.name.toLowerCase() === wanted)
+				if (id === undefined && matches.length > 1) {
+					const choices = matches.map((each) => `${each.id} (${each.color})`).join(", ")
+					throw refusal(
+						"BadInput",
+						`${matches.length} archived labels are named ${name}. Give the name and one id from ${choices}.`,
+					)
+				}
+				const label = id === undefined ? matches[0] : matches.find((each) => each.id === id)
 				if (label === undefined) {
-					throw refusal("NotFound", `There's no archived label named ${name}.`)
+					throw refusal(
+						"NotFound",
+						`There's no archived label named ${name}${id === undefined ? "" : ` with id ${id}`}.`,
+					)
 				}
 				board.labels.edit(label.id, "archived", true, false, call.actor, key)
 				return { done: `Restored the label ${label.name}` }
