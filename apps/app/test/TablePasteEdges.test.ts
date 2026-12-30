@@ -1,9 +1,10 @@
 import { refusal } from "@kira/board/Refused"
 import { person } from "@kira/board/Values"
-import { Effect } from "effect"
+import { Deferred, Effect } from "effect"
 import { HtmlLocator } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { afterEach, assert, beforeEach, describe, it, vi } from "vitest"
+import { AttachEditor } from "../src/ui/uicontext/components/EditorMount.ts"
 import { pastedRows } from "../src/PastedRows.ts"
 import { appLayer, opened, SAM, seeded, standInBrowser } from "./boardApp.ts"
 import type { Board } from "./boardApp.ts"
@@ -219,6 +220,48 @@ describe("a paste into a table's cells", () => {
 		}).pipe(Effect.scoped, Effect.provide(appLayer("/table/t1", { board })), Effect.runPromise)
 	})
 
+	for (const path of ["/table/t1", "/doc/pasted"]) {
+		it(`keeps a second paste out of the first paste's undo while its reply is pending on ${path}`, async () => {
+			const board = seeded()
+			board.docs.create(
+				{ id: "pasted", title: "Plan", text: "Before.\n\n[Launch](/table/t1)\n" },
+				person(BEA, 23),
+				"embed",
+			)
+			const gate = Deferred.makeUnsafe<void>()
+			const next = { text: "Other\nThird\nFourth", files: [] }
+			await Effect.gen(function* () {
+				const page = yield* opened
+				if (path === "/doc/pasted") {
+					yield* page.mounted(AttachEditor, { _tag: "Live" })
+				}
+				yield* page.click(HtmlLocator.role("rowheader", { name: /Post/u }))
+				yield* page.fire(grid, "paste", { text: "First\nSecond", files: [] })
+				yield* TestHost.settle
+				assert.deepStrictEqual(names(board), ["First", "Second"])
+				yield* page.fire(grid, "paste", next)
+				yield* TestHost.settle
+				assert.deepStrictEqual(names(board), ["First", "Second"])
+				yield* page.expect(Locator.text("paste again", { exact: false })).toExist()
+				yield* Deferred.succeed(gate, undefined)
+				yield* TestHost.settle
+				yield* page.click(HtmlLocator.role("rowheader", { name: /First/u }))
+				yield* page.press("z", { ctrl: true })
+				yield* TestHost.settle
+				assert.deepStrictEqual(names(board), ["Post"])
+				yield* page.click(HtmlLocator.role("rowheader", { name: /Post/u }))
+				yield* page.fire(grid, "paste", next)
+				yield* TestHost.settle
+				assert.deepStrictEqual(names(board), ["Other", "Third", "Fourth"])
+				yield* page.expect(Locator.text("paste again", { exact: false })).toBeAbsent()
+			}).pipe(
+				Effect.scoped,
+				Effect.provide(appLayer(path, { board, lostPaste: Deferred.await(gate) })),
+				Effect.runPromise,
+			)
+		})
+	}
+
 	it("retries the same rows after the workspace commits but its answer is lost", async () => {
 		const board = seeded()
 		let left = 1
@@ -234,6 +277,11 @@ describe("a paste into a table's cells", () => {
 			yield* page.expect(retry).toExist()
 			assert.deepStrictEqual(names(board), ["First", "Second", "Third"])
 			const before = board.lastLine()
+			yield* page.fire(grid, "paste", { text: "Overwrite", files: [] })
+			yield* page
+				.expect(Locator.text("Retry or dismiss the previous paste", { exact: false }))
+				.toExist()
+			assert.deepStrictEqual(names(board), ["First", "Second", "Third"])
 			yield* page.click(retry)
 			yield* TestHost.settle
 			yield* page.expect(retry).toBeAbsent()
