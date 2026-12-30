@@ -71,6 +71,21 @@ describe("reading a zip", () => {
 		}),
 	)
 
+	it.effect("checks deflated files against the directory only when their bytes are read", () =>
+		Effect.gen(function* () {
+			const zip = yield* zipped([file("a.md", "words")])
+			const changed = yield* zipped([file("a.md", "cords")])
+			assert.strictEqual(changed.length, zip.length)
+			const directory = new DataView(zip.buffer).getUint32(zip.length - 22 + 16, true)
+			zip.set(changed.subarray(0, directory))
+			const inside = yield* zipped([{ path: "part.zip", bytes: zip }], true)
+			const files = yield* listZip(inHand(inside), () => "carried")
+			assert.lengthOf(files, 1)
+			const failed = yield* Effect.flip(files[0]?.bytes ?? Effect.die("no file"))
+			assert.include(failed.why, "damaged")
+		}),
+	)
+
 	it.effect("leaves behind links, and names that reach outside the export", () =>
 		Effect.gen(function* () {
 			const zip = yield* zipped([

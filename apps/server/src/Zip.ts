@@ -1,5 +1,6 @@
 import * as Schema from "effect/Schema"
 import * as Effect from "effect/Effect"
+import { crc32 } from "./ZipCrc.ts"
 
 // Reading a zip file with what the platform gives: its central directory read by hand, each
 // entry inflated by DecompressionStream("deflate-raw"). Enough for an export a person
@@ -136,6 +137,7 @@ interface Listed {
 	readonly local: number
 	/** its name and extra field, as long as the directory says */
 	readonly named: number
+	readonly crc: number
 	readonly compressed: number
 	readonly size: number
 	readonly method: number
@@ -191,6 +193,7 @@ const directoryOf = <E>(from: KeptBytes<E>) =>
 					path,
 					local: view.getUint32(at + 42, true),
 					named: nameLength + extra,
+					crc: view.getUint32(at + 16, true),
 					compressed: view.getUint32(at + 20, true),
 					size: view.getUint32(at + 24, true),
 					method: view.getUint16(at + 10, true),
@@ -231,12 +234,11 @@ const bytesOf = <E>(from: KeptBytes<E>, file: Listed, most: number) =>
 			data + compressed <= near.byteLength
 				? near.subarray(data, data + compressed)
 				: yield* from.read(local + data, compressed)
-		if (file.method === 0) {
-			return raw
+		if (file.method !== 0 && file.method !== 8) {
+			return yield* new ZipError({ why: "That zip is packed in a way this can't read." })
 		}
-		return file.method === 8
-			? yield* inflate(raw, file.size)
-			: yield* new ZipError({ why: "That zip is packed in a way this can't read." })
+		const bytes = file.method === 0 ? raw : yield* inflate(raw, file.size)
+		return bytes.byteLength === file.size && crc32(bytes) === file.crc ? bytes : yield* damaged()
 	})
 
 /** A zip inside the zip that is kept as it is, read in place: none of it is held. */

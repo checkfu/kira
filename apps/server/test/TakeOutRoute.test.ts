@@ -1,3 +1,4 @@
+import { Buffer } from "node:buffer"
 import { makeBoard } from "@kira/board/Board"
 import { ACTOR_HEADER } from "@kira/board/Handlers"
 import {
@@ -97,6 +98,21 @@ const doc = ({ board }: Made, id: string, title: string, text: string, home?: st
 	)
 
 describe("the docs taken out", () => {
+	it.effect("refuses an exported doc when a stored byte changes", () =>
+		Effect.gen(function* () {
+			const made = workspace()
+			doc(made, "note", "Note", "Ship on Monday")
+			const { bytes } = yield* made.files(ADA, "docs")
+			const at = Buffer.from(bytes.buffer).indexOf("Monday")
+			assert.isAtLeast(at, 0)
+			bytes[at] = "S".charCodeAt(0)
+			const source = workspaceSource(uploadOf(bytes).held)("up")
+			const failed = yield* Effect.flip(everyPage(source, "documents"))
+			assert.strictEqual(failed.unusable, true)
+			assert.include(failed.why, "damaged")
+		}),
+	)
+
 	it.effect("restores the whole body of every doc that fits on the board", () =>
 		Effect.gen(function* () {
 			const made = workspace()
