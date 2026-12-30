@@ -6,7 +6,7 @@ import type { Records, RecordType, Row as StoredRow } from "./Records.ts"
 import { batchKeys } from "./Imports.ts"
 import { lineHolding } from "./DocLine.ts"
 import { LabelColor } from "./Labels.ts"
-import { ADDED_WITH } from "./Records.ts"
+import { ADDED_WITH, gridKey } from "./Records.ts"
 import { isRefused, refusal } from "./Refused.ts"
 import { openProject } from "./ProjectOpen.ts"
 import { markOf, touchedSince } from "./RowsMoved.ts"
@@ -488,7 +488,6 @@ export const GridPaste = Schema.Struct({
 )
 export type GridPaste = typeof GridPaste.Type
 const CreatedRow = Schema.Struct({ table: Id, cells: Cells })
-const gridKey = (actor: Actor, key: string) => JSON.stringify(["grid", actor.by, actor.for, key])
 
 export const TableField_ = Schema.Literals(["title", "project", "archived"])
 export const RowField = Schema.Literals(["assignee", "archived"])

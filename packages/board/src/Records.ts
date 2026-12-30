@@ -154,6 +154,18 @@ export const TAKEN_ALONG = ":along:"
  */
 export const ADDED_WITH = ":added-with:"
 
+const GRID = "grid"
+export const gridKey = (actor: Actor, key: string) =>
+	JSON.stringify([GRID, actor.by, actor.for, key])
+// The caller's paste key may itself contain ADDED_WITH. Only the suffix outside the JSON array groups rows.
+const gridOf = (key: string | undefined) => {
+	if (!key?.startsWith(`["${GRID}","`)) {
+		return undefined
+	}
+	const end = key.lastIndexOf('"]')
+	return end === -1 ? undefined : key.slice(0, end + 2)
+}
+
 /** The rows one command added, as its history has them: how many, and the lines nothing has undone. */
 interface AddedWith {
 	readonly all: number
@@ -765,7 +777,7 @@ export const makeRecords = (
 	 * one alone when it wrote one. `standing` are those nothing has undone, newest first.
 	 */
 	const madeWith = (type: string | null, key: string | undefined): AddedWith => {
-		const first = key?.split(ADDED_WITH)[0]
+		const first = gridOf(key) ?? key?.split(ADDED_WITH)[0]
 		if (first === undefined) {
 			return { all: 0, standing: [] }
 		}
@@ -1279,16 +1291,19 @@ export const makeRecords = (
 		 * The lines of every row one command added, or put back or away again, with the line given:
 		 * its own alone when it was one row. `standing` are those nothing has undone, newest first.
 		 */
-		addedWith: (seq: number): AddedWith =>
-			madeWith(
-				"row",
-				rows(
-					sql,
-					KeyRow,
-					"SELECT key FROM changes WHERE seq = ? AND type = 'row' AND field IN ('created', 'archived')",
-					seq,
-				)[0]?.key,
-			),
+		addedWith: (seq: number) => {
+			const [line] = rows(
+				sql,
+				KeyRow,
+				"SELECT key FROM changes WHERE seq = ? AND type = 'row' AND field IN ('created', 'archived')",
+				seq,
+			)
+			return {
+				...madeWith("row", line?.key),
+				grid: gridOf(line?.key) !== undefined,
+				import: line === undefined ? undefined : importOfKey(line.key),
+			}
+		},
 		/** The lines of every issue one press changed together (a bulk edit), with the line given. */
 		editedWith: (seq: number): AddedWith =>
 			madeWith(
@@ -1370,12 +1385,6 @@ export const makeRecords = (
 				`SELECT ${CHANGE} WHERE key = ? OR (key >= ? AND key < ?) ORDER BY seq LIMIT 1`,
 				...rowRange(key),
 			)[0],
-
-		/** The import a line came in with, a batch of rows at a time; undefined for any other line. */
-		importOf: (seq: number): string | undefined => {
-			const [line] = rows(sql, KeyRow, "SELECT key FROM changes WHERE seq = ?", seq)
-			return line === undefined ? undefined : importOfKey(line.key)
-		},
 
 		/** The rows a command wrote under its key, in the order it did: one, or all it added. */
 		rowsUnder: (key: string): ReadonlyArray<string> =>

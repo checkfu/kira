@@ -287,6 +287,79 @@ describe("undo inside a table, and on a row's page", () => {
 		)
 	})
 
+	for (const first of ["page", "grid", "import"]) {
+		it(`keeps the last edited row through repeated undo and redo after a partial ${first} undo`, () => {
+			const made = tasks()
+			const { tables, imports } = made
+			const rows = [{ f_name: "One" }, { f_name: "Two" }]
+			const prefix = first === "import" ? "i1-r" : "a"
+			const edited = prefix + "2"
+			const other = prefix + "1"
+			if (first === "import") {
+				imports.start("i1", "table-rows", person(ADA, 50), undefined, "t1")
+				imports.confirm("i1", {}, [], person(ADA, 50))
+				tables.addBatch("i1", "t1", 0, rows, person(ADA, 51))
+			} else {
+				tables.pasteRows(
+					{
+						table: "t1",
+						key: "paste",
+						rows: rows.map((cells, at) => ({ id: prefix + (at + 1), cells })),
+					},
+					person(ADA, 51),
+				)
+			}
+			tables.setCells(edited, { f_name: "Two" }, { f_name: "Revised" }, person(BOB, 52), "k-bob")
+			const edit = made.lastLine()
+			const partial = "1 of your 2 new rows; 1 changed since, so it stays"
+			if (first === "grid") {
+				assert.deepStrictEqual(tables.undoPaste("t1", "paste", person(ADA, 60), "u1"), [other])
+			} else {
+				assert.strictEqual(made.undoLast(person(ADA, 60), 0, "u1", inTable).what, partial)
+			}
+			const check = (key: string, at: number) => {
+				assert.isTrue(tables.row(other)?.archived)
+				const before = made.lastLine()
+				refused("Changed", () => made.undoLast(person(ADA, at), 0, key, inTable), "changed since")
+				assert.strictEqual(made.lastLine(), before)
+				assert.isFalse(tables.row(edited)?.archived)
+				assert.strictEqual(tables.row(edited)?.cells["f_name"], "Revised")
+			}
+			check("u2", 61)
+			if (first === "grid") {
+				assert.deepStrictEqual(tables.undoPaste("t1", "u1", person(ADA, 62), "redo"), [other])
+			} else {
+				made.undo(made.lastLine(), person(ADA, 62), "redo")
+			}
+			assert.isFalse(tables.row(other)?.archived)
+			assert.strictEqual(made.undoLast(person(ADA, 63), 0, "u3", inTable).what, partial)
+			check("u4", 64)
+			made.undo(edit, person(BOB, 65), "revert-edit")
+			assert.strictEqual(made.undoLast(person(ADA, 66), 0, "u5", inTable).what, "your new row")
+			assert.isTrue(tables.row(edited)?.archived)
+			assert.isFalse(tables.row("r1")?.archived)
+		})
+	}
+
+	it("keeps an edited row when it was the only row appended by a grid paste", () => {
+		const made = tasks()
+		const { tables } = made
+		tables.pasteRows(
+			{ table: "t1", key: "paste:added-with:1", rows: [{ id: "b", cells: { f_name: "Before" } }] },
+			person(ADA, 49),
+		)
+		const key = "paste:added-with:2"
+		tables.pasteRows(
+			{ table: "t1", key, rows: [{ id: "a", cells: { f_name: "One" } }] },
+			person(ADA, 50),
+		)
+		tables.setCells("a", { f_name: "One" }, { f_name: "Revised" }, person(BOB, 51), "k-bob")
+		assert.deepStrictEqual(tables.undoPaste("t1", key, person(ADA, 52), "u1"), [])
+		refused("Changed", () => made.undoLast(person(ADA, 53), 0, "u2", inTable), "changed since")
+		assert.isFalse(tables.row("a")?.archived)
+		assert.isFalse(tables.row("b")?.archived)
+	})
+
 	it("walks back a new table's columns to the one it was made with, and stops there", () => {
 		const made = board()
 		const { tables } = made
