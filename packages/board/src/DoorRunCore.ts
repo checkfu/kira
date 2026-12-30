@@ -115,11 +115,17 @@ export const makeDoorCore = (board: Board, finders: DoorFinders, tables: DoorTab
 	/** A page of a design by its name; refused with the names there are when none has it. */
 	const pageNamed = (design: string, name: string) => {
 		const pages = pagesOf(board.designs.canvas(design))
-		const page = pages.find((each) => each.name === name)
+		const [page, another] = pages.filter((each) => each.name === name)
 		if (page === undefined) {
 			throw refusal(
 				"NotFound",
 				`This design has no page named so. Its pages: ${pages.map((each) => each.name).join(", ")}.`,
+			)
+		}
+		if (another !== undefined) {
+			throw refusal(
+				"BadInput",
+				`More than one page is named ${name}. Give them distinct names in the design editor first.`,
 			)
 		}
 		return page
