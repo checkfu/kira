@@ -107,10 +107,10 @@ const page = (
 		SendComments.toLayer(
 			Effect.succeed(
 				({
-					comments,
+					reviewed,
 					settle,
 				}: {
-					readonly comments: ReadonlyArray<string>
+					readonly reviewed: Readonly<Record<string, string>>
 					readonly settle?: "arrived" | "not_arrived" | undefined
 				}) =>
 					Effect.gen(function* () {
@@ -119,8 +119,9 @@ const page = (
 							board.codeComments.settle("code_one", settle === "arrived", now)
 							return
 						}
+						const comments = Object.keys(reviewed)
 						sent.push(comments)
-						board.codeComments.claim("code_one", comments, `batch_${sent.length}`)
+						board.codeComments.claim("code_one", comments, `batch_${sent.length}`, reviewed)
 						if (!answers) {
 							return yield* Effect.fail("Its machine did not answer.")
 						}

@@ -352,7 +352,7 @@ export class HostCode extends AppCommand.Service<HostCode>()("kira/HostCode", {
 export class SendComments extends AppCommand.Service<SendComments>()("kira/SendComments", {
 	args: {
 		id: Schema.String,
-		comments: Schema.Array(Schema.String),
+		reviewed: Schema.Record(Schema.String, Schema.String),
 		/** instead of sending: what became of those sent without word that they arrived, as their owner saw */
 		settle: Schema.optional(Schema.Literals(["arrived", "not_arrived"])),
 	},
@@ -365,12 +365,13 @@ export class SendComments extends AppCommand.Service<SendComments>()("kira/SendC
 		Effect.map(
 			Effect.service(HttpClient.HttpClient),
 			(http) =>
-				({ id, comments, settle }) =>
+				({ id, reviewed, settle }) =>
 					http
 						.execute(
 							HttpClientRequest.post(`/api/code/sessions/${id}/comments`).pipe(
 								HttpClientRequest.bodyJsonUnsafe({
-									ids: comments,
+									ids: Object.keys(reviewed),
+									reviewed,
 									...(settle === undefined ? {} : { settle }),
 								}),
 							),

@@ -522,6 +522,15 @@ describe("Code's routes", () => {
 			write("c2", BEN, "And test it")
 			// only its owner speaks to its agent
 			assert.strictEqual(yield* ask(BEN, "POST", path, { ids: ["c1", "c2"] }), 404)
+			assert.strictEqual(
+				yield* ask(ADA, "POST", path, {
+					ids: ["c1", "c2"],
+					reviewed: { c1: digestOf("Rename this"), c2: digestOf("Earlier words") },
+				}),
+				409,
+			)
+			assert.deepStrictEqual(sent, [])
+			assert.deepStrictEqual(states(), ["Draft", "Draft"])
 			// the host said no: nothing arrived, and they are as they were
 			messageFails.push({ landed: false, status: 400 })
 			assert.strictEqual(yield* ask(ADA, "POST", path, { ids: ["c1", "c2"] }), 502)

@@ -20,6 +20,7 @@ import type { CheckfuError } from "./Checkfu.ts"
  * the ones sent without word that they arrived: they looked, and they did or did not.
  */
 const CommentsRequest = Schema.Struct({
+	reviewed: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
 	ids: Schema.Array(Schema.String).check(Schema.isMaxLength(COMMENTS_A_SESSION)),
 	settle: Schema.optional(Schema.Literals(["arrived", "not_arrived"])),
 })
@@ -53,7 +54,7 @@ export const sendComments = <E, R>(
 ) =>
 	Effect.gen(function* () {
 		const request = yield* HttpServerRequest
-		const { ids, settle } = yield* Effect.mapError(
+		const { ids, settle, reviewed } = yield* Effect.mapError(
 			Effect.flatMap(request.json, Schema.decodeUnknownEffect(CommentsRequest)),
 			() => new Answered({ status: 400, message: "Say which comments to send" }),
 		)
@@ -64,7 +65,9 @@ export const sendComments = <E, R>(
 		}
 		const random = yield* SecureRandom.SecureRandom
 		const claim = Effect.flatMap(random.ulid, (ulid) =>
-			askBoard(() => board.codeComments.claim(session, ids, `kira-comments-${ulid.toLowerCase()}`)),
+			askBoard(() =>
+				board.codeComments.claim(session, ids, `kira-comments-${ulid.toLowerCase()}`, reviewed),
+			),
 		)
 		let next = yield* claim
 		while (next !== undefined) {
