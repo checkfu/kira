@@ -1,3 +1,4 @@
+import { crc32 } from "node:zlib"
 import type { Paged } from "@kira/board/TrackerImport"
 import * as Effect from "effect/Effect"
 import type { TrackerSource } from "../src/ImportJob.ts"
@@ -29,11 +30,13 @@ export const zipOf = async (
 	let offset = 0
 	for (const file of files) {
 		const name = encoder.encode(file.path)
+		const crc = crc32(file.bytes)
 		const data = stored ? file.bytes : await deflate(file.bytes)
 		const local = new Uint8Array(30 + name.length + data.length)
 		const lv = new DataView(local.buffer)
 		lv.setUint32(0, 0x04_03_4b_50, true)
 		lv.setUint16(8, stored ? 0 : 8, true)
+		lv.setUint32(14, crc, true)
 		lv.setUint32(18, data.length, true)
 		lv.setUint32(22, file.bytes.length, true)
 		lv.setUint16(26, name.length, true)
@@ -48,6 +51,7 @@ export const zipOf = async (
 			cv.setUint32(38, (file.mode << 16) >>> 0, true)
 		}
 		cv.setUint16(10, stored ? 0 : 8, true)
+		cv.setUint32(16, crc, true)
 		cv.setUint32(20, data.length, true)
 		cv.setUint32(24, file.bytes.length, true)
 		cv.setUint16(28, name.length, true)

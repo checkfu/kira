@@ -1,5 +1,6 @@
 import * as DateTime from "effect/DateTime"
 import * as Stream from "effect/Stream"
+import { crc32 } from "./ZipCrc.ts"
 
 // Writing a zip as it is sent: nothing of it is kept but a line for each file, so it may be of any
 // size. Entries are stored, not packed: a page of words is small, and a picture is packed already.
@@ -12,45 +13,6 @@ export interface ZipEntry<E> {
 	/** when it was last changed */
 	readonly at: number
 	readonly bytes: Stream.Stream<Uint8Array, E>
-}
-
-/** What each byte adds to a sum, for each of the eight places it may stand in: eight are summed at once. */
-const CRC = new Uint32Array(8 * 256)
-for (let at = 0; at < CRC.length; at += 1) {
-	const before = CRC[at - 256]
-	if (before === undefined) {
-		let value = at
-		for (let bit = 0; bit < 8; bit += 1) {
-			value = value & 1 ? (value >>> 1) ^ 0xed_b8_83_20 : value >>> 1
-		}
-		CRC[at] = value
-	} else {
-		CRC[at] = (before >>> 8) ^ (CRC[before & 0xff] ?? 0)
-	}
-}
-const added = (place: number, byte: number) => CRC[place * 256 + (byte & 0xff)] ?? 0
-/** The zip's sum of these bytes, going on from that of those before them. A large file is all this work. */
-const summed = (bytes: Uint8Array, from: number) => {
-	const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
-	let value = from
-	let at = 0
-	for (; at + 8 <= bytes.length; at += 8) {
-		const one = value ^ view.getUint32(at, true)
-		const two = view.getUint32(at + 4, true)
-		value =
-			added(7, one) ^
-			added(6, one >>> 8) ^
-			added(5, one >>> 16) ^
-			added(4, one >>> 24) ^
-			added(3, two) ^
-			added(2, two >>> 8) ^
-			added(1, two >>> 16) ^
-			added(0, two >>> 24)
-	}
-	for (; at < bytes.length; at += 1) {
-		value = added(0, value ^ (bytes[at] ?? 0)) ^ (value >>> 8)
-	}
-	return value
 }
 
 const MOST_16 = 0xff_ff
@@ -115,7 +77,7 @@ export const zipped = <E, E2, R>(
 				const name = encoder.encode(path)
 				const note = encoder.encode(comment)
 				const { time, day } = stampOf(at)
-				let sum = MOST_32
+				let crc = 0
 				let size = 0
 				return Stream.succeed(
 					send(
@@ -128,14 +90,13 @@ export const zipped = <E, E2, R>(
 				).pipe(
 					Stream.concat(
 						Stream.map(bytes, (part) => {
-							sum = summed(part, sum)
+							crc = crc32(part, crc)
 							size += part.length
 							return send(part)
 						}),
 					),
 					Stream.concat(
 						Stream.sync(() => {
-							const crc = (sum ^ MOST_32) >>> 0
 							const far = start >= MOST_32
 							directory.push(
 								joined(
