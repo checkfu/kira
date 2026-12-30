@@ -96,6 +96,7 @@ const TAGS = [
 const HEAD = 5
 const letters = new TextEncoder()
 const words = new TextDecoder()
+const socketText = new TextDecoder("utf-8", { ignoreBOM: true })
 
 const OpenText = Schema.fromJsonString(Open)
 const OpenedText = Schema.fromJsonString(Opened)
@@ -145,7 +146,7 @@ const frameOf = (tag: Frame["_tag"], body: Uint8Array): Frame | undefined => {
 			return opened === undefined ? undefined : { _tag: "Opened", opened }
 		}
 		case "Text":
-			return { _tag: "Text", text: words.decode(body) }
+			return { _tag: "Text", text: socketText.decode(body) }
 		case "Bytes":
 			return { _tag: "Bytes", bytes: body }
 		case "End":
