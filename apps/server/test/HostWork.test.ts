@@ -1,5 +1,6 @@
 import { assert, describe, it } from "@effect/vitest"
-import { fileChange, NOT_PUT_TOGETHER, workOf } from "../src/HostWork.ts"
+import { PATCH_MOST } from "@kira/board/MachineWords"
+import { fileChange, NOT_PUT_TOGETHER, textBefore, workOf } from "../src/HostWork.ts"
 import type { HostRunDiff } from "../src/HostWork.ts"
 
 // What a session on the agents' host changed, put together from what each run changed, as the
@@ -142,6 +143,44 @@ describe("what a session on the host changed", () => {
 		assert.deepStrictEqual(one(END, "a\nc"), { _tag: "Shown", before: "a\nb\n", after: "a\nc" })
 		// a text the hunks do not stand in
 		assert.deepStrictEqual(one(A, "something else\n"), { _tag: "Failed", why: NOT_PUT_TOGETHER })
+	})
+
+	it("keeps the lines between hunks and the old file's missing final newline", () => {
+		const patch = [
+			"@@ -2 +2,2 @@",
+			"-old",
+			"+new1",
+			"+new2",
+			"@@ -4 +4,0 @@",
+			"-removed",
+			"@@ -6 +6 @@",
+			"-end",
+			String.raw`\ No newline at end of file`,
+			"+last",
+		].join("\n")
+		assert.strictEqual(
+			textBefore("x\nnew1\nnew2\ny\nz\nlast\n", patch),
+			"x\nold\ny\nremoved\nz\nend",
+		)
+		assert.isNull(textBefore("x\nnew1\nnew2\ny\nz\nchanged\n", patch))
+	})
+
+	it("restores a large deletion up to the file preview limit", () => {
+		const deleted = (lines: number) =>
+			fileChange(TMP, null, [
+				{
+					files: [{ path: TMP, status: "deleted" }],
+					file_count: 1,
+					patch: `--- a${TMP}\n+++ /dev/null\n@@ -1,${lines} +0,0 @@\n${"-\n".repeat(lines)}`,
+					patch_truncated: false,
+				},
+			])
+		assert.deepStrictEqual(deleted(150_000), {
+			_tag: "Shown",
+			before: "\n".repeat(150_000),
+			after: "",
+		})
+		assert.deepStrictEqual(deleted(PATCH_MOST + 1), { _tag: "TooLarge" })
 	})
 
 	it("gives one file's text before the session and now, undoing its runs newest first", () => {

@@ -178,24 +178,30 @@ const linesOf = (text: string) => {
 const undone = (after: string, hunks: ReadonlyArray<Hunk>): string | null => {
 	const { lines, eol: afterEol } = linesOf(after)
 	let eol = afterEol
-	// from the last hunk up, so the places of the ones above stay where they were
-	for (const hunk of hunks.toReversed()) {
+	const parts: Array<Array<string>> = []
+	let next = 0
+	for (const hunk of hunks) {
 		const newSide = hunk.lines.flatMap((line) => (line[0] === "-" ? [] : [line.slice(1)]))
 		const oldSide = hunk.lines.flatMap((line) => (line[0] === "+" ? [] : [line.slice(1)]))
 		// a hunk with no new lines says where they would be: after its start
 		const from = hunk.newLines === 0 ? hunk.newStart : hunk.newStart - 1
-		const standing = lines.slice(from, from + newSide.length)
-		if (standing.length !== newSide.length || standing.some((line, at) => line !== newSide[at])) {
+		if (
+			from < next ||
+			from > lines.length ||
+			newSide.some((line, at) => line !== lines[from + at])
+		) {
 			return null
 		}
+		parts.push(lines.slice(next, from), oldSide)
+		next = from + newSide.length
 		// a hunk that reaches the end of the text says how the end stood before
-		const atEnd = from + newSide.length === lines.length
-		lines.splice(from, newSide.length, ...oldSide)
-		if (atEnd) {
+		if (next === lines.length) {
 			eol = !hunk.oldNoEol
 		}
 	}
-	return lines.length === 0 ? "" : `${lines.join("\n")}${eol ? "\n" : ""}`
+	parts.push(lines.slice(next))
+	const before = parts.flat()
+	return before.length === 0 ? "" : `${before.join("\n")}${eol ? "\n" : ""}`
 }
 
 /** A file's text before its change, from its text after it and the change's hunks alone, with no header; null when they are not this text's. */
