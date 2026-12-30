@@ -1329,13 +1329,14 @@ describe("an import of a chat export", () => {
 						]),
 						said("groups.json", [{ id: "G1", name: "secret", created: 1, members: ["U1"] }]),
 						said("general/2024-01-01.json", [
+							// The reply comes first in the file and rounds to the same millisecond as its parent.
+							{ user: "U3", text: "Nice", ts: "1704100000.000200", thread_ts: "1704100000.000100" },
 							{
 								user: "U1",
 								text: "Plan is up, <@U2>",
 								ts: "1704100000.000100",
 								reactions: [{ name: "+1", users: ["U2", "U3"] }],
 							},
-							{ user: "U3", text: "Nice", ts: "1704100001.000000", thread_ts: "1704100000.000100" },
 							{ subtype: "channel_join", user: "U3", text: "joined", ts: "1704100002.000000" },
 						]),
 						said("secret/2024-01-01.json", [{ user: "U1", text: "hush", ts: "1704100003.000000" }]),
