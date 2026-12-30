@@ -201,6 +201,7 @@ interface TableRow {
 
 /** A table of the export as it comes in. */
 interface TableRead {
+	readonly characters: number
 	readonly fields: ReadonlyArray<NewField>
 	readonly rows: ReadonlyArray<TableRow>
 	/** its rows by name, and the first with each folder: a page of a row's asks for them */
@@ -279,6 +280,7 @@ export const tableIn = (stem: string, csv: string): TableRead => {
 		],
 	] as const
 	return {
+		characters: csv.length,
 		fields: columns.map(({ field }) => field),
 		rows: read,
 		named: Map.groupBy(read, (row) => row.name),
@@ -540,6 +542,17 @@ const FILE_ID = /^[A-Za-z0-9_-]{1,64}$/u
 /** How many rows of a table one step brings in. */
 const ROWS = 500
 
+/** Between steps keep at most one unfinished table. Bound both its text and the objects
+ * made for each row and column, even when most of the cells are empty. */
+const KEEP_TEXT = 512 * 1024
+const KEEP_CELLS = 20_000
+interface ContinuedTable {
+	readonly key: string
+	readonly blob: string
+	readonly stem: string
+	readonly table: TableRead
+}
+
 /** Where a step begins: the page or table, and how many of its files or rows came before. */
 const placeOf = (after: string | null) => {
 	const [, at, files, rows] = /^(\d+)(?::f(\d+))?(?::r(\d+))?$/u.exec(after ?? "") ?? []
@@ -568,20 +581,24 @@ export const uploadError = (error: UploadUnread | ZipError) =>
 		? new SourceError({ why: error.why, unusable: true })
 		: new SourceError({ why: "The upload couldn't be read." })
 
-/** The files of the upload `key` that are `wanted`, listed again at each step: nothing is kept between. */
+/** The upload's current blob and the files that are `wanted`, listed again at each step. */
 export const uploadedFiles = (held: HeldUpload, key: string, wanted: Wanted) =>
 	Effect.gen(function* () {
 		const blob = held.blobOf(key)
 		const kept = blob === undefined ? null : yield* Effect.mapError(held.open(blob), uploadError)
-		return kept === null
-			? yield* new SourceError({ why: "The upload is gone. Upload it again.", unusable: true })
-			: yield* Effect.mapError(listZip(kept, wanted), uploadError)
+		if (blob === undefined || kept === null) {
+			return yield* new SourceError({ why: "The upload is gone. Upload it again.", unusable: true })
+		}
+		return { blob, files: yield* Effect.mapError(listZip(kept, wanted), uploadError) }
 	})
 
 /** What one step reads of an export, each file once however many pages ask for it. */
-const reading = <E>(layout: Layout<E>) => {
+const reading = <E>(layout: Layout<E>, continued: ContinuedTable | undefined) => {
 	const pages = new Map<string, Effect.Success<ReturnType<typeof pageIn<E>>>>()
 	const tables = new Map<string, TableRead>()
+	if (continued !== undefined) {
+		tables.set(continued.stem, continued.table)
+	}
 	const pageAt = (stem: string) =>
 		Effect.gen(function* () {
 			const read = pages.get(stem) ?? (yield* pageIn(stem, layout.pages.get(stem)?.file))
@@ -722,16 +739,22 @@ const linkedHere = <E>(
 	})
 
 /** A source over an export the person uploaded; none unless the key is an upload's id. */
-export const workspaceSource =
-	(held: CarryingUpload) =>
-	(key: string): TrackerSource | undefined => {
+export const workspaceSource = (held: CarryingUpload) => {
+	let saved: ContinuedTable | undefined
+	return (key: string): TrackerSource | undefined => {
 		if (!FILE_ID.test(key)) {
 			return undefined
 		}
 		const documents = (after: string | null): Effect.Effect<SourcePage, SourceError> =>
 			Effect.gen(function* () {
-				const layout = placed(yield* uploadedFiles(held, key, comesIn))
-				const read = reading(layout)
+				const previous = saved
+				saved = undefined
+				const { blob, files } = yield* uploadedFiles(held, key, comesIn)
+				const layout = placed(files)
+				const read = reading(
+					layout,
+					previous?.key === key && previous.blob === blob ? previous : undefined,
+				)
 				// a page there keeps no time of its own: when it was read
 				const at = yield* Clock.currentTimeMillis
 				const from = placeOf(after)
@@ -777,6 +800,12 @@ export const workspaceSource =
 							})),
 						)
 						if (start + ROWS < table.rows.length) {
+							if (
+								table.characters <= KEEP_TEXT &&
+								table.rows.length * (1 + table.fields.length) <= KEEP_CELLS
+							) {
+								saved = { key, blob, stem: each.stem, table }
+							}
 							return until(`${index}:r${start + ROWS}`)
 						}
 						continue
@@ -853,3 +882,4 @@ export const workspaceSource =
 				kind === "documents" ? documents(after) : Effect.succeed({ items: [], next: null }),
 		}
 	}
+}

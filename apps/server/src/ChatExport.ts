@@ -502,7 +502,7 @@ export const chatSource = (held: ChatUpload) => {
 			return undefined
 		}
 		const read = Effect.gen(function* () {
-			const files = yield* uploadedFiles(held, key, comesIn)
+			const { files } = yield* uploadedFiles(held, key, comesIn)
 			const found = yield* Effect.mapError(rosterOf(files), uploadError)
 			return (
 				found ??
