@@ -13,10 +13,8 @@ import * as Predicate from "effect/Predicate"
 import * as Schema from "effect/Schema"
 
 // The job behind an import: it reads the source a page at a time and writes each page to
-// the board, one bounded step per delivery of the workspace's durable callback. Between wakes, what it has
-// done is in the object's own key-value storage, never in a table: the source's key, and
-// where the job is. Every page it writes is idempotent (ids come from the source), so a
-// step that is cut off and run again adds nothing twice.
+// the board, one bounded step per delivery of the workspace's durable callback. The source's key
+// and cursor stay in the object's key-value storage. The board commits each page with its counts.
 
 /** What a source could not do, in words that never hold its key. */
 export class SourceError extends Data.TaggedError("SourceError")<{
@@ -245,15 +243,17 @@ export const makeImportJob = (board: Board, store: JobStore, sourceFor: SourceFo
 					return { next: IDLE, save: { ...state, phase: "waiting", failures: 0 } }
 				}
 				const { phase, page } = read.value
+				// The board may have committed before the cursor was saved. Older jobs kept
+				// counts only in the cursor. A live source may add records even on a replay.
 				const wrote = tracker.page(phase, page.items)
-				const counts = { ...state.counts }
+				const counts = { ...state.counts, ...running.counts }
 				for (const [kind, added] of Object.entries(wrote.counts)) {
 					counts[kind] = (counts[kind] ?? 0) + added
 				}
 				board.imports.leave(id, [...(page.left ?? []), ...wrote.left])
 				const done = state.done + page.items.length
+				board.imports.progress(id, done, done, counts)
 				const following = PAGED[PAGED.indexOf(phase) + 1]
-				board.imports.progress(id, done, done)
 				if (page.next === null && following === undefined) {
 					board.imports.finish(id, { counts }, at)
 					return { next: IDLE }
