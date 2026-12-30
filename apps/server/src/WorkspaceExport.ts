@@ -320,16 +320,28 @@ const withoutCells = (row: TableRead["rows"][number] | undefined, content: strin
 		}
 		from += 1
 	}
-	return lines.slice(from).join("\n").trim()
+	if (from > 0 && lines[from] === "") {
+		from += 1
+	}
+	return lines.slice(from).join("\n")
 }
 
 /** A page's title and words: a first line that is a heading is its title, not its words. */
 const pageOf = (stem: string, markdown: string) => {
-	const lines = markdown.replace(/^﻿/u, "").replaceAll("\r\n", "\n").split("\n")
-	const first = lines[0]?.match(/^#\s+(.+)$/u)?.[1]
-	return first === undefined
-		? { title: titleOf(stem), content: lines.join("\n").trim() }
-		: { title: first.trim(), content: lines.slice(1).join("\n").trim() }
+	const source = markdown.replace(/^﻿/u, "")
+	const heading = /^#[ \t]+(.+)(\r?\n|$)/u.exec(source)
+	if (heading === null) {
+		return { title: titleOf(stem), content: source.replaceAll("\r\n", "\n") }
+	}
+	// TakeOut adds one blank line after the heading and one newline after the body.
+	const [, title = "", newline = ""] = heading
+	const rest = source.slice(heading[0].length)
+	const body = rest.startsWith(newline) ? rest.slice(newline.length) : rest
+	const content = newline && body.endsWith(newline) ? body.slice(0, -newline.length) : body
+	return {
+		title: title.trim(),
+		content: newline === "\r\n" ? content.replaceAll("\r\n", "\n") : content,
+	}
 }
 
 /** Every file of an export is asked for: pages and tables to be read, all else to be passed on. */
@@ -605,7 +617,7 @@ const reading = <E>(layout: Layout<E>) => {
 				// a row's page that says nothing the row doesn't is no doc of its own
 				bare:
 					rows.length > 0 &&
-					own === "" &&
+					own.trim() === "" &&
 					!page.holds &&
 					(layout.beside.get(page.stem) ?? []).length === 0,
 				sure: false,

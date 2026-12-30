@@ -211,9 +211,6 @@ export const TrackerChatMessage = Schema.Struct({
 })
 export type TrackerChatMessage = typeof TrackerChatMessage.Type
 
-/** The most text a doc holds: a longer document comes in cut off there. */
-const DOC_TEXT = 512_000
-
 /**
  * The kinds a source reads in pages, in the order the import runs them. Documents come last:
  * each sits on a project or an issue that the pages before it brought in.
@@ -729,7 +726,7 @@ export const makeTrackerImport = (board: Board, importId: string, now: number) =
 			{
 				id,
 				title: titleOf(document.title),
-				text: document.content.slice(0, DOC_TEXT),
+				text: document.content,
 				...(row !== undefined
 					? { home: `row:${row}` }
 					: above !== null

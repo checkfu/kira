@@ -891,6 +891,23 @@ const TASKS = [
 ]
 
 describe("an export's tables and files", () => {
+	it.effect("names an oversized page and keeps the indentation after a row's cells", () =>
+		Effect.gen(function* () {
+			const { board, bring } = yield* exported([
+				words(`Large ${HEX("a")}.md`, "x".repeat(512 * 1024 + 1)),
+				words("Tasks.csv", "Name,Done\nOne,Yes"),
+				words(`Tasks/One ${HEX("d")}.md`, "# One\r\n\r\nDone: Yes\r\n\r\n    code"),
+			])
+			const { import: done } = yield* bring("i1")
+			assert.deepStrictEqual(done?.left, [
+				{ what: "Large", why: "A doc holds 512 KB of text at most." },
+			])
+			assert.strictEqual(done?.counts["documents"], 1)
+			assert.isUndefined(board.docs.get(`workspace:${HEX("a")}`))
+			assert.strictEqual(board.docs.get(`workspace:${HEX("d")}`)?.text, "    code")
+		}),
+	)
+
 	// as kira's own export has them: every file in one folder, beside no page
 	it.effect("says a file stayed behind only when no page brought it in", () =>
 		Effect.gen(function* () {

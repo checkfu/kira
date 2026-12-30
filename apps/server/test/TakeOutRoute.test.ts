@@ -1,6 +1,11 @@
 import { makeBoard } from "@kira/board/Board"
 import { ACTOR_HEADER } from "@kira/board/Handlers"
-import { TrackerDocument, TrackerRow, TrackerTable } from "@kira/board/TrackerImport"
+import {
+	makeTrackerImport,
+	TrackerDocument,
+	TrackerRow,
+	TrackerTable,
+} from "@kira/board/TrackerImport"
 import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
@@ -92,6 +97,39 @@ const doc = ({ board }: Made, id: string, title: string, text: string, home?: st
 	)
 
 describe("the docs taken out", () => {
+	it.effect("restores the whole body of every doc that fits on the board", () =>
+		Effect.gen(function* () {
+			const made = workspace()
+			const bodies = new Map([
+				["Code", "    one\n    two  \n"],
+				["Spaces", "\n\tfirst\r\nlast  \n\n"],
+				["Large", "x".repeat(519_995) + "FINAL"],
+				["Boundary", "x".repeat(512 * 1024)],
+				["Unicode", "x".repeat(511_999) + "🚀 end"],
+			])
+			for (const [title, text] of bodies) {
+				doc(made, title, title, text)
+			}
+			const { bytes } = yield* made.files(ADA, "docs")
+			const pages = yield* everyPage(workspaceSource(uploadOf(bytes).held)("up"), "documents")
+			const { board } = workspace()
+			board.imports.start("back", "workspace", at(ADA, 10))
+			const tracker = makeTrackerImport(board, "back", 11)
+			tracker.offer([], [])
+			board.imports.confirm("back", {}, [], at(ADA, 12))
+			for (const page of pages) {
+				assert.deepStrictEqual(tracker.page("documents", page).left, [])
+			}
+			const docs = board.docs.list({})
+			assert.lengthOf(docs, bodies.size)
+			for (const { id, title } of docs) {
+				const text = board.docs.get(id)?.text
+				assert.strictEqual(text?.length, bodies.get(title)?.length, title)
+				assert.strictEqual(text, bodies.get(title), title)
+			}
+		}),
+	)
+
 	it.effect("keeps sibling files and folders distinct on a normalizing filesystem", () =>
 		Effect.gen(function* () {
 			const made = workspace()
