@@ -3,7 +3,7 @@
 // contract of fc9c5a06 (models, environments, vaults, agents, sessions, events, a held tool call, its
 // answer, idle) with scripted replies, so a bot can be made, spoken to, and asked a question of.
 //
-//   bun apps/server/tools/host-standin.ts [port]          (default 4390; STANDIN_RELEASE=newest also offers a session's saved files)
+//   bun apps/server/tools/host-standin.ts [port] [doorPort] (default 4390; STANDIN_RELEASE=newest also offers a session's saved files)
 //   CHECKFU_URL=http://localhost:4390 CHECKFU_API_KEY=any KIRA_DOOR_URL=https://door.standin.example bun run dev
 //
 // What a message to a bot does, by its words:
@@ -1885,6 +1885,9 @@ process.on("unhandledRejection", (error) => {
 })
 
 if (import.meta.main) {
+	if (process.argv[3] !== undefined) {
+		doorAt = `http://localhost:${Number(process.argv[3])}/bot/mcp`
+	}
 	await startStandin(PORT)
 	process.stdout.write(`agent-service stand-in on http://localhost:${PORT}\n`)
 }
