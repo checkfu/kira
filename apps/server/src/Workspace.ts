@@ -857,8 +857,8 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 							copy: (key, contentLength) =>
 								Effect.flatMap(bucket.get(key), (left) =>
 									left === null
-										? Effect.void
-										: Effect.asVoid(second.put(key, left.body, { contentLength })),
+										? Effect.succeed(false)
+										: Effect.as(second.put(key, left.body, { contentLength }), true),
 								),
 						},
 					},

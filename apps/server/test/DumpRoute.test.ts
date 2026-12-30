@@ -51,6 +51,58 @@ const makeDumpRoute = <E, R>(
 ) => dumpRoute(makeBackupKeeping(board, bucket, Effect.runSync(readBackupRecord(recordStore()))))
 
 describe("the backups a workspace keeps", () => {
+	it.effect("keeps both sets of older backups when the new one disappears before copying", () =>
+		Effect.gen(function* () {
+			yield* TestClock.adjust("40 days")
+			const first = new Map(
+				Array.from({ length: DUMPS_NEWEST }, (_, i) => [dumpKey(i * DAY), "old"] as const),
+			)
+			const second = new Map(first)
+			const before = new Map(first)
+			const record = yield* readBackupRecord(recordStore())
+			const run = dumpRoute(
+				makeBackupKeeping(
+					makeBoard(memory()),
+					{
+						...bucketOf(first),
+						second: {
+							...bucketOf(second),
+							copy: (key) =>
+								Effect.sync(() => {
+									first.delete(key)
+									return false
+								}),
+						},
+					},
+					record,
+				),
+			)
+			const answer = yield* run
+			assert.deepStrictEqual(first, before)
+			assert.deepStrictEqual(second, before)
+			assert.strictEqual(answer.status, 502)
+			assert.isNull(record.now().last)
+			assert.strictEqual(record.now().trying?.failures, 1)
+		}),
+	)
+
+	it.effect("keeps the primary backup when only the second bucket refuses the copy", () =>
+		Effect.gen(function* () {
+			const first = new Map<string, string>()
+			const second = new Map([[olderKey(0), "old"]])
+			const run = makeDumpRoute(makeBoard(memory()), {
+				...bucketOf(first),
+				second: {
+					...bucketOf(second),
+					copy: () => Effect.fail("second unavailable"),
+				},
+			})
+			assert.strictEqual((yield* run).status, 200)
+			assert.strictEqual(first.size, 1)
+			assert.strictEqual(second.get(olderKey(0)), "old")
+		}),
+	)
+
 	it.effect(
 		"keeps the newest, and the first of each hour and day: a stranger asking every minute pushes out none of the ones from before",
 		() =>

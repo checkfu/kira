@@ -130,7 +130,12 @@ const workspace = (first = bucketOf(), second = bucketOf()) => {
 				delete: second.drop,
 				copy: (key) =>
 					Effect.sync(() => {
-						second.held.set(key, first.held.get(key) ?? "")
+						const text = first.held.get(key)
+						if (text === undefined) {
+							return false
+						}
+						second.held.set(key, text)
+						return true
 					}),
 			},
 		},
