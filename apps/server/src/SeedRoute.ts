@@ -34,12 +34,15 @@ interface SeedBucket<E, R> {
 		R
 	>
 	readonly delete: (keys: Array<string>) => Effect.Effect<void, E, R>
-	readonly restoring: (backup: string) => Effect.Effect<void>
+	readonly restoring: (state: {
+		readonly backup: string
+		readonly seeded: true
+	}) => Effect.Effect<void>
 	/** All that `work` writes to the database, or none of it when it fails; nothing else runs meanwhile. */
 	readonly together: <A, F, S>(work: Effect.Effect<A, F, S>) => Effect.Effect<A, F, S>
 }
 
-/** Takes the backup left in lines, a line at a time: the key it was under, or undefined for none. */
+/** Takes the backup left in lines, a line at a time. */
 const fromLines = <E, R>(board: Board, bucket: SeedBucket<E, R>, at: number) =>
 	Effect.gen(function* () {
 		const left = yield* bucket.get(SEED_LINES_KEY)
@@ -59,9 +62,7 @@ const fromLines = <E, R>(board: Board, bucket: SeedBucket<E, R>, at: number) =>
 			),
 		)
 		yield* asking(() => into.done(at))
-		// Record what this transaction consumed, even if a second upload replaced the seed.
-		yield* bucket.restoring(digest.digest("hex"))
-		return SEED_LINES_KEY
+		return { key: SEED_LINES_KEY, backup: digest.digest("hex") }
 	})
 
 /** Takes the backup left as one text, the same. */
@@ -79,8 +80,7 @@ const fromText = <E, R>(board: Board, bucket: SeedBucket<E, R>, at: number) =>
 			}
 			board.seed(backup, at)
 		})
-		yield* bucket.restoring(createHash("sha256").update(text).digest("hex"))
-		return SEED_KEY
+		return { key: SEED_KEY, backup: createHash("sha256").update(text).digest("hex") }
 	})
 
 const refusedAs = (refusal: Refused) =>
@@ -112,7 +112,14 @@ export const makeSeedRoute = <E, R>(
 		}
 		const at = yield* Clock.currentTimeMillis
 		const seeded = yield* Effect.gen(function* () {
-			return (yield* fromLines(board, bucket, at)) ?? (yield* fromText(board, bucket, at))
+			const taken = (yield* fromLines(board, bucket, at)) ?? (yield* fromText(board, bucket, at))
+			if (taken === undefined) {
+				return undefined
+			}
+			// Record what this transaction consumed, even if a second upload replaced the seed.
+			board.copies.rememberSeed()
+			yield* bucket.restoring({ backup: taken.backup, seeded: true })
+			return taken.key
 		}).pipe(
 			bucket.together,
 			Effect.catchIf(isRefused, (refusal) => Effect.succeed(refusal)),

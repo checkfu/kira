@@ -876,6 +876,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 				})
 				const fileCopies = makeFileCopies(board, bucketOf(bucket), bucketOf(second), {
 					going: Effect.promise(() => storage.get<Restoring>(RESTORING)),
+					together: togetherIn(storage),
 					write: (key, text) =>
 						bucket.put(key, text).pipe(
 							Effect.asVoid,
@@ -1066,7 +1067,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						get: (key) => bucket.get(key),
 						delete: (keys) => Effect.asVoid(bucket.delete(keys)),
 						together: togetherIn(storage),
-						restoring: (backup) => Effect.promise(() => storage.put(RESTORING, { backup })),
+						restoring: (state) => Effect.promise(() => storage.put(RESTORING, state)),
 					},
 					scheduler.wake,
 				)

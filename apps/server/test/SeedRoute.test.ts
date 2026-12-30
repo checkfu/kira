@@ -107,7 +107,8 @@ describe("seeding an empty workspace from its bucket", () => {
 				const wake = Effect.sync(() => void (woken += 1))
 				const bucket = {
 					...seedBucket(held, transaction),
-					restoring: (backup: string) => Effect.sync(() => void digests.push(backup)),
+					restoring: ({ backup }: { readonly backup: string }) =>
+						Effect.sync(() => void digests.push(backup)),
 				}
 				return Effect.map(makeSeedRoute(board, bucket, wake), (answer) => ({
 					status: answer.status,
@@ -138,7 +139,17 @@ describe("seeding an empty workspace from its bucket", () => {
 	it.effect("rolls back a seed interrupted before the report can be scheduled", () =>
 		Effect.gen(function* () {
 			const from = makeBoard(memory())
-			from.people.join(ADA, "Ada", person(ADA, 1))
+			const who = person(ADA, 1)
+			from.people.join(ADA, "Ada", who)
+			from.issues.file({ id: "i1", title: "One" }, who, "i1")
+			for (const id of ["attached", "upload"]) {
+				from.files.begin(
+					{ id, name: `${id}.png`, kind: "image/png", size: 100, digest: "a".repeat(64) },
+					id,
+					who,
+				)
+			}
+			from.files.attach("attached", "issue", "i1", who, "attach")
 			for (const [key, text] of [
 				[SEED_LINES_KEY, from.backupLines(1).next(1) ?? ""],
 				[SEED_KEY, JSON.stringify(from.backup())],
@@ -154,7 +165,19 @@ describe("seeding an empty workspace from its bucket", () => {
 				)
 				assert.strictEqual((yield* stop).status, 502)
 				assert.deepStrictEqual(board.people.list(), [])
+				assert.deepStrictEqual(board.copies.seedCounts(), {
+					gone: 0,
+					kept: 0,
+					waiting: 0,
+					missing: 0,
+				})
 				assert.strictEqual((yield* makeSeedRoute(board, bucket, Effect.void)).status, 200)
+				assert.deepStrictEqual(board.copies.seedCounts(), {
+					gone: 0,
+					kept: 0,
+					waiting: 1,
+					missing: 0,
+				})
 			}
 		}),
 	)
