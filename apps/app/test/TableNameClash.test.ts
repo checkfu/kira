@@ -94,6 +94,24 @@ const otherNamed = (board: ReturnType<typeof launch>["board"]) => {
 }
 
 describe("a table's name two people write", () => {
+	it("keeps their name when a refused autosave is followed by blur without edits", async () => {
+		const { board, layer, pulse } = launch()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheTable, {})
+			yield* heard(pulse)
+			yield* page.type(title, "Launch checklist")
+			otherNamed(board)
+			yield* TestClock.adjust("2 seconds")
+			yield* TestHost.settle
+			yield* heard(pulse)
+			yield* page.expect(Locator.text(NAME_NOT_SAVED)).toExist()
+			yield* page.change(title, "Launch checklist")
+			assert.deepStrictEqual(namesOf(board), [["Launch tasks", "Release tasks", SAM]])
+			yield* page.expect(title).toHaveValue("Launch checklist")
+			yield* page.expect(Locator.text(NAME_NOT_SAVED)).toExist()
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
+	})
+
 	it("keeps the first one's when the second leaves the field after the page re-read it", async () => {
 		const { board, layer, pulse } = launch()
 		await Effect.gen(function* () {

@@ -130,6 +130,35 @@ describe("an issue's title two people write", () => {
 		},
 	)
 
+	it("keeps their title when a refused autosave is followed by blur without edits", async () => {
+		const { board, layer, pulse } = filed()
+		await Effect.gen(function* () {
+			const page = yield* opened
+			yield* heard(pulse)
+			yield* page.type(title, "Fix the sign-in")
+			board.issues.edit(
+				"issue_a",
+				"title",
+				"Fix the login",
+				"Login fails on phones",
+				person(SAM, 30),
+				"k-other",
+			)
+			yield* TestClock.adjust("2 seconds")
+			yield* TestHost.settle
+			yield* heard(pulse)
+			yield* page.expect(Locator.text(TITLE_NOT_SAVED)).toExist()
+			yield* page.change(title, "Fix the sign-in")
+			assert.deepStrictEqual(titlesOf(board), [["Login fails on phones", SAM]])
+			yield* page.expect(title).toHaveValue("Fix the sign-in")
+			yield* page.expect(Locator.text(TITLE_NOT_SAVED)).toExist()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide([layer, sampleFilePicker(), TestClock.layer()]),
+			Effect.runPromise,
+		)
+	})
+
 	it("keeps the first one's when the second leaves the field after the page re-read it", async () => {
 		const { board, layer, pulse } = filed()
 		await Effect.gen(function* () {

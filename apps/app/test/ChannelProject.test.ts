@@ -699,6 +699,34 @@ describe("a channel's name and what it is for", () => {
 		}).pipe(Effect.scoped, Effect.provide([layer, TestClock.layer()]), Effect.runPromise)
 	})
 
+	it.each([
+		["title", name, "general", "launch"],
+		["description", about, "", "Launch plans"],
+	] as const)(
+		"keeps their %s when a refused autosave is followed by blur without edits",
+		async (field, box, before, words) => {
+			const { board, layer, pulse } = made()
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(LiveChannel, {})
+				yield* page.click(HtmlLocator.role("button", { name: "Details" }))
+				yield* heard(pulse)
+				yield* page.type(box, words)
+				board.channels.edit("c1", field, before, "spring", person(SAM, 30), "k-other")
+				yield* TestClock.adjust("2 seconds")
+				yield* TestHost.settle
+				yield* heard(pulse)
+				yield* page.expect(Locator.text(NOT_SAVED[field])).toExist()
+				yield* page.change(box, words)
+				assert.strictEqual(board.channels.get("c1")?.[field], "spring")
+				yield* page.expect(box).toHaveValue(words)
+				yield* page.expect(Locator.text(NOT_SAVED[field])).toExist()
+				yield* page.type(box, "launch-week")
+				yield* page.change(box, "launch-week")
+				assert.strictEqual(board.channels.get("c1")?.[field], "launch-week")
+			}).pipe(Effect.scoped, Effect.provide([layer, TestClock.layer()]), Effect.runPromise)
+		},
+	)
+
 	it("keeps the first one's name when someone else renamed it while this one typed", async () => {
 		const { board, layer, pulse } = made()
 		await Effect.gen(function* () {
