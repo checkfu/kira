@@ -70,6 +70,21 @@ describe("channels", () => {
 		assert.strictEqual(channels.named("# GENERAL")?.id, "c1")
 	})
 
+	it("keeps an archived id distinct from a reused name", () => {
+		const { channels } = board()
+		channels.edit("c1", "archived", false, true, ada(11), "away")
+		channels.create({ id: "c2", title: "C1" }, ada(12), "c2")
+		assert.isUndefined(channels.named("c1"))
+		assert.strictEqual(channels.named("# c1")?.id, "c2")
+		assert.strictEqual(channels.named("C1")?.id, "c2")
+		channels.edit("c2", "archived", false, true, ada(13), "archive")
+		channels.create({ id: "c3", title: "C1" }, ada(14), "c3")
+		assert.strictEqual(channels.named("#c1", true)?.id, "c3")
+		channels.edit("c3", "archived", false, true, ada(15), "archive-again")
+		assert.strictEqual(channels.named("#c1", true)?.id, "c3")
+		assert.strictEqual(channels.named("c1", true)?.id, "c1")
+	})
+
 	it("any person renames, describes, archives and restores it; a taken name is refused", () => {
 		const { channels } = board()
 		channels.create({ id: "c2", title: "design" }, bob(), "k1")

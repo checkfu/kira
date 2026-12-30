@@ -70,28 +70,13 @@ export const makeDoorFinders = (board: Board, hosted = false) => {
 	const channelsFor = (call: DoorCall) =>
 		board.channels.list(board.readerOf(call.actor)).filter((channel) => !channel.direct)
 	/**
-	 * The live channel an agent names, with or without its "#", any case, if its reader reads it:
+	 * The channel an agent names, with or without its "#", any case, if its reader reads it:
 	 * every named channel is open to everyone. A name that finds none is answered with the
 	 * channels the caller can name, ten at most, so it need not guess again.
 	 */
 	const findChannel = (name: string, call: DoorCall, reading = false) => {
-		const titled = board.channels.named(name)
-		const found =
-			titled !== undefined && board.channels.mayRead(titled.id, board.readerOf(call.actor))
-				? titled
-				: undefined
-		if (found === undefined) {
-			const archived = board.channels.archivedNamed(name)
-			// read, an archived channel is read as it is: its page does, and a doc is read archived too
-			if (archived !== undefined && reading) {
-				return archived
-			}
-			if (archived !== undefined) {
-				throw refusal(
-					"Archived",
-					`# ${archived.title} is archived. A person restores it in Chat (More, then Restore), and then it takes messages again.`,
-				)
-			}
+		const found = board.channels.named(name, true)
+		if (found === undefined || !board.channels.mayRead(found.id, board.readerOf(call.actor))) {
 			const there = channelsFor(call).map((channel) => `# ${channel.title}`)
 			const named =
 				there.length === 0
@@ -100,6 +85,12 @@ export const makeDoorFinders = (board: Board, hosted = false) => {
 			throw refusal(
 				"NotFound",
 				`There is no channel with that name.${named} A person makes one in Chat.`,
+			)
+		}
+		if (found.archived && !reading) {
+			throw refusal(
+				"Archived",
+				`# ${found.title} is archived. A person restores it in Chat (More, then Restore), and then it takes messages again.`,
 			)
 		}
 		return found

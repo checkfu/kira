@@ -555,32 +555,21 @@ export const makeChannels = (sql: Sql, records: Records) => {
 			),
 
 		/**
-		 * The live channel with this name, whatever its case, or with this id: an automation's step
-		 * keeps the id, so a rename does not lose it.
+		 * An automation keeps the id, so an exact id wins even after archive. A leading # asks
+		 * only by name, preferring a live channel to the newest archived one.
 		 */
-		named: (title: string): Channel | undefined => {
+		named: (title: string, archived = false): Channel | undefined => {
+			const said = title.trim()
 			const [row] = rows(
 				sql,
 				Row,
-				// a direct conversation has no name to be found by: its members open it
-				`SELECT ${COLUMNS} FROM channels WHERE (lower(title) = lower(?) OR id = ?) AND archived = 0 AND direct IS NULL ORDER BY id = ?`,
-				title.trim().replace(/^#\s*/u, ""),
-				title.trim(),
-				title.trim(),
+				`SELECT ${COLUMNS} FROM channels
+				WHERE direct IS NULL AND (id = ?1 OR lower(title) = lower(?2))
+				ORDER BY id = ?1 DESC, archived, created_at DESC LIMIT 1`,
+				said.startsWith("#") ? null : said,
+				said.replace(/^#\s*/u, ""),
 			)
-			return row === undefined ? undefined : shapedChannel(row)
-		},
-		/** The archived channel with this name, whatever its case, or with this id: the newest one so named. */
-		archivedNamed: (title: string): Channel | undefined => {
-			const [row] = rows(
-				sql,
-				Row,
-				`SELECT ${COLUMNS} FROM channels WHERE (lower(title) = lower(?) OR id = ?) AND archived = 1 AND direct IS NULL ORDER BY id = ? DESC, created_at DESC`,
-				title.trim().replace(/^#\s*/u, ""),
-				title.trim(),
-				title.trim(),
-			)
-			return row === undefined ? undefined : shapedChannel(row)
+			return row === undefined || (row.archived === 1 && !archived) ? undefined : shapedChannel(row)
 		},
 
 		/**

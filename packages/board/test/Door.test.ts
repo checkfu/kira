@@ -4294,6 +4294,29 @@ describe("the door", () => {
 			)
 		})
 
+		it("keeps an automation's posts on its channel when another takes the id as its name", () => {
+			const { act, board, call, get } = setup()
+			board.channels.create({ id: "other", title: "c2" }, person(ADA, 6), "other")
+			const post = (channel: string, body: string) =>
+				act({ command: "MessagePost", input: { channel, body } }, call)
+			const messages = (id: string) =>
+				board.messages.thread("channel", id).map((message) => message.body)
+			post("c2", "By id")
+			assert.deepStrictEqual(messages("c2"), ["By id"])
+			assert.isEmpty(messages("other"))
+			board.channels.edit("c2", "archived", false, true, person(ADA, 7), "archive")
+			assert.strictEqual(
+				tagOf(() => post("c2", "Too late")),
+				"Archived",
+			)
+			assert.isEmpty(messages("other"))
+			const read = get({ channel: "c2" }, call).channel
+			assert.strictEqual(read?.archived, true)
+			assert.strictEqual(read?.thread[0]?.body, "By id")
+			post("#c2", "By name")
+			assert.deepStrictEqual(messages("other"), ["By name"])
+		})
+
 		it("pages channel results separately from issues, including a full final page", () => {
 			const { board, call, search, act } = door()
 			const create = (index: number) => {
