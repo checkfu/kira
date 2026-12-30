@@ -20,7 +20,7 @@ export const backupLabels = {
 		"The latest backup’s second copy is unconfirmed. The last confirmed copy was for the backup from {when}.",
 	"settings.backup.waiting": "Pending file checks",
 	"settings.backup.waitingHint":
-		"{count} pending. Kira checks new uploads and retries failed checks.",
+		"{count} pending. kira checks new uploads and retries failed checks.",
 	"settings.backup.missing": "Missing files",
 	"settings.backup.missingHint":
 		"{count} of the uploaded files can’t be found: tell whoever runs this workspace.",
