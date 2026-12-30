@@ -77,6 +77,7 @@ import {
 	RETIRED_FIRST,
 	LIVE_LANES,
 	STAY,
+	draftOfRow,
 	lifeOfRow,
 	ownedBy,
 	shownBot,
@@ -679,7 +680,7 @@ export const makeHostedBots = (
 					) {
 						throw refusal("BadInput")
 					}
-					if (reviewed !== before.draft) {
+					if (reviewed !== draftOfRow(before)) {
 						throw refusal("Changed", "This draft changed. Reload and review it again.")
 					}
 				}

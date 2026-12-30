@@ -195,6 +195,29 @@ describe("a shared bot's keys", () => {
 		assert.strictEqual(board.hosted.get(MAX)?.instructions, "")
 	})
 
+	for (const audience of [{ _tag: "Everyone" }, { _tag: "People", people: [BEN] }] as const) {
+		it(`keeps the ${audience._tag} draft aside while the bot is private`, () => {
+			const { hosted } = sharing()
+			const draft = "Close duplicates."
+			hosted.edit(MAX, { sharing: audience }, ada(6))
+			hosted.edit(MAX, { instructions: draft }, ben(7))
+			hosted.edit(MAX, { sharing: { _tag: "Mine" } }, ada(8))
+			assert.isNull(hosted.of(ADA)[0]?.draft)
+			const instructions = "List duplicates."
+			hosted.edit(MAX, { instructions }, ada(9))
+			for (const action of [{ publish: draft }, { discard: draft }]) {
+				assert.strictEqual(
+					refusedAs(() => hosted.edit(MAX, action, ada(10))),
+					"Changed",
+				)
+			}
+			assert.isNull(hosted.get(MAX)?.draft)
+			const shared = hosted.edit(MAX, { sharing: audience }, ada(11))
+			assert.strictEqual(shared.instructions, instructions)
+			assert.strictEqual(shared.draft, draft)
+		})
+	}
+
 	it("rejects conflicting draft actions without changing the shared bot", () => {
 		const board = sharing()
 		const draft = "Close duplicates."
