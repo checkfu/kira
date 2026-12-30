@@ -1,4 +1,4 @@
-import { Effect, Schema } from "effect"
+import { Effect, Equal, Schema } from "effect"
 import { UPLOAD_LASTS } from "./Files.ts"
 import { personOnly } from "./People.ts"
 import { openProject } from "./ProjectOpen.ts"
@@ -184,7 +184,8 @@ export const makeImports = (sql: Sql) => {
 				if (
 					now.state !== expected.state ||
 					now.target !== expected.target ||
-					now.done !== expected.done
+					now.done !== expected.done ||
+					!Equal.equals(now.counts, expected.counts)
 				) {
 					return { _tag: "Superseded" } as const
 				}
@@ -341,15 +342,16 @@ export const makeImports = (sql: Sql) => {
 
 		/** The job's progress: it only grows. */
 		// The import job's alone: no RPC or door command may ever reach this, so it takes no actor.
-		progress: (id: string, done: number, total: number): void => {
+		progress: (id: string, done: number, total: number, counts?: Import["counts"]): void => {
 			const now = existing(id)
 			if (now.state !== "running") {
 				throw refusal("NotAllowedHere", `The import is ${now.state}.`)
 			}
 			sql.run(
-				"UPDATE imports SET done = MAX(done, ?), total = MAX(total, ?) WHERE id = ?",
+				"UPDATE imports SET done = MAX(done, ?), total = MAX(total, ?), counts = ? WHERE id = ?",
 				done,
 				total,
+				JSON.stringify(counts ?? now.counts),
 				id,
 			)
 		},

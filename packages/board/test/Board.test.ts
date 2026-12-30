@@ -2325,6 +2325,13 @@ describe("an import", () => {
 		imports.progress("i1", 3, 10)
 		imports.progress("i1", 2, 10)
 		assert.deepStrictEqual([imports.existing("i1").done, imports.existing("i1").total], [3, 10])
+		const stale = imports.existing("i1")
+		imports.progress("i1", 3, 10, { issues: 3 })
+		assert.deepStrictEqual(
+			imports.commit(stale, () => imports.finish("i1", { counts: stale.counts }, 19)),
+			{ _tag: "Superseded" },
+		)
+		assert.deepStrictEqual(imports.existing("i1").counts, { issues: 3 })
 		imports.finish("i1", { counts: { issues: 3 } }, 20)
 		refused("NotAllowedHere", () => imports.stop("i1", ada(21)))
 		assert.deepStrictEqual(

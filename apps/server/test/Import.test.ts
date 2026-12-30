@@ -571,6 +571,62 @@ describe("an import's job", () => {
 			assert.strictEqual(board.imports.existing("i1").done, 1)
 		}),
 	)
+	it.effect("replays a live page that gained a document without counting a block link twice", () =>
+		Effect.gen(function* () {
+			const { source } = scripted()
+			let changed = false
+			const { board, store, job, start, run } = setUp({
+				live: () => ({
+					...source,
+					page: (kind, after) => {
+						if (kind === "relations") {
+							return Effect.succeed({
+								items: [{ id: "block", kind: "blocks", from: "1", to: "2" }],
+								next: null,
+							})
+						}
+						if (kind === "documents" && changed) {
+							return Effect.succeed({
+								items: ["d", "new"].map((id) => ({
+									id,
+									title: id,
+									content: id,
+									createdAt: 40,
+									creatorId: "u1",
+									projectId: "p",
+									issueId: null,
+									teamId: null,
+								})),
+								next: null,
+							})
+						}
+						return source.page(kind, after)
+					},
+				}),
+			})
+			yield* start({ [ACTOR_HEADER]: ADA }, JSON.stringify({ id: "i1", source: "live", key: KEY }))
+			yield* job.step("i1", 10)
+			board.imports.confirm("i1", { u1: ADA }, [], person(ADA, 20))
+			for (let at = 30; at < 50; at += 1) {
+				const previous = yield* store.get(jobName("i1"))
+				assert.strictEqual((yield* job.step("i1", at))._tag, "Now")
+				if (board.docs.get("live:d") !== undefined) {
+					yield* store.put(jobName("i1"), previous)
+					changed = true
+					break
+				}
+				if (board.imports.existing("i1").done === 4) {
+					yield* store.put(jobName("i1"), previous)
+					assert.strictEqual((yield* job.step("i1", at))._tag, "Now")
+				}
+			}
+			yield* run("i1")
+			assert.strictEqual(board.docs.get("live:new")?.text, "new")
+			const done = board.imports.existing("i1")
+			assert.deepStrictEqual([done.state, done.done, done.total], ["done", 6, 6])
+			assert.deepStrictEqual(cameIn(done), { projects: 1, issues: 2, relations: 1, documents: 2 })
+		}),
+	)
 	for (const during of ["offer", "page", "failure"]) {
 		it.effect(`ignores a late tracker ${during} after Stop`, () =>
 			Effect.gen(function* () {
@@ -843,8 +899,7 @@ const exported = (files: Parameters<typeof zipOf>[0]) =>
 		})
 		const { board, start, run } = made
 		const zip = yield* Effect.promise(() => zipOf(files))
-		/** Imports it as `id`, step by step. */
-		const bring = (id: string) =>
+		const begin = (id: string) =>
 			Effect.gen(function* () {
 				board.files.begin(
 					{
@@ -859,11 +914,49 @@ const exported = (files: Parameters<typeof zipOf>[0]) =>
 				)
 				uploads.set(`blob-${id}`, zip)
 				assert.strictEqual(yield* start({ [ACTOR_HEADER]: ADA }, exportBody(id, `f-${id}`)), 200)
+			})
+		/** Imports it as `id`, step by step. */
+		const bring = (id: string) =>
+			Effect.gen(function* () {
+				yield* begin(id)
 				const steps = yield* run(id)
 				return { steps: steps.length, import: board.imports.get(id) }
 			})
-		return { ...made, uploads, bring }
+		return { ...made, uploads, begin, bring }
 	})
+
+it.effect("keeps the page's counts when the board committed before the cursor was saved", () =>
+	Effect.gen(function* () {
+		const { board, store, job, begin, run, bring } = yield* exported([
+			words(`Plan ${HEX("a")}.md`, "# Plan\n\n![missing](missing.png)"),
+			words(`Here ${HEX("b")}.md`, "# Here\n\nThere"),
+		])
+		const here = `workspace:${HEX("b")}`
+		board.docs.create({ id: here, title: "Here", text: "Already here" }, person(ADA, 1), "here")
+		yield* begin("i1")
+		for (let at = 10; at < 30; at += 1) {
+			const previous = yield* store.get(jobName("i1"))
+			assert.strictEqual((yield* job.step("i1", at))._tag, "Now")
+			if (board.docs.get(`workspace:${HEX("a")}`) !== undefined) {
+				yield* store.put(jobName("i1"), previous)
+				break
+			}
+		}
+		const before = board.lastLine()
+		yield* run("i1")
+		const done = board.imports.existing("i1")
+		assert.deepStrictEqual([done.state, done.done, done.total], ["done", 2, 2])
+		assert.deepStrictEqual(cameIn(done), { documents: 1 })
+		assert.strictEqual(done.leftInAll, 1)
+		assert.deepStrictEqual(
+			done.left.map((each) => each.what),
+			["missing.png"],
+		)
+		assert.strictEqual(board.lastLine(), before)
+		assert.strictEqual(board.docs.get(here)?.text, "Already here")
+		assert.deepStrictEqual(cameIn((yield* bring("i2")).import), {})
+	}),
+)
 
 const TASKS = [
 	words(

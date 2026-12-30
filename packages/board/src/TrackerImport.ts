@@ -665,6 +665,7 @@ export const makeTrackerImport = (board: Board, importId: string, now: number) =
 				)
 				return true
 			}
+			const before = board.lastLine()
 			board.links.link(
 				{
 					sourceType: "issue",
@@ -676,7 +677,7 @@ export const makeTrackerImport = (board: Board, importId: string, now: number) =
 				actorAt(Math.max(from.createdAt, to.createdAt)),
 				keyOf("relation", relation.id),
 			)
-			return true
+			return board.lastLine() !== before
 		})
 
 	/**
