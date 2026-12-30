@@ -890,7 +890,7 @@ export const makeBoard = (
 	const goBack = makeGoBack(sql, records)
 	const attachments = makeAttachments(sql, records)
 	const putsBack: PutsBack = {
-		history: (type, id) => records.history(type, id),
+		rowChangedSince: records.rowChangedSince,
 		movedWith: records.movedWith,
 		undo: (seq, actor, key, other) =>
 			other === undefined

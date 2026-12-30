@@ -87,26 +87,11 @@ export const UndoRun = Schema.Struct({
 export type UndoRun = typeof UndoRun.Type
 
 /**
- * A record's changes that still stand: neither undone nor an undo. One whose undo was itself undone
- * stands again.
- */
-const standingOf = (history: ReadonlyArray<Change>): ReadonlyArray<Change> => {
-	const undone = new Set<number>()
-	// the newest first: whether an undo stands is known before the line it undid is met
-	for (const line of history.toSorted((a, b) => b.seq - a.seq)) {
-		if (line.undoes !== null && !undone.has(line.seq)) {
-			undone.add(line.undoes)
-		}
-	}
-	return history.filter((line) => line.undoes === null && !undone.has(line.seq))
-}
-
-/**
  * What puts a line back: the board's own undo, which puts back a whiteboard's step shape by shape
  * and a doc that moved on block by block before it falls back to the line's fields (KIR-1362).
  */
 export interface PutsBack {
-	readonly history: Records["history"]
+	readonly rowChangedSince: Records["rowChangedSince"]
 	readonly movedWith: Records["movedWith"]
 	readonly undo: (seq: number, actor: Actor, key: string, other?: Change) => object
 }
@@ -129,11 +114,11 @@ export const undoLines = (
 		let result: UndoLine
 		try {
 			other = putsBack.movedWith(line, standing[at + 1])
-			// a table row someone has changed since it was made stays: taking back its making would take their words too
 			if (
 				line.type === "row" &&
-				line.field === "created" &&
-				standingOf(putsBack.history("row", line.record)).some((later) => later.seq > line.seq)
+				(line.field === "created" ||
+					(line.field === "archived" && line.now === false && line.undoes !== null)) &&
+				putsBack.rowChangedSince(line.seq)
 			) {
 				throw refusal("Changed", "Changed since it was made, so it stays.")
 			}
