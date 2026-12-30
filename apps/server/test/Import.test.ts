@@ -1231,6 +1231,7 @@ describe("an import of a chat export", () => {
 									: []),
 								...all.map((channel) =>
 									said(`${channel}/2024-01-01.json`, [
+										...(channel === "G1" ? [{ text: "private malformed entry" }] : []),
 										{ user: "U1", text: "Root", ts: "1704100000.000100" },
 										...Array.from({ length: n === 1 ? 0 : n < 5 ? 1 : 2 }, (_, i) => ({
 											user: channel === "C1" ? "U1" : "U3",
@@ -1262,6 +1263,8 @@ describe("an import of a chat export", () => {
 						const job = board.imports.get(id)
 						assert.strictEqual(job?.state, "done")
 						assert.strictEqual(job?.counts["messages"] ?? 0, expected)
+						assert.strictEqual(job?.leftInAll, ticked.includes("G1") ? 1 : 0)
+						assert.isFalse(JSON.stringify(job?.left).includes("private malformed entry"))
 						assert.lengthOf(
 							sql.all("SELECT key FROM changes WHERE key LIKE ?", `import:${id}:message:%`),
 							expected,

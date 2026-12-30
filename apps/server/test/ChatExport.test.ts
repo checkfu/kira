@@ -17,9 +17,9 @@ type Files = Parameters<typeof zipOf>[0]
 /** The source an import reads a zip of these files from, everyone a member, and what it read of it. */
 const sourceOf = (files: Files) =>
 	Effect.gen(function* () {
-		const { held, read } = uploadOf(yield* Effect.promise(() => zipOf(files)))
+		const { held, read, carried } = uploadOf(yield* Effect.promise(() => zipOf(files)))
 		const source = chatSource({ ...held, isMember: () => true })("f1")
-		return { source: source ?? (yield* Effect.die("no source")), read }
+		return { source: source ?? (yield* Effect.die("no source")), read, carried }
 	})
 const readMessages = Schema.decodeUnknownEffect(Schema.Array(TrackerChatMessage))
 
@@ -83,6 +83,110 @@ const EXPORT: Files = [
 ]
 
 describe("a chat export", () => {
+	it.effect("keeps readable conversations and reports bad metadata without naming it", () =>
+		Effect.gen(function* () {
+			const { source } = yield* sourceOf([
+				json("users.json", [{ id: "U1", name: "Ada" }, { name: "no id" }]),
+				json("channels.json", [
+					{ id: "C1", name: "general" },
+					{ id: "C2", name: "news", creator: null },
+					{ name: "not a channel" },
+				]),
+				json("groups.json", { private: "hidden" }),
+			])
+			assert.deepStrictEqual(
+				(yield* source.people).map((person) => person.id),
+				["U1"],
+			)
+			assert.deepStrictEqual(
+				(yield* source.teams).map((team) => team.id),
+				["C1", "C2"],
+			)
+			const page = yield* source.page("channels", null)
+			assert.lengthOf(page.items, 2)
+			assert.deepInclude(page.items[1], { creatorId: null })
+			assert.deepStrictEqual(page.left, [
+				{ what: "People", why: "Some people could not be read." },
+				{ what: "Conversation details", why: "Some conversations could not be read." },
+			])
+		}),
+	)
+
+	it.effect("reports malformed days and messages once across a restart, ignoring join events", () =>
+		Effect.gen(function* () {
+			const files = [
+				...EXPORT.slice(0, 2),
+				json("Team export/general/1.json", "not a list"),
+				json("Team export/general/2.json", [
+					{ subtype: "channel_join" },
+					{ text: "missing time" },
+					{ ts: "bad", text: "bad time" },
+					{ ts: "201" },
+					...Array.from({ length: 201 }, (_, i) => ({ ts: String(i), text: String(i) })),
+				]),
+			]
+			const first = yield* (yield* sourceOf(files)).source.page("messages", null)
+			assert.deepStrictEqual(first.left, [
+				{ what: "Message file 1", why: "The file could not be read." },
+				{ what: "Message file 2", why: "3 messages could not be read." },
+			])
+			const last = yield* (yield* sourceOf(files)).source.page("messages", first.next)
+			assert.deepStrictEqual([last.left, last.next], [[], null])
+			assert.deepStrictEqual(
+				(yield* readMessages([...first.items, ...last.items])).map(({ body }) => body),
+				Array.from({ length: 201 }, (_, i) => String(i)),
+			)
+		}),
+	)
+
+	it.effect("checks only selected conversations when looking past the message limit", () =>
+		Effect.gen(function* () {
+			const { source } = yield* sourceOf([
+				...EXPORT.slice(0, 3),
+				json("Team export/general/1.json", [{ ts: "10", text: "last" }]),
+				json("Team export/secret/1.json", [{ ts: "11", text: "private" }]),
+			])
+			const exact = yield* source.page("messages", "0:0:199999", [])
+			assert.deepStrictEqual([exact.items.length, exact.next, exact.left], [1, null, []])
+			const over = yield* source.page("messages", "0:0:199999", ["G1"])
+			assert.deepStrictEqual(
+				[over.items.length, over.next, over.left?.[0]?.what],
+				[1, null, "Remaining messages"],
+			)
+		}),
+	)
+
+	it.effect(
+		"reports the first message past the cap without carrying its file or warning at the limit",
+		() =>
+			Effect.gen(function* () {
+				for (const over of [false, true]) {
+					const { source, carried } = yield* sourceOf([
+						...EXPORT.slice(0, 2),
+						json("Team export/general/1.json", [
+							{ ts: "10", text: "last" },
+							...(over ? [{ ts: "11", files: [{ id: "F12345678", name: "extra.png" }] }] : []),
+						]),
+						json("Team export/general/2.json", [{ ts: "12", subtype: "channel_join" }]),
+						{ path: "Team export/F12345678/extra.png", bytes: new Uint8Array([1]) },
+					])
+					const page = yield* source.page("messages", "0:0:199999")
+					assert.deepStrictEqual([page.items.length, page.next, carried], [1, null, []])
+					assert.deepStrictEqual(
+						page.left,
+						over
+							? [
+									{
+										what: "Remaining messages",
+										why: "A chat export brings in at most 200,000 messages.",
+									},
+								]
+							: [],
+					)
+				}
+			}),
+	)
+
 	it.effect(
 		"reads its people and conversations, private ones marked, direct messages named after their people",
 		() =>
