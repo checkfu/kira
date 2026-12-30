@@ -1650,6 +1650,8 @@ export const handlers = (
 				return { row: { ...row, links }, table, history: board.records.withUndo(history) }
 			}),
 		RowsPaste: ({ paste }) => acting((actor) => board.tables.pasteRows(paste, actor)),
+		RowsPasteUndo: ({ table, from, key }) =>
+			acting((actor) => board.tables.undoPaste(table, from, actor, key)),
 		RowAdd: ({ row, key }) => acting((actor) => board.tables.addRow(row, actor, key)),
 		RowCells: ({ id, was, now, key }) =>
 			acting((actor) => board.tables.setCells(id, was, now, actor, key)),

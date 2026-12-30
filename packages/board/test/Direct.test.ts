@@ -509,6 +509,7 @@ const ROWS = {
 	TableViewChange: { none: "tables" },
 	RowAdd: { none: "tables" },
 	RowsPaste: { none: "tables" },
+	RowsPasteUndo: { none: "tables" },
 	RowCells: { none: "tables" },
 	RowEdit: { none: "tables" },
 	ViewDelete: { none: "views" },

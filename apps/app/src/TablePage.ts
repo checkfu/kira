@@ -1,6 +1,6 @@
 import { ownKeysOf, ownKeysQuery } from "./OwnKeysHere.ts"
 import { FILTER_KEY, filterKey } from "./issue/Keys.ts"
-import { GridAttempt, GridReply } from "./kira/Tables.ts"
+import { GridAttempt, GridReply, GridStep, GridStepReply, UndoGridRows } from "./kira/Tables.ts"
 import { keptDrawn } from "./Drawn.ts"
 import { lookingOf, lookingSource } from "./Looking.ts"
 import type { Looks } from "./Looking.ts"
@@ -80,7 +80,7 @@ import { menuTriggerStyle } from "./ui/uicontext/components/Menu.ts"
 import { focusOpened, pageKeys } from "./ui/uicontext/components/PageKeys.ts"
 import { Button, buttonStyle } from "./ui/uicontext/components/Button.ts"
 import { CopyLink } from "./CopyLink.ts"
-import { DataGrid } from "./ui/uicontext/components/DataGrid.ts"
+import { DataGrid, GridRows } from "./ui/uicontext/components/DataGrid.ts"
 import { Dialog, DialogBody } from "./ui/uicontext/components/Dialog.ts"
 import { leftOutNote, pastedNote, pastedRows, unreadPreview } from "./PastedRows.ts"
 import { Input, Textarea } from "./ui/uicontext/components/FormControls.ts"
@@ -462,6 +462,8 @@ const TablePageMessage = UiSchema.TaggedEnum({
 		rows: Schema.Array(Schema.Array(Schema.Struct({ key: Schema.String, value: Schema.Unknown }))),
 	},
 	MadeRows: GridReply.fields,
+	AskedGridUndo: GridStep.fields,
+	UndidGridRows: GridStepReply.fields,
 	RetryRows: {},
 	DiscardRows: {},
 	/**
@@ -722,10 +724,10 @@ export const TablePage = Html.component({
 		focusAsks: Schema.Int,
 		/** the row sent to opens its name ready to type: one just made does, one Enter went down to does not */
 		focusEdit: Schema.Boolean,
-		/** the rows a paste made, for the grid's Undo: each set of them is an ask more */
+		/** the rows changed by a paste or its undo, for the grid's history */
 		retryRows: Schema.NullOr(GridAttempt),
 		addingRows: Schema.Boolean,
-		madeRows: Schema.Struct({ asks: Schema.Int, items: Schema.Array(Schema.String) }),
+		madeRows: Schema.optional(GridRows),
 		/** the field form. It and the paste dialog are each over the page: one is open at a time */
 		form: FieldForm,
 		error: Schema.NullOr(Schema.String),
@@ -797,7 +799,6 @@ export const TablePage = Html.component({
 		focusEdit: false,
 		retryRows: null,
 		addingRows: false,
-		madeRows: { asks: 0, items: [] },
 		form: SHUT,
 		error: null,
 		paste: SHUT,
@@ -1032,13 +1033,20 @@ export const TablePage = Html.component({
 			RetryRows: () =>
 				$.model.retryRows === null || $.model.addingRows ? $.model : appendRows($.model.retryRows),
 			DiscardRows: () => ($.model.addingRows ? $.model : $.evolve({ retryRows: null })),
-			MadeRows: ({ reason, ids, again }) =>
+			MadeRows: ({ key, reason, ids, again }) =>
 				$.evolve({
 					error: reason,
 					addingRows: false,
 					retryRows: again,
-					madeRows: (made) => (ids.length === 0 ? made : { asks: made.asks + 1, items: ids }),
+					...(ids.length === 0 ? {} : { madeRows: { key, items: ids } }),
 				}),
+			AskedGridUndo: ({ from, items }) =>
+				$.run(
+					UndoGridRows.make({ table: $.props.id, from, items }).pipe(
+						Command.map((reply) => TablePageMessage.UndidGridRows(reply)),
+					),
+				),
+			UndidGridRows: ({ reason, ...madeRows }) => $.evolve({ error: reason, madeRows }),
 			// a row made while filtered stays shown, whatever it holds, until what narrows the rows does
 			MadeRow: ({ id, reason }) =>
 				$.evolve(
@@ -1930,6 +1938,8 @@ export const TablePage = Html.component({
 										TablePageMessage.ColumnAction({ key, action }),
 									RequestedView: ({ view }) => TablePageMessage.ChangedView({ view }),
 									RequestedOpen: ({ item }) => TablePageMessage.OpenedRow({ item }),
+									RequestedUndoRows: ({ from, items }) =>
+										TablePageMessage.AskedGridUndo({ from, items }),
 									RequestedArchive: ({ items, archived }) =>
 										TablePageMessage.AskedArchiveRows({ items, archived }),
 									RequestedAction: ({ action, items }) =>

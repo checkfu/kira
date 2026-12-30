@@ -5,7 +5,7 @@ import { HtmlLocator } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { afterEach, assert, beforeEach, describe, it, vi } from "vitest"
 import { pastedRows } from "../src/PastedRows.ts"
-import { appLayer, opened, seeded, standInBrowser } from "./boardApp.ts"
+import { appLayer, opened, SAM, seeded, standInBrowser } from "./boardApp.ts"
 import type { Board } from "./boardApp.ts"
 import { BEA } from "./world.ts"
 
@@ -254,6 +254,46 @@ describe("a paste into a table's cells", () => {
 			yield* TestHost.settle
 			yield* TestHost.settle
 			assert.deepStrictEqual(names(board), ["First", "Second", "Third"])
+		}).pipe(Effect.scoped, Effect.provide(appLayer("/table/t1", { board })), Effect.runPromise)
+	})
+
+	it("keeps a teammate's edit to an appended row through undo and redo of a stale paste", async () => {
+		const board = seeded()
+		await Effect.gen(function* () {
+			const page = yield* opened
+			yield* page.click(HtmlLocator.role("gridcell", { name: /Post/u }))
+			yield* page.fire(grid, "paste", { text: "First\nSecond\nThird", files: [] })
+			yield* page.expect(HtmlLocator.role("gridcell", { name: /Third/u })).toExist()
+			const second = board.tables.rows("t1", { take: 3 }).rows[1]?.id ?? ""
+			board.tables.setCells(
+				second,
+				{ f_name: "Second" },
+				{ f_name: "Revised" },
+				person(SAM, 31),
+				"revise",
+			)
+			yield* page.expect(HtmlLocator.role("gridcell", { name: /Second/u })).toExist()
+			for (let i = 0; i < 2; i++) {
+				yield* page.click(HtmlLocator.role("gridcell", { name: /First/u }))
+				yield* page.press("z", { ctrl: true })
+				yield* TestHost.settle
+				yield* TestHost.settle
+				assert.deepStrictEqual(names(board), ["Post", "Revised"])
+				assert.deepStrictEqual(
+					board.tables
+						.rows("t1", { take: 3, archived: true })
+						.rows.map((row) => row.cells["f_name"]),
+					["Third"],
+				)
+				if (i === 0) {
+					yield* page.expect(Locator.text("1 row changed", { exact: false })).toExist()
+				}
+				yield* page.click(HtmlLocator.role("gridcell", { name: /Post/u }))
+				yield* page.press("z", { ctrl: true, shift: true })
+				yield* TestHost.settle
+				yield* TestHost.settle
+				assert.deepStrictEqual(names(board), ["First", "Revised", "Third"])
+			}
 		}).pipe(Effect.scoped, Effect.provide(appLayer("/table/t1", { board })), Effect.runPromise)
 	})
 

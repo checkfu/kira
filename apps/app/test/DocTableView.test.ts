@@ -365,6 +365,25 @@ describe("writing in a table in a doc", () => {
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 
+	it("undoes a paste without hiding an appended row edited elsewhere", async () => {
+		const { board, layer } = inADoc(1)
+		await Effect.gen(function* () {
+			const page = yield* opened
+			yield* page.click(HtmlLocator.role("rowheader", { name: /Row 1/u }))
+			yield* page.fire(HtmlLocator.role("grid"), "paste", { text: "First\nSecond", files: [] })
+			yield* page.expect(HtmlLocator.role("rowheader", { name: /Second/u })).toExist()
+			const second = board.tables.rows("t1", { take: 2 }).rows[1]?.id ?? ""
+			board.tables.setCells(second, {}, { f_note: "Keep" }, bea(100), "add-note")
+			yield* page.click(HtmlLocator.role("rowheader", { name: /First/u }))
+			yield* page.press("z", { ctrl: true })
+			yield* page.expect(Locator.text("1 row changed", { exact: false })).toExist()
+			assert.isFalse(board.tables.row(second)?.archived)
+			assert.strictEqual(board.tables.row(second)?.cells["f_note"], "Keep")
+			assert.strictEqual(board.tables.row("r1")?.cells["f_name"], "Row 1")
+			assert.strictEqual(board.docs.get("doc_a")?.text, TEXT)
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+
 	it("adds a row under the last, shown though the rows before it are not all", async () => {
 		const { board, layer } = inADoc(12)
 		await Effect.gen(function* () {
