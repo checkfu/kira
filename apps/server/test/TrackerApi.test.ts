@@ -57,6 +57,64 @@ describe("the tracker's API", () => {
 		}),
 	)
 
+	it.effect("offers every team through page 40, but never a partial list", () =>
+		Effect.gen(function* () {
+			const asked: Array<string> = []
+			let last = 40
+			vi.stubGlobal("fetch", async (input: Request | string | URL, init?: RequestInit) => {
+				asked.push(await new Request(input, init).text())
+				const id = String(asked.length)
+				const nodes = [{ id, name: id, private: true, members: { nodes: [{ name: "Ada" }] } }]
+				const pageInfo = { hasNextPage: asked.length < last, endCursor: id }
+				return Response.json({ data: { teams: { nodes, pageInfo } } })
+			})
+			const source = trackerApi(ENDPOINT)(KEY) ?? (yield* Effect.die("no source"))
+			const teams = yield* source.teams
+			assert.lengthOf(teams, 40)
+			assert.deepStrictEqual(teams.at(-1), {
+				id: "40",
+				name: "40",
+				private: true,
+				members: ["Ada"],
+			})
+			askedFor(asked[0], '"after":null')
+			for (let index = 1; index < asked.length; index += 1) {
+				askedFor(asked[index], `"after":"${index}"`)
+			}
+			asked.length = 0
+			last = 41
+			const failed = yield* Effect.flip(source.teams)
+			assert.strictEqual(failed.unusable, true)
+			assert.include(failed.why, "40 pages of teams")
+			assert.lengthOf(asked, 40)
+		}),
+	)
+
+	it.effect("rejects incomplete and looping people lists as soon as progress stops", () =>
+		Effect.gen(function* () {
+			const source = trackerApi(ENDPOINT)(KEY) ?? (yield* Effect.die("no source"))
+			for (const stop of [
+				{},
+				{ hasNextPage: true },
+				{ hasNextPage: true, endCursor: null },
+				{ hasNextPage: true, endCursor: "" },
+				{ hasNextPage: true, endCursor: "1" },
+			]) {
+				let count = 0
+				vi.stubGlobal("fetch", () => {
+					const id = String(++count)
+					const nodes = [{ id, name: "Ada", email: null }]
+					const pageInfo = count < 3 ? { hasNextPage: true, endCursor: id } : stop
+					return Promise.resolve(Response.json({ data: { users: { nodes, pageInfo } } }))
+				})
+				const failed = yield* Effect.flip(source.people)
+				assert.strictEqual(failed.unusable, true)
+				assert.include(failed.why, "people")
+				assert.strictEqual(count, 3)
+			}
+		}),
+	)
+
 	it.effect("reads team membership for projects, comments and both ends of each relation", () =>
 		Effect.gen(function* () {
 			const asked: Array<string> = []
