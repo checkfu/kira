@@ -460,9 +460,13 @@ export const makeFiles = (sql: Sql, records: Records) => {
 				(SELECT file FROM imports WHERE file IS NOT NULL AND state IN ('uploaded', 'running'))`,
 				at - UPLOAD_LASTS,
 			)
-			return rows(sql, Blob, "SELECT blob FROM blobs_gone ORDER BY blob LIMIT ?", SWEEP_MOST).map(
-				(row) => row.blob,
-			)
+			return rows(
+				sql,
+				Blob,
+				`SELECT blob FROM blobs_gone WHERE blob NOT IN (SELECT blob FROM backup_files_waiting)
+				ORDER BY blob LIMIT ?`,
+				SWEEP_MOST,
+			).map((row) => row.blob)
 		},
 
 		/** The server deleted these bytes: their keys are forgotten. Said again it changes nothing. */

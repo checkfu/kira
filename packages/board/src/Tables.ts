@@ -4607,4 +4607,25 @@ CREATE VIEW lake_issues AS
 		) END AS finished_at
 	FROM issues WHERE archived = 0;
 `,
+	// A backup may name an attachment before the second bucket has its bytes. Protect outstanding
+	// copies from before the upgrade too, since any of them may already be in a backup.
+	`
+CREATE TABLE backup_files_waiting (
+	blob TEXT PRIMARY KEY,
+	kind TEXT NOT NULL,
+	size INTEGER NOT NULL,
+	digest TEXT NOT NULL
+) STRICT;
+INSERT OR IGNORE INTO backup_files_waiting (blob, kind, size, digest)
+	SELECT f.blob, f.kind, f.size, f.digest FROM files f
+	JOIN blob_copies c ON c.blob = f.blob WHERE c.due IS NOT NULL;
+DROP TRIGGER files_removed;
+CREATE TRIGGER files_removed AFTER DELETE ON files
+WHEN NOT EXISTS (SELECT 1 FROM files WHERE blob = old.blob) BEGIN
+	INSERT OR IGNORE INTO blobs_gone (blob) VALUES (old.blob);
+	UPDATE blob_copies SET state = 'gone',
+		due = CASE WHEN EXISTS (SELECT 1 FROM backup_files_waiting WHERE blob = old.blob) THEN due END
+	WHERE blob = old.blob;
+END;
+`,
 ]

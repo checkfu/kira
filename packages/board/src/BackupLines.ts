@@ -5,6 +5,7 @@ import { any, migrate, rows, stepsDone } from "./Sql.ts"
 import type { Bind, Sql } from "./Sql.ts"
 import { columnsKept, HELD_BACK, mustBeEmpty, placing, TABLES, tablesAsOf } from "./Backup.ts"
 import { MIGRATIONS } from "./Tables.ts"
+import { holdPendingFiles } from "./BlobCopies.ts"
 
 /**
  * A workspace as lines of text, so one of any size is written and read a stretch at a time, never
@@ -247,6 +248,9 @@ export const backupLines = (sql: Sql, reader?: string, most: number = TURN_MOST)
 			room -= line.length
 		}
 		if (left === undefined) {
+			if (reader === undefined) {
+				holdPendingFiles(sql)
+			}
 			say(written({ version: 2, step: stepsDone(sql) }))
 			left = TABLES.map((table) => shapeOf(sql, table))
 		}

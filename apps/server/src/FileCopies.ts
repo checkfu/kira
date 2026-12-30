@@ -142,13 +142,18 @@ export const makeFileCopies = <E>(
 		nextDue: (now) => Effect.map(toSay, (say) => (say ? now : board.copies.nextDue())),
 		tend: (now) =>
 			Effect.gen(function* () {
-				yield* Effect.forEach(
-					board.copies.due(now, AT_ONCE),
-					(file) =>
-						Effect.map(look(file), (state) => {
-							board.copies.found(file.blob, state, now)
-						}),
-					{ concurrency: 4, discard: true },
+				yield* Effect.acquireUseRelease(
+					Effect.sync(() => board.copies.start(now, AT_ONCE)),
+					({ files }) =>
+						Effect.forEach(
+							files,
+							(file) =>
+								Effect.map(look(file), (state) => {
+									board.copies.found(file.blob, state, now)
+								}),
+							{ concurrency: 4, discard: true },
+						),
+					({ close }) => Effect.sync(close),
 				)
 				const ready = yield* toSay
 				if (ready !== undefined) {
