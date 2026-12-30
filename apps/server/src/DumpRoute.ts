@@ -134,13 +134,12 @@ const keepSecond = <E, R>(
 	board: Board,
 	second: DumpBucket<E, R>["second"],
 	backup: { readonly at: number; readonly bytes: number },
-	first: ReadonlyArray<string> | undefined,
-	before: boolean,
+	checkForLoss: boolean,
 ) =>
 	Effect.gen(function* () {
 		const { at, bytes } = backup
 		const there = yield* second.list(DUMP_PREFIX)
-		if (before && (first?.length === 0 || there.length === 0)) {
+		if (checkForLoss && there.length === 0) {
 			board.copies.again(at)
 		}
 		return (yield* second.copy(dumpKey(at), bytes)) ? there : ("Missing" as const)
@@ -208,8 +207,16 @@ export const makeBackupKeeping = <E, R>(
 		// backup cannot be kept is not read again for every asker
 		last = at
 		yield* record.began(at)
+		const before = record.now().last !== null
+		const recheck = before && keys.length === 0
 		const bytes = yield* Effect.acquireUseRelease(
-			Effect.sync(() => board.backupLines(at)),
+			Effect.sync(() => {
+				// The new backup hides an empty bucket, even if its listing failed or the copy never runs.
+				if (recheck) {
+					board.copies.again(at)
+				}
+				return board.backupLines(at)
+			}),
 			(lines) =>
 				bucket.write(
 					dumpKey(at),
@@ -217,8 +224,7 @@ export const makeBackupKeeping = <E, R>(
 				),
 			(lines) => Effect.sync(lines.close),
 		).pipe(Effect.tapCause(() => record.failed))
-		const before = record.now().last !== null
-		const copied = yield* keepSecond(board, bucket.second, { at, bytes }, listed, before).pipe(
+		const copied = yield* keepSecond(board, bucket.second, { at, bytes }, before && !recheck).pipe(
 			recovering("backup: kept, but not in the second bucket", undefined),
 		)
 		if (copied === "Missing") {
