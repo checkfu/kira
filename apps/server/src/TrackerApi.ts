@@ -14,6 +14,7 @@ import { outside } from "./Outside.ts"
 
 /** How many records a page asks for. */
 const PAGE = 50
+const MAX_ROSTER_PAGES = 40
 
 const Id = Schema.Struct({ id: Schema.String })
 const Ref = Schema.NullOr(Id)
@@ -202,7 +203,7 @@ export const trackerApi =
 
 		/** Every page of a connection, for the small lists read before the person's say. */
 		const all = <A>(
-			field: string,
+			field: "users" | "teams",
 			nodes: string,
 			decode: (
 				input: unknown,
@@ -213,20 +214,32 @@ export const trackerApi =
 		) =>
 			Effect.gen(function* () {
 				const found: Array<A> = []
+				const list = field === "users" ? "people" : "teams"
+				const seen = new Set<string>()
 				let after: string | null = null
-				for (let pages = 0; pages < 40; pages += 1) {
+				while (seen.size < MAX_ROSTER_PAGES) {
 					const data = yield* ask(
 						`query($after: String) { ${field}(first: ${PAGE}, after: $after) { nodes { ${nodes} } pageInfo { hasNextPage endCursor } } }`,
 						{ after },
 					)
 					const got = yield* connection(data, field, decode)
 					found.push(...got.nodes)
-					after = forward(got.pageInfo)
-					if (after === null) {
-						break
+					if (got.pageInfo.hasNextPage === false) {
+						return found
 					}
+					after = forward(got.pageInfo)
+					if (after === null || after.trim() === "" || seen.has(after)) {
+						return yield* new SourceError({
+							why: `The source didn't list all ${list}. Check the source and try again.`,
+							unusable: true,
+						})
+					}
+					seen.add(after)
 				}
-				return found
+				return yield* new SourceError({
+					why: `The source has more than ${MAX_ROSTER_PAGES} pages of ${list}. Try a smaller workspace.`,
+					unusable: true,
+				})
 			})
 
 		/** Only a project's full team list tells whether the import leaves it out. Fetch the
