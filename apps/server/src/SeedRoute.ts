@@ -86,6 +86,16 @@ const fromText = <E, R>(board: Board, bucket: SeedBucket<E, R>, at: number) =>
 const refusedAs = (refusal: Refused) =>
 	HttpServerResponse.text(refusal.message, { status: REFUSAL_STATUS[refusal.tag] })
 
+const occupied = (board: Board) => Effect.flip(asking(board.mustBeEmpty)).pipe(Effect.option)
+
+export const seedStatus = (board: Board) =>
+	Effect.map(occupied(board), (holds) =>
+		HttpServerResponse.empty({
+			status: Option.isSome(holds) ? REFUSAL_STATUS[holds.value.tag] : 204,
+			headers: { "cache-control": "no-store" },
+		}),
+	)
+
 /** Takes the backup left in the bucket, if the board is empty and one is there. */
 export const makeSeedRoute = <E, R>(
 	board: Board,
@@ -96,7 +106,7 @@ export const makeSeedRoute = <E, R>(
 	Effect.gen(function* () {
 		// anyone may ask, so a workspace that holds something answers before the bucket is read: a
 		// backup left there is never read and parsed again for every asker
-		const holds = yield* Effect.flip(asking(board.mustBeEmpty)).pipe(Effect.option)
+		const holds = yield* occupied(board)
 		if (Option.isSome(holds)) {
 			return refusedAs(holds.value)
 		}

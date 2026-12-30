@@ -12,7 +12,7 @@ import { readBackupRecord } from "../src/BackupRecord.ts"
 import { makeBackupKeeping } from "../src/DumpRoute.ts"
 import { makeFileCopies, RECEIPT_KEY, RESTORED_KEY } from "../src/FileCopies.ts"
 import type { CopyBucket, Restoring } from "../src/FileCopies.ts"
-import { makeSeedRoute, SEED_LINES_KEY } from "../src/SeedRoute.ts"
+import { makeSeedRoute, seedStatus, SEED_LINES_KEY } from "../src/SeedRoute.ts"
 import { restore } from "../tools/RestoreStep.ts"
 import type { RestoreWorld } from "../tools/RestoreStep.ts"
 import { recordStore, seedBucket, writing } from "./Backups.ts"
@@ -182,6 +182,7 @@ const command = (fresh: ReturnType<typeof workspace>, text: string): RestoreWorl
 	leave: (key) => Promise.resolve(void fresh.first.held.set(key, text)),
 	from: undefined,
 	read: (key) => Promise.resolve(fresh.first.held.get(key)),
+	check: async () => (await Effect.runPromise(seedStatus(fresh.board))).status,
 	ask: async () => ({ status: (await Effect.runPromise(fresh.seed)).status, text: "" }),
 	pause: () => Effect.runPromise(fresh.ring),
 	say: () => {},

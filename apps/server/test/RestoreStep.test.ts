@@ -83,6 +83,7 @@ const deployment = (given: {
 							}
 						},
 					},
+		check: () => Promise.resolve(given.answers[asked]?.status === 409 ? 409 : 204),
 		ask: () => {
 			const answer = given.answers[asked] ?? { status: 0, text: "" }
 			asked += 1
@@ -258,6 +259,31 @@ describe("the deployer's restore step", () => {
 		const one = deployment({ lines: backupLines(), answers: [HOLDS] })
 		assert.isFalse(await restore(memory(), one.world))
 		assert.include(one.said.at(-1), "Nothing in it was changed.")
+	})
+
+	it("leaves both buckets alone when a different backup reuses an attachment key", async () => {
+		const one = deployment({
+			lines: backupLines(),
+			source: new Map([["files/notes", "notes"]]),
+			answers: [HOLDS],
+		})
+		one.copies.set("files/notes", "other")
+		one.files.set(RESTORED_KEY, complete(digestOf("other")))
+		assert.isFalse(await restore(memory(), one.world))
+		assert.strictEqual(one.copies.get("files/notes"), "other")
+		assert.isFalse(one.files.has(SEED_LINES_KEY))
+		assert.strictEqual(one.asks(), 0)
+	})
+
+	it("writes nothing when the workspace cannot confirm it is empty", async () => {
+		const one = deployment({ lines: backupLines(), answers: [RESTORED], report: complete })
+		for (const status of [200, 404, 502]) {
+			assert.isFalse(
+				await restore(memory(), { ...one.world, check: () => Promise.resolve(status) }),
+			)
+		}
+		assert.strictEqual(one.files.size, 0)
+		assert.strictEqual(one.asks(), 0)
 	})
 
 	it("picks the newest backup, whatever else is under its prefix", () => {

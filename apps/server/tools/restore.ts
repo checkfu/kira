@@ -99,6 +99,7 @@ const putBack = async (): Promise<boolean> => {
 	}
 	const { from } = values
 	const file = join(folder, "file")
+	const target = door.replace(/\/+$/u, "")
 	return restore(databaseAt(join(folder, "check.sqlite")), {
 		backup: () => createInterface({ input: createReadStream(path), crlfDelay: Infinity }),
 		leave: (key) => Promise.resolve(send(files, key, path, "application/x-ndjson")),
@@ -112,7 +113,8 @@ const putBack = async (): Promise<boolean> => {
 								? { body: createReadStream(file), put: (kind) => send(copies, key, file, kind) }
 								: undefined,
 					},
-		ask: () => askDoor(door.replace(/\/+$/u, ""), "/seed"),
+		check: async () => (await askDoor(target, "/seed", "HEAD")).status,
+		ask: () => askDoor(target, "/seed"),
 		read: (key) => {
 			const report = join(folder, "report.json")
 			return Promise.resolve(save(files, key, report) ? readFileSync(report, "utf8") : undefined)

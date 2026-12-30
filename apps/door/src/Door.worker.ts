@@ -501,9 +501,9 @@ export default {
 			}
 			// An empty workspace takes the backup its deployer left in its bucket. The call
 			// carries nothing: no body, no claim of who is calling.
-			if (url.pathname === "/seed" && request.method === "POST") {
+			if (url.pathname === "/seed" && (request.method === "POST" || request.method === "HEAD")) {
 				return await env.KIRA.fetch(
-					new Request("https://kira.internal/api/seed", { method: "POST" }),
+					new Request("https://kira.internal/api/seed", { method: request.method }),
 				)
 			}
 			// The workspace's database goes back to a moment its deployer named in the bucket, if a

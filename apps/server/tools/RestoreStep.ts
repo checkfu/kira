@@ -30,6 +30,7 @@ export interface RestoreWorld {
 				) => { readonly body: FileBody; readonly put: (kind: string) => void } | undefined
 		  }
 		| undefined
+	readonly check: () => Promise<number>
 	/** Asks the door to restore: the status of its answer, and what it said. */
 	readonly ask: () => Promise<{ readonly status: number; readonly text: string }>
 	/** A text in the files bucket; undefined when it is not there. */
@@ -96,37 +97,54 @@ export const restore = async (sql: Sql, world: RestoreWorld): Promise<boolean> =
 	)
 	world.say(`The backup is whole. It names ${fileCount(files.length)}.`)
 
-	if (world.from !== undefined && files.length > 0) {
-		let present = 0
-		let copied = 0
-		for (const file of files) {
-			if (await matchesFile(file, world.from.current(file.blob))) {
-				present += 1
-				continue
-			}
-			const source = world.from.fetch(file.blob)
-			// one that is gone, or not the bytes it was, is said by name in the report
-			if (source !== undefined && (await matchesFile(file, source.body))) {
-				source.put(file.kind)
-				copied += 1
-			}
-		}
+	const status = await world.check()
+	if (status !== 204 && status !== HOLDS_SOMETHING) {
 		world.say(
-			`Copied ${fileCount(copied)}, and ${present} ${present === 1 ? "was" : "were"} there already.`,
+			`Could not check the workspace (${status}). Check the door URL and deployment version. Nothing was uploaded.`,
 		)
+		return false
 	}
-
-	const before = await world.read(RESTORED_KEY)
-	await world.leave(SEED_LINES_KEY)
-	const answer = await world.ask()
+	const copyFiles = async () => {
+		if (world.from !== undefined && files.length > 0) {
+			let present = 0
+			let copied = 0
+			for (const file of files) {
+				if (await matchesFile(file, world.from.current(file.blob))) {
+					present += 1
+					continue
+				}
+				const source = world.from.fetch(file.blob)
+				// one that is gone, or not the bytes it was, is said by name in the report
+				if (source !== undefined && (await matchesFile(file, source.body))) {
+					source.put(file.kind)
+					copied += 1
+				}
+			}
+			world.say(
+				`Copied ${fileCount(copied)}, and ${present} ${present === 1 ? "was" : "were"} there already.`,
+			)
+		}
+	}
+	const empty = status === 204
+	const before = empty ? await world.read(RESTORED_KEY) : undefined
+	if (empty) {
+		await copyFiles()
+		await world.leave(SEED_LINES_KEY)
+	}
+	const answer = empty ? await world.ask() : undefined
+	const retry = answer === undefined || answer.status === HOLDS_SOMETHING
 	let text: string | undefined
-	if (answer.status === HOLDS_SOMETHING) {
-		world.say(`${answer.text} Nothing in it was changed.`)
+	if (retry) {
 		text = await world.read(RESTORED_KEY)
+		if (answer !== undefined) {
+			world.say(`${answer.text} The database was not replaced. Check any files just copied.`)
+		} else if (text === undefined) {
+			world.say("This workspace already holds something. Nothing in it was changed.")
+		}
 		if (text === undefined) {
 			return false
 		}
-		world.say("This is what the last restore into it said:")
+		world.say("Checking the last restore into this workspace.")
 	} else if (answer.status === 200) {
 		world.say("Waiting for the workspace to confirm the backup and check its files.")
 	} else {
@@ -149,14 +167,16 @@ export const restore = async (sql: Sql, world: RestoreWorld): Promise<boolean> =
 	// An older command hashed the lines and the report together. Only accept it on retry.
 	const matches =
 		backup === undefined
-			? answer.status === HOLDS_SOMETHING &&
-				(await world.read(RECEIPT_KEY)) === receipt.update(text).digest("hex")
+			? retry && (await world.read(RECEIPT_KEY)) === receipt.update(text).digest("hex")
 			: backup === receipt.digest("hex") &&
 				(missing.length > 0 ||
 					(await world.read(RECEIPT_KEY)) === createHash("sha256").update(text).digest("hex"))
 	if (!matches) {
 		world.say("The last report does not confirm that this backup was restored.")
 		return false
+	}
+	if (!empty) {
+		await copyFiles()
 	}
 	world.say(
 		`${fileCount(kept)} ${kept === 1 ? "is" : "are"} there, and ${missing.length} ${missing.length === 1 ? "is" : "are"} missing.`,
