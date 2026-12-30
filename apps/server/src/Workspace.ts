@@ -42,7 +42,7 @@ import { roleLacking } from "./RouteRoles.ts"
 import { makeRewindRoute, REWIND_PATH } from "./RewindRoute.ts"
 import { togetherIn } from "./Together.ts"
 import { writeLarge } from "./LargeObject.ts"
-import { SEED_PATH, makeSeedRoute } from "./SeedRoute.ts"
+import { SEED_PATH, makeSeedRoute, seedStatus } from "./SeedRoute.ts"
 import { STARTING_BACKUP_KEY, startFrom } from "./StartingBackup.ts"
 import { NothingDone } from "./Scheduler.ts"
 import { TAKE_OUT_PATHS, takeOutRoute } from "./TakeOutRoute.ts"
@@ -1105,6 +1105,9 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						}
 						if (path === REWIND_PATH && request.method === "POST") {
 							return yield* rewind
+						}
+						if (path === SEED_PATH && request.method === "HEAD") {
+							return yield* seedStatus(board)
 						}
 						if (path === SEED_PATH && request.method === "POST") {
 							return yield* Effect.ensuring(seed, tell)

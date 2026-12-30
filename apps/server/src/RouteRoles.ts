@@ -30,6 +30,7 @@ export const ROUTE_ROLES = {
 	// and what is done only when that owner left a request there
 	"POST /api/dump": "open",
 	"POST /api/rewind": "open",
+	"GET /api/seed": "open",
 	"POST /api/seed": "open",
 	"POST /api/imports/start": "admin",
 

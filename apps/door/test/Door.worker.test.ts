@@ -128,6 +128,15 @@ describe("the agent door, to someone who has not signed in", () => {
 		assert.strictEqual(server.status, 200)
 	})
 
+	it("checks for an empty workspace without posting a seed or forwarding a caller", async () => {
+		const { sent, ask } = setUp()
+		await ask("/seed", { method: "HEAD", headers: { [ACTOR_HEADER]: "ada@example.com" } })
+		assert.strictEqual(sent.length, 1)
+		assert.strictEqual(sent[0]?.method, "HEAD")
+		assert.strictEqual(new URL(sent[0]?.url ?? "").pathname, "/api/seed")
+		assert.isFalse(sent[0]?.headers.has(ACTOR_HEADER))
+	})
+
 	it("passes on a seed request carrying nothing of the caller's", async () => {
 		const { sent, ask } = setUp()
 		const answer = await ask("/seed", {

@@ -255,7 +255,7 @@ A workspace is restored only into an empty deployment, of the release that took 
    bun run restore --files <new files bucket> --copies <new copies bucket> --door <new door URL> --from <old copies bucket>
    ```
 
-It checks the newest backup, copies the files, restores and names every file it could not find. People can use the workspace as soon as it is back, though a file may take longer to appear. If it fails, run it again. To use an older backup than the newest, add `--backup dump/backup-<time>.ndjson`. A backup over 300 MB is too large for `cf`: copy it to `seed/backup.ndjson` in the new files bucket another way and call `POST <door URL>/seed`.
+Use the restore command from the version deployed to the empty workspace. It checks the newest backup and asks the door whether the workspace is empty before uploading anything. It then copies the files, restores and names every file it could not find. Run one restore at a time per destination. People can use the workspace as soon as it is back, though a file may take longer to appear. If it fails, run it again. To use an older backup than the newest, add `--backup dump/backup-<time>.ndjson`. A backup over 300 MB is too large for `cf`: copy it to `seed/backup.ndjson` in the new files bucket another way and call `POST <door URL>/seed`.
 
 A successful restore saves a receipt in `restore/receipt.sha256` in the files bucket. If the workspace already has data, the command can confirm an earlier success only when the backup and the files report both match that receipt. Older restores or a command interrupted before writing its receipt may need manual verification.
 

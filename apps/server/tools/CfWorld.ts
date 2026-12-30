@@ -36,13 +36,15 @@ export const runCf = (
 }
 
 /** Asks the door for this: the status of its answer, and what it said. */
-export const askDoor = async (door: string, path: string) => {
-	const response = await fetch(`${door}${path}`, { method: "POST" }).catch((error: unknown) => {
-		throw new Stopped({
-			message: `Nothing answered at ${door}. Look at the address, then run this again.`,
-			cause: error,
-		})
-	})
+export const askDoor = async (door: string, path: string, method: "POST" | "HEAD" = "POST") => {
+	const response = await fetch(`${door}${path}`, { method, redirect: "error" }).catch(
+		(error: unknown) => {
+			throw new Stopped({
+				message: `Nothing answered at ${door}. Look at the address, then run this again.`,
+				cause: error,
+			})
+		},
+	)
 	return { status: response.status, text: await response.text() }
 }
 
