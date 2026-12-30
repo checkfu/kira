@@ -1,8 +1,13 @@
+import { refusal } from "@kira/board/Refused"
 import { Effect } from "effect"
-import { HtmlLocator, HtmlScene } from "effect/ui/html/testing"
-import { Locator } from "effect/ui/testing"
+import { TestClock } from "effect/testing"
+import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing"
+import { Locator, TestHost } from "effect/ui/testing"
 import { describe, it } from "vitest"
 import { Backup } from "../src/settings/Backup.ts"
+import { WorkspaceSizeOf } from "../src/Kira.ts"
+import { Settings } from "../src/Settings.ts"
+import { world } from "./world.ts"
 
 // The Backup section says how full the workspace's database is, and what happens at its limit.
 
@@ -47,5 +52,54 @@ describe("settings: backup", () => {
 	it("says how large the last daily backup was", () => {
 		seen(12 * MB, "None yet", "4 MB")
 		seen(12 * MB, "4 MB", "None yet", { at: 1, bytes: 4 * MB })
+	})
+
+	it("refreshes pending file checks only while Backup is open, stopping when they finish", async ({
+		expect,
+	}) => {
+		const { layer } = world()
+		let reads = 0
+		let waiting = 2
+		const size = WorkspaceSizeOf.toLayer(
+			Effect.succeed(() =>
+				Effect.suspend(() => {
+					reads += 1
+					return reads === 2
+						? Effect.fail(refusal("Unavailable"))
+						: Effect.succeed({
+								bytes: null,
+								backup: null,
+								files: { kept: 0, waiting, missing: 2 - waiting },
+							})
+				}),
+			),
+		)
+		const next = TestClock.adjust("15 seconds").pipe(Effect.andThen(TestHost.settle))
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Settings, { at: null })
+			yield* page.click(HtmlLocator.role("button", { name: "Settings" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Backup" }))
+			yield* page.expect(Locator.text("Last daily backup")).toExist()
+			expect(reads).toBe(1)
+			yield* next
+			yield* TestHost.setVisible(false)
+			waiting = 1
+			yield* next
+			expect(reads).toBe(2)
+			yield* TestHost.setVisible(true)
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("1 of the uploaded files", { exact: false })).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Close settings" }))
+			yield* next
+			expect(reads).toBe(3)
+			waiting = 0
+			yield* page.click(HtmlLocator.role("button", { name: "Settings" }))
+			yield* next
+			yield* page.expect(Locator.text("2 of the uploaded files", { exact: false })).toExist()
+			const done = reads
+			yield* next
+			yield* next
+			expect(reads).toBe(done)
+		}).pipe(Effect.scoped, Effect.provide([layer, size, TestClock.layer()]), Effect.runPromise)
 	})
 })

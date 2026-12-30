@@ -1,7 +1,8 @@
 import { PrefixShown } from "@kira/board/Prefixes"
 import { Api } from "@kira/board/Api"
 import { AppCommand } from "../AppCommand.ts"
-import { Effect, Redacted, Schema } from "effect"
+import { stillOpen } from "../StillOpen.ts"
+import { Effect, Option, Redacted, Schema } from "effect"
 import { Query, UiRpc } from "effect/ui"
 import {
 	KiraClient,
@@ -90,6 +91,11 @@ export class WorkspaceSizeOf extends UiRpc.QueryService<WorkspaceSizeOf>()("kira
 	client: KiraClient,
 	tag: "WorkspaceSizeGet",
 	staleTime: "1 minute",
+	// File checks run on the alarm without a workspace pulse. Only the open Backup section watches.
+	refetchInterval: (result) =>
+		Option.exists(stillOpen(result), ({ files }) => (files?.waiting ?? 0) > 0)
+			? "15 seconds"
+			: undefined,
 }) {}
 
 export class People extends UiRpc.QueryService<People>()("kira/People", {
