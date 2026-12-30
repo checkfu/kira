@@ -151,6 +151,10 @@ const STATE_OF = { Making: "making", Failed: "failed", Ready: "ready" } as const
 	readonly [Tag in HostedLife["_tag"]]: HostedState
 }
 
+/** A shared draft stays on the row while the bot is private, until its person shares it again. */
+export const draftOfRow = (row: typeof BotRow.Type): string | null =>
+	row.shared === 1 ? row.draft : null
+
 export const shownBot = (row: typeof BotRow.Type): HostedBot => ({
 	id: row.id,
 	name: row.name,
@@ -169,7 +173,7 @@ export const shownBot = (row: typeof BotRow.Type): HostedBot => ({
 	// whom its person chose is theirs to read: `of` and `edit` say it to them
 	people: [],
 	purpose: row.purpose,
-	draft: row.draft,
+	draft: draftOfRow(row),
 	remadeAt: lifeOfRow(row).again,
 	effort: row.effort,
 	mode: row.mode,
