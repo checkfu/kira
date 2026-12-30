@@ -130,29 +130,31 @@ interface DumpBucket<E, R> {
 /** What came of trying to leave a backup. */
 type Kept = "Kept" | "TooSoon" | "Failed"
 
-/**
- * Leaves the backup just kept in the second bucket too, and drops from there the backups that are too
- * old and the files that no backup kept in either can name. A bucket with none of the backups it had
- * is another in its place: every file is looked at again.
- */
+/** A bucket with none of the backups it had is another in its place: every file is looked at again. */
 const keepSecond = <E, R>(
 	board: Board,
 	second: DumpBucket<E, R>["second"],
 	backup: { readonly at: number; readonly bytes: number },
-	/** the backups in the first bucket before this one; undefined where it would not say */
-	first: ReadonlyArray<string> | undefined,
-	/** whether one was ever kept before */
-	before: boolean,
+	checkForLoss: boolean,
 ) =>
 	Effect.gen(function* () {
 		const { at, bytes } = backup
 		const there = yield* second.list(DUMP_PREFIX)
-		if (before && (first?.length === 0 || there.length === 0)) {
+		if (checkForLoss && there.length === 0) {
 			board.copies.again(at)
 		}
-		if (!(yield* second.copy(dumpKey(at), bytes))) {
-			return "Missing" as const
-		}
+		return (yield* second.copy(dumpKey(at), bytes)) ? there : ("Missing" as const)
+	})
+
+/** Drop old backups and the files that no backup kept in either bucket can name. */
+const tidySecond = <E, R>(
+	board: Board,
+	second: DumpBucket<E, R>["second"],
+	at: number,
+	first: ReadonlyArray<string> | undefined,
+	there: ReadonlyArray<string>,
+) =>
+	Effect.gen(function* () {
 		const all = [...there, dumpKey(at)]
 		const drop = dumpsToDrop(all, at)
 		if (drop.length > 0) {
@@ -207,8 +209,16 @@ export const makeBackupKeeping = <E, R>(
 		// backup cannot be kept is not read again for every asker
 		last = at
 		yield* record.began(at)
+		const before = record.now().last !== null
+		const recheck = before && keys.length === 0
 		const bytes = yield* Effect.acquireUseRelease(
-			Effect.sync(() => board.backupLines(at)),
+			Effect.sync(() => {
+				// The new backup hides an empty bucket, even if its listing failed or the copy never runs.
+				if (recheck) {
+					board.copies.again(at)
+				}
+				return board.backupLines(at)
+			}),
 			(lines) =>
 				bucket.write(
 					dumpKey(at),
@@ -216,15 +226,23 @@ export const makeBackupKeeping = <E, R>(
 				),
 			(lines) => Effect.sync(lines.close),
 		).pipe(Effect.tapCause(() => record.failed))
-		const before = record.now().last !== null
-		const copied = yield* keepSecond(board, bucket.second, { at, bytes }, listed, before).pipe(
+		const copied = yield* keepSecond(board, bucket.second, { at, bytes }, before && !recheck).pipe(
 			recovering("backup: kept, but not in the second bucket", undefined),
 		)
 		if (copied === "Missing") {
 			yield* record.failed
 			return yield* Effect.fail("the primary backup disappeared before copying")
 		}
-		yield* record.kept({ at, bytes })
+		yield* record.kept({ at, bytes }, copied !== undefined)
+		if (copied !== undefined) {
+			yield* tidySecond(board, bucket.second, at, listed, copied).pipe(
+				recovering(
+					"backup: old backups and files in the second bucket could not be removed",
+					undefined,
+					"Warn",
+				),
+			)
+		}
 		// the old ones go once the new one is kept; a tidy that fails is logged, and the backup
 		// was still kept: the next one tidies again
 		const drop = dumpsToDrop([...keys, dumpKey(at)], at)

@@ -11,7 +11,12 @@ export const DATABASE_MOST = 10 * 1024 ** 3
 export const DATABASE_WARNS = DATABASE_MOST / 2
 
 /** A backup of the whole workspace, kept in its bucket: when, and how large it is. */
-export const BackupKept = Schema.Struct({ at: Schema.Int, bytes: Schema.Int })
+export const BackupKept = Schema.Struct({
+	at: Schema.Int,
+	bytes: Schema.Int,
+	/** The newest backup confirmed copied to the second bucket. Null if none, absent in older records. */
+	secondAt: Schema.optionalKey(Schema.NullOr(Schema.Int)),
+})
 export type BackupKept = typeof BackupKept.Type
 
 export const WorkspaceSize = Schema.Struct({

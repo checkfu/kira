@@ -12,6 +12,15 @@ export const backupLabels = {
 	"settings.backup.daily": "Last daily backup",
 	"settings.backup.none": "None yet",
 	"settings.backup.last": "{when}, {size}",
+	"settings.backup.second": "Second backup copy",
+	"settings.backup.unknown": "Copy status is unknown for this backup.",
+	"settings.backup.unconfirmed": "No second copy has been confirmed.",
+	"settings.backup.copied": "The latest backup was copied to the second bucket.",
+	"settings.backup.behind":
+		"The latest backup’s second copy is unconfirmed. The last confirmed copy was for the backup from {when}.",
+	"settings.backup.waiting": "Pending file checks",
+	"settings.backup.waitingHint":
+		"{count} pending. kira checks new uploads and retries failed checks.",
 	"settings.backup.missing": "Missing files",
 	"settings.backup.missingHint":
 		"{count} of the uploaded files can’t be found: tell whoever runs this workspace.",

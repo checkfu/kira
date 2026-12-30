@@ -1,10 +1,11 @@
 import { assert, describe, it } from "@effect/vitest"
-import { Schema } from "effect"
+import { Effect, Schema } from "effect"
 import { createHash } from "node:crypto"
 import { readFileSync, writeFileSync } from "node:fs"
 import { UndoGroup } from "../src/Sessions.ts"
 import { HostedBotEdit } from "../src/ApiPeople.ts"
-import { GoBack, GroupUndo, ProjectEdit, PullsOpen } from "../src/ApiWork.ts"
+import { GoBack, GroupUndo, ProjectEdit, PullsOpen, WorkspaceSizeGet } from "../src/ApiWork.ts"
+import { FileCopies } from "../src/BlobCopies.ts"
 import { Value } from "../src/Sql.ts"
 import { Api } from "../src/Api.ts"
 
@@ -44,6 +45,31 @@ const wire = () =>
 	)
 
 describe("the wire", () => {
+	it("keeps workspace size answers readable across the addition of the secondary backup time", () => {
+		const old = Schema.Struct({
+			bytes: Schema.NullOr(Schema.Int),
+			backup: Schema.NullOr(Schema.Struct({ at: Schema.Int, bytes: Schema.Int })).pipe(
+				Schema.withDecodingDefaultKey(Effect.succeed(null)),
+			),
+			files: Schema.NullOr(FileCopies).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+		})
+		const current = WorkspaceSizeGet.successSchema
+		const legacy = {
+			bytes: 500,
+			backup: { at: 20, bytes: 300 },
+			files: { kept: 3, waiting: 1, missing: 0 },
+		}
+		const decode = Schema.decodeUnknownSync(current)
+		assert.deepStrictEqual(decode(Schema.encodeSync(old)(legacy)), legacy)
+		assert.deepStrictEqual(decode({ bytes: null }), { bytes: null, backup: null, files: null })
+		for (const secondAt of [null, 10, 20]) {
+			const answer = { ...legacy, backup: { ...legacy.backup, secondAt } }
+			const encoded = Schema.encodeSync(current)(answer)
+			assert.deepStrictEqual(Schema.decodeSync(old)(encoded), legacy)
+			assert.deepStrictEqual(decode(encoded), answer)
+		}
+	})
+
 	it("reads older pull request calls without treating a malformed page as the first one", () => {
 		const decode = Schema.decodeUnknownResult(PullsOpen.payloadSchema)
 		assert.strictEqual(decode(undefined)._tag, "Success")

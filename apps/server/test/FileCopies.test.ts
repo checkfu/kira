@@ -16,7 +16,7 @@ import { makeFileGate } from "../src/FileGate.ts"
 import { makeSeedRoute, seedStatus, SEED_LINES_KEY } from "../src/SeedRoute.ts"
 import { restore } from "../tools/RestoreStep.ts"
 import type { RestoreWorld } from "../tools/RestoreStep.ts"
-import { recordStore, seedBucket, writing } from "./Backups.ts"
+import { NO_SECOND, recordStore, seedBucket, writing } from "./Backups.ts"
 
 // Every file in two buckets, and what a restore brings back: two workspaces and four buckets in
 // memory. The buckets refuse bytes that don't hash to what is said, as the real one does.
@@ -84,7 +84,7 @@ const bucketOf = () => {
 			}),
 	}
 	const listed = (prefix: string) =>
-		Effect.sync(() => [...held.keys()].filter((key) => key.startsWith(prefix)))
+		whenUp(() => [...held.keys()].filter((key) => key.startsWith(prefix)))
 	const drop = (keys: ReadonlyArray<string>) =>
 		Effect.sync(() => {
 			for (const key of keys) {
@@ -611,6 +611,7 @@ describe("the second bucket", () => {
 				)
 				yield* TestClock.adjust("1 day")
 				yield* kira.keep
+				assert.deepStrictEqual(kira.board.size().files, { kept: 2, waiting: 0, missing: 0 })
 				yield* kira.ring
 				assert.strictEqual(kira.second.there.puts, 2)
 				assert.isFalse(kira.second.held.has("blob-loose"))
@@ -631,6 +632,72 @@ describe("the second bucket", () => {
 				// the backups the second had are still there
 				assert.lengthOf(yield* kira.second.listed("dump/backup-"), 2)
 			}),
+	)
+
+	for (const unavailable of ["first", "second"] as const) {
+		it.effect(
+			`restores files after the first bucket is replaced while the ${unavailable} listing fails`,
+			() =>
+				Effect.gen(function* () {
+					const kira = yield* withTwoFiles
+					kira.first.held.clear()
+					kira[unavailable].there.up = false
+					yield* TestClock.adjust("1 day")
+					assert.strictEqual(yield* kira.keep, "Kept")
+					kira[unavailable].there.up = true
+					yield* TestClock.adjust("1 day")
+					assert.strictEqual(yield* kira.keep, "Kept")
+					yield* kira.ring
+					for (const bucket of [kira.first, kira.second]) {
+						assert.strictEqual(bucket.held.get("blob-plan"), "the plan")
+						assert.strictEqual(bucket.held.get("blob-notes"), "the notes")
+					}
+					assert.deepStrictEqual(kira.board.size().files, { kept: 2, waiting: 0, missing: 0 })
+				}),
+		)
+	}
+
+	it.effect(
+		"queues recovery before a replacement bucket accepts a backup but loses its reply",
+		() =>
+			Effect.gen(function* () {
+				const kira = yield* withTwoFiles
+				kira.first.held.clear()
+				yield* TestClock.adjust("1 day")
+				const record = yield* readBackupRecord(recordStore())
+				yield* record.kept({ at: DAY, bytes: kira.backup.length }, true)
+				const interrupted = makeBackupKeeping(
+					kira.board,
+					{
+						write: writing((key, text) => {
+							kira.first.held.set(key, text)
+							return Effect.fail("lost reply")
+						}),
+						list: kira.first.listed,
+						delete: kira.first.drop,
+						second: NO_SECOND,
+					},
+					record,
+				)
+				assert.strictEqual(yield* interrupted, "Failed")
+				assert.lengthOf(yield* kira.first.listed("dump/backup-"), 1)
+				assert.deepStrictEqual(kira.board.size().files, { kept: 0, waiting: 2, missing: 0 })
+				yield* kira.ring
+				assert.strictEqual(kira.first.held.get("blob-plan"), "the plan")
+				assert.strictEqual(kira.first.held.get("blob-notes"), "the notes")
+			}),
+	)
+
+	it.effect("checks files again when only the second bucket was replaced", () =>
+		Effect.gen(function* () {
+			const kira = yield* withTwoFiles
+			kira.second.held.clear()
+			yield* TestClock.adjust("1 day")
+			assert.strictEqual(yield* kira.keep, "Kept")
+			yield* kira.ring
+			assert.strictEqual(kira.second.held.get("blob-plan"), "the plan")
+			assert.strictEqual(kira.second.held.get("blob-notes"), "the notes")
+		}),
 	)
 
 	it.effect("keeps a file while the first bucket still holds a backup the second drops", () =>
