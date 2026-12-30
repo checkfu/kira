@@ -258,7 +258,7 @@ const TitleTyped = Schema.Union([
 		saw: Schema.String,
 		reason: Schema.String,
 	}),
-	Schema.TaggedStruct("NotSaved", { words: Schema.String }),
+	Schema.TaggedStruct("NotSaved", { words: Schema.String, atWarning: Schema.String }),
 ])
 type TitleTyped = typeof TitleTyped.Type
 
@@ -1679,8 +1679,13 @@ export const DocBody = Html.component({
 				$.evolve({
 					title: (typed) => typedOver(typed, title, $.model.titleSent ?? $.props.title),
 				}),
-			// leaving the title saves it and shows the doc's own again
-			ChangedTitle: ({ title }) => named(title, false),
+			// A change event on blur can be for words already refused during a pause.
+			ChangedTitle: ({ title }) =>
+				$.model.title?._tag === "NotSaved" &&
+				title.trim() !== "" &&
+				title.trim() === $.model.title.atWarning
+					? $.model
+					: named(title, false),
 			// a pause in typing saves it too, and leaves the field as the reader has it: a title
 			// typed and then lost to a reload was never sent
 			TitleDue: () =>
@@ -1709,7 +1714,10 @@ export const DocBody = Html.component({
 			TitleOvertaken: ({ words }) =>
 				$.evolve({
 					titleSent: null,
-					title: (typed) => ({ _tag: "NotSaved", words: typed?.words ?? words }),
+					title: (typed) => {
+						const draft = typed?.words ?? words
+						return { _tag: "NotSaved", words: draft, atWarning: draft.trim() }
+					},
 				}),
 			// the title this page sent is the one it holds: the next save is against what it holds
 			TitleRead: ({ title }) => $.evolve({ titleSent: (sent) => (sent === title ? null : sent) }),
