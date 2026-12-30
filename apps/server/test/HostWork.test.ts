@@ -165,6 +165,65 @@ describe("what a session on the host changed", () => {
 		assert.isNull(textBefore("x\nnew1\nnew2\ny\nz\nchanged\n", patch))
 	})
 
+	it("does not show or count a deletion cut off before the last two lines", () => {
+		const patch = "@@ -1,3 +0,0 @@\n-first\n"
+		const cut: HostRunDiff = {
+			files: [{ path: TMP, status: "deleted" }],
+			file_count: 1,
+			patch: `--- a${TMP}\n+++ /dev/null\n${patch}`,
+			patch_truncated: true,
+		}
+		assert.deepStrictEqual(fileChange(TMP, null, [cut]), { _tag: "Failed", why: NOT_PUT_TOGETHER })
+		assert.deepStrictEqual(workOf([cut]).files, [{ path: TMP, kind: "removed", lines: null }])
+		assert.isNull(textBefore("", patch))
+	})
+
+	it("discards every count for the incomplete file and keeps the next file readable", () => {
+		const cut: HostRunDiff = {
+			files: [
+				{ path: A, status: "modified" },
+				{ path: B, status: "modified" },
+			],
+			file_count: 2,
+			patch: [
+				`--- a${A}`,
+				`+++ b${A}`,
+				"@@ -1 +1 @@",
+				"-one",
+				"+ONE",
+				"@@ -3,2 +3,2 @@",
+				"-three",
+				"+THREE",
+				`--- a${B}`,
+				`+++ b${B}`,
+				"@@ -1,2 +1,2 @@",
+				// This pair belongs to the hunk, even though it names another listed file.
+				`--- a${A}`,
+				`+++ b${A}`,
+				" end",
+			].join("\n"),
+			patch_truncated: false,
+		}
+		assert.deepStrictEqual(workOf([cut]).files, [
+			{ path: A, kind: "changed", lines: null },
+			{ path: B, kind: "changed", lines: { added: 1, removed: 1 } },
+		])
+		const after = `++ b${A}\nend\n`
+		assert.deepStrictEqual(fileChange(B, { encoding: "utf8", content: after }, [cut]), {
+			_tag: "Shown",
+			before: `-- a${A}\nend\n`,
+			after,
+		})
+	})
+
+	it("checks the new count even if the lines it did get match the current file", () => {
+		assert.isNull(textBefore("new\nsecond\n", "@@ -1 +1,2 @@\n-old\n+new"))
+		assert.strictEqual(
+			textBefore("++ new\nmiddle\nb\n", "@@ -1 +1 @@\n--- old\n+++ new\n@@ -3 +3 @@\n-a\n+b"),
+			"-- old\nmiddle\na\n",
+		)
+	})
+
 	it("restores a large deletion up to the file preview limit", () => {
 		const deleted = (lines: number) =>
 			fileChange(TMP, null, [
