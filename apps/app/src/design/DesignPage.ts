@@ -600,6 +600,8 @@ const DesignPageMade = DesignPageSpec.make({
 		const archived = file?.archived === true
 		// a viewer still picks a layer, to read what it is drawn with and to take it out as a file
 		const locked = isLocked(h)
+		const phone = onAPhone(model.view)
+		const sideLocked = locked || phone
 		// SEEN on the live board: an archived design kept its layer picked, the inspector open and
 		// its fields looking as if they could be changed. An archived file is looked at: nothing
 		// in it is picked
@@ -732,7 +734,7 @@ const DesignPageMade = DesignPageSpec.make({
 			// a tool's press is its own, at the edge of what is picked too
 			inHand(model.mode) ||
 			// a phone cannot change a layer: handles there invite a drag that would
-			onAPhone(model.view)
+			phone
 				? null
 				: framed(model.box, model.lie)
 		// where each layer picked is drawn, the selected one first
@@ -996,7 +998,7 @@ const DesignPageMade = DesignPageSpec.make({
 				project: projectsOf(h.queries.projects).find((each) => each.id === file?.project),
 				under: Option.getOrUndefined(stillOpen(h.queries.file))?.under ?? null,
 				prefix: prefixShown(h.queries.me),
-				phone: onAPhone(model.view),
+				phone,
 			}),
 			current: title,
 			actions: [
@@ -1103,7 +1105,7 @@ const DesignPageMade = DesignPageSpec.make({
 								},
 								// a phone looks, presents and comments: the panels, the keys and the pointer's own
 								// ways are not its to set, so the menu holds only what it can use
-							].filter((row) => !onAPhone(model.view) || PHONE_FILE_ROWS.has(row.value)),
+							].filter((row) => !phone || PHONE_FILE_ROWS.has(row.value)),
 						},
 						onEmit: (event) =>
 							event._tag === "PickedRename"
@@ -1302,7 +1304,7 @@ const DesignPageMade = DesignPageSpec.make({
 				},
 				// a field typed in keeps the browser's own menu, for its spelling and its paste
 				disabled:
-					locked ||
+					sideLocked ||
 					typing !== null ||
 					model.renaming !== null ||
 					(model.renamingPage ?? null) !== null ||
@@ -1314,13 +1316,13 @@ const DesignPageMade = DesignPageSpec.make({
 		// the layers and pages, and the theme, in the column the shell gives
 		const sidePanel = (area: ContextMenuArea) =>
 			SidePanel(h, {
-				locked,
+				locked: sideLocked,
 				inColumn: h.props.framed === true,
 				tab: model.sideTab ?? "design",
 				theme:
 					model.sideTab === "theme"
 						? Theme(h, {
-								locked,
+								locked: sideLocked,
 								query: model.themeQuery ?? "",
 								describing: model.describing ?? null,
 								tokens: tokensOf(canvas),
@@ -1330,7 +1332,7 @@ const DesignPageMade = DesignPageSpec.make({
 								missing: MissingFonts(h, {
 									key: "missing-fonts",
 									props: {
-										locked,
+										locked: sideLocked,
 										carried: fontsOf(canvas).map(({ family }) => family),
 										fonts: fontsUsed(engineCanvas(canvas)).flatMap(
 											({ family, from, layers: in_ }) =>
@@ -1374,14 +1376,14 @@ const DesignPageMade = DesignPageSpec.make({
 					model.sideTab === "icons" &&
 					IconPicker(h, {
 						key: "icons",
-						props: { locked },
+						props: { locked: sideLocked },
 						onEmit: {
 							PickedIcon: ({ icon }) => DesignPageMessage.PutIcon({ html: iconHtml(icon) }),
 						},
 					}),
 				menuArea: area,
 				components: ComponentList(h, {
-					locked,
+					locked: sideLocked,
 					components: componentsOf(layers)
 						.filter(
 							(each) => componentQuery === "" || searchFold(each.name).includes(componentQuery),
@@ -1401,7 +1403,7 @@ const DesignPageMade = DesignPageSpec.make({
 					},
 				}),
 				pages: PageList(h, {
-					locked,
+					locked: sideLocked,
 					pages,
 					page: page?.id,
 					renaming: model.renamingPage ?? null,
@@ -1433,7 +1435,7 @@ const DesignPageMade = DesignPageSpec.make({
 				talkedOf,
 				after: AgentEdits(h, {
 					key: `agent-edits:${h.props.id}`,
-					props: { id: h.props.id, locked },
+					props: { id: h.props.id, locked: sideLocked },
 				}),
 				to: {
 					tabbed: (tab) => DesignPageMessage.PickedSideTab({ tab }),
@@ -1455,11 +1457,13 @@ const DesignPageMade = DesignPageSpec.make({
 					idle: () => DesignPageMessage.Pointed(),
 					// ⌘D as the canvas hears it; any other key the canvas answers, as there
 					pressed: (pressed) =>
-						pressed.mod && !pressed.alt && pressed.key.toLowerCase() === "d"
-							? DesignPageMessage.PressedDuplicate()
-							: heardOnRow(pressed)
-								? DesignPageMessage.PressedRowKey(pressed)
-								: undefined,
+						phone
+							? undefined
+							: pressed.mod && !pressed.alt && pressed.key.toLowerCase() === "d"
+								? DesignPageMessage.PressedDuplicate()
+								: heardOnRow(pressed)
+									? DesignPageMessage.PressedRowKey(pressed)
+									: undefined,
 				},
 			})
 		const canvasArea = (area: ContextMenuArea) =>
@@ -1755,7 +1759,7 @@ const DesignPageMade = DesignPageSpec.make({
 							selection: selected !== undefined,
 							actualSizeKey: keysOf("zoomReset"),
 							// a phone has no keys to name
-							noKeys: onAPhone(model.view),
+							noKeys: phone,
 							onZoomOut: DesignPageMessage.ClickedZoom({ direction: -1 }),
 							onZoomIn: DesignPageMessage.ClickedZoom({ direction: 1 }),
 							onPick: (value) => DesignPageMessage.PickedZoom({ value }),

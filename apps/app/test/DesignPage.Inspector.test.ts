@@ -56,6 +56,35 @@ describe("a design file's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("lets a phone switch design pages and comment without editing from the drawer", async () => {
+		const { board, layer } = seeded()
+		const add = HtmlLocator.role("button", { name: "Add a page" })
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(add)
+			yield* page.expect(pageRow("Page 2")).toHaveAttribute("aria-current", "page")
+			yield* page.mounted(Track, { _tag: "Viewed", width: 390, height: 844, all: null })
+			yield* page.expect(add).toBeAbsent()
+			yield* page.click(pageRow("Page 1"))
+			yield* page.expect(pageRow("Page 1")).toHaveAttribute("aria-current", "page")
+			yield* page.fire(pageRow("Page 1"), "dblclick")
+			yield* page.expect(HtmlLocator.label("Rename page")).toBeAbsent()
+			yield* page.keydown(pageRow("Page 1"), "F2")
+			yield* page.expect(HtmlLocator.label("Rename page")).toBeAbsent()
+			yield* page.fire(layerRow("Card"), "dblclick")
+			yield* page.expect(HtmlLocator.label("Layer name")).toBeAbsent()
+			yield* page
+				.expect(HtmlLocator.role("button", { name: "Hide Card" }))
+				.toHaveAttribute("disabled", "")
+			yield* page.click(HtmlLocator.role("button", { name: "Comments" }))
+			yield* page.expect(HtmlLocator.role("complementary", { name: "Comments" })).toExist()
+			yield* page.mounted(Track, { _tag: "Viewed", width: 1000, height: 800, all: null })
+			yield* page.click(add)
+			yield* page.expect(pageRow("Page 3")).toHaveAttribute("aria-current", "page")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.strictEqual(pagesOf(board.designs.canvas("f")).length, 3)
+	})
+
 	it("lists design files apart from docs, and draws the file's layers", async () => {
 		const { layer } = seeded()
 		await Effect.gen(function* () {

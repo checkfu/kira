@@ -502,7 +502,7 @@ export const SidePanel = <M, R = never, T = never>(
 				)
 				.on("pointerleave", to.hovered(null))
 				.children(
-					options.renaming === layer.id
+					options.renaming === layer.id && !locked
 						? Input(h, { style: panel.rename })
 								.key(`rename:${layer.id}`)
 								// the name it starts with, not its live value: each key typed draws the panel
@@ -527,12 +527,12 @@ export const SidePanel = <M, R = never, T = never>(
 									),
 								})
 								.on("click", ({ shift }) => to.picked(layer.id, shift))
-								.on("dblclick", to.renaming(layer.id))
+								.on("dblclick", locked ? to.idle() : to.renaming(layer.id))
 								// as a file is renamed: F2 on its row; the canvas's keys act on the layer picked
 								.on(
 									"keydown",
 									({ key, code, meta, ctrl, shift, alt }) =>
-										key === "F2"
+										key === "F2" && !locked
 											? to.renaming(layer.id)
 											: rowKey(layer, { key, code, mod: meta || ctrl, shift, alt }),
 									{ preventDefault: true },
@@ -616,6 +616,7 @@ export const SidePanel = <M, R = never, T = never>(
 			),
 	})
 
+	const layerRows = h.div.key("rows")
 	const tabs = SegmentedControl(h, {
 		label: "Beside the canvas",
 		value: options.tab,
@@ -674,7 +675,7 @@ export const SidePanel = <M, R = never, T = never>(
 						? h.p.attrs(sx(panel.none)).children("No layers on this page.")
 						: rows.length === 0
 							? h.p.attrs(sx(panel.none)).children("No layer has that in its name or its words.")
-							: h.div.key("rows").onMount(treeDrag(to.dropped)).children(list),
+							: (locked ? layerRows : layerRows.onMount(treeDrag(to.dropped))).children(list),
 				),
 			// out of the layers' way: a button at the foot of the side, and the list over it when pressed
 			(versions.length > 1 || labelled.length > 0) &&
