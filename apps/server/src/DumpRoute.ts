@@ -121,8 +121,8 @@ interface DumpBucket<E, R> {
 	readonly second: {
 		readonly list: (prefix: string) => Effect.Effect<ReadonlyArray<string>, E, R>
 		readonly delete: (keys: ReadonlyArray<string>) => Effect.Effect<void, E, R>
-		/** Copies a backup of this many bytes there. */
-		readonly copy: (key: string, bytes: number) => Effect.Effect<void, E, R>
+		/** False only if the primary backup disappeared before it could be copied. */
+		readonly copy: (key: string, bytes: number) => Effect.Effect<boolean, E, R>
 	}
 }
 
@@ -149,7 +149,9 @@ const keepSecond = <E, R>(
 		if (before && (first?.length === 0 || there.length === 0)) {
 			board.copies.again(at)
 		}
-		yield* second.copy(dumpKey(at), bytes)
+		if (!(yield* second.copy(dumpKey(at), bytes))) {
+			return "Missing" as const
+		}
 		const all = [...there, dumpKey(at)]
 		const drop = dumpsToDrop(all, at)
 		if (drop.length > 0) {
@@ -213,15 +215,19 @@ export const makeBackupKeeping = <E, R>(
 			(lines) => Effect.sync(lines.close),
 		).pipe(Effect.tapCause(() => record.failed))
 		const before = record.now().last !== null
+		const copied = yield* keepSecond(board, bucket.second, { at, bytes }, listed, before).pipe(
+			recovering("backup: kept, but not in the second bucket", undefined),
+		)
+		if (copied === "Missing") {
+			yield* record.failed
+			return yield* Effect.fail("the primary backup disappeared before copying")
+		}
 		yield* record.kept({ at, bytes })
 		// the old ones go once the new one is kept; a tidy that fails is logged, and the backup
 		// was still kept: the next one tidies again
 		const drop = dumpsToDrop([...keys, dumpKey(at)], at)
 		yield* (drop.length === 0 ? Effect.void : bucket.delete(drop)).pipe(
 			recovering("backup: the old backups could not be tidied away", undefined, "Warn"),
-		)
-		yield* keepSecond(board, bucket.second, { at, bytes }, listed, before).pipe(
-			recovering("backup: kept, but not in the second bucket", undefined),
 		)
 		return "Kept" as const
 	}).pipe(

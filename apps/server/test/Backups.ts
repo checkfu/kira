@@ -27,7 +27,7 @@ export const NO_BACKUPS: Clock = {
 export const NO_SECOND = {
 	list: () => Effect.succeed([]),
 	delete: () => Effect.void,
-	copy: () => Effect.void,
+	copy: () => Effect.succeed(true),
 }
 
 /** The clock of notices on devices, for a test of another: never due. */
