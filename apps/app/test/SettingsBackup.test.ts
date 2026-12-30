@@ -1,7 +1,9 @@
 import { refusal } from "@kira/board/Refused"
-import { Effect } from "effect"
+import { Effect, Schema } from "effect"
 import { TestClock } from "effect/testing"
+import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing"
+import { ToastProvider } from "effect/ui/kit"
 import { Locator, TestHost } from "effect/ui/testing"
 import { describe, it } from "vitest"
 import { Backup } from "../src/settings/Backup.ts"
@@ -42,6 +44,20 @@ const seen = (
 		),
 	)
 
+const Stage = Html.component({
+	name: "Stage",
+	model: Schema.Struct({}),
+	message: Schema.Never,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		ToastProvider(h, {
+			props: {},
+			view: () => Settings(h, { key: "settings", props: { at: null } }),
+		}),
+})
+
 describe("settings: backup", () => {
 	it("says how much the database holds, and warns only once it is half full", () => {
 		seen(12 * 1024 ** 2, "12 MB of 10.0 GB", "nothing more can be saved")
@@ -76,7 +92,7 @@ describe("settings: backup", () => {
 		)
 		const next = TestClock.adjust("15 seconds").pipe(Effect.andThen(TestHost.settle))
 		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(Settings, { at: null })
+			const page = yield* HtmlPlay.make(Stage, {})
 			yield* page.click(HtmlLocator.role("button", { name: "Settings" }))
 			yield* page.click(HtmlLocator.role("button", { name: "Backup" }))
 			yield* page.expect(Locator.text("Last daily backup")).toExist()
