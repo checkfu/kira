@@ -215,7 +215,7 @@ describe("a doc's title two people write", () => {
 		)
 	})
 
-	it("keeps the first one's when the second only stops typing, still in the field", async () => {
+	it("keeps the first one's when the second pauses and leaves the field unchanged", async () => {
 		const { board, layer, pulse } = seeded()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheDoc, {})
@@ -228,6 +228,12 @@ describe("a doc's title two people write", () => {
 			yield* paused
 			yield* heard(pulse)
 			assert.strictEqual(board.docs.get("d")?.title, "Roadmap")
+			assert.deepStrictEqual(titlesOf(board), [["Plan", "Roadmap", SAM]])
+			yield* page.expect(Locator.text(DOC_TITLE_NOT_SAVED)).toExist()
+			yield* page.expect(title).toHaveValue("Plan for the launch")
+			// The field's first change event can come after the pause already sent these words.
+			yield* page.change(title, "Plan for the launch")
+			yield* heard(pulse)
 			assert.deepStrictEqual(titlesOf(board), [["Plan", "Roadmap", SAM]])
 			yield* page.expect(Locator.text(DOC_TITLE_NOT_SAVED)).toExist()
 			yield* page.expect(title).toHaveValue("Plan for the launch")
@@ -397,8 +403,9 @@ describe("what a save of a doc's title says it was", () => {
 
 	it("is the title held now when nothing was typed, or the person has been told", () => {
 		assert.strictEqual(titleWas(null, null, "Plan"), "Plan")
-		const told = typedOver({ _tag: "NotSaved", words: "Plan for the launch" }, "Plan 2", "Roadmap")
-		assert.deepStrictEqual(told, { _tag: "NotSaved", words: "Plan 2" })
+		const atWarning = "Plan for the launch"
+		const told = typedOver({ _tag: "NotSaved", words: atWarning, atWarning }, "Plan 2", "Roadmap")
+		assert.deepStrictEqual(told, { _tag: "NotSaved", words: "Plan 2", atWarning })
 		assert.strictEqual(titleWas(told, null, "Roadmap"), "Roadmap")
 	})
 })
