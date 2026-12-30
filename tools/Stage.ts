@@ -128,6 +128,7 @@ const started = (
 	Effect.gen(function* () {
 		yield* emptied(stage)
 		const standinPort = standin ? yield* freePort : undefined
+		const doorPort = standin ? yield* freePort : undefined
 		const standinAt = standinPort === undefined ? undefined : `http://127.0.0.1:${standinPort}`
 		const withKeys =
 			standinAt !== undefined
@@ -143,7 +144,7 @@ const started = (
 			const said = yield* Ref.make("")
 			const service = yield* ChildProcess.make(
 				"bun",
-				["apps/server/tools/host-standin.ts", String(standinPort)],
+				["apps/server/tools/host-standin.ts", String(standinPort), String(doorPort)],
 				{ cwd: ROOT, extendEnv: true },
 			)
 			yield* service.all.pipe(
@@ -205,6 +206,7 @@ const started = (
 					CI: "1",
 					npm_execpath: undefined,
 					...withKeys,
+					KIRA_STAGE_DOOR_PORT: doorPort?.toString(),
 					...(cache === undefined ? {} : { KIRA_VITE_CACHE: cache }),
 					...(people.length === 0 ? {} : { [STAGE_PEOPLE_KEY]: peopleSetting(emailsOf(people)) }),
 				},

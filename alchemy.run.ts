@@ -109,8 +109,14 @@ export default Alchemy.Stack(
 		)
 		// Where a local run's door is reached from outside (a tunnel to it), so bots that live on
 		// the host can call it. A deployment's door has its own address and needs none.
-		const doorUrl = yield* Config.String("KIRA_DOOR_URL").pipe(Config.withDefault(""))
 		const { dev } = yield* Alchemy.AlchemyContext
+		const stagePort = dev
+			? yield* Config.Number("KIRA_STAGE_DOOR_PORT").pipe(Config.withDefault(0))
+			: 0
+		const doorUrl =
+			stagePort === 0
+				? yield* Config.String("KIRA_DOOR_URL").pipe(Config.withDefault(""))
+				: `http://localhost:${stagePort}`
 		// Whom the workspace lets in without an invitation: the people of the Cloudflare account it
 		// is deployed to, as they are now. A local run has no account and is its owner's alone.
 		const vouching = dev ? ANYONE : yield* accountPeople
@@ -218,6 +224,7 @@ export default Alchemy.Stack(
 		const door = yield* Cloudflare.Worker("Door", {
 			name: app.workerName.pipe(Output.map((name) => name.replace(/^kira-app-/u, "kira-door-"))),
 			main: "apps/door/src/Door.worker.ts",
+			...(stagePort === 0 ? {} : { dev: { port: stagePort, strictPort: true } }),
 			env: {
 				KIRA: server,
 				OAUTH_KV: oauth,

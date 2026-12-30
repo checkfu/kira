@@ -97,6 +97,53 @@ const agentsAreTheirPeople = async ({ door, people }: Said) => {
 	assert.doesNotMatch(history, /Renamed by a viewer/u)
 }
 
+const botCanFile = async ({ app, door }: Said) => {
+	const bot = {
+		id: `agent_${randomUUID().replaceAll("-", "")}`,
+		name: "Local rehearsal",
+		emoji: "🛠️",
+		instructions: "File an issue.",
+	}
+	assert.match(await asked(app, "HostedBotMake", { bot }), /"_tag":"Success"/u)
+	const botsOf = Schema.decodeUnknownSync(
+		Schema.fromJsonString(
+			Schema.Struct({
+				exit: Schema.Struct({
+					value: Schema.Array(Schema.Struct({ id: Schema.String, state: Schema.String })),
+				}),
+			}),
+		),
+	)
+	const state = async () =>
+		botsOf((await asked(app, "HostedBots")).trim()).exit.value.find((each) => each.id === bot.id)
+			?.state
+	for (let tries = 0; tries < 100 && (await state()) === "making"; tries += 1) {
+		await wait(200)
+	}
+	assert.equal(await state(), "ready")
+	const title = "Filed by the stage bot"
+	const chat = {
+		id: `chat_${randomUUID().replaceAll("-", "")}`,
+		bot: bot.id,
+		text: `door: act ${JSON.stringify({ command: "IssueFile", input: { title } })}`,
+	}
+	assert.match(await asked(app, "BotChatStart", { chat }), /"_tag":"Success"/u)
+	const agent = await signedIn(door, app, "Bot observer")
+	const results = Schema.decodeUnknownSync(
+		Schema.fromJsonString(
+			Schema.Struct({ issues: Schema.Array(Schema.Struct({ title: Schema.String })) }),
+		),
+	)
+	for (let tries = 0; tries < 100; tries += 1) {
+		const found = results(wordsOf(await called(door, agent, "search", { text: title })))
+		if (found.issues.some((issue) => issue.title === title)) {
+			return
+		}
+		await wait(200)
+	}
+	assert.fail(await asked(app, "BotChatGet", { id: chat.id }))
+}
+
 const isDown = async (stage: Said) => {
 	for (const origin of [stage.app, stage.door, stage.standin, stage.people["owner"]?.app ?? ""]) {
 		await assert.rejects(asked(origin, "Me"), { code: "ECONNREFUSED" }, `${origin} still answers`)
@@ -141,6 +188,7 @@ await test("two stages of one checkout are up together, and each ends alone", as
 		await namesEveryone(one)
 		await namesEveryone(two)
 		await agentsAreTheirPeople(two)
+		await botCanFile(two)
 
 		assert.deepEqual(failures(one), [])
 		breakMessages(one)
