@@ -112,10 +112,15 @@ export const pagesUpdates = {
 		}
 		const { canvas } = scopeOf($)
 		const pages = [...(canvas?.pages ?? [])].sort(byPlace)
+		const names = new Set(pages.map((page) => page.name))
+		let number = pages.length + 1
+		while (names.has(`Page ${number}`)) {
+			number += 1
+		}
 		return $.evolve({ error: null, steps: cleared }).run(
 			AddPage.make({
 				id: $.props.id,
-				name: `Page ${pages.length + 1}`,
+				name: `Page ${number}`,
 				place: placeBetween(pages.at(-1)?.place ?? "", null),
 			}).pipe(
 				Command.match({
