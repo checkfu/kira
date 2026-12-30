@@ -2561,6 +2561,19 @@ const issue = (id: string, more: Partial<TrackerIssue>): TrackerIssue => ({
 })
 
 describe("a tracker import's pages", () => {
+	it("checks for a live channel name even when it matches an archived id", () => {
+		const made = started()
+		made.imports.confirm("i1", {}, [], ada(12))
+		made.channels.create({ id: "c1", title: "Old" }, ada(13), "old")
+		made.channels.edit("c1", "archived", false, true, ada(14), "away")
+		made.channels.create({ id: "c2", title: "C1" }, ada(15), "live")
+		const run = makeTrackerImport(made, "i1", 100)
+		run.page("channels", [
+			{ id: "new", name: "c1", description: "", createdAt: 20, creatorId: null, teamId: null },
+		])
+		assert.strictEqual(made.channels.get("tracker:new")?.title, "c1 (imported)")
+	})
+
 	it("names a writer the source did not list by the name its comment gives", () => {
 		const made = started()
 		made.imports.confirm("i1", { u1: BEN, u2: null }, [], ada(12))

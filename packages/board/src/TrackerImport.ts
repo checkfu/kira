@@ -849,7 +849,7 @@ export const makeTrackerImport = (board: Board, importId: string, now: number) =
 				)
 			}
 			const name = titleOf(channel.name).slice(0, 80).trim() || "Untitled"
-			const free = (title: string) => board.channels.named(title) === undefined
+			const free = (title: string) => board.channels.named(`#${title}`) === undefined
 			const imported = `${name.slice(0, 69).trim()} (imported)`
 			const title = free(name)
 				? name
