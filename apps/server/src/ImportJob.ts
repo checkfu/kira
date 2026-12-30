@@ -57,7 +57,12 @@ export interface SourcePage {
 export interface TrackerSource {
 	readonly people: Effect.Effect<ReadonlyArray<TrackerPerson>, SourceError>
 	readonly teams: Effect.Effect<ReadonlyArray<TrackerTeam>, SourceError>
-	readonly page: (kind: Paged, after: string | null) => Effect.Effect<SourcePage, SourceError>
+	readonly page: (
+		kind: Paged,
+		after: string | null,
+		/** Private conversations selected for this import, even if an earlier import created more. */
+		ticked?: ReadonlyArray<string>,
+	) => Effect.Effect<SourcePage, SourceError>
 }
 
 /** The source for an import's source name and key, if this workspace can read from it. */
@@ -191,7 +196,7 @@ export const makeImportJob = (board: Board, store: JobStore, sourceFor: SourceFo
 					}
 					const phase =
 						state.phase === "offer" || state.phase === "waiting" ? PAGED[0] : state.phase
-					const page = yield* source.page(phase, state.after)
+					const page = yield* source.page(phase, state.after, running.ticked)
 					return { _tag: "Page", phase, page } as const
 				}),
 			)

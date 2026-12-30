@@ -4,6 +4,7 @@ import * as Effect from "effect/Effect"
 import * as Schema from "effect/Schema"
 import { chatSource, emojiOf } from "../src/ChatExport.ts"
 import type { SourcePage } from "../src/ImportJob.ts"
+import { MOST_ENTRY } from "../src/Zip.ts"
 import { everyPage, uploadOf, zipOf } from "./zipOf.ts"
 
 // A chat workspace's export, read: people, conversations and their messages.
@@ -17,9 +18,18 @@ type Files = Parameters<typeof zipOf>[0]
 /** The source an import reads a zip of these files from, everyone a member, and what it read of it. */
 const sourceOf = (files: Files) =>
 	Effect.gen(function* () {
-		const { held, read } = uploadOf(yield* Effect.promise(() => zipOf(files)))
-		const source = chatSource({ ...held, isMember: () => true })("f1")
-		return { source: source ?? (yield* Effect.die("no source")), read }
+		const { held, read, carried } = uploadOf(yield* Effect.promise(() => zipOf(files)))
+		const bytes = new Map<string, Uint8Array>()
+		const source = chatSource({
+			...held,
+			isMember: () => true,
+			carry: (key, file) =>
+				Effect.flatMap(file.file.bytes, (data) => {
+					bytes.set(file.id, data)
+					return held.carry(key, file)
+				}),
+		})("f1")
+		return { source: source ?? (yield* Effect.die("no source")), read, carried, bytes }
 	})
 const readMessages = Schema.decodeUnknownEffect(Schema.Array(TrackerChatMessage))
 
@@ -83,6 +93,262 @@ const EXPORT: Files = [
 ]
 
 describe("a chat export", () => {
+	for (const first of [true, false]) {
+		it.effect(
+			`carries a users.json attachment listed ${first ? "before" : "after"} the real people`,
+			() =>
+				Effect.gen(function* () {
+					const root = first ? "" : "outer/Team export/"
+					const roster = [
+						json(`${root}users.json`, [{ id: "U1", name: "Ada" }]),
+						json(`${root}channels.json`, [{ id: "C1", name: "general" }]),
+						json(`${root}general/2024-01-01.json`, [
+							{ ts: "1", text: "People", files: [{ id: "F12345678", name: "users.json" }] },
+							{ ts: "2", text: "Notes", files: [{ id: "F87654321", name: "notes.json" }] },
+						]),
+					]
+					const users = {
+						path: `${root}files/F12345678/users.json`,
+						bytes: new TextEncoder().encode('  { "note": "Café" }\n'),
+					}
+					const notes = json(`${root}files/F87654321-notes.json`, ["notes"])
+					const { source, bytes } = yield* sourceOf(
+						first ? [users, notes, ...roster] : [...roster, users, notes],
+					)
+					assert.deepStrictEqual(yield* source.people, [{ id: "U1", name: "Ada", email: null }])
+					const channels = yield* source.page("channels", null)
+					assert.deepInclude(channels.items[0], { id: "C1", name: "general" })
+					assert.deepStrictEqual(channels.left, [])
+					const page = yield* source.page("messages", null)
+					const messages = yield* readMessages(page.items)
+					assert.deepStrictEqual(
+						messages.map(({ body, files }) => [
+							body,
+							files?.[0]?.name,
+							bytes.get(files?.[0]?.id ?? ""),
+						]),
+						[
+							["People", "users.json", users.bytes],
+							["Notes", "notes.json", notes.bytes],
+						],
+					)
+					assert.deepStrictEqual(page.left, [])
+				}),
+		)
+	}
+
+	it.effect("never uses the roster or a direct message day as a missing attachment", () =>
+		Effect.gen(function* () {
+			const { source, carried } = yield* sourceOf([
+				json("TEAMNAME/users.json", [{ id: "U1", name: "Ada" }]),
+				json("TEAMNAME/channels.json", [{ id: "C1", name: "general" }]),
+				json("TEAMNAME/dms.json", [{ id: "D12345678", members: ["U1"] }]),
+				json("TEAMNAME/general/2024-01-01.json", [
+					{
+						ts: "1",
+						text: "Missing",
+						files: [
+							{ id: "D12345678", name: "missing.json" },
+							{ id: "TEAMNAME", name: "other.json" },
+							{ id: "20240102", name: "date.json" },
+						],
+					},
+				]),
+				json("TEAMNAME/D12345678/2024-01-01.json", [{ ts: "2", text: "Private" }]),
+				json("TEAMNAME/D12345678/20240102.json", [{ ts: "3", text: "Compact" }]),
+				json("TEAMNAME/D12345678/transcript.json", [{ ts: "4", text: "Named" }]),
+			])
+			const selected = yield* source.page("messages", null, [])
+			assert.deepStrictEqual(
+				(yield* readMessages(selected.items)).map(({ body }) => body),
+				["Missing\n\n[missing.json]\n\n[other.json]\n\n[date.json]"],
+			)
+			assert.deepStrictEqual(
+				selected.left?.map(({ what }) => what),
+				["missing.json", "other.json", "date.json"],
+			)
+			const all = yield* source.page("messages", null, ["D12345678"])
+			assert.deepStrictEqual(
+				(yield* readMessages(all.items)).slice(1).map(({ channelId, body }) => [channelId, body]),
+				[
+					["D12345678", "Private"],
+					["D12345678", "Compact"],
+					["D12345678", "Named"],
+				],
+			)
+			assert.deepStrictEqual(carried, [])
+		}),
+	)
+
+	it.effect("finds files under an id folder with either path separator", () =>
+		Effect.gen(function* () {
+			const { source, bytes } = yield* sourceOf([
+				json(String.raw`files\F11111111\inner\users.json`, ["kept"]),
+				{ path: "F22222222/inner/picture.png", bytes: new Uint8Array([2]) },
+				json("users.json", []),
+				json("channels.json", [{ id: "C1", name: "general" }]),
+				json("general/1.json", [
+					{
+						ts: "1",
+						files: [
+							{ id: "F11111111", name: "users.json" },
+							{ id: "F22222222", name: "picture.png" },
+						],
+					},
+				]),
+			])
+			const page = yield* source.page("messages", null)
+			assert.deepStrictEqual(page.left, [])
+			assert.deepStrictEqual([...bytes.values()], [json("", ["kept"]).bytes, new Uint8Array([2])])
+		}),
+	)
+
+	it.effect("leaves unreadable conversation lists out without offering their days as files", () =>
+		Effect.gen(function* () {
+			const { source, carried } = yield* sourceOf([
+				json("users.json", []),
+				json("channels.json", [{ id: "C1", name: "general" }]),
+				json("dms.json", "unreadable"),
+				json("D12345678/transcript.json", [{ ts: "1", text: "Private" }]),
+				json("general/1.json", [{ ts: "2", files: [{ id: "D12345678", name: "missing.json" }] }]),
+			])
+			assert.deepStrictEqual((yield* source.page("channels", null)).left, [
+				{ what: "Conversation details", why: "Some conversations could not be read." },
+			])
+			const page = yield* source.page("messages", null)
+			assert.deepStrictEqual(page.left, [
+				{ what: "missing.json", why: "The export holds only its name." },
+			])
+			assert.deepStrictEqual(carried, [])
+		}),
+	)
+
+	it.effect("applies the larger attachment allowance only to file bytes", () =>
+		Effect.gen(function* () {
+			const large = new Uint8Array(MOST_ENTRY + 1)
+			const { source, bytes } = yield* sourceOf([
+				json("users.json", []),
+				json("channels.json", [{ id: "C1", name: "general" }]),
+				json("general/1.json", [{ ts: "1", files: [{ id: "F12345678", name: "users.json" }] }]),
+				{ path: "files/F12345678/users.json", bytes: large },
+			])
+			assert.deepStrictEqual((yield* source.page("messages", null)).left, [])
+			assert.deepStrictEqual(
+				[...bytes.values()].map((entry) => entry.byteLength),
+				[large.byteLength],
+			)
+			const oversized = yield* sourceOf([{ path: "users.json", bytes: large }])
+			assert.strictEqual(
+				(yield* Effect.flip(oversized.source.people)).why,
+				"A file in the zip is too big.",
+			)
+		}),
+	)
+
+	it.effect("keeps readable conversations and reports bad metadata without naming it", () =>
+		Effect.gen(function* () {
+			const { source } = yield* sourceOf([
+				json("users.json", [{ id: "U1", name: "Ada" }, { name: "no id" }]),
+				json("channels.json", [
+					{ id: "C1", name: "general" },
+					{ id: "C2", name: "news", creator: null },
+					{ name: "not a channel" },
+				]),
+				json("groups.json", { private: "hidden" }),
+			])
+			assert.deepStrictEqual(
+				(yield* source.people).map((person) => person.id),
+				["U1"],
+			)
+			assert.deepStrictEqual(
+				(yield* source.teams).map((team) => team.id),
+				["C1", "C2"],
+			)
+			const page = yield* source.page("channels", null)
+			assert.lengthOf(page.items, 2)
+			assert.deepInclude(page.items[1], { creatorId: null })
+			assert.deepStrictEqual(page.left, [
+				{ what: "People", why: "Some people could not be read." },
+				{ what: "Conversation details", why: "Some conversations could not be read." },
+			])
+		}),
+	)
+
+	it.effect("reports malformed days and messages once across a restart, ignoring join events", () =>
+		Effect.gen(function* () {
+			const files = [
+				...EXPORT.slice(0, 2),
+				json("Team export/general/1.json", "not a list"),
+				json("Team export/general/2.json", [
+					{ subtype: "channel_join" },
+					{ text: "missing time" },
+					{ ts: "bad", text: "bad time" },
+					{ ts: "201" },
+					...Array.from({ length: 201 }, (_, i) => ({ ts: String(i), text: String(i) })),
+				]),
+			]
+			const first = yield* (yield* sourceOf(files)).source.page("messages", null)
+			assert.deepStrictEqual(first.left, [
+				{ what: "Message file 1", why: "The file could not be read." },
+				{ what: "Message file 2", why: "3 messages could not be read." },
+			])
+			const last = yield* (yield* sourceOf(files)).source.page("messages", first.next)
+			assert.deepStrictEqual([last.left, last.next], [[], null])
+			assert.deepStrictEqual(
+				(yield* readMessages([...first.items, ...last.items])).map(({ body }) => body),
+				Array.from({ length: 201 }, (_, i) => String(i)),
+			)
+		}),
+	)
+
+	it.effect("checks only selected conversations when looking past the message limit", () =>
+		Effect.gen(function* () {
+			const { source } = yield* sourceOf([
+				...EXPORT.slice(0, 3),
+				json("Team export/general/1.json", [{ ts: "10", text: "last" }]),
+				json("Team export/secret/1.json", [{ ts: "11", text: "private" }]),
+			])
+			const exact = yield* source.page("messages", "0:0:199999", [])
+			assert.deepStrictEqual([exact.items.length, exact.next, exact.left], [1, null, []])
+			const over = yield* source.page("messages", "0:0:199999", ["G1"])
+			assert.deepStrictEqual(
+				[over.items.length, over.next, over.left?.[0]?.what],
+				[1, null, "Remaining messages"],
+			)
+		}),
+	)
+
+	it.effect(
+		"reports the first message past the cap without carrying its file or warning at the limit",
+		() =>
+			Effect.gen(function* () {
+				for (const over of [false, true]) {
+					const { source, carried } = yield* sourceOf([
+						...EXPORT.slice(0, 2),
+						json("Team export/general/1.json", [
+							{ ts: "10", text: "last" },
+							...(over ? [{ ts: "11", files: [{ id: "F12345678", name: "extra.png" }] }] : []),
+						]),
+						json("Team export/general/2.json", [{ ts: "12", subtype: "channel_join" }]),
+						{ path: "Team export/F12345678/extra.png", bytes: new Uint8Array([1]) },
+					])
+					const page = yield* source.page("messages", "0:0:199999")
+					assert.deepStrictEqual([page.items.length, page.next, carried], [1, null, []])
+					assert.deepStrictEqual(
+						page.left,
+						over
+							? [
+									{
+										what: "Remaining messages",
+										why: "A chat export brings in at most 200,000 messages.",
+									},
+								]
+							: [],
+					)
+				}
+			}),
+	)
+
 	it.effect(
 		"reads its people and conversations, private ones marked, direct messages named after their people",
 		() =>

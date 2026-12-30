@@ -1403,6 +1403,7 @@ describe("an import of a chat export", () => {
 									: []),
 								...all.map((channel) =>
 									said(`${channel}/2024-01-01.json`, [
+										...(channel === "G1" ? [{ text: "private malformed entry" }] : []),
 										{ user: "U1", text: "Root", ts: "1704100000.000100" },
 										...Array.from({ length: n === 1 ? 0 : n < 5 ? 1 : 2 }, (_, i) => ({
 											user: channel === "C1" ? "U1" : "U3",
@@ -1434,6 +1435,8 @@ describe("an import of a chat export", () => {
 						const job = board.imports.get(id)
 						assert.strictEqual(job?.state, "done")
 						assert.strictEqual(job?.counts["messages"] ?? 0, expected)
+						assert.strictEqual(job?.leftInAll, ticked.includes("G1") ? 1 : 0)
+						assert.isFalse(JSON.stringify(job?.left).includes("private malformed entry"))
 						assert.lengthOf(
 							sql.all("SELECT key FROM changes WHERE key LIKE ?", `import:${id}:message:%`),
 							expected,
@@ -1498,13 +1501,14 @@ describe("an import of a chat export", () => {
 						]),
 						said("groups.json", [{ id: "G1", name: "secret", created: 1, members: ["U1"] }]),
 						said("general/2024-01-01.json", [
+							// The reply comes first in the file and rounds to the same millisecond as its parent.
+							{ user: "U3", text: "Nice", ts: "1704100000.000200", thread_ts: "1704100000.000100" },
 							{
 								user: "U1",
 								text: "Plan is up, <@U2>",
 								ts: "1704100000.000100",
 								reactions: [{ name: "+1", users: ["U2", "U3"] }],
 							},
-							{ user: "U3", text: "Nice", ts: "1704100001.000000", thread_ts: "1704100000.000100" },
 							{ subtype: "channel_join", user: "U3", text: "joined", ts: "1704100002.000000" },
 						]),
 						said("secret/2024-01-01.json", [{ user: "U1", text: "hush", ts: "1704100003.000000" }]),

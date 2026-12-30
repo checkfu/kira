@@ -14,7 +14,7 @@ import type { Wanted, ZipError, ZipFile } from "./Zip.ts"
 
 // A chat workspace's export, read: its people, its conversations (public channels, private
 // ones, direct and group messages), and each conversation's messages, a day to a file. Joins,
-// leaves, pins and topic changes stay behind, and so do files, their names left as text. The
+// leaves, pins and topic changes stay behind, and missing files leave their names as text. The
 // export's own markup becomes Markdown: a mention is @Name, a link a link.
 
 /** The most messages one export brings in; the rest stay behind. */
@@ -35,7 +35,7 @@ const Conversation = Schema.Struct({
 	id: Schema.String,
 	name: Schema.optional(Schema.String),
 	created: Schema.optional(Schema.Finite),
-	creator: Schema.optional(Schema.String),
+	creator: Schema.optional(Schema.NullOr(Schema.String)),
 	purpose: Schema.optional(Schema.Struct({ value: Schema.optional(Schema.String) })),
 	members: Schema.optional(Schema.Array(Schema.String)),
 })
@@ -58,12 +58,17 @@ const Message = Schema.Struct({
 		),
 	),
 })
-const readUsers = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Array(User)))
-const readConversations = Schema.decodeUnknownOption(
-	Schema.fromJsonString(Schema.Array(Conversation)),
-)
-const readDay = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Array(Schema.Unknown)))
+const readList = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Array(Schema.Unknown)))
+const readUser = Schema.decodeUnknownOption(User)
+const readConversation = Schema.decodeUnknownOption(Conversation)
 const readMessage = Schema.decodeUnknownOption(Message)
+
+/** One bad record leaves the rest of the list readable. */
+const details = <A>(contents: string, decode: (item: unknown) => Option.Option<A>) => {
+	const list = Option.getOrUndefined(readList(contents))
+	const valid = (list ?? []).flatMap((item) => Option.toArray(decode(item)))
+	return { valid, incomplete: list?.length !== valid.length }
+}
 
 /** Kinds of message that are about the conversation, not said in it: they stay behind. */
 const LEFT_BEHIND = new Set([
@@ -204,11 +209,31 @@ const markdownOf = (
 		.replaceAll("&gt;", ">")
 		.replaceAll("&amp;", "&")
 
-/** A file that comes in: the lists at the export's top, and each conversation's days. */
-const comesIn: Wanted = (path) => (/\.json$/iu.test(path) ? true : "carried")
+const KINDS = [
+	["channels.json", "public"],
+	["groups.json", "private"],
+	["mpims.json", "direct"],
+	["dms.json", "direct"],
+] as const
+const FILE_PREFIX = /^([A-Z0-9]{8,})(?=$|[-_.])/u
+
+/** Only clearly identified attachments get the larger ZIP allowance. A conversation folder
+ * can itself look like a file id, and a compact date can look like a numeric id. */
+const comesIn: Wanted = (path) => {
+	if (!/\.json$/iu.test(path)) {
+		return "carried"
+	}
+	const parts = path.replaceAll("\\", "/").split("/")
+	const name = parts.at(-1) ?? ""
+	const inFiles = parts.some(
+		(part, at) => part === "files" && FILE_PREFIX.test(parts[at + 1] ?? ""),
+	)
+	return inFiles || (FILE_PREFIX.test(name) && !/^\d+\.json$/iu.test(name)) ? "carried" : true
+}
 
 /** Who and what an export is about, and where each conversation's messages are. */
 interface Roster<E> {
+	readonly left: ReadonlyArray<LeftBehind>
 	readonly people: ReadonlyArray<ChatPerson>
 	readonly conversations: ReadonlyArray<ChatConversation>
 	/** the days of every conversation, one conversation after another, each in order */
@@ -220,15 +245,28 @@ interface Roster<E> {
 /** The export's lists read, from the folder its people's list is in; none without that list. */
 const rosterOf = <E>(files: ReadonlyArray<ZipFile<E>>) =>
 	Effect.gen(function* () {
-		const users = files.find((file) => /(?:^|\/)users\.json$/u.test(file.path))
-		if (users === undefined) {
+		const records = files.filter((file) => comesIn(file.path) === true)
+		const paths = new Map(records.map((file) => [file.path, file]))
+		const roots = records.flatMap(({ path }) =>
+			/(?:^|\/)users\.json$/u.test(path) ? [path.slice(0, -"users.json".length)] : [],
+		)
+		const root =
+			roots.find((folder) => KINDS.some(([name]) => paths.has(`${folder}${name}`))) ?? roots[0]
+		const users = paths.get(`${root}users.json`)
+		if (root === undefined || users === undefined) {
 			return undefined
 		}
-		const root = users.path.slice(0, users.path.length - "users.json".length)
-		const people: ReadonlyArray<ChatPerson> = Option.getOrElse(
-			readUsers(text.decode(yield* users.bytes)),
-			(): ReadonlyArray<typeof User.Type> => [],
-		).map((user) => ({
+		const folders = Map.groupBy(records, (file) =>
+			file.path.slice(0, file.path.lastIndexOf("/") + 1),
+		)
+		const remaining = new Set(files)
+		remaining.delete(users)
+		const left: Array<LeftBehind> = []
+		const listed = details(text.decode(yield* users.bytes), readUser)
+		if (listed.incomplete) {
+			left.push({ what: "People", why: "Some people could not be read." })
+		}
+		const people: ReadonlyArray<ChatPerson> = listed.valid.map((user) => ({
 			id: user.id,
 			name:
 				user.profile?.real_name?.trim() ||
@@ -240,10 +278,6 @@ const rosterOf = <E>(files: ReadonlyArray<ZipFile<E>>) =>
 		}))
 		const names = new Map(people.map((person) => [person.id, person.name]))
 		const nameOf = (id: string) => names.get(id) ?? "someone"
-		const folders = Map.groupBy(
-			files.filter((file) => comesIn(file.path) === true),
-			(file) => file.path.slice(0, file.path.lastIndexOf("/") + 1),
-		)
 		const conversations: Array<ChatConversation> = []
 		const days: Array<Roster<E>["days"][number]> = []
 		const add = (found: typeof Conversation.Type, kind: "public" | "private" | "direct") => {
@@ -267,27 +301,42 @@ const rosterOf = <E>(files: ReadonlyArray<ZipFile<E>>) =>
 			const folder = kind === "direct" || named === undefined ? found.id : named
 			const held = folders.get(`${root}${folder}/`) ?? []
 			for (const file of held.toSorted((one, other) => one.path.localeCompare(other.path))) {
+				remaining.delete(file)
 				days.push({ conversation: found.id, file })
 			}
 		}
-		const kinds = [
-			["channels.json", "public"],
-			["groups.json", "private"],
-			["mpims.json", "direct"],
-			["dms.json", "direct"],
-		] as const
-		for (const [name, kind] of kinds) {
-			const list = files.find((file) => file.path === `${root}${name}`)
-			const found =
-				list === undefined ? Option.none() : readConversations(text.decode(yield* list.bytes))
-			for (const each of Option.getOrElse(
-				found,
-				(): ReadonlyArray<typeof Conversation.Type> => [],
-			)) {
+		let incomplete = false
+		for (const [name, kind] of KINDS) {
+			const list = paths.get(`${root}${name}`)
+			if (list === undefined) {
+				continue
+			}
+			remaining.delete(list)
+			const found = details(text.decode(yield* list.bytes), readConversation)
+			incomplete ||= found.incomplete
+			for (const each of found.valid) {
 				add(each, kind)
 			}
 		}
-		return { people, conversations, days, held: filesById(files) } satisfies Roster<E>
+		if (incomplete) {
+			left.push({ what: "Conversation details", why: "Some conversations could not be read." })
+		}
+		const held = new Map<string, ZipFile<E>>()
+		for (const file of remaining) {
+			// Without every conversation's folder, an unclaimed JSON file may be a private day.
+			if (incomplete && comesIn(file.path) === true) {
+				continue
+			}
+			const path = file.path.replaceAll("\\", "/")
+			const relative = path.startsWith(root) ? path.slice(root.length) : path
+			for (const part of relative.split("/")) {
+				const id = FILE_PREFIX.exec(part)?.[1]
+				if (id !== undefined) {
+					held.set(id, file)
+				}
+			}
+		}
+		return { people, conversations, days, held, left } satisfies Roster<E>
 	})
 
 /** A message, with the files on it that the export holds, and those it only names. */
@@ -297,30 +346,46 @@ interface SaidWith<E> {
 	readonly left: ReadonlyArray<LeftBehind>
 }
 
-/**
- * The files an export holds the bytes of, by the id its messages call each: some tools keep them
- * in a folder of that name, or begin the file's own name with it.
- */
-const filesById = <E>(files: ReadonlyArray<ZipFile<E>>): ReadonlyMap<string, ZipFile<E>> =>
-	new Map(
-		files.flatMap((file) =>
-			comesIn(file.path) === "carried"
-				? file.path.split(/[\\/]/u).flatMap((part) => {
-						const id = /^([A-Z0-9]{8,})(?=$|[-_.])/u.exec(part)?.[1]
-						return id === undefined ? [] : [[id, file] as const]
-					})
-				: [],
-		),
-	)
-
 /** What was said in one day of a conversation, in order: a thread's first before its replies. */
-const saidIn = (day: string): ReadonlyArray<typeof Message.Type> =>
-	Option.getOrElse(readDay(day), (): ReadonlyArray<unknown> => [])
-		.flatMap((each) => {
-			const message = Option.getOrUndefined(readMessage(each))
-			return message === undefined || LEFT_BEHIND.has(message.subtype ?? "") ? [] : [message]
-		})
-		.toSorted((a, b) => timeOf(a.ts) - timeOf(b.ts))
+const saidIn = (day: string) => {
+	const list = Option.getOrUndefined(readList(day))
+	const messages: Array<typeof Message.Type> = []
+	if (list === undefined) {
+		return { messages, why: "The file could not be read." }
+	}
+	let invalid = 0
+	for (const each of list) {
+		if (
+			typeof each === "object" &&
+			each !== null &&
+			"subtype" in each &&
+			typeof each.subtype === "string" &&
+			LEFT_BEHIND.has(each.subtype)
+		) {
+			continue
+		}
+		const message = Option.getOrUndefined(readMessage(each))
+		if (
+			message === undefined ||
+			message.ts.trim() === "" ||
+			!Number.isSafeInteger(timeOf(message.ts)) ||
+			((message.text ?? "").trim() === "" && (message.files?.length ?? 0) === 0)
+		) {
+			invalid += 1
+		} else {
+			messages.push(message)
+		}
+	}
+	// A reply can follow its parent by less than a millisecond. Round only when storing it.
+	messages.sort((a, b) => Number(a.ts) - Number(b.ts))
+	return {
+		messages,
+		why:
+			invalid === 0
+				? undefined
+				: `${invalid} ${invalid === 1 ? "message" : "messages"} could not be read.`,
+	}
+}
 
 /** A message as it comes in, and the files on it. */
 const messageOf = <E>(
@@ -394,10 +459,18 @@ interface ChatUpload extends CarryingUpload {
 }
 
 /** A page of `all` from `after`, and where the next starts. */
-const pageOf = <A>(all: ReadonlyArray<A>, after: string | null): SourcePage => {
+const pageOf = <A>(
+	all: ReadonlyArray<A>,
+	after: string | null,
+	left: ReadonlyArray<LeftBehind>,
+): SourcePage => {
 	const from = Number(after ?? "0")
 	const next = from + PAGE
-	return { items: all.slice(from, next), next: next < all.length ? String(next) : null }
+	return {
+		items: all.slice(from, next),
+		next: next < all.length ? String(next) : null,
+		left: from === 0 ? left : [],
+	}
 }
 
 /** Where the messages are up to: the day, how many of its messages came in, and how many in all. */
@@ -418,7 +491,7 @@ const placeOf = (after: string | null): Place => {
  * be read again for each. One at most, and none once its last message is in.
  */
 interface DayKept {
-	last: { readonly of: string; readonly said: ReadonlyArray<typeof Message.Type> } | undefined
+	last: { readonly of: string; readonly said: ReturnType<typeof saidIn> } | undefined
 }
 
 /** The messages from a place on: a page of them, or fewer when the days read for it were many or large. */
@@ -428,12 +501,19 @@ const messagesFrom = <E extends UploadUnread | ZipError>(
 	held: ChatUpload,
 	key: string,
 	kept: DayKept,
+	ticked: ReadonlyArray<string> | undefined,
 ) =>
 	Effect.gen(function* () {
 		const people = new Map(roster.people.map((person) => [person.id, person.name]))
-		const channels = new Map(roster.conversations.map((each) => [each.id, each.name]))
+		const selected = ticked === undefined ? undefined : new Set(ticked)
+		const channels = new Map(
+			roster.conversations
+				.filter((each) => !each.private || selected === undefined || selected.has(each.id))
+				.map((each) => [each.id, each.name]),
+		)
 		const items: Array<ChatMessage> = []
 		const from = placeOf(after)
+		const room = Math.min(PAGE, Math.max(0, MOST_MESSAGES - from.all))
 		let { day, said } = from
 		let read = 0
 		const left: Array<LeftBehind> = []
@@ -444,20 +524,26 @@ const messagesFrom = <E extends UploadUnread | ZipError>(
 			if (at === undefined || (read > 0 && read + at.file.size > MOST_STEP)) {
 				break
 			}
+			if (!channels.has(at.conversation) || !held.isHere("channel", at.conversation)) {
+				day += 1
+				said = 0
+				continue
+			}
 			read += at.file.size
 			const of = `${key}\n${day}`
-			const all = kept.last?.of === of ? kept.last.said : saidIn(text.decode(yield* at.file.bytes))
-			kept.last = { of, said: all }
-			for (const message of all.slice(said, said + PAGE - items.length)) {
+			const parsed =
+				kept.last?.of === of ? kept.last.said : saidIn(text.decode(yield* at.file.bytes))
+			kept.last = { of, said: parsed }
+			const all = parsed.messages
+			const first = said === 0
+			for (const message of all.slice(said, said + room - items.length)) {
 				const each = messageOf(message, at.conversation, people, channels, roster.held)
 				const weight = each.files.reduce((sum, { file }) => sum + file.size, 0)
 				if (items.length > 0 && weight > 0 && read + weight > MOST_STEP) {
 					full = true
 					break
 				}
-				// nothing of a conversation that stays out is sent, or named
-				const here =
-					held.isHere("message", each.message.id) || !held.isHere("channel", at.conversation)
+				const here = held.isHere("message", each.message.id)
 				const missing = new Set<string>()
 				for (const file of here ? [] : each.files) {
 					const behind = yield* held.carry(key, file)
@@ -476,6 +562,17 @@ const messagesFrom = <E extends UploadUnread | ZipError>(
 				})
 				said += 1
 			}
+			if (first && parsed.why !== undefined && (said > 0 || all.length === 0)) {
+				left.push({ what: `Message file ${day + 1}`, why: parsed.why })
+			}
+			if (said < all.length && from.all + items.length >= MOST_MESSAGES) {
+				kept.last = undefined
+				left.push({
+					what: "Remaining messages",
+					why: `A chat export brings in at most ${MOST_MESSAGES.toLocaleString("en")} messages.`,
+				})
+				return { items, next: null, left }
+			}
 			if (said >= all.length) {
 				kept.last = undefined
 				day += 1
@@ -483,15 +580,11 @@ const messagesFrom = <E extends UploadUnread | ZipError>(
 			}
 		}
 		const all = from.all + items.length
-		const next = day < roster.days.length && all < MOST_MESSAGES ? `${day}:${said}:${all}` : null
+		const next = day < roster.days.length ? `${day}:${said}:${all}` : null
 		if (next === null) {
 			kept.last = undefined
 		}
-		return {
-			items: items.slice(0, Math.max(0, MOST_MESSAGES - from.all)),
-			next,
-			left,
-		} satisfies SourcePage
+		return { items, next, left } satisfies SourcePage
 	}).pipe(Effect.mapError(uploadError))
 
 /** A source over a chat export the person uploaded; none unless the key is an upload's id. */
@@ -529,7 +622,7 @@ export const chatSource = (held: ChatUpload) => {
 					members: each.members,
 				})),
 			),
-			page: (kind: Paged, after: string | null): Effect.Effect<SourcePage, SourceError> =>
+			page: (kind: Paged, after: string | null, ticked): Effect.Effect<SourcePage, SourceError> =>
 				kind === "channels"
 					? Effect.map(read, (found) =>
 							pageOf(
@@ -542,10 +635,11 @@ export const chatSource = (held: ChatUpload) => {
 									teamId: each.id,
 								})),
 								after,
+								found.left,
 							),
 						)
 					: kind === "messages"
-						? Effect.flatMap(read, (found) => messagesFrom(found, after, held, key, kept))
+						? Effect.flatMap(read, (found) => messagesFrom(found, after, held, key, kept, ticked))
 						: Effect.succeed({ items: [], next: null }),
 		}
 	}
