@@ -14,6 +14,7 @@ import {
 	LISTS_CONVERSATIONS,
 	LANDS,
 	LANDS_PULL,
+	MERGES_LATER,
 	REVIEWS,
 	FOLLOW_UP_PICTURES,
 	NAMES,
@@ -737,7 +738,9 @@ export const makeRelay = (lines: Lines, first: number) => {
 			pull: MergeWords,
 			answer: (answer: LandAnswer<MergeOutcome>) => void,
 		) => {
-			const not = cannot(lands)
+			const not = cannot(
+				(line) => lands(line) && (pull.later === undefined || line.can.includes(MERGES_LATER)),
+			)
 			if (not !== undefined) {
 				answer(not)
 				return () => {}

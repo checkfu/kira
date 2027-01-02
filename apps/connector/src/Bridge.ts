@@ -43,6 +43,7 @@ import {
 	GOES_ON,
 	LANDS,
 	LANDS_PULL,
+	MERGES_LATER,
 	LISTS_BRANCHES,
 	LISTS_CONVERSATIONS,
 	REVIEWS,
@@ -1454,7 +1455,16 @@ export const makeBridge = (
 							: [ARRANGES, LISTS_BRANCHES, LISTS_CONVERSATIONS, NAMES_FOLDER, TAKES_SERVERS]),
 						...(options.landing === undefined
 							? []
-							: [LANDS, LANDS_PULL, REVIEWS, COMMITS, COMMITS_AT_REST, PULL_WORDS, LANDS_EACH]),
+							: [
+									LANDS,
+									LANDS_PULL,
+									MERGES_LATER,
+									REVIEWS,
+									COMMITS,
+									COMMITS_AT_REST,
+									PULL_WORDS,
+									LANDS_EACH,
+								]),
 						...(options.pictures === undefined || kira.file === undefined ? [] : [TAKES_FILES]),
 						...(shells === undefined ? [] : [SHELLS]),
 					],

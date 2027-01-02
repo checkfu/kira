@@ -4798,7 +4798,7 @@ describe("How a hosted session's work lands", () => {
 	}
 	/** The page with its reads and presses of Merge caught: the code host says `now`, or can't be read. */
 	const merging = (
-		now: typeof NOW | null,
+		now: (typeof NOW & { readonly later?: string }) | null,
 		pressed = new Response(null, { status: 204 }),
 		waitForRead: () => Effect.Effect<void> = () => Effect.void,
 	) => {
@@ -4893,6 +4893,25 @@ describe("How a hosted session's work lands", () => {
 			yield* page.click(answered("Merge anyway"))
 			assert.deepStrictEqual(bodies, [
 				{ pull: "acme/web#7", head: NOW.head, into: NOW.into, method: "squash", anyway: "failing" },
+			])
+		}).pipe(Effect.scoped, Effect.provide(layers), Effect.runPromise)
+	})
+
+	it("has its agent leave it to the code host while its checks run, at one press", async () => {
+		const { bodies, layers } = merging({ ...NOW, checks: "running", later: "can" })
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.click(press("Merge"))
+			yield* page.click(answered("Merge when checks pass"))
+			assert.deepStrictEqual(bodies, [
+				{
+					pull: "acme/web#7",
+					head: NOW.head,
+					into: NOW.into,
+					method: "squash",
+					anyway: null,
+					later: true,
+				},
 			])
 		}).pipe(Effect.scoped, Effect.provide(layers), Effect.runPromise)
 	})

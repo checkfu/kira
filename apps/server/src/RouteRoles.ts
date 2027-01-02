@@ -79,6 +79,7 @@ export const ROUTE_ROLES = {
 	"POST /api/pulls/:owner/:name/:number/review": "member",
 	"POST /api/pulls/:owner/:name/:number/reply": "member",
 	"POST /api/pulls/:owner/:name/:number/merge": "member",
+	"DELETE /api/pulls/:owner/:name/:number/merge": "member",
 
 	"GET /api/models/keys": "viewer",
 	"PUT /api/models/keys/:provider": "admin",

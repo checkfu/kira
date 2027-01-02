@@ -1,7 +1,13 @@
 import type { Board } from "@kira/board/Board"
 import type { CodeSession } from "@kira/board/CodeSessions"
 import { AGENT_HEADER } from "@kira/board/Handlers"
-import { checksSentence, doubtOf, STANDARD_MERGE, unmergeable } from "@kira/board/PullMerge"
+import {
+	checksSentence,
+	doubtOf,
+	notLater,
+	STANDARD_MERGE,
+	unmergeable,
+} from "@kira/board/PullMerge"
 import type { MergeMethod, PullNow } from "@kira/board/PullMerge"
 import { MergeAsked } from "@kira/wire/PullApi"
 import * as Effect from "effect/Effect"
@@ -57,6 +63,15 @@ export const mayMerge = (
 				status: 409,
 				message: "The destination branch or merge method changed. Press Merge to review it again.",
 			})
+		}
+		if (yes.later === true) {
+			const not = now.checks === "running" ? notLater(now) : "Press Merge to see it as it is now."
+			return not === null
+				? undefined
+				: yield* new Answered({
+						status: 409,
+						message: `${checksSentence(now.checks)} ${not}`,
+					})
 		}
 		const doubt = doubtOf(now)
 		if (doubt !== null && yes.anyway !== doubt) {
@@ -116,7 +131,7 @@ export const makePullMerging = (
 				)
 				const method = picked ?? STANDARD_MERGE
 				yield* mayMerge(now, yes, method)
-				return { session, now, method }
+				return { session, now, method, later: yes.later === true }
 			}),
 	}
 }

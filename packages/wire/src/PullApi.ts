@@ -55,6 +55,8 @@ export const MergeAsked = Schema.Struct({
 	head: Commit,
 	/** how its checks stood when they said to merge it all the same: a yes to that and no worse */
 	anyway: Schema.NullOr(Doubt),
+	/** to merge once the checks its branch requires pass, and not now */
+	later: Schema.optionalKey(Schema.Boolean),
 })
 export type MergeAsked = typeof MergeAsked.Type
 
@@ -92,6 +94,12 @@ const PullGroup = HttpApiGroup.make("pull").add(
 	HttpApiEndpoint.post("merge", "/api/pulls/:owner/:name/:number/merge", {
 		params: OfPull,
 		payload: MergeAsked,
+		success: Schema.Void,
+		error: CodeRefused,
+	}),
+	/** It is not merged by itself any more once its checks pass. */
+	HttpApiEndpoint.delete("keep", "/api/pulls/:owner/:name/:number/merge", {
+		params: OfPull,
 		success: Schema.Void,
 		error: CodeRefused,
 	}),

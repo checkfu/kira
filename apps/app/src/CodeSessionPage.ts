@@ -216,6 +216,7 @@ import {
 	FEED_GONE,
 	IDLE,
 	STALLED_AFTER,
+	LEFT_TO_HOST,
 	TAKEN_BY_HOST,
 	answerQuoted,
 	feedPlan,
@@ -712,7 +713,7 @@ const CodeSessionMessage = UiSchema.TaggedEnum({
 	},
 	NotLandedOnMachine: { reason: Schema.String },
 	CanceledMerge: {},
-	ConfirmedMerge: { pull: Schema.String, method: MergeMethod },
+	ConfirmedMerge: { pull: Schema.String, method: MergeMethod, later: Schema.Boolean },
 	ClickedArchive: {},
 })
 
@@ -1252,13 +1253,13 @@ export const CodeSessionPage = Html.component({
 				return $.evolve({ action: lookedToMerge(now, reason) })
 			},
 			CanceledMerge: () => (isAboutMerge($.model.action) ? $.evolve({ action: IDLE }) : $.model),
-			ConfirmedMerge: ({ pull, method }) => {
+			ConfirmedMerge: ({ pull, method, later }) => {
 				const { action } = $.model
 				if (action._tag !== "ConfirmingMerge") {
 					return $.model
 				}
 				const doubt = doubtOf(action.now)
-				if (doubt !== null && !action.again) {
+				if (doubt !== null && !action.again && !later) {
 					return $.evolve({ action: { ...action, again: true } })
 				}
 				const merging = MergePull.make({
@@ -1267,7 +1268,7 @@ export const CodeSessionPage = Html.component({
 					head: action.now.head,
 					into: action.now.into,
 					method,
-					anyway: doubt,
+					...(later ? { anyway: null, later } : { anyway: doubt }),
 				})
 				return isOnMachine($.queries.detail)
 					? $.evolve({ error: null, action: { _tag: "Landing", does: "merge" } }).run(
@@ -1276,7 +1277,7 @@ export const CodeSessionPage = Html.component({
 									onSuccess: () =>
 										CodeSessionMessage.LandedOnMachine({
 											does: "merge",
-											words: TAKEN_BY_HOST,
+											words: later ? LEFT_TO_HOST : TAKEN_BY_HOST,
 											links: [],
 											pull,
 										}),
@@ -2398,6 +2399,12 @@ export const CodeSessionPage = Html.component({
 						confirmed: CodeSessionMessage.ConfirmedMerge({
 							pull: asksToMerge.id,
 							method: mergeMethod,
+							later: false,
+						}),
+						later: CodeSessionMessage.ConfirmedMerge({
+							pull: asksToMerge.id,
+							method: mergeMethod,
+							later: true,
 						}),
 					}),
 				h.div.attrs(sx(styles.viewport)).children(

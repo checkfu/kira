@@ -143,6 +143,8 @@ export const MergeWords = Schema.Struct({
 	number: Schema.Int.check(Schema.isGreaterThan(0)),
 	method: MergeMethod,
 	head: Commit,
+	/** once the checks its branch requires pass: sent only to a machine that has said it `merges_later` */
+	later: Schema.optionalKey(Schema.Literal(true)),
 })
 export type MergeWords = typeof MergeWords.Type
 
@@ -578,6 +580,12 @@ export const ACP_SESSIONS = "acp_sessions"
  */
 export const LANDS_PULL = "lands_pull"
 
+/**
+ * What a connector says it can do: have the code host merge a pull request once its required checks
+ * pass. One that cannot would merge it at once, so it is never asked.
+ */
+export const MERGES_LATER = "merges_later"
+
 /** What a connector says it can do: keep a session's files as each turn began, and put them back. */
 export const KEEPS_TURNS = "keeps_turns"
 
@@ -617,7 +625,8 @@ export const TAKES_FILES = "takes_files"
  * nothing is committed on the branch; `gh` is not on the machine, or not signed in; or git, or `gh`
  * for the pull request (its branch was pushed) or the merge, said no. `not_its_pull`: the pull
  * request to merge is not from the session's own branch, whatever kira says. `not_known`: the
- * program's end was not seen, and the code host would not say either: it may be done.
+ * program's end was not seen, and the code host would not say either: it may be done. `not_waited`: it
+ * was to merge once its checks pass, and the host would have merged it with some still running.
  */
 export const NotLanded = Schema.Literals([
 	"no_worktree",
@@ -631,6 +640,7 @@ export const NotLanded = Schema.Literals([
 	"pull_failed",
 	"not_its_pull",
 	"merge_failed",
+	"not_waited",
 	"not_known",
 ])
 export type NotLanded = typeof NotLanded.Type
@@ -667,7 +677,7 @@ export const PullPushOutcome = Schema.Union([
 ])
 export type PullPushOutcome = typeof PullPushOutcome.Type
 
-/** What a `merge` came to. `Taken`: the code host took it; its own queue may still hold it. */
+/** What a `merge` came to. `Taken`: the code host took it; its own queue, or its checks, may still hold it. */
 export const MergeOutcome = Schema.Union([Schema.TaggedStruct("Taken", {}), Refused])
 export type MergeOutcome = typeof MergeOutcome.Type
 
