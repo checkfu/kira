@@ -76,16 +76,21 @@ describe("a record's activity", () => {
 	// SEEN on live: a target picked before the start took the start along unsaid, and the
 	// history read as if the person had moved the start themselves
 	it("says when a picked date took the project's other date along, on the page and in its history", async () => {
+		// of this year: a date of another is shown with its year
+		const year = new Date().getFullYear()
 		const { board, layer } = world((board) => {
 			board.projects.create({ id: "p1", title: "Web" }, person(BEA, 2), "p1")
-			board.projects.edit("p1", "start", null, 20_261_215, person(BEA, 2), "p1s")
+			board.projects.edit("p1", "start", null, year * 10_000 + 1215, person(BEA, 2), "p1s")
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheProject, {})
-			yield* page.type(typedDay("target"), "2026-12-11")
+			yield* page.type(typedDay("target"), `${year}-12-11`)
 			yield* page.keydown(typedDay("target"), "Enter")
 			const project = board.projects.get("p1")
-			assert.deepStrictEqual([project?.start, project?.target], [20_261_211, 20_261_211])
+			assert.deepStrictEqual(
+				[project?.start, project?.target],
+				[year * 10_000 + 1211, year * 10_000 + 1211],
+			)
 			yield* page
 				.expect(
 					Locator.text("Start date moved to Dec 11 so the project doesn't end before it starts."),
@@ -108,10 +113,13 @@ describe("a record's activity", () => {
 				.toExist()
 			yield* page.expect(undoStart).toExist()
 			// and the mirror: a start picked after the target takes the target along
-			yield* page.type(typedDay("start"), "2026-12-20")
+			yield* page.type(typedDay("start"), `${year}-12-20`)
 			yield* page.keydown(typedDay("start"), "Enter")
 			const later = board.projects.get("p1")
-			assert.deepStrictEqual([later?.start, later?.target], [20_261_220, 20_261_220])
+			assert.deepStrictEqual(
+				[later?.start, later?.target],
+				[year * 10_000 + 1220, year * 10_000 + 1220],
+			)
 			yield* page
 				.expect(
 					Locator.text("Target date moved to Dec 20 so the project doesn't end before it starts."),

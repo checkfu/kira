@@ -147,7 +147,8 @@ describe("a row's page", () => {
 		board.tables.setCells(
 			"r1",
 			{ f_start: null },
-			{ f_start: "2026-12-20" },
+			// of this year: a date of another is shown with its year
+			{ f_start: `${new Date().getFullYear()}-12-20` },
 			person(BEA, 12),
 			"k-c3",
 		)
