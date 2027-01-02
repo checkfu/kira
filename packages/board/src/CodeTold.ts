@@ -280,6 +280,10 @@ export const TOLD_WORDS: ToldWords = {
 	not_started: "Didn't start.",
 }
 
+/** What its person is told once a session that was to go on after its plan's limit did not (Board.ts). */
+export const RESUME_MISSED =
+	"It did not go on after its plan's limit: its computer was away for an hour after that. Write to it to go on."
+
 /** What the owner of a machine is told while a session there can't start without them (CodeSetup.ts). */
 export const SETUP_NEEDS = {
 	asks: (machine: string) =>

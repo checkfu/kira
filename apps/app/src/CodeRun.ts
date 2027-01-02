@@ -1524,6 +1524,8 @@ export interface Turn {
 	readonly capped?: string
 	/** it stopped at a spending limit, which its person can put right: the page says where */
 	readonly limit?: true
+	/** it stopped as its person's plan had nothing left, and when that can be used again */
+	readonly planResets?: number
 	/** the model did not answer: what a person is told of it, and the service's own words behind that */
 	readonly failure?: { readonly said: string; readonly raw: string }
 	/** what it last rested on a yes for, by the tool it stopped to ask about, when the host named one */
@@ -1983,6 +1985,7 @@ export const turnsOf = (
 		tokens: number
 		waited: number
 		capped?: string
+		planResets?: number
 		failure?: { readonly said: string; readonly raw: string }
 		limit?: true
 		restsOn?: string
@@ -2146,6 +2149,8 @@ export const turnsOf = (
 			case "session.started_over":
 				// its machine began the agent again without the conversation: said, so nobody takes it to remember
 				turn.items.push({ _tag: "Text", id: event.id, body: AGENT_STARTED_OVER })
+				// what it stopped at is forgotten with the rest: there is nothing to go on from
+				delete turn.planResets
 				break
 			case "session.error":
 				if (event.kind !== null && CAP_ERRORS.has(event.kind)) {
@@ -2161,6 +2166,14 @@ export const turnsOf = (
 				if (event.kind === NEVER_BEGUN) {
 					turn.neverBegun = true
 				}
+				// in a coding session its page offers to go on then (PlanResets.ts)
+				if (
+					event.kind === PLAN_LIMIT &&
+					typeof event.resets === "number" &&
+					kind === "a coding session"
+				) {
+					turn.planResets = event.resets
+				}
 				turn.items.push({
 					_tag: "Text",
 					id: event.id,
@@ -2168,7 +2181,7 @@ export const turnsOf = (
 						event.kind === NEVER_BEGUN
 							? event.text
 							: event.kind === PLAN_LIMIT
-								? `**The agent's plan has nothing left for now.** ${event.text} Send your message again once it has.`
+								? `**The agent's plan has nothing left for now.** ${event.text}${turn.planResets === undefined ? " Send your message again once it has." : ""}`
 								: `**Something went wrong.** ${failureSaid(event.text)}`,
 				})
 				break

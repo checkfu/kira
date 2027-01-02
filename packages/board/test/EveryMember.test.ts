@@ -826,8 +826,8 @@ const RESTRICTED = {
 		why: "what runs on a person's own machine is that person's to say",
 	},
 	"packages/board/src/CodeWaiting.ts": {
-		count: 7,
-		why: "the session owner can read, send and take back queued messages and can edit only their own instructions. See CodeWaiting.test.ts",
+		count: 9,
+		why: "the session owner can read, send and take back queued messages and can edit only their own instructions; only they have it go on after their plan's limit, or call that off: it starts an agent on their own machine and plan. See CodeWaiting.test.ts, PlanResume.test.ts",
 	},
 	"packages/board/src/ProjectTools.ts": {
 		count: 3,

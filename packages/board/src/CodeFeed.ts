@@ -132,6 +132,8 @@ export const CodeEvent = Schema.Struct({
 	toolId: Schema.NullOr(Schema.String),
 	/** for a call a helper of the agent made: the call that started the helper, by its `toolId` */
 	parent: Schema.optional(Schema.String),
+	/** for a PLAN_LIMIT error: when the plan can be used again, where its agent says so */
+	resets: Schema.optional(Schema.NullOr(Schema.Int)),
 	/** for a command left running in the background: its result is that it started, and nobody says when it ends */
 	background: Schema.optional(Schema.Literal(true)),
 	/** what kind of call: read, search, write, execute, web, other; of an error, the host's name for it */

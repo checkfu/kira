@@ -35,6 +35,7 @@ import { CodeWaitingList, Given, WaitingMessages } from "./WaitingMessages.ts"
 import { archivedWords } from "./ArchivedBanner.ts"
 import { SessionRestore } from "./SessionRestore.ts"
 import { costWhy, costWords } from "./CostWords.ts"
+import { PlanResets } from "./PlanResets.ts"
 import { SessionLimit } from "./SessionLimit.ts"
 import { limitWords } from "./SpendWords.ts"
 import { factLink, factLook, factWords } from "./HeaderFacts.ts"
@@ -1649,12 +1650,14 @@ export const CodeSessionPage = Html.component({
 									// a session that ran in a terminal is over, whatever its machine last said
 									harness: card.harness,
 									machine: card.machine,
+									resumesAt: card.resumesAt,
 								},
 								card.owner !== me?.email,
 								working,
 								turns.length === 0,
 								card.life._tag === "Idle" &&
 									isAsleep("idle", card.updatedAt, now ?? card.updatedAt),
+								now,
 							)
 		// where its work goes: the repository and its own branch, on the host
 		const where = card === undefined ? [] : worksIn(card, project?.repo)
@@ -2968,6 +2971,19 @@ export const CodeSessionPage = Html.component({
 								event._tag === "Closed"
 									? CodeSessionMessage.ToggledLimit({ open: false })
 									: CodeSessionMessage.SaidOnMachine(),
+						}),
+					card?.life._tag === "Terminal" &&
+						!ended &&
+						!working &&
+						PlanResets(h, {
+							key: `plan:${h.props.id}`,
+							props: {
+								id: h.props.id,
+								resets: lastTurn?.planResets ?? null,
+								resumesAt: card.resumesAt,
+								mine: card.owner === me?.email,
+								machine: machineName,
+							},
 						}),
 					helpers.length > 0 && h.p.attrs(sx(styles.waits)).children(helpersWords(helpers)),
 					// only one on a machine starts others, and one that was started starts none

@@ -4637,4 +4637,14 @@ CREATE TABLE restore_files (
 ) STRICT;
 CREATE INDEX restore_files_blob ON restore_files (blob);
 `,
+	// A session stopped at its plan's limit goes on by itself once `not_before` is past: one row of what
+	// waits, which its person asked for. Put away or over, it goes on no more, whoever brought that about.
+	`
+ALTER TABLE code_waiting ADD COLUMN not_before INTEGER;
+CREATE UNIQUE INDEX code_waiting_resume ON code_waiting (session) WHERE not_before IS NOT NULL;
+CREATE TRIGGER code_waiting_resume_over AFTER UPDATE OF state, archived, end_asked_at ON code_sessions
+WHEN new.state = 'ended' OR new.archived = 1 OR new.end_asked_at IS NOT NULL BEGIN
+	DELETE FROM code_waiting WHERE session = new.id AND not_before IS NOT NULL;
+END;
+`,
 ]

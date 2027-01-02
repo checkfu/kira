@@ -2720,6 +2720,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 					),
 			)
 		},
+		resumes: waiting.resumes,
 		/**
 		 * Deletes what the terminals of archived sessions showed. Runs behind a change; the
 		 * board forgets only what was deleted, so a delete that failed is tried at the next.

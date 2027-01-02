@@ -1,10 +1,12 @@
 import type { Board } from "@kira/board/Board"
-import { saidByAgent, waitingName } from "@kira/board/CodeWaiting"
+import { RESUME_LATE_MOST, saidByAgent, UNSURE_AFTER, waitingName } from "@kira/board/CodeWaiting"
 import type { WaitingMessage } from "@kira/board/CodeWaiting"
 import * as Clock from "effect/Clock"
 import * as Effect from "effect/Effect"
 import type { SayAsked } from "./Machine.ts"
 import type { Said } from "./Relay.ts"
+import { RETRY_AFTER } from "./Scheduler.ts"
+import type { Clock as Timed } from "./Scheduler.ts"
 
 // What waits for the agent of a session on a machine, sent as it comes to rest. kira holds the
 // messages (CodeWaiting.ts), so their owner reads them and takes them back until they go. The
@@ -56,6 +58,7 @@ export const makeMachineWaiting = (
 				...(claimed.sentWith?.attached === undefined
 					? {}
 					: { attached: claimed.sentWith.attached }),
+				...(claimed.sentWith?.kira === undefined ? {} : { kira: claimed.sentWith.kira }),
 				...(how === "byItself" ? { byItself: true } : {}),
 			})
 			if (asked._tag === "Offline" || asked._tag === "Outdated") {
@@ -89,8 +92,73 @@ export const makeMachineWaiting = (
 			return asked
 		})
 
+	/** The machine of a session whose agent rests, and may be told something; undefined for any other. */
+	const restsOn = (id: string): string | undefined => {
+		const session = board.code.get(id)
+		return session === undefined ||
+			session.machine === null ||
+			session.archived ||
+			session.endAskedAt !== null ||
+			session.life._tag !== "Terminal" ||
+			session.life.standing !== "idle" ||
+			session.doing?.kind === "unknown"
+			? undefined
+			: session.machine
+	}
+
+	/** When each session that goes on after its plan's limit was last tried: after a restart each is due at once. */
+	const tried = new Map<string, number>()
+	const resumeDue = ({
+		id,
+		notBefore,
+		sendingAt,
+	}: ReturnType<typeof board.codeWaiting.resumes>[number]): number =>
+		Math.max(
+			notBefore,
+			(tried.get(id) ?? 0) + RETRY_AFTER,
+			sendingAt === null ? 0 : sendingAt + UNSURE_AFTER,
+		)
+
+	/**
+	 * Has each session that stopped at its plan's limit go on, once its time has come. Where its machine
+	 * is away or did not answer it is tried again each minute, under the same name, which the machine
+	 * takes once; after RESUME_LATE_MOST it is not, and its person is told.
+	 */
+	const resumes: Timed = {
+		name: "sessions that go on after a plan's limit",
+		nextDue: () =>
+			Effect.sync(() => {
+				const waiting = board.codeWaiting.resumes()
+				return waiting.length === 0 ? null : Math.min(...waiting.map(resumeDue))
+			}),
+		tend: (now) =>
+			Effect.suspend(() => {
+				const waiting = board.codeWaiting.resumes()
+				for (const id of tried.keys()) {
+					if (!waiting.some((each) => each.id === id)) {
+						tried.delete(id)
+					}
+				}
+				return Effect.forEach(
+					waiting.filter((each) => resumeDue(each) <= now),
+					(each) => {
+						if (now - each.notBefore > RESUME_LATE_MOST) {
+							return behind(Effect.sync(() => board.codeWaiting.resumeMissed(each, now)))
+						}
+						tried.set(each.id, now)
+						const machine = restsOn(each.session)
+						return machine === undefined
+							? Effect.void
+							: behind(Effect.asVoid(send(machine, each, "byItself")))
+					},
+					{ discard: true },
+				)
+			}),
+	}
+
 	return {
 		send,
+		resumes,
 
 		/**
 		 * Sends the oldest that waits for a session's agent, if the agent rests, behind the answer.
@@ -98,22 +166,14 @@ export const makeMachineWaiting = (
 		 * doesn't say how it stands: it may be asking something.
 		 */
 		deliver: (id: string): Effect.Effect<void> => {
-			const session = board.code.get(id)
-			if (
-				session === undefined ||
-				session.machine === null ||
-				session.archived ||
-				session.endAskedAt !== null ||
-				session.life._tag !== "Terminal" ||
-				session.life.standing !== "idle" ||
-				session.doing?.kind === "unknown"
-			) {
+			const machine = restsOn(id)
+			if (machine === undefined) {
 				return Effect.void
 			}
 			const next = board.codeWaiting.next(id)
 			return next === undefined
 				? Effect.void
-				: behind(Effect.asVoid(send(session.machine, next, "byItself")))
+				: behind(Effect.asVoid(send(machine, next, "byItself")))
 		},
 	}
 }

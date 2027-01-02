@@ -458,6 +458,16 @@ export class CodeRetry extends Rpc.make("CodeRetry", {
 }) {}
 
 /**
+ * Has a session on the caller's own machine, stopped at its plan's limit, go on by itself once the plan
+ * can be used again: at `resets`, as its page showed it. Null calls that off. Only its owner.
+ */
+export class CodeResume extends Rpc.make("CodeResume", {
+	payload: { id: Id, resets: Schema.NullOr(Schema.Int) },
+	success: CodeSession,
+	error: Refused,
+}) {}
+
+/**
  * Starts a session on one of the caller's own machines, by one of its
  * agents. A person's to do, never a bot's.
  */
@@ -908,6 +918,7 @@ export const WorkCalls = RpcGroup.make(
 	CodeStart,
 	CodeHost,
 	CodeRetry,
+	CodeResume,
 	CodeEdit,
 	Search,
 	LinkSet,

@@ -98,8 +98,8 @@ export interface AcpFeed {
 	) => ReadonlyArray<FeedEvent>
 	/** the turn is over, why, and what it used where the agent said it */
 	readonly ended: (why: string, spent: TurnTokens | null) => ReadonlyArray<FeedEvent>
-	/** the turn did not go: its person's plan has nothing left, in the agent's own words */
-	readonly usedUp: (words: string) => ReadonlyArray<FeedEvent>
+	/** the turn did not go: its person's plan has nothing left, in the agent's own words, and until when where it says */
+	readonly usedUp: (words: string, resets?: number) => ReadonlyArray<FeedEvent>
 	/** the turn did not begin, and why: its words are in the conversation, and the agent never had them */
 	readonly notBegun: (why: string, kind?: typeof NEVER_BEGUN) => ReadonlyArray<FeedEvent>
 	/** the agent died: what it wrote last is said */
@@ -560,7 +560,7 @@ export const make = (
 			return asks.size === 0 ? [gate, running()] : [gate]
 		},
 		ended,
-		usedUp: (words) => {
+		usedUp: (words, resets) => {
 			const last = flush()
 			return [
 				...(last === null ? [] : [last]),
@@ -572,6 +572,7 @@ export const make = (
 					kind: PLAN_LIMIT,
 					isError: true,
 					tokens: 0,
+					...(resets === undefined ? {} : { resets }),
 				}),
 				...ended("end_turn", null),
 			]

@@ -152,7 +152,7 @@ export const CodeSidebar = Html.component({
 		)
 		/** A session as its row: a status dot and its title. */
 		const row = (s: CodeSessionListed) =>
-			sidebarRowOf(s, standingOf(s, !mine(s), pulls.get(s.id), now), mine(s))
+			sidebarRowOf(s, standingOf(s, !mine(s), pulls.get(s.id), now), mine(s), now)
 		/** Sessions as rows, those a session started right under it. */
 		const rowsOf = (sessions: ReadonlyArray<CodeSessionListed>): ReadonlyArray<WorkspaceRow> => {
 			const here = new Set(sessions.map((s) => s.id))
