@@ -251,8 +251,11 @@ describe("a bot's one conversation, from its page", () => {
 					.toExist()
 					.expect(Locator.text(CONVERSATION_NOTE))
 					.toExist()
-					.expect(HtmlLocator.role("link", { name: "Settings" }))
-					.toHaveAttribute("href", `/bots/yours/${MAX}/settings`)
+					.childEmit(Menu, "chat-more", pick("settings"))
+					.expectExact(
+						FollowLink.make({ href: `/bots/yours/${MAX}/settings` }).pipe(Command.asNoop),
+					)
+					.resolve(FollowLink, "navigated")
 			},
 			true,
 		)

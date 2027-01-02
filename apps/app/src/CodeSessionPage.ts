@@ -148,6 +148,7 @@ import type { MenuEntry } from "./ui/uicontext/components/Menu.ts"
 import { FollowLink } from "./ui/uicontext/components/app/FollowLink.ts"
 import { ConversationViewport } from "./ui/uicontext/components/ConversationViewport.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
+import { PromptRail, railOf } from "./PromptRail.ts"
 import { QUOTABLE, QuoteSelection } from "./QuoteSelection.ts"
 import { Prose } from "./ui/uicontext/components/Prose.ts"
 import { nowOf, nowSource } from "./Now.ts"
@@ -1623,6 +1624,10 @@ export const CodeSessionPage = Html.component({
 			run === "running" &&
 			(turns.length === 0 ? standingIn(card.life) === "waiting" : turns.at(-1)?.state === "asked")
 		const lastTurn = turns.at(-1)
+		const promptRail = railOf(
+			turns.filter((turn) => !said.has(turn.id)),
+			({ id }) => `turn-${id}`,
+		)
 		// only questions wait: a message sent instead skips them, so the composer stays its person's
 		const waiting = Option.getOrElse(
 			Option.map(stillOpen(h.queries.asks), (read) => read.asks),
@@ -2074,10 +2079,8 @@ export const CodeSessionPage = Html.component({
 								})
 								.children(
 									FrameIcon(h, "branch", 12),
-									// its branch is of one name in each of several
-									h.span
-										.attrs(sx(styles.whereWords))
-										.children(where.length === 1 ? `${repo} · ${branch}` : repo),
+									// its branch is named after the session's id, which says nothing to a person: on hover
+									h.span.attrs(sx(styles.whereWords)).children(repo),
 								),
 						),
 						// where it started from, when that is not its project's own base: a fork's pull
@@ -2617,6 +2620,12 @@ export const CodeSessionPage = Html.component({
 									),
 								},
 							}),
+					promptRail.length > 0 &&
+						PromptRail(h, {
+							key: `prompts:${h.props.id}`,
+							props: { prompts: promptRail },
+							onEmit: ({ turn }) => CodeSessionMessage.ShowedTurn({ turn }),
+						}),
 					// only what they could send can be quoted into
 					card !== undefined &&
 						!ended &&

@@ -18,7 +18,6 @@ import { LIMIT_LABEL } from "../src/SpendWords.ts"
 import { GetDoor } from "../src/settings/Door.ts"
 import { codeHref, codeSessionHref } from "../src/routes.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
-import { wordsOf } from "../src/CodeRows.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import { BEA, StageMessage, world } from "./world.ts"
 
@@ -57,15 +56,19 @@ const Stage = Html.component({
 
 describe("a Code project's page", () => {
 	it("an empty project says so, with the way to start", async () => {
-		const { layer } = world((made) => {
-			made.people.join(BEA, "Bea", person(BEA, 1))
-			made.projects.create({ id: "p1", title: "Web", code: true }, person(BEA, 2), "k1")
-		})
+		const door = GetDoor.toLayer(Effect.succeed(() => Effect.succeed({ url: null })))
+		const { layer } = world(
+			(made) => {
+				made.people.join(BEA, "Bea", person(BEA, 1))
+				made.projects.create({ id: "p1", title: "Web", code: true }, person(BEA, 2), "k1")
+			},
+			["sonnet"],
+		)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage, {})
-			yield* page.expect(Locator.text("No sessions yet. Press New session to start one.")).toExist()
-			yield* page.expect(HtmlLocator.role("button", { name: "New session" })).toExist()
-		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+			yield* page.expect(Locator.text("No sessions yet.")).toExist()
+			yield* page.expect(HtmlLocator.role("combobox", { name: "Start a session" })).toExist()
+		}).pipe(Effect.scoped, Effect.provide([layer, door]), Effect.runPromise)
 	})
 
 	it("a viewer reads it, and is offered nothing that starts, sets or deletes", async () => {
@@ -85,9 +88,10 @@ describe("a Code project's page", () => {
 			yield* page.expect(Locator.text("No sessions yet.")).toExist()
 			yield* page.click(HtmlLocator.role("button", { name: "Archived (1)" }))
 			yield* page.expect(HtmlLocator.role("button", { name: /^Old/u })).toExist()
-			for (const name of ["New session", "Settings", "Coding sessions", /^Restore/u, /^Delete/u]) {
+			for (const name of ["Settings", "Coding sessions", /^Restore/u, /^Delete/u]) {
 				yield* page.expect(HtmlLocator.role("button", { name })).toBeAbsent()
 			}
+			yield* page.expect(HtmlLocator.role("combobox", { name: "Start a session" })).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
@@ -101,7 +105,7 @@ describe("a Code project's page", () => {
 			yield* page
 				.expect(HtmlLocator.role("link", { name: "Go to Code" }))
 				.toHaveAttribute("href", codeHref())
-			yield* page.expect(HtmlLocator.role("button", { name: "New session" })).toBeAbsent()
+			yield* page.expect(HtmlLocator.role("combobox", { name: "Start a session" })).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
@@ -121,11 +125,10 @@ describe("a Code project's page", () => {
 			yield* page.expect(Locator.text("Mine")).toExist()
 			yield* page.expect(Locator.text("Theirs")).toExist()
 			yield* page.expect(Locator.text("Archived (0)")).toBeAbsent()
-			// each dot has its phrase beside it, and the row is named with it
-			yield* page.expect(Locator.text(wordsOf("starting"))).toHaveCount(2)
-			yield* page
-				.expect(HtmlLocator.role("button", { name: `Mine, ${wordsOf("starting")}` }))
-				.toExist()
+			// each says how it stands in the list's own words, and whose a teammate's is
+			yield* page.expect(HtmlLocator.role("link", { name: /^Mine, Starting/u })).toExist()
+			yield* page.expect(HtmlLocator.role("link", { name: /^Theirs, .*Starting/u })).toExist()
+			yield* page.expect(Locator.text("cy")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
@@ -457,7 +460,6 @@ describe("a Code project's page", () => {
 		)
 		const at = await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage, {})
-			yield* page.click(HtmlLocator.role("button", { name: "New session" }))
 			const prompt = HtmlLocator.role("combobox", { name: "Start a session" })
 			yield* page.type(prompt, "Fix the login bug")
 			yield* page.keydown(prompt, "Enter")

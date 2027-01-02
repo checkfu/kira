@@ -38,6 +38,7 @@ import {
 	pathIn,
 	PLAN_TOOL,
 	PROPOSE_PLAN_TOOL,
+	questionOf,
 	aboutSession,
 	withOneOpening,
 } from "@kira/board/CodeFeed"
@@ -2220,7 +2221,9 @@ export const turnsOf = (
 				const kind = code === null ? kindOf(event.tool, event.kind) : "run"
 				// a file it read or wrote, from the repository's top; a command stays as it ran
 				const acted = event.change?.path ?? event.text
-				const target = code ?? (FILE_KINDS.has(kind) ? pathIn(acted, root) : acted)
+				const asked = event.tool === ASK_TOOL ? questionOf(event.text) : undefined
+				const target =
+					asked !== undefined ? "" : (code ?? (FILE_KINDS.has(kind) ? pathIn(acted, root) : acted))
 				const most = code === null ? 400 : CODE_SHOWN
 				const call: ToolCall = {
 					id: event.id,
@@ -2237,7 +2240,9 @@ export const turnsOf = (
 										? "Updated its plan"
 										: event.tool === FORM_TOOL
 											? "A connected server asked for details"
-											: `Called ${event.tool}`,
+											: asked !== undefined
+												? `Asked you: ${asked.question}`
+												: `Called ${event.tool}`,
 							}
 						: {}),
 					...(event.background === true ? { note: "In the background" } : {}),

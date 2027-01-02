@@ -1,8 +1,8 @@
 import * as stylex from "@stylexjs/stylex"
 import { QuestionAsked } from "@kira/board/CodeFeed"
 import { Schema } from "effect"
-import { UiSchema } from "effect/ui"
-import { Html } from "effect/ui/html"
+import { Component, UiSchema } from "effect/ui"
+import { Html, HtmlCommand } from "effect/ui/html"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import type { Outcome } from "./ui/uicontext/components/domain/Outcome.ts"
 import { Input } from "./ui/uicontext/components/FormControls.ts"
@@ -11,7 +11,8 @@ import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, font } from "./ui/uicontext/components/tokens.stylex.ts"
 
 // An agent's question to its person, a coding session's or a bot's: its words quoted as the
-// agent's, its choices to take, a field for words of one's own, and one Answer. Escape folds it away.
+// agent's, and its choices. Where one may be taken, pressing it is the answer; where several may, Answer
+// sends them. Words of one's own have a field, opened by "Something else…". Escape folds it away.
 
 const styles = stylex.create({
 	card: { display: "flex", flexDirection: "column", gap: 6 },
@@ -45,12 +46,16 @@ export const answering = (outcome: Outcome | null, ask: string) => ({
 })
 
 const QuestionMessage = UiSchema.TaggedEnum({
-	/** a choice taken or let go; where only one may be, it replaces the one taken */
+	/** a choice pressed: the answer where only one may be taken, else taken or let go */
 	Chose: { choice: Schema.String },
+	/** none of the choices is it: the field for words of one's own opens */
+	OpenedWords: {},
 	Said: { text: Schema.String },
 	Submitted: {},
 	Folded: { folded: Schema.Boolean },
 })
+
+const Words = Html.ref("QuestionCard.words", "input")
 
 const QuestionEvents = UiSchema.TaggedEnum({ Answered: { answer: Schema.String } })
 
@@ -71,37 +76,48 @@ export const QuestionCard = Html.component({
 	model: Schema.Struct({
 		chosen: Schema.Array(Schema.String),
 		said: Schema.String,
+		/** the field for words of one's own was asked for; a question with no choices has it from the start */
+		writing: Schema.Boolean,
 		folded: Schema.Boolean,
 	}),
 	message: QuestionMessage,
 	events: QuestionEvents,
 }).make({
-	init: () => ({ chosen: [], said: "", folded: false }),
+	init: () => ({ chosen: [], said: "", writing: false, folded: false }),
 	update: ($, message) =>
 		QuestionMessage.match(message, {
 			Chose: ({ choice }) => {
-				const { chosen } = $.model
+				const { chosen, said } = $.model
+				if ($.props.question.many !== true) {
+					return $.props.onItsWay
+						? $.model
+						: $.evolve({ chosen: [choice] }).emit(
+								QuestionEvents.Answered({ answer: answerOf([choice], said) }),
+							)
+				}
 				return $.evolve({
 					chosen: chosen.includes(choice)
 						? chosen.filter((each) => each !== choice)
-						: $.props.question.many === true
-							? [...chosen, choice]
-							: [choice],
+						: [...chosen, choice],
 				})
 			},
+			OpenedWords: () =>
+				$.evolve({ writing: true }).run(HtmlCommand.focus(Words, () => Component.noop)),
 			Said: ({ text }) => $.evolve({ said: text }),
 			Folded: ({ folded }) => $.evolve({ folded }),
 			Submitted: () => {
-				const answer = answerOf($.model.chosen, $.model.said)
+				// a choice refused on its way is not taken with the words written after it
+				const answer = answerOf($.props.question.many === true ? $.model.chosen : [], $.model.said)
 				return answer === "" || $.props.onItsWay
 					? $.model
 					: $.emit(QuestionEvents.Answered({ answer }))
 			},
 		}),
-	view: (h, { chosen, said, folded }) => {
+	view: (h, { chosen, said, writing, folded }) => {
 		const { question, agent, named, onItsWay, refused, theirs } = h.props
 		const many = question.many === true
 		const choices = question.choices ?? []
+		const writes = writing || choices.length === 0
 		if (folded) {
 			return h.div.attrs(sx(styles.card)).children(
 				Button(h, { size: "sm", emphasis: "outline" })
@@ -122,43 +138,51 @@ export const QuestionCard = Html.component({
 							choices.length > 0 &&
 								h.div
 									.attrs({
-										role: many ? "group" : "radiogroup",
+										role: "group",
 										"aria-label": many ? "Choose any" : "Choose one",
 										...sx(styles.choices),
 									})
 									.children(
-										...choices.map((choice) =>
-											Button(h, {
-												size: "sm",
-												emphasis: chosen.includes(choice) ? "solid" : "outline",
-											})
+										...choices.map((choice) => {
+											const taken = chosen.includes(choice) && (many || onItsWay)
+											return Button(h, { size: "sm", emphasis: taken ? "solid" : "outline" })
 												.key(`choice:${choice}`)
-												.attrs({
-													role: many ? "checkbox" : "radio",
-													"aria-checked": chosen.includes(choice) ? "true" : "false",
-												})
+												.attrs(
+													many
+														? { role: "checkbox", "aria-checked": taken ? "true" : "false" }
+														: {},
+												)
+												.disabled(!many && onItsWay)
 												.on("click", QuestionMessage.Chose({ choice }))
-												.children(choice),
-										),
+												.children(choice)
+										}),
+										!writes &&
+											Button(h, { size: "sm", emphasis: "ghost" })
+												.key("else")
+												.on("click", QuestionMessage.OpenedWords())
+												.children("Something else…"),
 									),
-							h.form
-								.attrs(sx(styles.answerRow))
-								.on("submit", QuestionMessage.Submitted(), { preventDefault: true })
-								.children(
-									Input(h, { size: "sm" })
-										.attrs({
-											type: "text",
-											"aria-label": `Your answer to ${named}`,
-											placeholder: choices.length > 0 ? "Or in your own words" : "Your answer",
-											maxlength: "2000",
-											autocomplete: "off",
-										})
-										.value(said)
-										.on("input", ({ value }) => QuestionMessage.Said({ text: value })),
-									Button(h, { size: "sm", tone: "accent", type: "submit" })
-										.disabled(onItsWay || answerOf(chosen, said) === "")
-										.children("Answer"),
-								),
+							(many || writes) &&
+								h.form
+									.attrs(sx(styles.answerRow))
+									.on("submit", QuestionMessage.Submitted(), { preventDefault: true })
+									.children(
+										writes &&
+											Input(h, { size: "sm" })
+												.ref(Words)
+												.attrs({
+													type: "text",
+													"aria-label": `Your answer to ${named}`,
+													placeholder: choices.length > 0 ? "In your own words" : "Your answer",
+													maxlength: "2000",
+													autocomplete: "off",
+												})
+												.value(said)
+												.on("input", ({ value }) => QuestionMessage.Said({ text: value })),
+										Button(h, { size: "sm", tone: "accent", type: "submit" })
+											.disabled(onItsWay || answerOf(many ? chosen : [], said) === "")
+											.children("Answer"),
+									),
 							refused !== undefined && InlineNotice(h, { tone: "danger", text: refused }),
 						]
 					: h.p.attrs(sx(styles.theirs)).children(theirs),

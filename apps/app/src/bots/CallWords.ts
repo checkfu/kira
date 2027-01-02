@@ -1,4 +1,5 @@
 import { an } from "@kira/board/Automations"
+import { ASK_TOOL } from "@kira/board/CodeFeed"
 import type { Command } from "@kira/board/DoorSchemas"
 import type { Rpc } from "@kira/board/Gate"
 import { Option, Schema } from "effect"
@@ -171,7 +172,10 @@ const DOOR_WORDS = new Map<string, Said>([
 ])
 
 /** Other tools a bot is given, where its name alone would read badly. */
-const OTHER_WORDS = new Map<string, Said>([["browser", ["Using the browser", "Used the browser"]]])
+const OTHER_WORDS = new Map<string, Said>([
+	["browser", ["Using the browser", "Used the browser"]],
+	[ASK_TOOL, ["Asking you a question", "Asked you a question"]],
+])
 
 const isCommand = (name: string): name is Command => Object.hasOwn(COMMAND_WORDS, name)
 

@@ -1,15 +1,15 @@
 // A stand-in for the agent service, for LOOKING AT PAGES on a `bun run dev` stage. Never deployed: no
 // binding in alchemy.run.ts mentions it, and nothing imports it. It answers the calls kira makes at the
-// contract of fc9c5a06 (models, environments, vaults, agents, sessions, events, a held tool call, its
+// contract of bce2a9f6 (models, environments, vaults, agents, sessions, events, a held tool call, its
 // answer, idle) with scripted replies, so a bot can be made, spoken to, and asked a question of.
 //
-//   bun apps/server/tools/host-standin.ts [port] [doorPort] (default 4390; STANDIN_RELEASE=newest also offers a session's saved files)
+//   bun apps/server/tools/host-standin.ts [port] [doorPort] (default 4390)
 //   CHECKFU_URL=http://localhost:4390 CHECKFU_API_KEY=any KIRA_DOOR_URL=https://door.standin.example bun run dev
 //
 // What a message to a bot does, by its words:
 //   ask:  it calls a tool that wants a yes (the session rests, "requires_action"), then goes on when answered
 //   ask twice:  the same with two calls at once, each answered by itself; "ask long:" asks for a long command
-//   In newest mode, fork with title "Retry fork" to receive a 409 once.
+//   Fork with the title "Retry fork" and the first try is refused with a 409.
 //   keep: <name> <text> it keeps a file of that name between its conversations
 //   question: it asks its person a question with choices, and says what they answered
 //   limit: the service ends its turn at the most tool calls, and each turn after it, until it is told "enough"
@@ -33,8 +33,7 @@ import type { Fields } from "./RehearseRewind.ts"
 import { APP_PATH, standinApp } from "./standin-app.ts"
 import { play, resolve } from "./standin-runs.ts"
 import type { Run } from "./standin-runs.ts"
-import newest from "../test/fixtures/openapi-bce2a9f6.json" with { type: "json" }
-import release from "../test/fixtures/openapi-fc9c5a06.json" with { type: "json" }
+import release from "../test/fixtures/openapi-bce2a9f6.json" with { type: "json" }
 
 /** Where this stage's door is, once told, and the key each vault was given first: its bot's, for the door. */
 let doorAt: string | null = null
@@ -748,8 +747,7 @@ const route = async (
 		}
 	}
 	if (method === "GET" && path === "/openapi.json") {
-		// STANDIN_RELEASE=newest: the release that can browse a session's saved files (the live host's cannot yet)
-		return ok((process.env["STANDIN_RELEASE"] === "newest" ? newest : release) as unknown as Json)
+		return ok(release as unknown as Json)
 	}
 	if (method === "GET" && path === "/v1/auth/verify") {
 		return ok({ type: "authentication_verified", workspace_id: "standin", key_id: "standin" })
@@ -1252,70 +1250,68 @@ const route = async (
 			return missing(`Session ${session[1]} not found.`)
 		}
 		const sub = session[2]
-		if (process.env["STANDIN_RELEASE"] === "newest") {
-			if (sub === "runs" && method === "GET") {
-				const turns = completed(held)
-				if (url.searchParams.get("order") === "desc") {
-					turns.reverse()
-				}
-				// One run per page exercises the client's cursor even on a two-turn session.
-				const start = Number(url.searchParams.get("page") ?? 0)
-				return ok({
-					data: turns.slice(start, start + 1),
-					next_page: start + 1 < turns.length ? String(start + 1) : null,
-				})
+		if (sub === "runs" && method === "GET") {
+			const turns = completed(held)
+			if (url.searchParams.get("order") === "desc") {
+				turns.reverse()
 			}
-			const diff = sub?.match(/^runs\/([^/]+)\/diff$/u)
-			if (diff !== undefined && diff !== null && method === "GET") {
-				const run = completed(held).find((each) => each.id === diff[1])
-				return run === undefined ? missing("Run not found.") : ok(savedDiff(run))
-			}
-			if (sub === "fork" && method === "POST") {
-				// none named: from where its last whole turn ended, as the service does
-				const at = body["at_seq"] ?? completed(held).at(-1)?.last_event_seq
-				if (typeof at !== "number" || !completed(held).some((each) => each.last_event_seq === at)) {
-					return {
-						status: 400,
-						body: {
-							type: "error",
-							error: {
-								type: "invalid_request_error",
-								message: "Choose the end of a completed turn.",
-							},
+			// One run per page exercises the client's cursor even on a two-turn session.
+			const start = Number(url.searchParams.get("page") ?? 0)
+			return ok({
+				data: turns.slice(start, start + 1),
+				next_page: start + 1 < turns.length ? String(start + 1) : null,
+			})
+		}
+		const diff = sub?.match(/^runs\/([^/]+)\/diff$/u)
+		if (diff !== undefined && diff !== null && method === "GET") {
+			const run = completed(held).find((each) => each.id === diff[1])
+			return run === undefined ? missing("Run not found.") : ok(savedDiff(run))
+		}
+		if (sub === "fork" && method === "POST") {
+			// none named: from where its last whole turn ended, as the service does
+			const at = body["at_seq"] ?? completed(held).at(-1)?.last_event_seq
+			if (typeof at !== "number" || !completed(held).some((each) => each.last_event_seq === at)) {
+				return {
+					status: 400,
+					body: {
+						type: "error",
+						error: {
+							type: "invalid_request_error",
+							message: "Choose the end of a completed turn.",
 						},
-					}
+					},
 				}
-				if (body["title"] === "Retry fork" && !held.forkRefused) {
-					held.forkRefused = true
-					return {
-						status: 409,
-						body: {
-							type: "error",
-							error: { type: "api_error", message: "The first fork attempt failed. Try again." },
-						},
-					}
-				}
-				const kept = held.events.slice(0, at)
-				const fork: Session = {
-					files: [...held.files],
-					agent: held.agent,
-					model: held.model,
-					ranOn: held.ranOn.slice(
-						0,
-						kept.filter((each) => each.type === "session.status_idle").length,
-					),
-					vaults: held.vaults,
-					id: idOf("sess"),
-					title: typeof body["title"] === "string" ? body["title"] : held.title,
-					metadata: { ...held.metadata },
-					events: kept,
-					watchers: new Set(),
-					waiting: [],
-					from: at,
-				}
-				sessions.set(fork.id, fork)
-				return { status: 201, body: sessionJson(fork) }
 			}
+			if (body["title"] === "Retry fork" && !held.forkRefused) {
+				held.forkRefused = true
+				return {
+					status: 409,
+					body: {
+						type: "error",
+						error: { type: "api_error", message: "The first fork attempt failed. Try again." },
+					},
+				}
+			}
+			const kept = held.events.slice(0, at)
+			const fork: Session = {
+				files: [...held.files],
+				agent: held.agent,
+				model: held.model,
+				ranOn: held.ranOn.slice(
+					0,
+					kept.filter((each) => each.type === "session.status_idle").length,
+				),
+				vaults: held.vaults,
+				id: idOf("sess"),
+				title: typeof body["title"] === "string" ? body["title"] : held.title,
+				metadata: { ...held.metadata },
+				events: kept,
+				watchers: new Set(),
+				waiting: [],
+				from: at,
+			}
+			sessions.set(fork.id, fork)
+			return { status: 201, body: sessionJson(fork) }
 		}
 
 		if (sub === undefined && method === "GET") {
@@ -1419,14 +1415,10 @@ const route = async (
 			return content === undefined
 				? missing(`No saved file at ${path}.`)
 				: ok({
-						...(process.env["STANDIN_RELEASE"] === "newest"
-							? {
-									type: "session_workspace_file",
-									path,
-									size: Buffer.byteLength(content),
-									sha256: createHash("sha256").update(content).digest("hex"),
-								}
-							: {}),
+						type: "session_workspace_file",
+						path,
+						size: Buffer.byteLength(content),
+						sha256: createHash("sha256").update(content).digest("hex"),
 						encoding: "utf8",
 						content,
 					})
@@ -1800,9 +1792,6 @@ const CATALOG: ReadonlyArray<{ readonly [key: string]: Json }> = [
 
 const agentOf = (id: string): Json => {
 	const held = agents.get(id)
-	if (held !== undefined && process.env["STANDIN_RELEASE"] !== "newest") {
-		return agentJson(held)
-	}
 	return {
 		id,
 		type: "agent",
