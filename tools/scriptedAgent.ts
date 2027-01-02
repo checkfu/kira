@@ -11,6 +11,7 @@ import { Schema } from "effect"
 //   "Change many.txt in 60 places"             one call with an edit of each of its first 60 lines
 //   "Open http://localhost:3000 in the browser"      with the browser it was given: says what came of it
 //   "Read the page in the browser"
+//   "Use up your plan for 20 seconds"          refuses the turn as a plan with nothing left is, until then
 // To anything else it answers with what note.txt says where it works.
 
 /** Where it says what it was told, one JSON line each: the walk reads where it works and who it is. */
@@ -136,6 +137,9 @@ const ask = (file: string, tellings: ReadonlyArray<ReadonlyArray<Edit>>) => {
 		},
 	})
 }
+
+/** How long these words say its plan has nothing left, in seconds. */
+const USED_UP = /Use up your plan for (\d+) seconds/u
 
 const IN_PLACES = /(\w+\.txt) in (\d+) places/u
 const TWO_EDITS = /(\w+\.txt): (\w+) to (\w+), (then|rather) (\w+) to (\w+)/u
@@ -277,6 +281,14 @@ const hear = ({ id, method, params, result }: Heard) => {
 		case "session/prompt": {
 			turn = id
 			const words = (params?.prompt ?? []).map(({ text = "" }) => text).join("\n")
+			const seconds = USED_UP.exec(words)?.[1]
+			if (seconds !== undefined) {
+				const resetsAt = new Date(Date.now() + Number(seconds) * 1000).toISOString()
+				const message = "You have reached your limit."
+				send({ id, error: { code: -32_003, message, data: { resetsAt } } })
+				turn = undefined
+				return
+			}
 			const browsing = browsed(words)
 			if (browsing !== undefined) {
 				void browsing.then((said) => {

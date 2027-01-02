@@ -3,7 +3,7 @@ import { PullNow } from "@kira/board/PullMerge"
 import * as Effect from "effect/Effect"
 import type * as Redacted from "effect/Redacted"
 import * as Schema from "effect/Schema"
-import { getWith } from "./GitHubApi.ts"
+import { getWith, postWith } from "./GitHubApi.ts"
 import { SourceError } from "./ImportJob.ts"
 
 // A pull request as the code host says it stands at this moment, for merging it: which branch it
@@ -16,6 +16,8 @@ const PAGE = 100
 const PAGES_MOST = 5
 
 const Pull = Schema.Struct({
+	node_id: Schema.optional(Schema.String),
+	auto_merge: Schema.optional(Schema.NullOr(Schema.Struct({}))),
 	number: Schema.Int,
 	state: Schema.String,
 	draft: Schema.optional(Schema.NullOr(Schema.Boolean)),
@@ -81,6 +83,107 @@ const runsOn = (get: Get, repo: string, sha: string) =>
 		return [first, ...rest].flatMap((each) => each.check_runs)
 	})
 
+/** What its branch requires, and how each check that is reported stands. */
+const LATER = `query($owner: String!, $name: String!, $number: Int!) {
+	repository(owner: $owner, name: $name) {
+		autoMergeAllowed
+		pullRequest(number: $number) {
+			mergeStateStatus
+			isMergeQueueEnabled
+			baseRef { refUpdateRule { requiredStatusCheckContexts } }
+			statusCheckRollup { contexts(first: 100) { nodes {
+				... on CheckRun { name status isRequired(pullRequestNumber: $number) }
+				... on StatusContext { name: context status: state isRequired(pullRequestNumber: $number) }
+			} } }
+		}
+	}
+}`
+const Required = Schema.Struct({
+	data: Schema.Struct({
+		repository: Schema.Struct({
+			autoMergeAllowed: Schema.Boolean,
+			pullRequest: Schema.Struct({
+				mergeStateStatus: Schema.String,
+				isMergeQueueEnabled: Schema.Boolean,
+				/** null where the reader may not see the branch's rules */
+				baseRef: Schema.NullOr(
+					Schema.Struct({
+						refUpdateRule: Schema.NullOr(
+							Schema.Struct({
+								requiredStatusCheckContexts: Schema.NullOr(
+									Schema.Array(Schema.NullOr(Schema.String)),
+								),
+							}),
+						),
+					}),
+				),
+				statusCheckRollup: Schema.NullOr(
+					Schema.Struct({
+						contexts: Schema.Struct({
+							nodes: Schema.Array(
+								Schema.Struct({
+									name: Schema.String,
+									status: Schema.String,
+									isRequired: Schema.Boolean,
+								}),
+							),
+						}),
+					}),
+				),
+			}),
+		}),
+	}),
+})
+/** A check run's word, and an older status's, for one that is over. */
+const OVER = new Set(["COMPLETED", "SUCCESS", "FAILURE", "ERROR"])
+
+/**
+ * Whether the host would hold one whose checks are running until those its branch requires pass. It says
+ * `can` only on seeing a required check that is not over: a pull request held by a review alone would
+ * be merged at the approval, whatever its checks say. Not being told is never an error here, since
+ * merging now goes on without it.
+ */
+const laterOf = (
+	token: Redacted.Redacted | undefined,
+	repo: string,
+	number: number,
+): Effect.Effect<PullNow["later"]> =>
+	Effect.gen(function* () {
+		if (token === undefined) {
+			return "unknown"
+		}
+		const [owner = "", name = ""] = repo.split("/")
+		const { data } = yield* Effect.flatMap(
+			postWith(token)("/graphql", { query: LATER, variables: { owner, name, number } }),
+			Schema.decodeUnknownEffect(Required),
+		)
+		const { autoMergeAllowed, pullRequest: pull } = data.repository
+		// a branch with a merge queue takes it whatever the repository's setting says
+		if (!autoMergeAllowed && !pull.isMergeQueueEnabled) {
+			return "not_allowed"
+		}
+		switch (pull.mergeStateStatus) {
+			case "CLEAN":
+			case "HAS_HOOKS":
+			case "UNSTABLE": {
+				return "not_waited"
+			}
+			case "BLOCKED": {
+				const reported = pull.statusCheckRollup?.contexts.nodes ?? []
+				const isOver = ({ status }: { readonly status: string }) => OVER.has(status)
+				const named = pull.baseRef?.refUpdateRule?.requiredStatusCheckContexts ?? []
+				// one the branch names may not be reported yet: another check has to end before it begins
+				const waits =
+					reported.some((each) => each.isRequired && !isOver(each)) ||
+					named.some((name) => !reported.some((each) => each.name === name && isOver(each)))
+				return waits ? "can" : "unknown"
+			}
+			default: {
+				return "unknown"
+			}
+		}
+	}).pipe(Effect.orElseSucceed(() => "unknown" as const))
+
 /** A pull request as it stands now, or why it could not be read. */
 export const pullFromHost = (
 	repo: string,
@@ -92,7 +195,8 @@ export const pullFromHost = (
 /** The same, with its description and how many files it changes. */
 export const wholePull = (repo: string, number: number, tokenFor?: ReadToken) =>
 	Effect.gen(function* () {
-		const get = getWith((yield* tokenFor?.(repo) ?? Effect.undefined) ?? null)
+		const token = yield* tokenFor?.(repo) ?? Effect.undefined
+		const get = getWith(token ?? null)
 		const pull = yield* asked(get, `/repos/${repo}/pulls/${number}`, Pull)
 		const sha = pull.head.sha
 		const [runs, older] = yield* Effect.all(
@@ -105,31 +209,41 @@ export const wholePull = (repo: string, number: number, tokenFor?: ReadToken) =>
 				older.state === "success" ? "passed" : older.state === "pending" ? "running" : "failed",
 			)
 		}
+		const stands = pull.merged
+			? "merged"
+			: pull.state !== "open"
+				? "closed"
+				: pull.draft === true
+					? "draft"
+					: "open"
+		const checks = states.has("failed")
+			? "failing"
+			: states.has("running")
+				? "running"
+				: states.size === 0
+					? "none"
+					: "passing"
 		const now = {
 			repo,
 			number,
-			stands: pull.merged
-				? "merged"
-				: pull.state !== "open"
-					? "closed"
-					: pull.draft === true
-						? "draft"
-						: "open",
+			stands,
 			into: pull.base.ref,
 			head: sha,
-			checks: states.has("failed")
-				? "failing"
-				: states.has("running")
-					? "running"
-					: states.size === 0
-						? "none"
-						: "passing",
+			checks,
+			later:
+				stands === "open" && (pull.auto_merge ?? null) !== null
+					? "set"
+					: stands === "open" && checks === "running"
+						? yield* laterOf(token, repo, number)
+						: "unknown",
 		}
 		return {
 			now: yield* Effect.mapError(
 				Schema.decodeUnknownEffect(PullNow)(now),
 				() => new SourceError({ why: "GitHub answered in a shape it shouldn't." }),
 			),
+			/** GitHub's own name for it, which its auto-merge is asked by */
+			node: pull.node_id ?? "",
 			body: pull.body ?? "",
 			files: pull.changed_files ?? 0,
 		}

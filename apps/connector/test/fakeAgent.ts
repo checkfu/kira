@@ -28,8 +28,12 @@ const write = (message: unknown) => {
 }
 
 const answer = (id: number, result: unknown) => write({ jsonrpc: "2.0", id, result })
-const fail = (id: number, code: number, message: string) =>
-	write({ jsonrpc: "2.0", id, error: { code, message } })
+const fail = (id: number, code: number, message: string, data?: Schema.Json) =>
+	write({
+		jsonrpc: "2.0",
+		id,
+		error: { code, message, ...(data === undefined ? {} : { data }) },
+	})
 
 const say = (sessionId: string, update: unknown) =>
 	write({ jsonrpc: "2.0", method: "session/update", params: { sessionId, update } })
@@ -467,7 +471,7 @@ const onMessage = (message: Wire) => {
 				endTurn(id)
 				return
 			}
-			if (mode === "used-up" && !refusedOnce) {
+			if ((mode === "used-up" || mode === "used-up-until") && !refusedOnce) {
 				refusedOnce = true
 				write({
 					jsonrpc: "2.0",
@@ -478,7 +482,12 @@ const onMessage = (message: Wire) => {
 						],
 					},
 				})
-				fail(id, -32_003, "You have reached your limit. It begins again at 9 PM.")
+				fail(
+					id,
+					-32_003,
+					"You have reached your limit. It begins again at 9 PM.",
+					mode === "used-up" ? undefined : { resetsAt: "2026-12-24T21:00:00Z" },
+				)
 				return
 			}
 			if (mode === "refuse") {

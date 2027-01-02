@@ -86,6 +86,7 @@ import { chatCards } from "./ChatCards.ts"
 import { skillCommands } from "./SkillCommands.ts"
 import { ShowThinking, ThinkingShown } from "./Thinking.ts"
 import { earlierWords } from "../KiraSaid.ts"
+import { PromptRail, railOf } from "../PromptRail.ts"
 import { quoted, QuoteSelection } from "../QuoteSelection.ts"
 import { saidView, shownTurns, TurnAt, turnLook, turnView } from "./TurnView.ts"
 import { conversationText, ExportConversation, exportName } from "./Export.ts"
@@ -548,7 +549,7 @@ const BotChatShown = Html.component({
 		/** the side question last asked here: its own conversation */
 		aside: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 		narrow: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
-		/** the header has no room for all its buttons: its menu holds them (onTight) */
+		/** the header has no room for Call and the browser: its menu holds them (onTight) */
 		tight: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 		/** its person is on a call with the bot */
 		calling: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
@@ -1028,25 +1029,19 @@ const BotChatShown = Html.component({
 		// a row, not a dialog: the page's archive ask keeps the frame of its own
 		const addBot = h.div.attrs(sx(styles.tools)).children(
 			Button(h, { size: "sm", emphasis: "ghost" })
-				.attrs({
-					"aria-expanded": model.adding ? "true" : "false",
-					"aria-haspopup": "true",
-				})
-				.on("click", ChatMessage.OpenedAddBot({ open: !model.adding }))
-				.children(model.adding ? "Close" : "Add a bot"),
-			model.adding &&
-				joiners.length === 0 &&
+				.on("click", ChatMessage.OpenedAddBot({ open: false }))
+				.children("Close"),
+			joiners.length === 0 &&
 				h.span
 					.attrs({ role: "status", ...sx(styles.note) })
 					.children("No other bot of yours is free to join. Make another bot first."),
-			model.adding &&
-				joiners.map((each) =>
-					Button(h, { size: "sm", emphasis: "ghost" })
-						.key(each.id)
-						.attrs({ "aria-label": `Add ${each.name} to this conversation` })
-						.on("click", ChatMessage.ClickedAddBot({ bot: each.id }))
-						.children(BotFace(h, { bot: each, size: "sm" }), each.name),
-				),
+			joiners.map((each) =>
+				Button(h, { size: "sm", emphasis: "ghost" })
+					.key(each.id)
+					.attrs({ "aria-label": `Add ${each.name} to this conversation` })
+					.on("click", ChatMessage.ClickedAddBot({ bot: each.id }))
+					.children(BotFace(h, { bot: each, size: "sm" }), each.name),
+			),
 		)
 		const turns = withAnswers(
 			// a machine is not heard while its bot is paused: its feed never tells that the turn was stopped
@@ -1061,6 +1056,7 @@ const BotChatShown = Html.component({
 			Option.getOrElse(stillOpen(h.queries.approvals), () => []),
 		)
 		const completed = turns.filter((turn) => turn.endedAt !== null).length
+		const promptRail = railOf(turns, ({ id }) => `reply-${id}`)
 		const found =
 			model.finding === null
 				? undefined
@@ -1265,7 +1261,6 @@ const BotChatShown = Html.component({
 							.attrs({ title: `Talk with ${name} aloud` })
 							.on("click", ChatMessage.ToggledCall({ on: !calling }))
 							.children(callButton(calling)),
-					chat.main === true && ownConversation && !model.tight && addBot,
 					browserShown &&
 						!model.tight &&
 						Button(h, { size: "sm", emphasis: "ghost" })
@@ -1283,14 +1278,6 @@ const BotChatShown = Html.component({
 						props: { open: model.beside === "files" },
 						onEmit: () => ChatMessage.ToggledBeside({ panel: "files" }),
 					}),
-					!model.tight && besideButton(h, "library", model.beside),
-					!model.tight && besideButton(h, "commands", model.beside),
-					!model.tight &&
-						chat.main === true &&
-						ended === undefined &&
-						ButtonLink(h, botSettingsHref(chat.bot), { size: "sm", emphasis: "ghost" }).children(
-							"Settings",
-						),
 					// a put-away chat is put back at once, where it is read
 					ended === undefined &&
 						chat.archived === true &&
@@ -1331,9 +1318,8 @@ const BotChatShown = Html.component({
 										`On your own computer: ${chat.place.tool} on ${chat.place.machine}. It takes no files there yet, and has none of its connected apps or skills.`,
 									),
 							),
-					// where the header has no room for it: the menu opens it, and it sits under the header
-					model.tight &&
-						model.adding &&
+					// the menu opens it, and it sits under the header
+					model.adding &&
 						chat.main === true &&
 						ownConversation &&
 						h.div.attrs(sx(styles.beside)).children(addBot),
@@ -1522,6 +1508,12 @@ const BotChatShown = Html.component({
 						),
 					},
 				}),
+				promptRail.length > 0 &&
+					PromptRail(h, {
+						key: `prompts:${h.props.id}`,
+						props: { prompts: promptRail },
+						onEmit: ({ turn }) => ChatMessage.ShowedTurn({ turn }),
+					}),
 				!closed &&
 					!looking &&
 					QuoteSelection(h, {
@@ -1773,15 +1765,5 @@ const BESIDE = {
 } as const
 
 /** Opens one of them, or closes it when it is open. */
-const besideButton = (
-	h: Html.H<typeof ChatMessage.Type>,
-	panel: keyof typeof BESIDE,
-	open: typeof Beside.Type,
-) =>
-	Button(h, { size: "sm", emphasis: "ghost" })
-		.attrs({ "aria-pressed": open === panel ? "true" : "false" })
-		.on("click", ChatMessage.ToggledBeside({ panel }))
-		.children(BESIDE[panel])
-
 /** One chat with a bot, by id. */
 export const BotChatPage = BotChatShown.pipe(Component.provide(keptDraftLayer))

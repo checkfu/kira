@@ -1,5 +1,4 @@
 import { NO_TOOLS } from "../src/HostedTools.ts"
-import { vi } from "vitest"
 import { fileChange } from "../src/HostWork.ts"
 import http from "node:http"
 import { Buffer } from "node:buffer"
@@ -503,7 +502,6 @@ it("pages completed turns, shows the saved edit, and retries a fork at a turn bo
 	const server = await startStandin(0)
 	const address = server.address()
 	const url = `http://localhost:${typeof address === "object" && address !== null ? address.port : 0}`
-	vi.stubEnv("STANDIN_RELEASE", "newest")
 	try {
 		await Effect.runPromise(
 			Effect.gen(function* () {
@@ -574,7 +572,6 @@ it("pages completed turns, shows the saved edit, and retries a fork at a turn bo
 		)
 		assert.deepStrictEqual(drifted, [])
 	} finally {
-		vi.unstubAllEnvs()
 		server.close()
 	}
 }, 20_000)

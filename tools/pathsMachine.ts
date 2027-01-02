@@ -468,6 +468,31 @@ const STEPS: ReadonlyArray<Step> = [
 		},
 	},
 	{
+		name: "a session at its plan's limit goes on by itself when asked to, once, and not when called off",
+		walk: async ({ page }) => {
+			const goesOn = page.getByRole("button", { name: /^Continue (?:at|on|now)/u })
+			const callsOff = page.getByRole("button", { name: "Don't continue", exact: true })
+			const waits = page.getByText(/^Waits until /u).first()
+			const carried = page.getByText("Carried on by itself")
+			await tell(page, "Use up your plan for 20 seconds")
+			await goesOn.click()
+			await seen(waits)
+			await callsOff.click()
+			await seen(goesOn)
+			await gone(waits)
+			await setTimeout(25_000)
+			must((await carried.count()) === 0, "It carried on though it was called off")
+			await tell(page, "Use up your plan for 20 seconds")
+			// the second stop's own button: one pressed before it is the first's, and the message calls that off
+			await seen(page.getByText("You have reached your limit.").nth(1))
+			await goesOn.click()
+			await carried.waitFor({ state: "visible", timeout: 60_000 })
+			await gone(callsOff)
+			await setTimeout(5000)
+			must((await carried.count()) === 1, "It carried on more than once")
+		},
+	},
+	{
 		name: "a terminal opens once its owner said on at the computer, and closing it ends its shell",
 		onRunnerOnly: true,
 		walk: async (here, bun) => {

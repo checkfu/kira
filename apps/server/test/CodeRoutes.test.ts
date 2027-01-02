@@ -159,6 +159,7 @@ const setUp = (
 			into: "main",
 			head: "b".repeat(40),
 			checks: "passing",
+			later: "unknown",
 		},
 		fails: false,
 		forks: true,
@@ -681,6 +682,30 @@ describe("Code's routes", () => {
 			host.now = { ...host.now, stands: "merged" }
 			assert.strictEqual(yield* ask(ADA, "POST", path, { pull: PULL, head: HEAD }), 409)
 			assert.strictEqual(sent.length, 2)
+		}),
+	)
+
+	it.effect("has its agent leave it to the code host while checks run, where the host waits", () =>
+		Effect.gen(function* () {
+			const { ask, host, notes, path, sent } = toMerge()
+			const press = ask(ADA, "POST", path, { pull: PULL, head: HEAD, later: true })
+			// its checks passed since: nothing to wait for, and not what they said yes to
+			host.now = { ...host.now, later: "can" }
+			assert.strictEqual(yield* press, 409)
+			for (const later of ["set", "not_allowed", "not_waited", "unknown"] as const) {
+				host.now = { ...host.now, checks: "running", later }
+				assert.strictEqual(yield* press, 409, later)
+			}
+			assert.deepStrictEqual(sent, [])
+			host.now = { ...host.now, later: "can" }
+			assert.strictEqual(yield* press, 204)
+			assert.include(
+				sent[0] ?? "",
+				`\`gh pr merge 7 --repo acme/web --squash --auto --match-head-commit ${HEAD}\``,
+			)
+			assert.deepStrictEqual(notes, [
+				{ kind: "merge", line: "Asked to merge pull request #7 when its checks pass" },
+			])
 		}),
 	)
 

@@ -8,7 +8,7 @@ import { AsyncResult } from "effect/reactivity"
 import { keptDrawn } from "./Drawn.ts"
 import { codeSessionsOf } from "./Code.ts"
 import { askedAgain, carryOnOf } from "./CodeCarryOn.ts"
-import { DISPLAY, pullsBySession, rowOf, standingOf, waitsOnReader } from "./CodeRows.ts"
+import { DISPLAY, openedBy, pullsBySession, rowOf, standingOf, waitsOnReader } from "./CodeRows.ts"
 import { CodeFirstRun } from "./CodeFirstRun.ts"
 import { CodeModels } from "./CodeRun.ts"
 import { hasAgentService, ModelKeysOf } from "./ModelKeys.ts"
@@ -100,7 +100,7 @@ const CodeHomeMessage = UiSchema.TaggedEnum({
 
 /** A row was opened: the session its address names. */
 const opened = (href: string) => {
-	const id = /^\/code\/([^/]+)$/u.exec(href)?.[1]
+	const id = openedBy(href)
 	return id === undefined ? undefined : CodeHomeMessage.RequestedOpen({ id })
 }
 

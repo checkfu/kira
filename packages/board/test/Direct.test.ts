@@ -417,6 +417,7 @@ const ROWS = {
 	},
 	CodeHost: { none: "sessions" },
 	CodeRetry: { none: "sessions" },
+	CodeResume: { none: "sessions" },
 	ChannelCreate: { none: "makes a channel with a name" },
 	PrivateChannelCreate: { none: "refused: every channel is open" },
 	ChannelMemberAdd: {

@@ -349,7 +349,7 @@ describe("A hosted session's page", () => {
 				name: "acme/web · kira/code_one on GitHub",
 			})
 			yield* page.expect(where).toHaveAttribute("href", "https://github.com/acme/web")
-			yield* page.expect(where).toHaveText("acme/web · kira/code_one")
+			yield* page.expect(where).toHaveText("acme/web")
 			// its repository is named once in its header
 			yield* page.expect(HtmlLocator.role("link", { name: /acme\/web/u })).toHaveCount(1)
 			yield* page.expect(Locator.text("Sonnet")).toExist()
@@ -2863,6 +2863,29 @@ describe("a turn's calls", () => {
 				says,
 			)
 		}
+		// what it asks is read in its line too, as words. SEEN: the call's JSON
+		const [asks] = turnsOf(
+			asked.map((each) =>
+				each.seq === 3
+					? event(
+							3,
+							"agent.custom_tool_use",
+							JSON.stringify({ question: "Which day?", choices: ["Monday"] }),
+							"ask",
+							null,
+						)
+					: each,
+			),
+			null,
+			undefined,
+			"a coding session",
+		)
+		assert.deepStrictEqual(
+			(asks?.items ?? [])
+				.flatMap((item) => (item._tag === "Tools" ? item.calls : []))
+				.map(({ label }) => label),
+			["Asked you: Which day?"],
+		)
 		// answered: it is at work again, and no longer says it stopped to ask. SEEN: a finished
 		// answer kept "It stopped to ask for a yes" between "Ran 1 command" and what it printed.
 		const [allowed] = turnsOf(
@@ -4775,7 +4798,7 @@ describe("How a hosted session's work lands", () => {
 	}
 	/** The page with its reads and presses of Merge caught: the code host says `now`, or can't be read. */
 	const merging = (
-		now: typeof NOW | null,
+		now: (typeof NOW & { readonly later?: string }) | null,
 		pressed = new Response(null, { status: 204 }),
 		waitForRead: () => Effect.Effect<void> = () => Effect.void,
 	) => {
@@ -4870,6 +4893,25 @@ describe("How a hosted session's work lands", () => {
 			yield* page.click(answered("Merge anyway"))
 			assert.deepStrictEqual(bodies, [
 				{ pull: "acme/web#7", head: NOW.head, into: NOW.into, method: "squash", anyway: "failing" },
+			])
+		}).pipe(Effect.scoped, Effect.provide(layers), Effect.runPromise)
+	})
+
+	it("has its agent leave it to the code host while its checks run, at one press", async () => {
+		const { bodies, layers } = merging({ ...NOW, checks: "running", later: "can" })
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.click(press("Merge"))
+			yield* page.click(answered("Merge when checks pass"))
+			assert.deepStrictEqual(bodies, [
+				{
+					pull: "acme/web#7",
+					head: NOW.head,
+					into: NOW.into,
+					method: "squash",
+					anyway: null,
+					later: true,
+				},
 			])
 		}).pipe(Effect.scoped, Effect.provide(layers), Effect.runPromise)
 	})

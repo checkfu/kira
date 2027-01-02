@@ -121,6 +121,18 @@ export const fullMoment = (at: number) =>
 export const clockTime = (at: number) =>
 	new Date(at).toLocaleTimeString(undefined, { timeStyle: "short" })
 
+/** A moment to come, as short as it can be told from others: "3:00 PM" today, "Tue 3:00 PM" this week, else "Dec 11, 9:00 AM". */
+export const comingMoment = (at: number, now: number | null) =>
+	now !== null && sameDay(at, now)
+		? clockTime(at)
+		: now !== null && at > now && at - now < 6 * DAY
+			? new Date(at).toLocaleString(undefined, {
+					weekday: "short",
+					hour: "numeric",
+					minute: "2-digit",
+				})
+			: shortMoment(at)
+
 /** A moment as the browser words it, for a hover: every part of it. */
 export const exactMoment = (at: number) => new Date(at).toLocaleString()
 

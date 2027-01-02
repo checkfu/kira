@@ -1,4 +1,5 @@
 import { an } from "@kira/board/Automations"
+import { ASK_TOOL } from "@kira/board/CodeFeed"
 import type { Command } from "@kira/board/DoorSchemas"
 import type { Rpc } from "@kira/board/Gate"
 import { Option, Schema } from "effect"
@@ -171,7 +172,10 @@ const DOOR_WORDS = new Map<string, Said>([
 ])
 
 /** Other tools a bot is given, where its name alone would read badly. */
-const OTHER_WORDS = new Map<string, Said>([["browser", ["Using the browser", "Used the browser"]]])
+const OTHER_WORDS = new Map<string, Said>([
+	["browser", ["Using the browser", "Used the browser"]],
+	[ASK_TOOL, ["Asking you a question", "Asked you a question"]],
+])
 
 const isCommand = (name: string): name is Command => Object.hasOwn(COMMAND_WORDS, name)
 
@@ -308,6 +312,7 @@ const SCREEN_WORDS: ReadonlyMap<string, string> = new Map<Rpc, string>([
 	["WhiteboardItemArchive", "Changing the whiteboard library"],
 	["CodeHost", "Starting a coding session"],
 	["CodeRetry", "Starting a coding session again"],
+	["CodeResume", "Having a coding session go on after its plan's limit"],
 	["CodeEdit", "Changing a coding session"],
 	["GroupUndo", "Undoing a group of changes"],
 	["ImportConfirm", "Starting an import"],

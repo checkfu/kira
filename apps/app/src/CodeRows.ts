@@ -10,6 +10,7 @@ import type {
 } from "@kira/board/CodeSessions"
 import { ageOf, harnessLabel, modelLabel } from "./Code.ts"
 import type { Turn } from "./CodeRun.ts"
+import { comingMoment } from "./Dates.ts"
 import { codeSessionHref } from "./routes.ts"
 import { defaultWorkspaceDisplay } from "./ui/uicontext/components/WorkspaceList.ts"
 import type { WorkspaceRow, WorkspaceStatus } from "./ui/uicontext/components/WorkspaceList.ts"
@@ -105,6 +106,7 @@ export const STANDINGS = [
 	"asks_permission",
 	"has_question",
 	"asks_sign_in",
+	"waits_for_plan",
 	"awaits_permission",
 	"awaits_answer",
 	"awaits_sign_in",
@@ -132,47 +134,6 @@ export const STANDINGS = [
 ] as const
 export type Standing = (typeof STANDINGS)[number]
 
-/** The four ways a sidebar row says how a session stands. */
-const DISPLAY_STATES = ["working", "needs_you", "unseen", "error"] as const
-type DisplayState = (typeof DISPLAY_STATES)[number]
-
-/** Every standing, said as one of the four ways a sidebar row shows it. */
-export const DISPLAY_STATE_OF: Readonly<Record<Standing, DisplayState>> = {
-	queued: "working",
-	starting: "working",
-	not_started: "error",
-	working: "working",
-	needs_you: "needs_you",
-	waits_on_them: "working",
-	asks_permission: "needs_you",
-	has_question: "needs_you",
-	asks_sign_in: "needs_you",
-	awaits_permission: "working",
-	awaits_answer: "working",
-	awaits_sign_in: "working",
-	turn_done: "working",
-	turn_over: "working",
-	hit_error: "error",
-	runs: "working",
-	ready_for_you: "needs_you",
-	at_rest: "working",
-	asleep: "working",
-	asleep_theirs: "working",
-	terminal_open: "working",
-	finished: "unseen",
-	failed: "error",
-	timed_out: "error",
-	at_budget: "error",
-	refused: "error",
-	stopped: "unseen",
-	unanswered: "unseen",
-	ended: "unseen",
-	pull_request: "unseen",
-	checks_passed: "unseen",
-	checks_running: "working",
-	checks_failed: "error",
-}
-
 /**
  * A session as a sidebar row: a status dot and its title, nothing more. `theirs`: someone
  * else's, so its finished-but-unread mark is not the reader's to see.
@@ -181,6 +142,7 @@ export const sidebarRowOf = (
 	session: CodeSessionListed,
 	standing: Standing,
 	theirs = false,
+	now: number | null = null,
 ): WorkspaceRow => ({
 	id: session.id,
 	title: session.title || "Session",
@@ -189,8 +151,14 @@ export const sidebarRowOf = (
 	// the table's own mark, the one the session's page and every list use: a turn that simply ended
 	// is a calm mark with its one phrase, not the amber one that says it needs the reader
 	...shownAs(standing),
+	...(standing === "waits_for_plan"
+		? { activity: asking(session, standing, SHOWN[standing].word, now) }
+		: {}),
 	...(theirs === false && isOver(session.life) && !session.reviewed ? { unread: true } : {}),
 })
+
+/** What stands for the time where a list has none to say: "Waits until its limit resets". */
+const ITS_LIMIT = "its limit resets"
 
 /** The mark a row carries (its tone follows from the mark) and the words beside it. */
 type Shown = Readonly<Record<Standing, { readonly status: WorkspaceStatus; readonly word: string }>>
@@ -210,6 +178,8 @@ export const SHOWN: Shown = {
 	asks_permission: { status: "waiting", word: "Approve a command" },
 	has_question: { status: "waiting", word: "Answer its question" },
 	asks_sign_in: { status: "waiting", word: "Sign in for it" },
+	// said with the time itself where a page has it: see `asking`
+	waits_for_plan: { status: "queued", word: `Waits until ${ITS_LIMIT}` },
 	awaits_permission: { status: "idle", word: "Waiting for a permission" },
 	awaits_answer: { status: "idle", word: "Waiting for an answer" },
 	awaits_sign_in: { status: "idle", word: "Waiting for a sign-in" },
@@ -245,6 +215,7 @@ export type Stands = Pick<CodeSessionListed, "life" | "endedWhy"> & {
 	readonly doing?: CodeSessionListed["doing"]
 	readonly setupWaits?: CodeSessionListed["setupWaits"]
 	readonly limitStop?: CodeSessionListed["limitStop"]
+	readonly resumesAt?: CodeSessionListed["resumesAt"]
 	/** when its row last moved: with the time, tells whether a session at rest is asleep */
 	readonly updatedAt?: number
 }
@@ -395,6 +366,13 @@ export const standingOf = (
 		}
 		// on a machine: how its agent stands, as its machine last said
 		case "Terminal": {
+			if (
+				life.standing === "idle" &&
+				session.resumesAt !== undefined &&
+				session.resumesAt !== null
+			) {
+				return "waits_for_plan"
+			}
 			const standing =
 				toldApart(life.standing, session.doing, theirs) ??
 				going(life.standing, theirs, "terminal_open")
@@ -431,6 +409,7 @@ const GROUPED: Readonly<Record<Standing, StatusGroup>> = {
 	asks_permission: "needs",
 	has_question: "needs",
 	asks_sign_in: "needs",
+	waits_for_plan: "working",
 	awaits_permission: "team",
 	awaits_answer: "team",
 	awaits_sign_in: "team",
@@ -492,13 +471,18 @@ export const shownAs = (
 /**
  * What an agent asks, in its own words, after the words for how it stands: "Has a question: Which
  * one?". Only the person whose machine it is has it from the board; everyone else reads the
- * words alone, and so does its person once it no longer waits.
+ * words alone, and so does its person once it no longer waits. One that goes on by itself after its
+ * plan's limit says when: "Waits until 3:00 PM".
  */
 export const asking = (
-	session: Pick<Stands, "doing">,
+	session: Pick<Stands, "doing" | "resumesAt">,
 	standing: Standing,
 	words: string = SHOWN[standing].word,
+	now: number | null = null,
 ): string => {
+	if (standing === "waits_for_plan" && typeof session.resumesAt === "number") {
+		return words.replace(ITS_LIMIT, comingMoment(session.resumesAt, now))
+	}
 	const asked = session.doing?.message ?? null
 	return asked !== null &&
 		(standing === "asks_permission" ||
@@ -603,7 +587,7 @@ export const rowOf = (
 		branch: `${whose ?? `${runsOn(session, machines)}${session.mode === "only_asks" ? " · Ask" : ""}`}${session.fromApp === true ? " · From the chat app" : ""}`,
 		href: codeSessionHref(session.id),
 		status,
-		activity: withPlan(session, asking(session, standing, activity)),
+		activity: withPlan(session, asking(session, standing, activity, now)),
 		// one of yours that ended and you haven't looked over yet: the list's own unread dot
 		...(whose === undefined && isOver(session.life) && !session.reviewed ? { unread: true } : {}),
 		// one of yours may be pinned to the top of the list, or let go; someone else's is not yours to
@@ -611,6 +595,9 @@ export const rowOf = (
 		age: ageOf(session.updatedAt, now),
 	}
 }
+
+/** The session a row opens, by the address it was given. */
+export const openedBy = (href: string): string | undefined => /^\/code\/([^/]+)$/u.exec(href)?.[1]
 
 /**
  * How a session stands in a word or two, beside its name in a chip or a byline: the list's own

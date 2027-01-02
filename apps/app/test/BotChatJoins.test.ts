@@ -42,7 +42,8 @@ describe("a bot joins a one-bot conversation", () => {
 		const history = Router.memoryHistory(`/bots/chats/${CHAT}`)
 		await Effect.gen(function* () {
 			const page = yield* opened
-			yield* page.click(HtmlLocator.role("button", { name: "Add a bot" }))
+			yield* page.click(HtmlLocator.role("button", { name: "More about this conversation" }))
+			yield* page.click(HtmlLocator.role("menuitem", { name: "Add a bot" }))
 			yield* page.click(HtmlLocator.role("button", { name: /Add kira/u }))
 			// the group's page says what the conversation is; the chat stays Max's own in it
 			yield* page.expect(Locator.text("Max and kira")).toExist()
@@ -74,7 +75,8 @@ describe("a bot joins a one-bot conversation", () => {
 		const history = Router.memoryHistory(`/bots/chats/${CHAT}`)
 		await Effect.gen(function* () {
 			const page = yield* opened
-			yield* page.click(HtmlLocator.role("button", { name: "Add a bot" }))
+			yield* page.click(HtmlLocator.role("button", { name: "More about this conversation" }))
+			yield* page.click(HtmlLocator.role("menuitem", { name: "Add a bot" }))
 			yield* page
 				.expect(Locator.text("No other bot of yours is free to join. Make another bot first."))
 				.toExist()

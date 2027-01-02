@@ -35,6 +35,7 @@ import { CodeWaitingList, Given, WaitingMessages } from "./WaitingMessages.ts"
 import { archivedWords } from "./ArchivedBanner.ts"
 import { SessionRestore } from "./SessionRestore.ts"
 import { costWhy, costWords } from "./CostWords.ts"
+import { PlanResets } from "./PlanResets.ts"
 import { SessionLimit } from "./SessionLimit.ts"
 import { limitWords } from "./SpendWords.ts"
 import { factLink, factLook, factWords } from "./HeaderFacts.ts"
@@ -147,6 +148,7 @@ import type { MenuEntry } from "./ui/uicontext/components/Menu.ts"
 import { FollowLink } from "./ui/uicontext/components/app/FollowLink.ts"
 import { ConversationViewport } from "./ui/uicontext/components/ConversationViewport.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
+import { PromptRail, railOf } from "./PromptRail.ts"
 import { QUOTABLE, QuoteSelection } from "./QuoteSelection.ts"
 import { Prose } from "./ui/uicontext/components/Prose.ts"
 import { nowOf, nowSource } from "./Now.ts"
@@ -215,6 +217,7 @@ import {
 	FEED_GONE,
 	IDLE,
 	STALLED_AFTER,
+	LEFT_TO_HOST,
 	TAKEN_BY_HOST,
 	answerQuoted,
 	feedPlan,
@@ -711,7 +714,7 @@ const CodeSessionMessage = UiSchema.TaggedEnum({
 	},
 	NotLandedOnMachine: { reason: Schema.String },
 	CanceledMerge: {},
-	ConfirmedMerge: { pull: Schema.String, method: MergeMethod },
+	ConfirmedMerge: { pull: Schema.String, method: MergeMethod, later: Schema.Boolean },
 	ClickedArchive: {},
 })
 
@@ -1251,13 +1254,13 @@ export const CodeSessionPage = Html.component({
 				return $.evolve({ action: lookedToMerge(now, reason) })
 			},
 			CanceledMerge: () => (isAboutMerge($.model.action) ? $.evolve({ action: IDLE }) : $.model),
-			ConfirmedMerge: ({ pull, method }) => {
+			ConfirmedMerge: ({ pull, method, later }) => {
 				const { action } = $.model
 				if (action._tag !== "ConfirmingMerge") {
 					return $.model
 				}
 				const doubt = doubtOf(action.now)
-				if (doubt !== null && !action.again) {
+				if (doubt !== null && !action.again && !later) {
 					return $.evolve({ action: { ...action, again: true } })
 				}
 				const merging = MergePull.make({
@@ -1266,7 +1269,7 @@ export const CodeSessionPage = Html.component({
 					head: action.now.head,
 					into: action.now.into,
 					method,
-					anyway: doubt,
+					...(later ? { anyway: null, later } : { anyway: doubt }),
 				})
 				return isOnMachine($.queries.detail)
 					? $.evolve({ error: null, action: { _tag: "Landing", does: "merge" } }).run(
@@ -1275,7 +1278,7 @@ export const CodeSessionPage = Html.component({
 									onSuccess: () =>
 										CodeSessionMessage.LandedOnMachine({
 											does: "merge",
-											words: TAKEN_BY_HOST,
+											words: later ? LEFT_TO_HOST : TAKEN_BY_HOST,
 											links: [],
 											pull,
 										}),
@@ -1621,6 +1624,10 @@ export const CodeSessionPage = Html.component({
 			run === "running" &&
 			(turns.length === 0 ? standingIn(card.life) === "waiting" : turns.at(-1)?.state === "asked")
 		const lastTurn = turns.at(-1)
+		const promptRail = railOf(
+			turns.filter((turn) => !said.has(turn.id)),
+			({ id }) => `turn-${id}`,
+		)
 		// only questions wait: a message sent instead skips them, so the composer stays its person's
 		const waiting = Option.getOrElse(
 			Option.map(stillOpen(h.queries.asks), (read) => read.asks),
@@ -1648,12 +1655,14 @@ export const CodeSessionPage = Html.component({
 									// a session that ran in a terminal is over, whatever its machine last said
 									harness: card.harness,
 									machine: card.machine,
+									resumesAt: card.resumesAt,
 								},
 								card.owner !== me?.email,
 								working,
 								turns.length === 0,
 								card.life._tag === "Idle" &&
 									isAsleep("idle", card.updatedAt, now ?? card.updatedAt),
+								now,
 							)
 		// where its work goes: the repository and its own branch, on the host
 		const where = card === undefined ? [] : worksIn(card, project?.repo)
@@ -2070,10 +2079,8 @@ export const CodeSessionPage = Html.component({
 								})
 								.children(
 									FrameIcon(h, "branch", 12),
-									// its branch is of one name in each of several
-									h.span
-										.attrs(sx(styles.whereWords))
-										.children(where.length === 1 ? `${repo} · ${branch}` : repo),
+									// its branch is named after the session's id, which says nothing to a person: on hover
+									h.span.attrs(sx(styles.whereWords)).children(repo),
 								),
 						),
 						// where it started from, when that is not its project's own base: a fork's pull
@@ -2395,6 +2402,12 @@ export const CodeSessionPage = Html.component({
 						confirmed: CodeSessionMessage.ConfirmedMerge({
 							pull: asksToMerge.id,
 							method: mergeMethod,
+							later: false,
+						}),
+						later: CodeSessionMessage.ConfirmedMerge({
+							pull: asksToMerge.id,
+							method: mergeMethod,
+							later: true,
 						}),
 					}),
 				h.div.attrs(sx(styles.viewport)).children(
@@ -2607,6 +2620,12 @@ export const CodeSessionPage = Html.component({
 									),
 								},
 							}),
+					promptRail.length > 0 &&
+						PromptRail(h, {
+							key: `prompts:${h.props.id}`,
+							props: { prompts: promptRail },
+							onEmit: ({ turn }) => CodeSessionMessage.ShowedTurn({ turn }),
+						}),
 					// only what they could send can be quoted into
 					card !== undefined &&
 						!ended &&
@@ -2961,6 +2980,19 @@ export const CodeSessionPage = Html.component({
 								event._tag === "Closed"
 									? CodeSessionMessage.ToggledLimit({ open: false })
 									: CodeSessionMessage.SaidOnMachine(),
+						}),
+					card?.life._tag === "Terminal" &&
+						!ended &&
+						!working &&
+						PlanResets(h, {
+							key: `plan:${h.props.id}`,
+							props: {
+								id: h.props.id,
+								resets: lastTurn?.planResets ?? null,
+								resumesAt: card.resumesAt,
+								mine: card.owner === me?.email,
+								machine: machineName,
+							},
 						}),
 					helpers.length > 0 && h.p.attrs(sx(styles.waits)).children(helpersWords(helpers)),
 					// only one on a machine starts others, and one that was started starts none

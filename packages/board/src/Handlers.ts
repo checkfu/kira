@@ -1195,6 +1195,7 @@ export const handlers = (
 				hosting,
 				acting((actor) => board.code.retry(id, actor, key)),
 			),
+		CodeResume: ({ id, resets }) => acting((actor) => board.codeWaiting.resume(id, resets, actor)),
 		CodeEdit: ({ id, field, was, to, key }) =>
 			acting((actor) => board.code.edit(id, field, was, to, actor, key)),
 

@@ -215,7 +215,7 @@ import { onScreen, signedInAs } from "./Callers.ts"
  *                                           request it started from (its repository's own, never a
  *                                           fork's, never forced) → { left }
  *   GET /api/code/sessions/:id/merge?pull=…      that pull request as the code host says it stands now
- *   POST /api/code/sessions/:id/merge       { pull, head, anyway? } its machine merges it at that commit
+ *   POST /api/code/sessions/:id/merge       { pull, head, anyway?, later? } its machine merges it at that commit
  *   POST /api/code/sessions/:id/end         ends its terminal, now or when its machine is back;
  *                                      both its owner's alone, and here only for a session on
  *                                      a machine: one on the host is CodeRoutes'
@@ -647,6 +647,9 @@ const notLanded = (why: NotLanded, said: string): string => {
 		}
 		case "merge_failed": {
 			return andSaid("gh didn't merge it.", said)
+		}
+		case "not_waited": {
+			return "GitHub would have merged it with checks still running, so it was not merged."
 		}
 		case "not_known": {
 			return MAY_BE_LANDED
@@ -2487,9 +2490,18 @@ export const makeMachineRoutes = <E, R, BodyE>(
 	/** Its owner merges its pull request, at the commit they were shown: its machine runs it. */
 	const merge = (id: string) =>
 		Effect.gen(function* () {
-			const { session, now, method } = yield* merging.asked(landing(id))
+			const { session, now, method, later } = yield* merging.asked(landing(id))
 			const { repo, number, head } = now
-			yield* Effect.flatMap(hand.merge(session.machine, id, { repo, number, head, method }), landed)
+			yield* Effect.flatMap(
+				hand.merge(session.machine, id, {
+					repo,
+					number,
+					head,
+					method,
+					...(later ? { later } : {}),
+				}),
+				landed,
+			)
 			return HttpServerResponse.empty({ status: 204 })
 		})
 
@@ -2708,6 +2720,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 					),
 			)
 		},
+		resumes: waiting.resumes,
 		/**
 		 * Deletes what the terminals of archived sessions showed. Runs behind a change; the
 		 * board forgets only what was deleted, so a delete that failed is tried at the next.

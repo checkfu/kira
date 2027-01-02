@@ -1,6 +1,7 @@
 import type { Board } from "@kira/board/Board"
 import { lineNumberOf } from "@kira/board/PullComments"
 import type { PullVerdict } from "@kira/board/PullComments"
+import type { MergeMethod } from "@kira/board/PullMerge"
 import type { PullListed } from "@kira/board/PullRequests"
 import { PullApi } from "@kira/wire/PullApi"
 import type { MergeAsked, PullRead, ReplyAsked, ReviewAsked } from "@kira/wire/PullApi"
@@ -33,7 +34,8 @@ import { orNotOurs } from "./RouteCalls.ts"
  *   GET  /api/pulls/:owner/:name/:number/file     one file's text before and after
  *   POST /api/pulls/:owner/:name/:number/review   approves it, asks for changes, or comments
  *   POST /api/pulls/:owner/:name/:number/reply    answers a comment on a line
- *   POST /api/pulls/:owner/:name/:number/merge    merges it
+ *   POST /api/pulls/:owner/:name/:number/merge    merges it, now or once its required checks pass
+ *   DELETE /api/pulls/:owner/:name/:number/merge  takes back the second of these
  *
  * Only a pull request kira was told of is read: one on a project's repository. What is read goes by
  * the workspace's app; what is written goes by the member's own sign-in to GitHub, at their own press,
@@ -87,6 +89,38 @@ const sent = (token: Redacted.Redacted, method: "POST" | "PUT", path: string, bo
 			})
 		}
 		return answer.body
+	})
+
+/** GitHub's auto-merge, on and off. It refuses to turn it on where nothing holds the merge back. */
+const SET_LATER = `mutation($input: EnablePullRequestAutoMergeInput!) {
+	enablePullRequestAutoMerge(input: $input) { clientMutationId }
+}`
+const KEEP = `mutation($input: DisablePullRequestAutoMergeInput!) {
+	disablePullRequestAutoMerge(input: $input) { clientMutationId }
+}`
+const METHODS = {
+	squash: "SQUASH",
+	merge: "MERGE",
+	rebase: "REBASE",
+} as const satisfies Record<MergeMethod, string>
+
+/** This side of GitHub says no with a 200 and `errors`. */
+const isRefusal = Schema.is(
+	Schema.Struct({ errors: Schema.NonEmptyArray(Schema.Struct({ message: Schema.String })) }),
+)
+const sentGraph = (token: Redacted.Redacted, query: string, input: Schema.Json) =>
+	Effect.gen(function* () {
+		const answer = yield* sent(token, "POST", "/graphql", { query, variables: { input } })
+		if (!isRefusal(answer)) {
+			return
+		}
+		const why = answer.errors.map(({ message }) => message).join(" ")
+		return yield* new Answered({
+			status: 409,
+			message: /in (?:clean|unstable|has_hooks) status/iu.test(why)
+				? "Nothing its branch requires is outstanding any more, so GitHub has nothing to wait for. It was not merged. Press Merge to see it as it is now."
+				: `GitHub refused it: ${why.slice(0, 300)}`,
+		})
 	})
 
 export const makePullRoutes = (
@@ -202,15 +236,31 @@ export const makePullRoutes = (
 	const merge = (of: OfPull, yes: MergeAsked) =>
 		Effect.gen(function* () {
 			const { kept, token } = yield* pressed(of, "Only a person merges from kira.")
-			const now = yield* nowOf(kept.pullRequest)
 			const { repo, number } = kept.pullRequest
+			const { now, node } = yield* Effect.mapError(wholePull(repo, number, tokenFor), unread)
 			const method = yield* askBoard(() => board.pullRequests.mergedBy(repo))
 			yield* mayMerge(now, yes, method)
+			if (yes.later === true) {
+				return yield* sentGraph(token, SET_LATER, {
+					pullRequestId: node,
+					expectedHeadOid: yes.head,
+					mergeMethod: METHODS[method],
+				})
+			}
 			// with the commit, so GitHub refuses one that moved since it was read
 			yield* sent(token, "PUT", `/repos/${repo}/pulls/${number}/merge`, {
 				sha: yes.head,
 				merge_method: method,
 			})
+		})
+
+	/** It waits for a person again. */
+	const keep = (of: OfPull) =>
+		Effect.gen(function* () {
+			const { kept, token } = yield* pressed(of, "Only a person turns this off from kira.")
+			const { repo, number } = kept.pullRequest
+			const { node } = yield* Effect.mapError(wholePull(repo, number, tokenFor), unread)
+			yield* sentGraph(token, KEEP, { pullRequestId: node })
 		})
 
 	const group = HttpApiBuilder.group(PullApi, "pull", (handlers) =>
@@ -243,6 +293,9 @@ export const makePullRoutes = (
 			)
 			.handle("merge", ({ params, payload }) =>
 				declared(merge(params, payload), "pulls: merging one failed"),
+			)
+			.handle("keep", ({ params }) =>
+				declared(keep(params), "pulls: turning auto-merge off failed"),
 			),
 	)
 	const routes = HttpApiBuilder.layer(PullApi).pipe(

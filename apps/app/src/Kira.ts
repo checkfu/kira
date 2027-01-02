@@ -169,6 +169,7 @@ export {
 	PullsToStart,
 	CodeProjects,
 	EditCode,
+	ResumeCode,
 	CodeData,
 } from "./kira/Code.ts"
 export { AddCodeComment, CodeNotesOf, EditCodeComment, SetCodeViewed } from "./kira/CodeNotes.ts"

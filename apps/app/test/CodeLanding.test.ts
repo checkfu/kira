@@ -391,6 +391,7 @@ describe("How a session's work lands", () => {
 			into: "main",
 			head: "d".repeat(40),
 			checks: "passing",
+			later: "unknown",
 		} as const
 		assert.strictEqual(mergeQuestion(now), "Merge pull request #7 into main?")
 		assert.strictEqual(
@@ -405,6 +406,11 @@ describe("How a session's work lands", () => {
 			mergeWords(now, "squash", "you"),
 			/Its checks pass\. GitHub merges it as you, as one commit, if GitHub's rules/u,
 		)
+		const said = (later: "not_allowed" | "not_waited" | "unknown") =>
+			mergeWords({ ...now, checks: "running", later }, "squash", "you")
+		assert.match(said("not_allowed"), /still running\. Its repository doesn't allow auto-merge,/u)
+		assert.match(said("not_waited"), /still running\. main doesn't require the checks/u)
+		assert.match(said("unknown"), /still running\. kira can't tell whether GitHub would wait/u)
 	})
 
 	it("asks for the pull request in words its agent can act on, naming the issue it fixes", () => {

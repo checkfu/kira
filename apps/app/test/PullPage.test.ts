@@ -69,7 +69,9 @@ const readBody = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Json))
 /** kira's server over the code host, and what the page had it write there. */
 const server = (
 	over: {
-		readonly checks?: "passing" | "failing"
+		readonly checks?: "passing" | "failing" | "running"
+		/** left out, as a server from before would */
+		readonly later?: "can" | "set" | "not_allowed"
 		readonly refuses?: string
 		readonly waitForRead?: () => Effect.Effect<void>
 		readonly waitForPost?: Effect.Effect<void>
@@ -85,6 +87,7 @@ const server = (
 		into: "main",
 		head: HEAD,
 		checks: over.checks ?? "passing",
+		...(over.later === undefined ? {} : { later: over.later }),
 	}
 	const answers = new Map<string, Schema.Json>([
 		[
@@ -457,6 +460,72 @@ describe("a pull request's own page", { timeout: 60_000 }, () => {
 				body: { head: HEAD, into: "main", method: "squash", anyway: "failing" },
 			},
 		])
+	})
+
+	it("leaves it to GitHub while its checks run, at one press", async () => {
+		const made = server({ checks: "running", later: "can" })
+		await opened(made, (page) =>
+			Effect.gen(function* () {
+				const dialog = HtmlLocator.role("dialog")
+				yield* page.click(button("Merge"))
+				yield* page
+					.expect(dialog)
+					.toHaveText(/once it has the checks and reviews main requires\. It waits for no other/u)
+				yield* page.click(button("Merge when checks pass").pipe(Locator.inside(dialog)))
+				yield* page.expect(dialog).toBeAbsent()
+			}),
+		)
+		assert.deepStrictEqual(made.wrote, [
+			{
+				path: `${AT}/merge`,
+				body: { head: HEAD, into: "main", method: "squash", anyway: null, later: true },
+			},
+		])
+	})
+
+	it("still merges one with running checks now, after a second yes", async () => {
+		const made = server({ checks: "running", later: "can" })
+		await opened(made, (page) =>
+			Effect.gen(function* () {
+				const inside = Locator.inside(HtmlLocator.role("dialog"))
+				yield* page.click(button("Merge"))
+				yield* page.click(button("Merge now").pipe(inside))
+				assert.deepStrictEqual(made.wrote, [])
+				yield* page.click(button("Merge anyway").pipe(inside))
+			}),
+		)
+		assert.deepStrictEqual(made.wrote, [
+			{
+				path: `${AT}/merge`,
+				body: { head: HEAD, into: "main", method: "squash", anyway: "running" },
+			},
+		])
+	})
+
+	it("offers no wait where GitHub would not, and says why", async () => {
+		for (const [over, words] of [
+			[{ later: "not_allowed" }, /Its repository doesn't allow auto-merge/u],
+			[{}, /kira can't tell whether GitHub would wait/u],
+		] as const) {
+			await opened(server({ checks: "running", ...over }), (page) =>
+				Effect.gen(function* () {
+					yield* page.click(button("Merge"))
+					yield* page.expect(HtmlLocator.role("dialog")).toHaveText(words)
+					yield* page.expect(button("Merge when checks pass")).toBeAbsent()
+				}),
+			)
+		}
+	})
+
+	it("says that it is set to merge, and turns that off", async () => {
+		const made = server({ checks: "running", later: "set" })
+		await opened(made, (page) =>
+			Effect.gen(function* () {
+				yield* page.expect(Locator.text("Auto-merge is on", { exact: false })).toExist()
+				yield* page.click(button("Turn off auto-merge"))
+			}),
+		)
+		assert.deepStrictEqual(made.wrote, [{ path: `${AT}/merge`, body: null }])
 	})
 
 	it("leads a reader not signed in to GitHub there, with nothing to press before", () =>

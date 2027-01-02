@@ -13,6 +13,7 @@ import {
 	READS_FILES,
 	LANDS,
 	LANDS_PULL,
+	MERGES_LATER,
 	LANDS_EACH,
 	COMMITS,
 	COMMITS_AT_REST,
@@ -31,7 +32,7 @@ import {
 	readToPage,
 	unpackView,
 } from "@kira/wire/Machine"
-import type { PullPushOutcome, PushOutcome, Size } from "@kira/wire/Machine"
+import type { MergeOutcome, PullPushOutcome, PushOutcome, Size } from "@kira/wire/Machine"
 import type {
 	FilesTold,
 	FolderActTold,
@@ -656,6 +657,25 @@ describe("a changed file asked of a machine", () => {
 			{ _tag: "Outdated" },
 			{ _tag: "Answered", outcome: { _tag: "Pushed", left: 0 } },
 		])
+	})
+
+	it("leaves a merge to the code host only by a connector that knows how", () => {
+		const heard: Array<LandAnswer<MergeOutcome>> = []
+		const pull = {
+			repo: "acme/web",
+			number: 7,
+			method: "squash",
+			head: "a".repeat(40),
+			later: true,
+		} as const
+		// one from before would read over `later` and merge at once
+		const before = setUp({ online: true, can: [LANDS] })
+		before.relay.askMerge("s1", pull, (answer) => void heard.push(answer))
+		assert.deepStrictEqual(before.words(), [])
+		assert.deepStrictEqual(heard, [{ _tag: "Outdated" }])
+		const { relay, words } = setUp({ online: true, can: [LANDS, MERGES_LATER] })
+		relay.askMerge("s1", pull, (answer) => void heard.push(answer))
+		assert.deepStrictEqual(words(), [{ _tag: "merge", ask: 1, session: "s1", pull }])
 	})
 
 	it("asks about a session's turns only of a connector that keeps them", () => {

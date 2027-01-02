@@ -172,6 +172,8 @@ export const pushableToPull = (
 		: null
 }
 export const TAKEN_BY_HOST = "GitHub took the merge. This page says so once it is merged."
+export const LEFT_TO_HOST =
+	"GitHub merges it once its required checks pass. This page says so once it is merged."
 
 /**
  * How a retry asked for here stands, by the session as it is read now: none was asked; it is
@@ -198,7 +200,7 @@ export const retryOf = (
  */
 export const stateWord = (
 	session: Pick<SessionRecord, "life" | "endedWhy"> &
-		Partial<Pick<SessionRecord, "doing" | "harness" | "machine">> & {
+		Partial<Pick<SessionRecord, "doing" | "harness" | "machine" | "resumesAt">> & {
 			readonly waitsForSlot: boolean
 		},
 	theirs: boolean,
@@ -206,6 +208,7 @@ export const stateWord = (
 	unread: boolean,
 	/** it has rested an hour: asleep, kept with its files until a message wakes it */
 	asleep = false,
+	now: number | null = null,
 ): string => {
 	const standing = standingOf(session, theirs)
 	const rests: Standing = theirs ? "at_rest" : "ready_for_you"
@@ -222,7 +225,7 @@ export const stateWord = (
 		}
 		// on a machine there is no feed: how its agent stands is what its machine last said
 		case "Terminal": {
-			return busy ? wordsOf("working") : asking(session, standing, wordsOf(standing))
+			return busy ? wordsOf("working") : asking(session, standing, wordsOf(standing), now)
 		}
 		case "Started": {
 			return wordsOf(busy ? "working" : rests)
