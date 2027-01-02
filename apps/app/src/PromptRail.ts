@@ -119,7 +119,7 @@ const RailMessage = UiSchema.TaggedEnum({
 })
 
 /** Says which of the rail's turns is being read, as the conversation scrolls. */
-export const FollowReading = Mount.makeStream("PromptRail.FollowReading", {}, (rail: HTMLElement) =>
+const FollowReading = Mount.makeStream("PromptRail.FollowReading", {}, (rail: HTMLElement) =>
 	Stream.callback<typeof RailMessage.Type>((queue) =>
 		Effect.acquireRelease(
 			Effect.sync(() => {

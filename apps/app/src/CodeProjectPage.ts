@@ -3,6 +3,7 @@ import type { CodeSessionListed } from "@kira/board/CodeSessions"
 import { repoFrom, repoName } from "@kira/board/Projects"
 import { reposOf } from "@kira/board/ProjectRepos"
 import { Effect, Option, Schema } from "effect"
+import { AsyncResult } from "effect/reactivity"
 import { Command, Head, Router, UiSchema } from "effect/ui"
 import { AppRoute, codeHref } from "./routes.ts"
 import { Html } from "effect/ui/html"
@@ -20,6 +21,7 @@ import {
 	ProjectGet,
 	SessionPulls,
 } from "./Kira.ts"
+import { CodeModels } from "./CodeRun.ts"
 import { NOT_A_REPO } from "./RepoCheck.ts"
 import { oneLine } from "./SaveAfterPause.ts"
 import { ProjectCoding } from "./ProjectCoding.ts"
@@ -274,6 +276,8 @@ export const CodeProjectPage = Html.component({
 		machines: { query: Machines, args: () => ({}) },
 		people: { query: People, args: () => ({}) },
 		pulls: { query: SessionPulls, args: () => ({}) },
+		// what the start field waits for, and the sessions under it with it
+		models: { query: CodeModels, args: () => ({}) },
 		sessions: {
 			query: CodeListed,
 			args: ({ props }) => ({
@@ -416,6 +420,10 @@ export const CodeProjectPage = Html.component({
 			Option.getOrElse(stillOpen(h.queries.sessions), () => ({
 				entries: [] as Array<CodeSessionListed>,
 			})).entries ?? []
+		// drawn together, once each read has answered: no row moves down as the field comes in, and
+		// no project says it has no sessions before they are read
+		const { machines: machinesRead, me: meRead, models, sessions: sessionsRead } = h.queries
+		const settled = ![machinesRead, meRead, models, sessionsRead].some(AsyncResult.isInitial)
 		const active = sessions.filter((each) => !each.archived).sort(recency)
 		const mine = active.filter((each) => each.owner === me?.email)
 		const others = active.filter((each) => each.owner !== me?.email)
@@ -526,45 +534,47 @@ export const CodeProjectPage = Html.component({
 						// its answer takes the person to the session, as Code's own page does
 						onEmit: only({ Started: ({ id }) => Message.Opened({ id }) }),
 					}),
-				active.length === 0
-					? h.p.attrs(sx(styles.note)).children("No sessions yet.")
-					: h.div.attrs(sx(styles.listed)).children(
-							WorkspaceList(h, {
-								key: "sessions",
-								props: {
-									label: "Sessions",
-									groups: [
-										{
-											id: "sessions",
-											name: "Sessions",
-											workspaces: [
-												...mine.map((session) =>
-													rowOf(session, now, undefined, machines, pulls.get(session.id)),
-												),
-												...others.map((session) => {
-													const owner = nameOf(people, session.owner)
-													return {
-														...rowOf(session, now, owner, machines, pulls.get(session.id)),
-														owner,
-													}
-												}),
-											],
-											collapsed: false,
-											readOnly: true,
-										},
-									],
-									display: { ...DISPLAY, facts: [...DISPLAY.facts, "owner"] },
-									agentId: "code-project",
-								},
-								onEmit: only({
-									RequestedOpen: ({ href }) => {
-										const id = openedBy(href)
-										return id === undefined ? undefined : Message.Opened({ id })
+				settled &&
+					(active.length === 0
+						? h.p.attrs(sx(styles.note)).children("No sessions yet.")
+						: h.div.attrs(sx(styles.listed)).children(
+								WorkspaceList(h, {
+									key: "sessions",
+									props: {
+										label: "Sessions",
+										groups: [
+											{
+												id: "sessions",
+												name: "Sessions",
+												workspaces: [
+													...mine.map((session) =>
+														rowOf(session, now, undefined, machines, pulls.get(session.id)),
+													),
+													...others.map((session) => {
+														const owner = nameOf(people, session.owner)
+														return {
+															...rowOf(session, now, owner, machines, pulls.get(session.id)),
+															owner,
+														}
+													}),
+												],
+												collapsed: false,
+												readOnly: true,
+											},
+										],
+										display: { ...DISPLAY, facts: [...DISPLAY.facts, "owner"] },
+										agentId: "code-project",
 									},
+									onEmit: only({
+										RequestedOpen: ({ href }) => {
+											const id = openedBy(href)
+											return id === undefined ? undefined : Message.Opened({ id })
+										},
+									}),
 								}),
-							}),
-						),
-				archived.length > 0 &&
+							)),
+				settled &&
+					archived.length > 0 &&
 					h.div.attrs(sx(styles.archived)).children(
 						Button(h, { size: "sm", emphasis: "ghost" })
 							.attrs({ "aria-expanded": model.archivedOpen ? "true" : "false" })
@@ -584,14 +594,16 @@ export const CodeProjectPage = Html.component({
 								),
 							),
 					),
-				project !== undefined &&
+				settled &&
+					project !== undefined &&
 					h.div.attrs(sx(styles.archived)).children(
 						ProjectCoding(h, {
 							key: `coding:${project.id}`,
 							props: { project: project.id, archived: project.archived || looking },
 						}),
 					),
-				project !== undefined &&
+				settled &&
+					project !== undefined &&
 					!looking &&
 					h.div.attrs(sx(styles.archived)).children(
 						Button(h, { size: "sm", emphasis: "ghost" })

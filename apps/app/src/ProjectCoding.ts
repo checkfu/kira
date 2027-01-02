@@ -153,7 +153,7 @@ export const ProjectCoding = Html.component({
 					.attrs(sx(styles.note))
 					.children(
 						held.length === 0
-							? "What each one starts with: its branch, repositories, tools, scripts, saved prompts and spending limit. None is set, and none has to be."
+							? "Optional: the branch, repositories, tools, scripts, saved prompts and spending limit each one starts with."
 							: `Set for each one: ${held.join(", ")}.`,
 					),
 			!open &&

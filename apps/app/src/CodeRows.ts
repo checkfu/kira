@@ -137,7 +137,7 @@ const DISPLAY_STATES = ["working", "needs_you", "unseen", "error"] as const
 type DisplayState = (typeof DISPLAY_STATES)[number]
 
 /** Every standing, said as one of the four ways a sidebar row shows it. */
-export const DISPLAY_STATE_OF: Readonly<Record<Standing, DisplayState>> = {
+const DISPLAY_STATE_OF: Readonly<Record<Standing, DisplayState>> = {
 	queued: "working",
 	starting: "working",
 	not_started: "error",

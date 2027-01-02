@@ -413,9 +413,7 @@ describe("a project's page", () => {
 		const button = (name: string) => HtmlLocator.role("button", { name })
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheProject, {})
-			yield* page
-				.expect(Locator.text("None is set, and none has to be.", { exact: false }))
-				.toExist()
+			yield* page.expect(Locator.text("Optional: the branch", { exact: false })).toExist()
 			yield* page.expect(button("Set base branch")).toBeAbsent()
 			yield* page.click(button("Coding sessions"))
 			yield* page.click(button("Set base branch"))
