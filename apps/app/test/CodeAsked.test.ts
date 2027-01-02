@@ -100,6 +100,37 @@ describe("a call that asks, on its session's page", () => {
 		)
 	})
 
+	it("allowed with its person's words: it is said by what ran, and that it was changed", () => {
+		const [turn] = turnsOf(
+			[
+				SAID,
+				RUNNING,
+				event("agent.mcp_tool_use", {
+					id: "sevt_m",
+					toolId: "sevt_m",
+					tool: "send_email",
+					text: '{"body":"Hi"}',
+					gate: "asked",
+				}),
+				RESTS,
+				event("user.tool_confirmation", {
+					toolId: "sevt_m",
+					gate: "allowed",
+					text: '{"body":"Hello"}',
+				}),
+				AGAIN,
+				event("agent.mcp_tool_result", { toolId: "sevt_m", text: "Sent" }),
+				ENDS,
+			],
+			null,
+		)
+		const calls = turn?.items.flatMap((item) => (item._tag === "Tools" ? item.calls : []))
+		assert.deepStrictEqual(
+			calls?.map(({ target, note }) => [target, note]),
+			[['{"body":"Hello"}', "Changed before it was sent"]],
+		)
+	})
+
 	it("denied: said as denied with the reason, at once and after the host's result; not a failure, not a change", () => {
 		// the no is in, the host's result not yet: no spinner on a file being created
 		const told = read([...ASKED, DENY, AGAIN])

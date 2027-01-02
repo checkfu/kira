@@ -30,6 +30,7 @@ import type { AgentAsk, CallState, CodeChange, CodeFeedItem } from "@kira/board/
 import {
 	ASK_TOOL,
 	callStates,
+	correctedCalls,
 	CodeEvent,
 	CodeFeedLine,
 	NEVER_BEGUN,
@@ -2014,6 +2015,7 @@ export const turnsOf = (
 	/** the tool each turn's agent called last, by the turn's id */
 	const called = new Map<string, string>()
 	const stateOf = callStates(events)
+	const correctedBy = correctedCalls(events)
 	const opened = withOneOpening(events)
 	// left out of the opening there: shown with the first turn. Untouched, it is a turn of its own
 	const about = opened === events ? null : aboutSession(events)
@@ -2220,7 +2222,8 @@ export const turnsOf = (
 				const code = event.tool !== null && CODE_TOOL.test(event.tool) ? codeOf(event.text) : null
 				const kind = code === null ? kindOf(event.tool, event.kind) : "run"
 				// a file it read or wrote, from the repository's top; a command stays as it ran
-				const acted = event.change?.path ?? event.text
+				const corrected = correctedBy.get(event.id)
+				const acted = corrected ?? event.change?.path ?? event.text
 				const asked = event.tool === ASK_TOOL ? questionOf(event.text) : undefined
 				const target =
 					asked !== undefined ? "" : (code ?? (FILE_KINDS.has(kind) ? pathIn(acted, root) : acted))
@@ -2246,6 +2249,7 @@ export const turnsOf = (
 							}
 						: {}),
 					...(event.background === true ? { note: "In the background" } : {}),
+					...(corrected === undefined ? {} : { note: "Changed before it was sent" }),
 				}
 				// a helper's call goes under the call that started the helper, not among the agent's own
 				const helped = event.parent === undefined ? undefined : rows.get(event.parent)

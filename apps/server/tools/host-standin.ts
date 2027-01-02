@@ -8,6 +8,7 @@
 //
 // What a message to a bot does, by its words:
 //   ask:  it calls a tool that wants a yes (the session rests, "requires_action"), then goes on when answered
+//   send:  the same with an email of a connected app, whose words may be changed with the yes
 //   ask twice:  the same with two calls at once, each answered by itself; "ask long:" asks for a long command
 //   Fork with the title "Retry fork" and the first try is refused with a 409.
 //   keep: <name> <text> it keeps a file of that name between its conversations
@@ -301,6 +302,29 @@ const answer = async (session: Session, text: string): Promise<void> => {
 		resting(session, { type: "requires_action", event_ids: calls })
 		return
 	}
+	if (/send:/iu.test(text)) {
+		const id = idOf("evt")
+		log(
+			session,
+			{
+				type: "agent.mcp_tool_use",
+				tool_use_id: id,
+				mcp_server_name: "app_0123456789ab",
+				name: "send_email",
+				input: {
+					to: "ben@example.com",
+					subject: "Launch on Thursday",
+					body: "Hi Ben,\n\nThe launch is on Thursday at ten.\n\nMax",
+					attachments: [],
+				},
+				evaluated_permission: "ask",
+			},
+			id,
+		)
+		session.waiting = [id]
+		resting(session, { type: "requires_action", event_ids: [id] })
+		return
+	}
 	session.atLimit = /limit:/iu.test(text) || (session.atLimit === true && !/enough/iu.test(text))
 	if (session.atLimit) {
 		log(session, { type: "agent.message", content: message("Still at it.") })
@@ -535,22 +559,37 @@ const answer = async (session: Session, text: string): Promise<void> => {
 }
 
 /** A person's yes or no to a held call: it runs (or is refused), the agent says so, and rests. */
-const confirmed = async (session: Session, call: string, allow: boolean, why: string | null) => {
+const confirmed = async (
+	session: Session,
+	call: string,
+	allow: boolean,
+	why: string | null,
+	edited: Json | undefined,
+) => {
+	const asked = session.events.find((each) => each.id === call)
+	const sends = asked?.type === "agent.mcp_tool_use"
 	log(session, {
 		type: "user.tool_confirmation",
 		tool_use_id: call,
 		result: allow ? "allow" : "deny",
 		...(why === null ? {} : { deny_message: why }),
+		...(edited === undefined
+			? {}
+			: { edited_input: edited, original_input: asked?.["input"] ?? {} }),
 	})
 	session.waiting = session.waiting.filter((each) => each !== call)
 	await wait(300)
 	log(session, { type: "session.status_running" })
 	await wait(300)
 	log(session, {
-		type: "agent.tool_result",
+		type: sends ? "agent.mcp_tool_result" : "agent.tool_result",
 		tool_use_id: call,
 		content: message(
-			allow ? "total 0\n-rw-r--r-- 1 agent agent 0 notes.txt" : "The call was not allowed.",
+			allow && sends
+				? `Sent: ${JSON.stringify(edited ?? asked["input"])}`
+				: allow
+					? "total 0\n-rw-r--r-- 1 agent agent 0 notes.txt"
+					: "The call was not allowed.",
 		),
 		...(allow ? {} : { rejected: "blocked" }),
 		is_error: !allow,
@@ -562,9 +601,11 @@ const confirmed = async (session: Session, call: string, allow: boolean, why: st
 	log(session, {
 		type: "agent.message",
 		content: message(
-			allow
-				? "Done: the folder holds notes.txt."
-				: `Understood, I will not run it.${why === null ? "" : ` (${why})`}`,
+			allow && sends
+				? `Sent${edited === undefined ? "" : " with your changes"}.`
+				: allow
+					? "Done: the folder holds notes.txt."
+					: `Understood, I will not run it.${why === null ? "" : ` (${why})`}`,
 		),
 	})
 	resting(session, { type: "end_turn" })
@@ -665,7 +706,7 @@ const take = (session: Session, incoming: ReadonlyArray<{ readonly [key: string]
 		} else if (each["type"] === "user.tool_confirmation") {
 			const call = String(each["tool_use_id"])
 			const message = typeof each["deny_message"] === "string" ? each["deny_message"] : null
-			void confirmed(session, call, each["result"] !== "deny", message)
+			void confirmed(session, call, each["result"] !== "deny", message, each["edited_input"])
 		} else if (each["type"] === "user.custom_tool_result") {
 			void answered(session, each)
 		} else if (each["type"] === "user.interrupt") {
@@ -675,6 +716,14 @@ const take = (session: Session, incoming: ReadonlyArray<{ readonly [key: string]
 		}
 	}
 }
+
+/** A release's document with the changed input a yes may carry, which no release it was kept from says yet. */
+const takingEdits = (document: unknown): Json =>
+	JSON.parse(JSON.stringify(document), (key, value: Json) =>
+		key === "properties" && typeof value === "object" && value !== null && "deny_message" in value
+			? { ...value, edited_input: { type: "object" } }
+			: value,
+	) as Json
 
 // ---- the routes ------------------------------------------------------------------------------------
 
@@ -747,7 +796,7 @@ const route = async (
 		}
 	}
 	if (method === "GET" && path === "/openapi.json") {
-		return ok(release as unknown as Json)
+		return ok(takingEdits(release))
 	}
 	if (method === "GET" && path === "/v1/auth/verify") {
 		return ok({ type: "authentication_verified", workspace_id: "standin", key_id: "standin" })

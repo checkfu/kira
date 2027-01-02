@@ -51,6 +51,8 @@ export const StoredEvent = Schema.Struct({
 	rejected: Schema.optional(Schema.NullOr(Schema.String)),
 	/** on a person's answer to an ask: "allow" or "deny" */
 	result: Schema.optional(Schema.NullOr(Schema.String)),
+	/** on a person's yes: what they changed the call to, which ran in place of what was asked */
+	edited_input: Schema.optional(Schema.Unknown),
 	/** on a person's no: the reason they gave */
 	deny_message: Schema.optional(Schema.NullOr(Schema.String)),
 	error: Schema.optional(
@@ -332,8 +334,10 @@ export const codeEventOf = (event: typeof StoredEvent.Type): CodeEvent => {
 				: event.type === "session.status_idle"
 					? (event.stop_reason?.type ?? "")
 					: event.type === "user.tool_confirmation"
-						? // a no's reason, as its person wrote it; a yes says nothing
-							(event.deny_message ?? "").slice(0, DENY_REASON_SHOWN)
+						? // a no's reason, as its person wrote it; a yes says what the call was changed to, if it was
+							event.edited_input === undefined
+							? (event.deny_message ?? "").slice(0, DENY_REASON_SHOWN)
+							: inputLine(event.edited_input)
 						: event.type === "user.message"
 							? said.plain
 							: (replied ?? textOf(event.content)),

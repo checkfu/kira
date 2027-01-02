@@ -217,6 +217,17 @@ describe("an event as kira's feed carries it", () => {
 				.text.length,
 			DENY_REASON_SHOWN,
 		)
+		// a yes that changed the call says what it was changed to
+		assert.strictEqual(
+			codeEventOf(
+				stored({
+					type: "user.tool_confirmation",
+					result: "allow",
+					edited_input: { body: "Hello" },
+				}),
+			).text,
+			'{"body":"Hello"}',
+		)
 	})
 })
 
