@@ -48,6 +48,7 @@ const workspace = (host: Partial<Checkfu>, erase: () => Effect.Effect<boolean>) 
 			pictures: NO_PUSHES,
 			machines: NO_PUSHES,
 			machineActs: NO_PUSHES,
+			resumes: NO_PUSHES,
 			thumbs: NO_THUMBS,
 			erase,
 			storage: {

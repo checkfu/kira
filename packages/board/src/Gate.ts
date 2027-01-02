@@ -438,6 +438,10 @@ export const REACH = {
 		notYet: "trying a failed start again is its owner's, on the session's page",
 		role: "member",
 	},
+	CodeResume: {
+		notYet: "having a session go on after its plan's limit is its owner's, on the session's page",
+		role: "member",
+	},
 	ChannelCreate: { person: "Channel" },
 	PrivateChannelCreate: { person: "Channel" },
 	ChannelMemberAdd: { person: "Channel" },

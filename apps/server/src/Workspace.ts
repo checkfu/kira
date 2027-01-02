@@ -914,6 +914,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					pictures: pictures.clock,
 					machines: machineTending.clock,
 					machineActs: machineActs.clock,
+					resumes: gate.resumes,
 					backups: backupClock(board, backupRecord, keepBackup, tell),
 					files: fileCopies.clock,
 					settle,

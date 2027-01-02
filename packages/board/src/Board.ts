@@ -10,6 +10,7 @@ import { helperWords, makeCodeHelpers } from "./CodeHelpers.ts"
 import { makeCodeSessionKeys } from "./CodeSessionKeys.ts"
 import { codeCommentType, makeCodeComments } from "./CodeComments.ts"
 import { makeCodeWaiting } from "./CodeWaiting.ts"
+import type { WaitingMessage } from "./CodeWaiting.ts"
 import { makeCosts } from "./Costs.ts"
 import { makeHostSilence } from "./HostAway.ts"
 import { makeRunSpends } from "./RunSpends.ts"
@@ -102,7 +103,15 @@ import type {
 	NewFork,
 	NewHostedSession,
 } from "./CodeSessions.ts"
-import { happensOf, SETTLED, standOf, stillSo, TOLD_WORDS, toldOf } from "./CodeTold.ts"
+import {
+	happensOf,
+	RESUME_MISSED,
+	SETTLED,
+	standOf,
+	stillSo,
+	TOLD_WORDS,
+	toldOf,
+} from "./CodeTold.ts"
 import type { StandingDetail } from "./MachineWords.ts"
 import type { Doer, Told } from "./CodeTold.ts"
 import { linkType, makeLinks } from "./Links.ts"
@@ -2051,6 +2060,36 @@ export const makeBoard = (
 		hookEvents,
 		codeWaiting: {
 			...codeWaiting,
+			/** Its person has a session stopped at its plan's limit go on by itself from `resets`, or calls that off. */
+			resume: (session: string, resets: number | null, actor: Actor): CodeSession =>
+				sql.atomically(() => {
+					if (resets === null) {
+						codeWaiting.noResume(session, actor)
+					} else {
+						codeWaiting.resume(session, resets, actor)
+					}
+					records.beat()
+					const now = code.get(session)
+					if (now === undefined) {
+						throw refusal("NotFound")
+					}
+					return now
+				}),
+			/** It did not go on by itself in time: it waits for that no more, and its person is told. */
+			resumeMissed: (message: WaitingMessage, at: number): void =>
+				sql.atomically(() => {
+					codeWaiting.delivered(message.id)
+					notices.fromCode(
+						{
+							person: message.by,
+							session: message.session,
+							said: RESUME_MISSED,
+							key: `code:${message.session}:resume:${message.id}`,
+						},
+						at,
+					)
+					records.beat()
+				}),
 			/** Sent, taken back or let go by hand: what a bot's limit left waiting may be dealt with. */
 			delivered: (id: string): void =>
 				sql.atomically(() => {

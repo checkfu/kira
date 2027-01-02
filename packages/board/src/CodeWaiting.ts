@@ -1,5 +1,7 @@
 import { Schema } from "effect"
 import { AttachedItems } from "./Attached.ts"
+import { CARRY_ON_NOTE, PLAN_IS_BACK } from "./CarryOn.ts"
+import { PLAN_LIMIT } from "./CodeFeed.ts"
 import { isPutAway, reachedBy } from "./BotReach.ts"
 import { MAY_ACT_NOW } from "./Bots.ts"
 import type { CodeSession } from "./CodeSessions.ts"
@@ -38,6 +40,12 @@ export const WAITING_TEXT_MOST = 16_000
 export const UNSURE_AFTER = 75_000
 
 /**
+ * RESUME_LATE_MOST: how long after its time a session still goes on by itself, in ms. Its machine may
+ * be asleep then; past this its person is told instead, and no agent starts when nobody expects it.
+ */
+export const RESUME_LATE_MOST = 60 * 60_000
+
+/**
  * Why a message is not sent by itself: its machine was away as it was written, or no longer ran the
  * agent (`offline`); or its bot is at its monthly limit (`limit`), until that is raised that month.
  */
@@ -63,6 +71,8 @@ export const WaitingMessage = Schema.Struct({
 	state: WaitingState,
 	/** what goes with its words: the files its person sent with it */
 	sentWith: Schema.NullOr(KeptWith),
+	/** kira's own word to go on after a plan's limit, and when it goes: null for every other message */
+	notBefore: Schema.NullOr(Schema.Int),
 })
 export type WaitingMessage = typeof WaitingMessage.Type
 
@@ -79,6 +89,17 @@ const NewWaiting = Schema.Struct({
 })
 type NewWaiting = typeof NewWaiting.Type
 
+/** The last thing that says whether a session is stopped at its plan's limit. */
+const StopRow = Schema.Struct({
+	seq: Schema.Int,
+	payload: Schema.fromJsonString(
+		Schema.Struct({
+			kind: Schema.NullOr(Schema.String),
+			resets: Schema.optional(Schema.NullOr(Schema.Int)),
+		}),
+	),
+})
+
 const Row = Schema.Struct({
 	id: Id,
 	session: Id,
@@ -88,8 +109,10 @@ const Row = Schema.Struct({
 	held: Schema.NullOr(WaitingHeld),
 	sendingAt: Schema.NullOr(Schema.Int),
 	sentWith: KeptWithColumn,
+	notBefore: Schema.NullOr(Schema.Int),
 })
-const COLUMNS = "id, session, text, by, at, held, sending_at AS sendingAt, sent_with AS sentWith"
+const COLUMNS =
+	"id, session, text, by, at, held, sending_at AS sendingAt, sent_with AS sentWith, not_before AS notBefore"
 
 const shaped = (row: typeof Row.Type): WaitingMessage => ({
 	...row,
@@ -122,7 +145,7 @@ export const wordsOfAgent = (said: string): string =>
 	said.replace(/^\[From [^\n]+, an agent, not from your person\.\]\n\n/u, "")
 
 type Destination = Pick<CodeSession, "owner" | "archived"> &
-	Partial<Pick<CodeSession, "life" | "limitStop">>
+	Partial<Pick<CodeSession, "life" | "limitStop" | "endAskedAt">>
 
 const goAheadOf = (session: string, ask: string): string => `${GO_AHEAD}${session}_${ask}`
 
@@ -147,13 +170,83 @@ export const makeCodeWaiting = (
 			sql,
 			Row,
 			// a plan's go-ahead is first: what else was written is read by an agent that has begun on it
-			`SELECT ${COLUMNS} FROM code_waiting WHERE session = ? ORDER BY id GLOB ? DESC, at, rowid`,
+			`SELECT ${COLUMNS} FROM code_waiting WHERE session = ? AND not_before IS NULL ORDER BY id GLOB ? DESC, at, rowid`,
 			session,
 			`${GO_AHEAD}*`,
 		).map(shaped)
 	const one = (id: string) =>
 		rows(sql, Row, `SELECT ${COLUMNS} FROM code_waiting WHERE id = ?`, id).map(shaped)[0]
+	/** Something else is said to the agent, or its person called it off: it does not go on by itself. */
+	const noResume = (session: string): void => {
+		sql.run("DELETE FROM code_waiting WHERE session = ? AND not_before IS NOT NULL", session)
+	}
 	return {
+		/**
+		 * A session stopped at its plan's limit is to go on by itself once the plan can be used again:
+		 * its person's press, for the stop they were shown, which began again at `resets`. Named after
+		 * that stop, so however often it is asked for or sent, its machine takes it once.
+		 */
+		resume: (session: string, resets: number, actor: Actor): void =>
+			sql.atomically(() => {
+				const found = ownedBy(session, actor)
+				if (found.archived) {
+					throw refusal("Archived")
+				}
+				const [last] = rows(
+					sql,
+					StopRow,
+					`SELECT seq, payload FROM session_events WHERE session = ?
+					AND type IN ('user.message', 'session.error', 'session.started_over') ORDER BY seq DESC LIMIT 1`,
+					session,
+				)
+				if (
+					last?.payload.kind !== PLAN_LIMIT ||
+					last.payload.resets !== resets ||
+					found.endAskedAt !== null ||
+					found.life?._tag !== "Terminal" ||
+					found.life.standing !== "idle"
+				) {
+					throw refusal("Changed", "The session isn't stopped at that limit any more.")
+				}
+				sql.run(
+					`INSERT INTO code_waiting (id, session, text, by, at, sent_with, not_before)
+					VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`,
+					`resume_${session}_${last.seq}`,
+					session,
+					PLAN_IS_BACK,
+					found.owner,
+					actor.at,
+					keptJson({ kira: CARRY_ON_NOTE }),
+					Math.max(resets, actor.at),
+				)
+			}),
+
+		/** Its person calls that off. Not once it is on its way: that would say what is not so. */
+		noResume: (session: string, actor: Actor): void =>
+			sql.atomically(() => {
+				ownedBy(session, actor)
+				const going = rows(
+					sql,
+					Row,
+					`SELECT ${COLUMNS} FROM code_waiting WHERE session = ? AND not_before IS NOT NULL`,
+					session,
+				)[0]?.sendingAt
+				if (typeof going === "number" && actor.at - going < UNSURE_AFTER) {
+					throw refusal("Changed", "It is going on now. Stop it instead.")
+				}
+				noResume(session)
+			}),
+
+		/** Every session that is to go on by itself, the soonest first. */
+		resumes: (): ReadonlyArray<WaitingMessage & { readonly notBefore: number }> =>
+			rows(
+				sql,
+				Row,
+				`SELECT ${COLUMNS} FROM code_waiting WHERE not_before IS NOT NULL ORDER BY not_before, id`,
+			).flatMap((row) =>
+				row.notBefore === null ? [] : [{ ...shaped(row), notBefore: row.notBefore }],
+			),
+
 		/** What waits for a session's agent, oldest first. Its owner's to read. */
 		list: (session: string, actor: Actor): ReadonlyArray<WaitingMessage> => {
 			ownedBy(session, actor)
@@ -229,6 +322,7 @@ export const makeCodeWaiting = (
 				// one its person had left for a new conversation is gone on in
 				sql.run("UPDATE code_sessions SET main = NULL WHERE id = ? AND main = 0", message.session)
 				checkedText(message.text)
+				noResume(message.session)
 				if (one(message.id) !== undefined) {
 					throw refusal("IdTaken")
 				}
@@ -275,6 +369,7 @@ export const makeCodeWaiting = (
 		 */
 		goAhead: (session: string, ask: string, text: string, actor: Actor): void => {
 			ownedBy(session, actor)
+			noResume(session)
 			sql.run(
 				`INSERT INTO code_waiting (id, session, text, by, at, held) VALUES (?, ?, ?, ?, ?, NULL)
 				ON CONFLICT (id) DO UPDATE SET text = excluded.text WHERE sending_at IS NULL`,
@@ -351,6 +446,12 @@ export const makeCodeWaiting = (
 			if (any(sql, `SELECT 1 FROM code_sessions c WHERE c.id = ? AND ${isPutAway("c")}`, session)) {
 				return undefined
 			}
+			// at its plan's limit until then: anything said to it sooner would only fail
+			if (
+				any(sql, "SELECT 1 FROM code_waiting WHERE session = ? AND not_before IS NOT NULL", session)
+			) {
+				return undefined
+			}
 			const [oldest] = queued(session)
 			return oldest !== undefined && oldest.state === "Waiting" ? oldest : undefined
 		},
@@ -359,6 +460,7 @@ export const makeCodeWaiting = (
 		 * Takes a message to send it, in one step: of two that ask, one has it. One claimed and still
 		 * not heard of after UNSURE_AFTER may be claimed again, to send it again under its name, by
 		 * its person alone: one that goes `byItself` is taken only if it still waits for just that.
+		 * kira's word to go on after a limit is claimed again by itself: nobody reads it as theirs to send.
 		 * `sentBefore` is when it was claimed before this, for `putBack`: what was read of it earlier
 		 * may no longer be so.
 		 */
@@ -371,7 +473,8 @@ export const makeCodeWaiting = (
 				const found = one(id)
 				if (
 					found === undefined ||
-					(how === "byItself" && found.state !== "Waiting") ||
+					(how === "byItself" && found.state !== "Waiting" && found.notBefore === null) ||
+					(found.notBefore !== null && found.notBefore > at) ||
 					(found.sendingAt !== null && found.sendingAt > at - UNSURE_AFTER)
 				) {
 					return undefined
@@ -409,7 +512,7 @@ export const makeCodeWaiting = (
 		/** What waits for a session is kept for its owner to send: its machine no longer runs its agent. */
 		holdAll: (session: string, held: WaitingHeld): void => {
 			sql.run(
-				"UPDATE code_waiting SET held = ? WHERE session = ? AND held IS NULL AND sending_at IS NULL",
+				"UPDATE code_waiting SET held = ? WHERE session = ? AND held IS NULL AND sending_at IS NULL AND not_before IS NULL",
 				held,
 				session,
 			)

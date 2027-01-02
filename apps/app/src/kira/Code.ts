@@ -180,6 +180,14 @@ export class EditCode extends AppCommand.Service<EditCode>()("kira/EditCode", {
 	)
 }
 
+/** Its person has a session stopped at its plan's limit go on once that resets, or calls it off. */
+export class ResumeCode extends UiRpc.CommandService<ResumeCode>()("kira/ResumeCode", {
+	group: Api,
+	client: KiraClient,
+	tag: "CodeResume",
+	invalidates: () => [CodeSessions, TeamCodeSessions, CodeGet],
+}) {}
+
 /** A session is gone for good: archived first, its person's own to purge. */
 export class CodePurge extends AppCommand.Service<CodePurge>()("kira/CodePurge", {
 	args: { id: Id },
@@ -212,5 +220,6 @@ export const CodeData = together(
 	refreshed(CodeProjects, "ProjectList"),
 	// the rest: commands
 	held(EditCode),
+	held(ResumeCode),
 	held(CodePurge),
 )

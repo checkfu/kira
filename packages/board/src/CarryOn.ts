@@ -18,6 +18,10 @@ export const CARRIED_ON_WORDS = "Carried on by itself"
 /** What goes with it, by which it is known for kira's. */
 export const CARRY_ON_NOTE = noteOf("carried-on", CARRIED_ON_WORDS)
 
+/** What kira says to an agent on a machine once its person's plan can be used again, when they asked it to. */
+export const PLAN_IS_BACK =
+	"Your last turn stopped because the plan you run on had nothing left, not because you were done. It can be used again now. Carry on from where you stopped."
+
 /** How many turns in a row a code session is carried on without its person saying anything. */
 export const CODE_CARRY_ON_MOST = 20
 
