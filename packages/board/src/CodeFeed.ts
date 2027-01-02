@@ -290,6 +290,16 @@ export const callStates = (events: ReadonlyArray<CodeEvent>) => {
 	}
 }
 
+/** What each call ran with where its person changed it before they said yes, by the call's id. */
+export const correctedCalls = (events: ReadonlyArray<CodeEvent>): ReadonlyMap<string, string> =>
+	new Map(
+		events.flatMap((event) =>
+			isAnswer(event) && event.gate === "allowed" && event.toolId !== null && event.text !== ""
+				? [[event.toolId, event.text] as const]
+				: [],
+		),
+	)
+
 /** Whether a call that went so left its file as it was: it failed, was denied, or still waits on a yes. */
 export const changedNothing = (state: CallState) =>
 	state._tag === "Failed" || state._tag === "Denied" || state._tag === "Waiting"

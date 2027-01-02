@@ -226,6 +226,44 @@ describe("the stand-in agent service", () => {
 		}
 	})
 
+	it("holds an app's call for a yes that carries its person's words, and runs it with those", async () => {
+		const server = await startStandin(0)
+		const address = server.address()
+		const port = typeof address === "object" && address !== null ? address.port : 0
+		try {
+			await Effect.gen(function* () {
+				const checkfu = yield* makeCheckfu({
+					url: `http://localhost:${port}`,
+					key: Redacted.make("made-up"),
+				})
+				const made = yield* checkfu.makeBot(BOT, "https://door.standin.example", "kbt_test")
+				const session = yield* checkfu.startChat({
+					kiraId: "chat_00000003",
+					attempt: "kira-chat-chat_00000003",
+					agent: made.agent,
+					vault: made.vault,
+					title: "Test",
+					text: "send: the launch email",
+				})
+				yield* Effect.sleep("1200 millis")
+				const [held] = yield* checkfu.asks(session)
+				assert.strictEqual(held?.given?.["subject"], "Launch on Thursday")
+				const corrected = { ...held?.given, subject: "Launch on Friday" }
+				yield* checkfu.confirm(session, held?.id ?? "", true, null, corrected)
+				yield* Effect.sleep("1500 millis")
+				assert.include((yield* checkfu.latest(session))?.said ?? "", "with your changes")
+				// a tool of the service's own is never handed over to be changed
+				yield* checkfu.message(session, "ask: list the folder", [])
+				yield* Effect.sleep("1200 millis")
+				const [command] = yield* checkfu.asks(session)
+				assert.deepStrictEqual([command?.tool, command?.given], ["bash", undefined])
+			}).pipe(Effect.runPromise)
+		} finally {
+			server.close()
+		}
+		assert.deepStrictEqual(drifted, [])
+	})
+
 	it("makes, changes, runs and archives an automation, each reply one the contract reads", async () => {
 		const server = await startStandin(0)
 		const address = server.address()

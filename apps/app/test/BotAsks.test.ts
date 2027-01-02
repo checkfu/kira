@@ -39,12 +39,19 @@ const Stage = Html.component({
 })
 
 const server = (asks: ReadonlyArray<HeldCall>) => {
-	const given: Array<{ ask: string; allow: boolean; why: string | null }> = []
+	const given: Array<{
+		ask: string
+		allow: boolean
+		why: string | null
+		changes?: Readonly<Record<string, string>>
+	}> = []
 	const layer = Layer.mergeAll(
 		BotAsksOf.toLayer(Effect.succeed(() => Effect.succeed({ asks }))),
 		AnswerBotAsk.toLayer(
-			Effect.succeed(({ ask, allow, why }) =>
-				Effect.sync(() => void given.push({ ask, allow, why })),
+			Effect.succeed(({ ask, allow, why, changes }) =>
+				Effect.sync(
+					() => void given.push({ ask, allow, why, ...(changes === undefined ? {} : { changes }) }),
+				),
 			),
 		),
 	)
@@ -119,6 +126,63 @@ describe("what a bot's run waits on a yes for", () => {
 			yield* page.type(reason, "Not in that folder")
 			yield* page.keydown(reason, "Enter")
 			assert.deepStrictEqual(given, [{ ask: "ask_1", allow: false, why: "Not in that folder" }])
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	const EMAIL: HeldCall = {
+		id: "ask_1",
+		tool: "send_email",
+		server: "app_0123456789ab",
+		input: '{"to":"ben@example.com","body_text":"Hi Ben","cc":["ada@example.com"]}',
+		editable: {
+			fields: [
+				{ name: "to", value: "ben@example.com" },
+				{ name: "body_text", value: "Hi Ben" },
+			],
+			rest: '{"cc":["ada@example.com"]}',
+		},
+	}
+	const button = (name: string) => HtmlLocator.role("button", { name })
+
+	it("is corrected in place and allowed in one answer, which sends only what changed", async () => {
+		const { layer, given } = server([EMAIL])
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, {})
+			yield* page.click(button("Edit"))
+			// nothing is changed yet, so the yes is the plain one; what can't be changed is still said
+			yield* page.expect(button("Allow once")).toExist()
+			yield* page.expect(button("Deny")).toBeAbsent()
+			yield* page.expect(Locator.text("ada@example.com", { exact: false })).toExist()
+			yield* page.type(HtmlLocator.label("Body text"), "Hello Ben")
+			yield* page.expect(button("Allow once")).toBeAbsent()
+			yield* page.click(button("Allow with changes"))
+			assert.deepStrictEqual(given, [
+				{ ask: "ask_1", allow: true, why: null, changes: { body_text: "Hello Ben" } },
+			])
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("is put back as it was by Cancel, and a yes then sends the bot's words", async () => {
+		const { layer, given } = server([EMAIL])
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, {})
+			yield* page.click(button("Edit"))
+			yield* page.type(HtmlLocator.label("Body text"), "Hello Ben")
+			yield* page.click(button("Cancel"))
+			yield* page.expect(HtmlLocator.label("Body text")).toBeAbsent()
+			yield* page.expect(Locator.text("Hi Ben", { exact: false })).toExist()
+			yield* page.click(button("Allow once"))
+			assert.deepStrictEqual(given, [{ ask: "ask_1", allow: true, why: null }])
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("offers no Edit where the server names nothing to change", async () => {
+		const { editable: _, ...fixed } = EMAIL
+		const { layer } = server([fixed])
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, {})
+			yield* page.expect(button("Allow once")).toExist()
+			yield* page.expect(button("Edit")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 

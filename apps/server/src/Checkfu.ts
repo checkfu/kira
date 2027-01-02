@@ -2,6 +2,7 @@ import { SAID_IN_ONE_MOST, SAID_MESSAGE_MOST, SAID_TYPES } from "@kira/board/Sai
 import { configOf, hasUsualMachine, withUsualMachine } from "@kira/board/CloudEnvironment"
 import type { CloudEnvironment, CloudStored } from "@kira/board/CloudEnvironment"
 import type { Connection } from "@kira/board/Connections"
+import { isAppServer } from "@kira/board/Connections"
 import type { AskedReading } from "@kira/board/DoorAsked"
 import type { KeptOnHost } from "@kira/board/HostedBotTypes"
 import { HOSTED_HARNESS } from "@kira/board/CodeSessions"
@@ -986,6 +987,8 @@ export interface HostAsk {
 	readonly on?: AskOnMachine
 	/** what the server asks its person to fill in, where that is what the call waits on */
 	readonly form?: ServerForm
+	/** a connected app's input, whole, where the service takes a changed one with a yes */
+	readonly given?: Schema.JsonObject
 }
 
 /** How long what a host's OpenAPI document says is kept, and how soon one that could not be read is asked again. */
@@ -1013,6 +1016,7 @@ export const ASK_INPUT_SHOWN = 2000
  * A tool call's input as an ask shows it: its JSON, cut to a length, saying so. A question or a plan
  * put to its person is left whole: its card reads the words out of the JSON, and cuts those itself.
  */
+const decodeGiven = Schema.decodeUnknownOption(Schema.JsonObject)
 const askInput = (input: unknown, tool: string | null | undefined): string => {
 	const text =
 		input === undefined || input === null
@@ -3164,11 +3168,16 @@ export const makeCheckfu = (
 									event.type === "agent.mcp_tool_use" ||
 									event.type === "agent.custom_tool_use"
 								) {
+									const given =
+										event.type === "agent.mcp_tool_use" && isAppServer(server)
+											? Option.getOrUndefined(decodeGiven(event.input))
+											: undefined
 									calls.set(event.id, {
 										id: event.id,
 										tool: event.name ?? "a tool",
 										input: askInput(event.input, event.name),
 										...(server === undefined ? {} : { server }),
+										...(given === undefined ? {} : { given }),
 									})
 								}
 							}
@@ -3183,7 +3192,10 @@ export const makeCheckfu = (
 							"The agent service did not return all the events needed to read pending questions.",
 					})
 				}
-				return Array.from(requested ?? []).flatMap((id) => calls.get(id) ?? [])
+				const held = Array.from(requested ?? []).flatMap((id) => calls.get(id) ?? [])
+				return held.some(({ given }) => given !== undefined) && !(yield* hostCan).editedInput
+					? held.map(({ given: _, ...ask }) => ask)
+					: held
 			})
 
 		/**
@@ -4984,8 +4996,15 @@ export const makeCheckfu = (
 			/**
 			 * A person's answer to a tool call its turn waits on: yes, and it runs; no, and the agent is
 			 * told so, with their words when they gave any. Sent once: the same answer again is the same.
+			 * A yes with `corrected` runs the call with that in place of what the agent sent.
 			 */
-			confirm: (session: string, ask: string, allow: boolean, why: string | null) =>
+			confirm: (
+				session: string,
+				ask: string,
+				allow: boolean,
+				why: string | null,
+				corrected?: Schema.JsonObject,
+			) =>
 				post(
 					session,
 					[
@@ -4994,6 +5013,7 @@ export const makeCheckfu = (
 							tool_use_id: ask,
 							result: allow ? "allow" : "deny",
 							...(allow || why === null ? {} : { deny_message: why }),
+							...(allow && corrected !== undefined ? { edited_input: corrected } : {}),
 						},
 					],
 					`kira-ask-${ask}`,

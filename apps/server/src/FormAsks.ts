@@ -14,13 +14,13 @@ const NO_CONNECTION =
 	"kira holds no such connection any more, so an answer has nowhere it is known to go. Decline it."
 
 /** A held call as its person is shown it: a form with who asks for it. */
-interface AskShown extends Omit<HostAsk, "form"> {
+interface AskShown extends Omit<HostAsk, "form" | "given"> {
 	readonly form?: FormShown
 }
 
 export const shownAsk = (
 	board: Pick<Board, "connections">,
-	{ form, ...ask }: HostAsk,
+	{ form, given: _, ...ask }: HostAsk,
 ): AskShown => {
 	if (form === undefined) {
 		return ask

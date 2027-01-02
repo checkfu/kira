@@ -76,6 +76,7 @@ const setUp = () => {
 		readonly ask: string
 		readonly allow: boolean
 		readonly why: string | null
+		readonly corrected?: Schema.JsonObject
 	}> = []
 	const questions: Array<{ readonly run: string; readonly ask: string; readonly answer: string }> =
 		[]
@@ -256,9 +257,15 @@ const setUp = () => {
 					1,
 				)
 			}),
-		confirm: (run, ask, allow, why) =>
+		confirm: (run, ask, allow, why, corrected) =>
 			Effect.sync(() => {
-				confirmed.push({ run, ask, allow, why })
+				confirmed.push({
+					run,
+					ask,
+					allow,
+					why,
+					...(corrected === undefined ? {} : { corrected }),
+				})
 				held.splice(
 					held.findIndex((each) => each.id === ask),
 					1,
@@ -1339,6 +1346,76 @@ describe("the bot's question", () => {
 			held.push({ id: "ask_b", tool: "bash" })
 			const said = yield* answer(ADA, `/api/bots/chats/${CHAT}/asks/ask_b`, { answer: "yes" })
 			assert.deepStrictEqual([said.status, confirmed], [400, []])
+		}),
+	)
+})
+
+describe("a held call of a connected app, corrected before it is sent", () => {
+	const given = { to: "ben@example.com", body: "Hi", cc: ["ada@example.com"] }
+	const ASKS = `/api/bots/chats/${CHAT}/asks`
+	const setUpEmail = () => {
+		const all = setUp()
+		all.held.splice(
+			0,
+			all.held.length,
+			{ id: "ask_e", tool: "send_email", server: "app_0123456789ab", given },
+			{ id: "ask_b", tool: "bash" },
+		)
+		all.board.hosted.stood(CHAT, "waiting", 6)
+		return all
+	}
+	it.effect("runs with its person's words in the whole of what was asked, for them alone", () =>
+		Effect.gen(function* () {
+			const { answer, confirmed, read } = setUpEmail()
+			const listed = (yield* read(ADA, ASKS)).body
+			assert.deepStrictEqual(
+				listed.asks.map((each: { editable?: unknown }) => each.editable),
+				[
+					{
+						fields: [
+							{ name: "to", value: "ben@example.com" },
+							{ name: "body", value: "Hi" },
+						],
+						rest: JSON.stringify({ cc: ["ada@example.com"] }, null, 2),
+					},
+					undefined,
+				],
+			)
+			assert.notProperty(listed.asks[0], "given")
+			const changes = { body: "Hello Ben" }
+			assert.strictEqual(
+				(yield* answer(BEN, `${ASKS}/ask_e`, { allow: true, changes })).status,
+				404,
+			)
+			assert.deepStrictEqual(confirmed, [])
+			assert.strictEqual(
+				(yield* answer(ADA, `${ASKS}/ask_e`, { allow: true, changes })).status,
+				204,
+			)
+			assert.deepStrictEqual(confirmed, [
+				{
+					run: "sesn_1",
+					ask: "ask_e",
+					allow: true,
+					why: null,
+					corrected: { ...given, body: "Hello Ben" },
+				},
+			])
+		}),
+	)
+	it.effect("is refused where the call, the field or the answer takes no change", () =>
+		Effect.gen(function* () {
+			const { answer, confirmed } = setUpEmail()
+			for (const [ask, body] of [
+				["ask_b", { allow: true, changes: { command: "ls" } }],
+				["ask_e", { allow: true, changes: { cc: "eve@example.com" } }],
+				["ask_e", { allow: false, changes: { body: "Hello" } }],
+			] as const) {
+				const said = yield* answer(ADA, `${ASKS}/${ask}`, body)
+				assert.strictEqual(said.status, 400)
+				assert.include(said.body, "can't be changed")
+			}
+			assert.deepStrictEqual(confirmed, [])
 		}),
 	)
 })

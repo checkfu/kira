@@ -47,6 +47,12 @@ describe("what the agent service's release can do", () => {
 		])
 	})
 
+	it("says a held call's words may be changed only on a release that names it", () => {
+		assert.isFalse(CURRENT_HOST.editedInput)
+		const post = { properties: { edited_input: {} } }
+		assert.isTrue(read({ paths: { "/v1/sessions/{session_id}/events": { post } } }).can.editedInput)
+	})
+
 	it("is found where a request refers to a shape written elsewhere, even one that holds itself", () => {
 		const release = read({
 			paths: {
@@ -59,6 +65,7 @@ describe("what the agent service's release can do", () => {
 			},
 		})
 		assert.isTrue(release.can.whileRunning)
+		assert.isFalse(release.can.editedInput)
 		// a word only in a description is not the word
 		assert.isFalse(
 			read({ paths: { "/v1/environments": { post: { description: "no browser yet" } } } }).can

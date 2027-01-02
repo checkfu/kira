@@ -46,6 +46,15 @@ const BotFilesListed = Schema.Struct({ files: listOf(BotFile) }).pipe(
 	),
 )
 
+/** What a person may correct in a held call before it is sent. */
+export const Editable = Schema.Struct({
+	/** its text, by the name the tool has for each */
+	fields: listOf(Schema.Struct({ name: Schema.String, value: Schema.String })),
+	/** what else it would send, which stays as it is; "" when that is nothing */
+	rest: Schema.String,
+})
+export type Editable = typeof Editable.Type
+
 /** A tool call a chat's run stopped to ask a yes for, on the host. */
 export const HeldCall = Schema.Struct({
 	id: Schema.String,
@@ -58,6 +67,8 @@ export const HeldCall = Schema.Struct({
 	on: Schema.optional(AskOnMachine),
 	/** whether its person may answer it in a call with the bot, by voice */
 	aloud: Schema.optional(Schema.Boolean),
+	/** the words its person may correct; none where the call, or the agent service, takes no change */
+	editable: Schema.optional(Editable),
 })
 export type HeldCall = typeof HeldCall.Type
 

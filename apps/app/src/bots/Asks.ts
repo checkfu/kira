@@ -14,6 +14,7 @@ import { AnswerBotAsk } from "../BrowserPane.ts"
 import { call } from "../CodeRun.ts"
 import { HttpClient, HttpClientRequest } from "effect/http"
 import { Button } from "../ui/uicontext/components/Button.ts"
+import { FormField, Textarea } from "../ui/uicontext/components/FormControls.ts"
 import { ConnectionsOf } from "../kira/Connections.ts"
 import { BotApi, HeldCalls } from "@kira/wire/BotApi"
 import type { HeldCall } from "@kira/wire/BotApi"
@@ -189,19 +190,67 @@ const styles = stylex.create({
 	list: { display: "flex", flexDirection: "column", gap: 8, marginBlockEnd: 8 },
 	ask: { display: "flex", flexDirection: "column", gap: 6 },
 	late: { margin: 0, color: color.muted, fontSize: font.sm },
+	words: { display: "flex", flexDirection: "column", gap: 8 },
+	// as tall as its words, up to a good part of a phone's screen
+	field: { fieldSizing: "content", minBlockSize: 32, maxBlockSize: "40vh" },
 })
 
 const CHOICES = [
 	{ id: "allow", label: "Allow once", answered: "Allowed", primary: true },
 	{ id: "deny", label: "Deny", answered: "Denied", dismiss: true },
 ] as const
+const EDIT = { id: "edit", label: "Edit" } as const
+
+/** A held call's words as its person has them now, by field. */
+const Draft = Schema.Record(Schema.String, Schema.String)
+type Draft = typeof Draft.Type
+
+/** The fields whose words are no longer the bot's; none when all are. */
+const changesIn = (ask: HeldCall, draft: Draft): Draft | undefined => {
+	const changed = (ask.editable?.fields ?? []).flatMap(({ name, value }) => {
+		const now = draft[name]
+		return now === undefined || now === value ? [] : [[name, now] as const]
+	})
+	return changed.length === 0 ? undefined : Object.fromEntries(changed)
+}
+
+/** The answers while its words are open to change: the changed call, or the card as it was. */
+const choicesOf = (ask: HeldCall, draft: Draft | undefined) =>
+	draft === undefined
+		? ask.editable === undefined
+			? CHOICES
+			: [EDIT, ...CHOICES]
+		: [
+				{
+					id: "allow",
+					label: changesIn(ask, draft) === undefined ? "Allow once" : "Allow with changes",
+					answered: "Allowed",
+					primary: true,
+				},
+				{ id: "cancel", label: "Cancel", dismiss: true },
+			]
+
+/** A field as it is read: "issue_title" and "issueTitle" are "Issue title". */
+const labelOf = (name: string): string => {
+	const words = name
+		.replaceAll(/([a-z0-9])([A-Z])/gu, "$1 $2")
+		.replaceAll(/[_-]+/gu, " ")
+		.trim()
+		.toLowerCase()
+	return words === "" ? name : `${words.slice(0, 1).toUpperCase()}${words.slice(1)}`
+}
 
 const RetryAsks = AppCommand.make("RetryBotAsks", { args: { id: Schema.String } }, (args) =>
 	BotAsksOf.invalidate(args),
 )
 const BotAsksMessage = UiSchema.TaggedEnum({
 	Typed: { ask: Schema.String, why: Schema.String },
-	Picked: { ask: Schema.String, allow: Schema.Boolean },
+	/** `changes`: with a yes, the words that go in place of the bot's */
+	Picked: { ask: Schema.String, allow: Schema.Boolean, changes: Schema.optional(Draft) },
+	/** its words open to change, or the bot's are put back */
+	ClickedEdit: { ask: Schema.String },
+	ClickedCancel: { ask: Schema.String },
+	Changed: { ask: Schema.String, field: Schema.String, value: Schema.String },
 	/** the answer to the bot's question is sent */
 	Submitted: { ask: Schema.String, answer: Schema.String },
 	Answered: { ask: Schema.String, failed: Schema.Boolean, text: Schema.String },
@@ -249,6 +298,8 @@ export const BotAsks = Html.component({
 	model: Schema.Struct({
 		/** what its person typed as a reason, by call: told to the bot with a Deny */
 		why: Schema.Record(Schema.String, Schema.String),
+		/** the calls whose words are open to change, and the words typed there so far */
+		drafts: Schema.Record(Schema.String, Draft),
 		outcome: Schema.NullOr(Outcome),
 		answered: Schema.Array(Schema.String),
 		/** dropping a wait that cannot be shown: sent, and what came back if it was refused */
@@ -262,11 +313,29 @@ export const BotAsks = Html.component({
 		connections: { query: ConnectionsOf, args: () => ({}) },
 	},
 }).make({
-	init: () => ({ why: {}, answered: [], outcome: null, dropping: false, dropFailed: null }),
+	init: () => ({
+		why: {},
+		drafts: {},
+		answered: [],
+		outcome: null,
+		dropping: false,
+		dropFailed: null,
+	}),
 	update: ($, message) =>
 		BotAsksMessage.match(message, {
 			Typed: ({ ask, why }) => $.evolve({ why: { ...$.model.why, [ask]: why } }),
-			Picked: ({ ask, allow }) => {
+			ClickedEdit: ({ ask }) => $.evolve({ drafts: { ...$.model.drafts, [ask]: {} } }),
+			ClickedCancel: ({ ask }) =>
+				$.evolve({
+					drafts: Object.fromEntries(Object.entries($.model.drafts).filter(([id]) => id !== ask)),
+					// why the changed words were refused says nothing of the bot's own
+					outcome: $.model.outcome?.request === ask ? null : $.model.outcome,
+				}),
+			Changed: ({ ask, field, value }) =>
+				$.evolve({
+					drafts: { ...$.model.drafts, [ask]: { ...$.model.drafts[ask], [field]: value } },
+				}),
+			Picked: ({ ask, allow, changes }) => {
 				if ($.props.settled.includes(ask) || $.model.answered.includes(ask)) {
 					return $.model
 				}
@@ -277,6 +346,7 @@ export const BotAsks = Html.component({
 						ask,
 						allow,
 						why: allow || why === "" ? null : why,
+						...(changes === undefined ? {} : { changes }),
 					}).pipe(
 						Command.match({
 							onSuccess: () =>
@@ -422,6 +492,11 @@ export const BotAsks = Html.component({
 								}),
 							})
 						}
+						const draft = ask.editable === undefined ? undefined : model.drafts[ask.id]
+						const answeringThis =
+							model.outcome?._tag === "Pending" && model.outcome.request === ask.id
+						// while its words are in fields, the card says only what is not
+						const shown = draft === undefined ? ask.input : (ask.editable?.rest ?? "")
 						return h.div
 							.key(`ask:${ask.id}`)
 							.attrs(sx(styles.ask))
@@ -445,20 +520,27 @@ export const BotAsks = Html.component({
 																		kind: "text" as const,
 																	},
 																]),
-														{
-															label:
-																ask.server === undefined
-																	? doingOf(ask.tool).label
-																	: "The bot would send",
-															value: readingOf(ask.input),
-															kind: "code",
-														},
+														...(draft !== undefined && shown === ""
+															? []
+															: [
+																	{
+																		label:
+																			ask.server === undefined
+																				? doingOf(ask.tool).label
+																				: draft === undefined
+																					? "The bot would send"
+																					: "Sent with it, as it is",
+																		value: readingOf(shown),
+																		kind: "code" as const,
+																	},
+																]),
 													],
-										warnings: leftOutOf(ask.input),
+										warnings: leftOutOf(shown),
 										digest: ask.id,
-										among: asks.map(({ id }) => id).join(" "),
+										// Cancel is where Deny was: a second press on it must not be a no
+										among: `${asks.map(({ id }) => id).join(" ")}${draft === undefined ? "" : " edited"}`,
 										actor: { id: h.props.bot, name: h.props.name, kind: "agent" },
-										choices: CHOICES,
+										choices: choicesOf(ask, draft),
 										can: ["answer"],
 										whoMayAnswer: "Only you: it is your conversation",
 										state: { _tag: "Pending" },
@@ -466,18 +548,51 @@ export const BotAsks = Html.component({
 										outcome: model.outcome,
 									},
 									slots: {
-										beforeAnswer: WhyNot(h, {
-											label: "Why not, told to the bot with a Deny",
-											why: model.why[ask.id] ?? "",
-											answering:
-												model.outcome?._tag === "Pending" && model.outcome.request === ask.id,
-											typed: (why) => BotAsksMessage.Typed({ ask: ask.id, why }),
-											denied: BotAsksMessage.Picked({ ask: ask.id, allow: false }),
-										}),
+										beforeAnswer:
+											draft === undefined
+												? WhyNot(h, {
+														label: "Why not, told to the bot with a Deny",
+														why: model.why[ask.id] ?? "",
+														answering: answeringThis,
+														typed: (why) => BotAsksMessage.Typed({ ask: ask.id, why }),
+														denied: BotAsksMessage.Picked({ ask: ask.id, allow: false }),
+													})
+												: h.div.attrs(sx(styles.words)).children(
+														(ask.editable?.fields ?? []).map(({ name, value }) =>
+															FormField(
+																h,
+																{
+																	id: `edit-${ask.id}-${name}`,
+																	label: labelOf(name),
+																	reserveError: false,
+																},
+																(attrs) =>
+																	Textarea(h, { size: "sm", style: styles.field })
+																		.attrs({ ...attrs, rows: "1", dir: "auto" })
+																		.value(draft[name] ?? value)
+																		.disabled(answeringThis)
+																		.on("input", ({ value: typed }) =>
+																			BotAsksMessage.Changed({
+																				ask: ask.id,
+																				field: name,
+																				value: typed,
+																			}),
+																		),
+															).key(name),
+														),
+													),
 									},
 									onEmit: only({
 										RequestedPick: ({ choice }) =>
-											BotAsksMessage.Picked({ ask: ask.id, allow: choice === "allow" }),
+											choice === "edit"
+												? BotAsksMessage.ClickedEdit({ ask: ask.id })
+												: choice === "cancel"
+													? BotAsksMessage.ClickedCancel({ ask: ask.id })
+													: BotAsksMessage.Picked({
+															ask: ask.id,
+															allow: choice === "allow",
+															changes: draft === undefined ? undefined : changesIn(ask, draft),
+														}),
 									}),
 								}),
 							)

@@ -3440,6 +3440,50 @@ describe("the plan tool of a coding session's agent", () => {
 				}),
 		)
 
+		it.effect("hands over an app's whole input only where the release takes a changed one", () =>
+			Effect.gen(function* () {
+				const input = { body: "Hi", cc: ["ada@example.com"] }
+				const call = { type: "agent.mcp_tool_use", name: "send", input }
+				const events = [
+					{
+						id: "rest",
+						seq: 5,
+						type: "session.status_idle",
+						stop_reason: { type: "requires_action", event_ids: ["app", "own", "door"] },
+					},
+					{ ...call, id: "app", seq: 4, mcp_server_name: "app_0123456789ab" },
+					{ ...call, id: "own", seq: 3, mcp_server_name: "builtin" },
+					{ ...call, id: "door", seq: 2, mcp_server_name: "kira" },
+				]
+				const givenOn = (post: unknown) =>
+					Effect.gen(function* () {
+						const host = yield* client(
+							slow((path) =>
+								Effect.succeed(
+									path === "/openapi.json"
+										? Response.json({
+												paths: { "/v1/sessions/{session_id}/events": { post } },
+											})
+										: page(events),
+								),
+							),
+						)
+						return (yield* host.asks("sesn_1")).map(({ id, given }) => [id, given])
+					})
+				assert.deepStrictEqual(yield* givenOn({ properties: { edited_input: {} } }), [
+					["app", input],
+					["own", undefined],
+					["door", undefined],
+				])
+				// the release kira deploys does not name it: the card is as it was
+				assert.deepStrictEqual(yield* givenOn({ properties: { deny_message: {} } }), [
+					["app", undefined],
+					["own", undefined],
+					["door", undefined],
+				])
+			}),
+		)
+
 		it.effect("finds the newest status below confirmations and starts each read afresh", () =>
 			Effect.gen(function* () {
 				const { asked, layer } = queries((cursor) =>

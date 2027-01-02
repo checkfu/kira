@@ -20,6 +20,8 @@ const ASKED = {
 	machines: { path: "/v1/environments", words: ["machine"] },
 	/** whether a message sent while the agent works is read at once or waits */
 	whileRunning: { path: "/v1/sessions/{session_id}/events", words: ["while_running"] },
+	/** a held call allowed with its person's words in place of the agent's */
+	editedInput: { path: "/v1/sessions/{session_id}/events", words: ["edited_input"] },
 	/**
 	 * a workspace's model keys are kept and changed there. Read from the routes, not from words:
 	 * `has` on no words would take any release for one that has it
@@ -31,7 +33,10 @@ type Asked = keyof typeof ASKED
 /** Each thing kira asks of the service, and whether its release has it. */
 export type HostCan = Readonly<Record<Asked, boolean>>
 
-/** What a service whose document could not be read is taken for: a current one. */
+/**
+ * What a service whose document could not be read is taken for: a current one. Nothing newer than the
+ * release kira deploys is among it.
+ */
 export const CURRENT_HOST: HostCan = {
 	botTools: true,
 	botEffort: true,
@@ -40,6 +45,7 @@ export const CURRENT_HOST: HostCan = {
 	browsers: true,
 	machines: true,
 	whileRunning: true,
+	editedInput: false,
 	modelKeys: true,
 }
 
@@ -146,6 +152,7 @@ export const releaseOf = (document: typeof OpenApi.Type): HostRelease => {
 			browsers: has("browsers"),
 			machines: has("machines"),
 			whileRunning: has("whileRunning"),
+			editedInput: has("editedInput"),
 			// no words to find: the routes say it, since `has` with none would take any release for one that has it
 			modelKeys: routes.has("post /v1/provider_credentials"),
 		},

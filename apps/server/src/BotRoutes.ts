@@ -23,6 +23,7 @@ import * as Schema from "effect/Schema"
 import * as Stream from "effect/Stream"
 import { BotApi } from "@kira/wire/BotApi"
 import { Answered, askBoard } from "./Answered.ts"
+import { correctedOf, editableIn } from "./AskEdits.ts"
 import { sentBytes } from "./BodyCap.ts"
 import { declared, unkeptAnswer } from "./CodeDeclared.ts"
 import { libraryFrom, outputsKept } from "./BotLibrary.ts"
@@ -119,6 +120,8 @@ const MessageRequest = Schema.Struct({
 })
 const DropRequest = Schema.Struct({ run: Schema.optional(Schema.String) })
 
+const NOT_CHANGED =
+	"This call can't be changed before it is sent. Allow it as it is, or deny it and say why."
 const Words = Schema.String.check(Schema.isMaxLength(2000))
 const AnswerRequest = Schema.Union([
 	Schema.Struct({
@@ -127,6 +130,8 @@ const AnswerRequest = Schema.Union([
 		why: Schema.optional(Words),
 		/** said in a call with the bot: taken only where the call may be answered `aloud` */
 		spoken: Schema.optional(Schema.Boolean),
+		/** for a yes: the words its person put in place of the bot's, by the field each is in */
+		changes: Schema.optional(Schema.Record(Schema.String, Schema.String)),
 	}),
 	/** to the bot's own question: the words it is told */
 	Schema.Struct({ answer: Words }),
@@ -500,10 +505,14 @@ export const makeBotRoutes = (
 			// what its bot's list of websites settles is not asked of anyone
 			const asks = held
 				.filter((ask) => board.botSites.answer(id, ask) === undefined)
-				.map((ask) => ({
-					...shownAsk(board, ask),
-					...(aloud(ask) ? { aloud: true } : {}),
-				}))
+				.map((ask) => {
+					const editable = editableIn(ask)
+					return {
+						...shownAsk(board, ask),
+						...(aloud(ask) ? { aloud: true } : {}),
+						...(editable === undefined ? {} : { editable }),
+					}
+				})
 			if (asks.length > 0) {
 				return { asks }
 			}
@@ -559,7 +568,11 @@ export const makeBotRoutes = (
 					return yield* new Answered({ status: 400, message: "Say allow or deny" })
 				}
 				const why = body.why?.trim() ?? ""
-				yield* checkfu.confirm(run, ask, body.allow, why === "" ? null : why)
+				const corrected = body.changes === undefined ? undefined : correctedOf(asked, body.changes)
+				if (body.changes !== undefined && (!body.allow || corrected === undefined)) {
+					return yield* new Answered({ status: 400, message: NOT_CHANGED })
+				}
+				yield* checkfu.confirm(run, ask, body.allow, why === "" ? null : why, corrected)
 				// an agent on its person's machine is told only yes or no: why is said to it after
 				if (!body.allow && why !== "" && board.hosted.onMachine(id)) {
 					yield* checkfu.message(run, why, [], undefined, "steer")
