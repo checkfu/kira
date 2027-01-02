@@ -2559,6 +2559,7 @@ describe("landing a session's work from its machine", () => {
 				into: "main",
 				head: HEAD,
 				checks: "passing",
+				later: "unknown",
 			},
 		}
 		const gate = makeMachineRoutes<string, never, never>(
@@ -2585,9 +2586,11 @@ describe("landing a session's work from its machine", () => {
 						asked.push(`pushTo ${machine} ${session} ${number} ${branch}`)
 						return answers.pushTo
 					}),
-				merge: (machine, session, { repo, number, method, head }) =>
+				merge: (machine, session, { repo, number, method, head, later }) =>
 					Effect.sync(() => {
-						asked.push(`merge ${machine} ${session} ${repo} ${number} ${method} ${head}`)
+						asked.push(
+							`merge ${machine} ${session} ${repo} ${number} ${method} ${head}${later ? " later" : ""}`,
+						)
 						return answers.merge
 					}),
 			},
@@ -2628,7 +2631,7 @@ describe("landing a session's work from its machine", () => {
 			action: string,
 			as: string,
 			body?:
-				| { readonly pull: string; readonly head: string }
+				| { readonly pull: string; readonly head: string; readonly later?: boolean }
 				| { readonly title: string; readonly draft?: boolean }
 				| {
 						readonly message: string
@@ -2921,6 +2924,18 @@ describe("landing a session's work from its machine", () => {
 		}),
 	)
 
+	it.effect("has its machine leave it to the code host while the checks it requires run", () =>
+		Effect.gen(function* () {
+			const { ask, asked, host } = setUpLanding()
+			const body = { pull: PULL, head: HEAD, later: true }
+			assert.strictEqual((yield* ask("POST", "merge", ADA, body)).status, 409)
+			assert.deepStrictEqual(asked, [])
+			host.now = host.now === null ? null : { ...host.now, checks: "running", later: "can" }
+			assert.strictEqual((yield* ask("POST", "merge", ADA, body)).status, 204)
+			assert.deepStrictEqual(asked, [`merge ${MINI} ${ID} acme/web 7 squash ${HEAD} later`])
+		}),
+	)
+
 	it.effect("merges nothing that moved, for an app, unread, or that the host refuses", () =>
 		Effect.gen(function* () {
 			const { answers, ask, asked, host } = setUpLanding()
@@ -2939,6 +2954,7 @@ describe("landing a session's work from its machine", () => {
 				into: "main",
 				head: HEAD,
 				checks: "none",
+				later: "unknown",
 			}
 			answers.merge = {
 				_tag: "Answered",

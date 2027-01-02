@@ -3,7 +3,7 @@ import { branchOf } from "@kira/board/CodeSessions"
 import type { CodeSession } from "@kira/board/CodeSessions"
 import type { SessionRepo } from "@kira/board/ProjectRepos"
 import { repoName, vaultsOf } from "@kira/board/Projects"
-import { checksSentence } from "@kira/board/PullMerge"
+import { checksSentence, notLater } from "@kira/board/PullMerge"
 import type { MergeMethod, PullNow } from "@kira/board/PullMerge"
 import type { PullWords } from "@kira/wire/Machine"
 import type { PullRequest } from "@kira/board/PullRequests"
@@ -452,9 +452,23 @@ const MERGES = {
 	you: { who: "GitHub merges it as you,", how: "" },
 } as const satisfies Record<MergedBy, { readonly who: string; readonly how: string }>
 
+const atCommit = (now: PullNow): string =>
+	`${now.repo} at commit ${now.head.slice(0, 10)}. ${checksSentence(now.checks)}`
+
+/** Who GitHub has the merge from when it waits for the checks. */
+const LEFT_BY = {
+	agent: "Its agent sets this.",
+	machine: "Its machine sets this, with the gh signed in there.",
+	you: "It is merged as you.",
+} as const satisfies Record<MergedBy, string>
+
+/** What leaving it to merge does, in words: what GitHub waits for, and what it does not. */
+export const laterWords = (now: PullNow, method: MergeMethod, by: MergedBy): string =>
+	`${atCommit(now)} GitHub can merge it ${METHOD_WORDS[method]} by itself, once it has the checks and reviews ${now.into} requires. It waits for no other check, and merges what is pushed meanwhile too. ${LEFT_BY[by]} kira can't undo a merge.`
+
 /** What merging does, in words: at which commit, how its checks stand there, and how. */
 export const mergeWords = (now: PullNow, method: MergeMethod, by: MergedBy): string =>
-	`${now.repo} at commit ${now.head.slice(0, 10)}. ${checksSentence(now.checks)} ${MERGES[by].who} ${METHOD_WORDS[method]}${MERGES[by].how}, if GitHub's rules for the branch allow it. kira can't undo a merge.`
+	`${atCommit(now)} ${now.checks === "running" || now.later === "set" ? `${notLater(now) ?? ""} ` : ""}${MERGES[by].who} ${METHOD_WORDS[method]}${MERGES[by].how}, if GitHub's rules for the branch allow it. kira can't undo a merge.`
 
 const styles = stylex.create({
 	line: {
