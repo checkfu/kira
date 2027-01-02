@@ -2883,7 +2883,7 @@ describe("a turn's calls", () => {
 		assert.deepStrictEqual(
 			(asks?.items ?? [])
 				.flatMap((item) => (item._tag === "Tools" ? item.calls : []))
-				.map(({ label, target }) => `${label} ${target}`),
+				.map(({ label }) => label),
 			["Asked you: Which day?"],
 		)
 		// answered: it is at work again, and no longer says it stopped to ask. SEEN: a finished

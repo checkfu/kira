@@ -174,7 +174,7 @@ const DOOR_WORDS = new Map<string, Said>([
 /** Other tools a bot is given, where its name alone would read badly. */
 const OTHER_WORDS = new Map<string, Said>([
 	["browser", ["Using the browser", "Used the browser"]],
-	[ASK_TOOL, ["Asking you:", "Asked you:"]],
+	[ASK_TOOL, ["Asking you a question", "Asked you a question"]],
 ])
 
 const isCommand = (name: string): name is Command => Object.hasOwn(COMMAND_WORDS, name)

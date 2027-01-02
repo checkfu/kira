@@ -2210,7 +2210,7 @@ export const turnsOf = (
 				const acted = event.change?.path ?? event.text
 				const asked = event.tool === ASK_TOOL ? questionOf(event.text) : undefined
 				const target =
-					asked?.question ?? code ?? (FILE_KINDS.has(kind) ? pathIn(acted, root) : acted)
+					asked !== undefined ? "" : (code ?? (FILE_KINDS.has(kind) ? pathIn(acted, root) : acted))
 				const most = code === null ? 400 : CODE_SHOWN
 				const call: ToolCall = {
 					id: event.id,
@@ -2228,7 +2228,7 @@ export const turnsOf = (
 										: event.tool === FORM_TOOL
 											? "A connected server asked for details"
 											: asked !== undefined
-												? "Asked you:"
+												? `Asked you: ${asked.question}`
 												: `Called ${event.tool}`,
 							}
 						: {}),
