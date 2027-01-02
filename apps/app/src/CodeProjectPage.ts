@@ -423,7 +423,9 @@ export const CodeProjectPage = Html.component({
 		// drawn together, once each read has answered: no row moves down as the field comes in, and
 		// no project says it has no sessions before they are read
 		const { machines: machinesRead, me: meRead, models, sessions: sessionsRead } = h.queries
-		const settled = ![machinesRead, meRead, models, sessionsRead].some(AsyncResult.isInitial)
+		const settled = ![machinesRead, meRead, models, sessionsRead].some((read) =>
+			AsyncResult.isInitial(read),
+		)
 		const active = sessions.filter((each) => !each.archived).sort(recency)
 		const mine = active.filter((each) => each.owner === me?.email)
 		const others = active.filter((each) => each.owner !== me?.email)

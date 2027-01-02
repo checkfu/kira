@@ -7,6 +7,7 @@ import { Locator } from "effect/ui/testing"
 import { describe, it } from "vitest"
 import { BotChatPage, BROWSER_NOTE, lacksWords } from "../src/bots/ChatPage.ts"
 import { FilesButton } from "../src/CodeFiles.ts"
+import { Menu } from "../src/ui/uicontext/components/Menu.ts"
 import { memory } from "../../../packages/board/test/sqlite.ts"
 import { BEA } from "./world.ts"
 import { hearing } from "./Hearing.ts"
@@ -233,7 +234,7 @@ describe("the browser a chat's bot drives", () => {
 })
 
 describe("the files and commands beside a chat", () => {
-	const commands = HtmlLocator.role("button", { name: "Commands" })
+	const commands = { _tag: "RequestedPick", value: "commands" } as const
 	const panel = (name: string) => HtmlLocator.role("complementary", { name })
 
 	it("open one at a time, and close again", () => {
@@ -245,7 +246,7 @@ describe("the files and commands beside a chat", () => {
 						.childEmit(FilesButton, "files-button", { _tag: "Pressed" })
 						.expect(panel("Files"))
 						.toExist()
-						.click(commands)
+						.childEmit(Menu, "chat-more", commands)
 						.expect(panel("Files"))
 						.toBeAbsent()
 						.expect(panel("Commands"))
@@ -264,7 +265,7 @@ describe("the files and commands beside a chat", () => {
 				Effect.map(page(), (s) => {
 					const hears = hearing()
 					s.keepPending("feed")
-						.click(commands)
+						.childEmit(Menu, "chat-more", commands)
 						.expect(Locator.text("Reading what it ran…"))
 						.toExist()
 						.loaded("feed", hears({ _tag: "Event", event: event(1, null) }))
