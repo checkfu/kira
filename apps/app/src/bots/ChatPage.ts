@@ -86,6 +86,7 @@ import { chatCards } from "./ChatCards.ts"
 import { skillCommands } from "./SkillCommands.ts"
 import { ShowThinking, ThinkingShown } from "./Thinking.ts"
 import { earlierWords } from "../KiraSaid.ts"
+import { PromptRail, railOf } from "../PromptRail.ts"
 import { quoted, QuoteSelection } from "../QuoteSelection.ts"
 import { saidView, shownTurns, TurnAt, turnLook, turnView } from "./TurnView.ts"
 import { conversationText, ExportConversation, exportName } from "./Export.ts"
@@ -1061,6 +1062,7 @@ const BotChatShown = Html.component({
 			Option.getOrElse(stillOpen(h.queries.approvals), () => []),
 		)
 		const completed = turns.filter((turn) => turn.endedAt !== null).length
+		const promptRail = railOf(turns, ({ id }) => `reply-${id}`)
 		const found =
 			model.finding === null
 				? undefined
@@ -1522,6 +1524,12 @@ const BotChatShown = Html.component({
 						),
 					},
 				}),
+				promptRail.length > 0 &&
+					PromptRail(h, {
+						key: `prompts:${h.props.id}`,
+						props: { prompts: promptRail },
+						onEmit: ({ turn }) => ChatMessage.ShowedTurn({ turn }),
+					}),
 				!closed &&
 					!looking &&
 					QuoteSelection(h, {

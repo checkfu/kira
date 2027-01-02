@@ -349,7 +349,7 @@ describe("A hosted session's page", () => {
 				name: "acme/web · kira/code_one on GitHub",
 			})
 			yield* page.expect(where).toHaveAttribute("href", "https://github.com/acme/web")
-			yield* page.expect(where).toHaveText("acme/web · kira/code_one")
+			yield* page.expect(where).toHaveText("acme/web")
 			// its repository is named once in its header
 			yield* page.expect(HtmlLocator.role("link", { name: /acme\/web/u })).toHaveCount(1)
 			yield* page.expect(Locator.text("Sonnet")).toExist()
@@ -2863,6 +2863,29 @@ describe("a turn's calls", () => {
 				says,
 			)
 		}
+		// what it asks is read in its line too, as words. SEEN: the call's JSON
+		const [asks] = turnsOf(
+			asked.map((each) =>
+				each.seq === 3
+					? event(
+							3,
+							"agent.custom_tool_use",
+							JSON.stringify({ question: "Which day?", choices: ["Monday"] }),
+							"ask",
+							null,
+						)
+					: each,
+			),
+			null,
+			undefined,
+			"a coding session",
+		)
+		assert.deepStrictEqual(
+			(asks?.items ?? [])
+				.flatMap((item) => (item._tag === "Tools" ? item.calls : []))
+				.map(({ label, target }) => `${label} ${target}`),
+			["Asked you: Which day?"],
+		)
 		// answered: it is at work again, and no longer says it stopped to ask. SEEN: a finished
 		// answer kept "It stopped to ask for a yes" between "Ran 1 command" and what it printed.
 		const [allowed] = turnsOf(

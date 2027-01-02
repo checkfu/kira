@@ -201,7 +201,7 @@ describe("the bot's question", () => {
 		}
 	}
 
-	it("is put with its choices, and the one taken reaches the bot with what was typed", async () => {
+	it("is answered by pressing one of its choices, once", async () => {
 		const { given, layer } = answers(() => Effect.void)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage, {})
@@ -209,26 +209,34 @@ describe("the bot's question", () => {
 			yield* page.expect(HtmlLocator.role("group", { name: "A question from Max" })).toExist()
 			yield* page.expect(Locator.text("Which plan?")).toExist()
 			yield* page.expect(HtmlLocator.role("button", { name: "Allow once" })).toBeAbsent()
-			const answer = HtmlLocator.role("button", { name: "Answer" })
-			yield* page.expect(answer).toBeDisabled()
-			// one of them: the second taken lets the first go
-			yield* page.click(HtmlLocator.role("radio", { name: "Small" }))
-			yield* page.click(HtmlLocator.role("radio", { name: "Large" }))
-			yield* page.type(HtmlLocator.label("Your answer to Max"), " by Friday ")
-			yield* page.click(answer)
-			assert.deepStrictEqual(given, ["ask_q: Large, by Friday"])
+			yield* page.expect(HtmlLocator.label("Your answer to Max")).toBeAbsent()
+			yield* page.click(HtmlLocator.role("button", { name: "Large" }))
+			assert.deepStrictEqual(given, ["ask_q: Large"])
 			yield* page.expect(Locator.text("Which plan?")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
-	it("says why an answer was not taken, and keeps the question", async () => {
-		const { layer } = answers(() => Effect.fail("The agent service didn't answer."))
+	it("is answered in the person's own words once they ask to write them", async () => {
+		const { given, layer } = answers(() => Effect.void)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage, {})
-			yield* page.click(HtmlLocator.role("radio", { name: "Small" }))
-			yield* page.click(HtmlLocator.role("button", { name: "Answer" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Something else…" }))
+			const answer = HtmlLocator.role("button", { name: "Answer" })
+			yield* page.expect(answer).toBeDisabled()
+			yield* page.type(HtmlLocator.label("Your answer to Max"), " neither, wait ")
+			yield* page.click(answer)
+			assert.deepStrictEqual(given, ["ask_q: neither, wait"])
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("says why an answer was not taken, and can be answered again", async () => {
+		const { given, layer } = answers(() => Effect.fail("The agent service didn't answer."))
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Small" }))
 			yield* page.expect(Locator.text("The agent service didn't answer.")).toExist()
-			yield* page.expect(HtmlLocator.role("radio", { name: "Small" })).toBeChecked()
+			yield* page.click(HtmlLocator.role("button", { name: "Large" }))
+			assert.deepStrictEqual(given, ["ask_q: Small", "ask_q: Large"])
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 

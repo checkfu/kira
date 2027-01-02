@@ -612,6 +612,9 @@ export const rowOf = (
 	}
 }
 
+/** The session a row opens, by the address it was given. */
+export const openedBy = (href: string): string | undefined => /^\/code\/([^/]+)$/u.exec(href)?.[1]
+
 /**
  * How a session stands in a word or two, beside its name in a chip or a byline: the list's own
  * words, lowercase. Said of the session whoever reads it: one that waits, waits on its person.

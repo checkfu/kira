@@ -1,6 +1,6 @@
 import * as stylex from "@stylexjs/stylex"
 import type { CodeSessionListed } from "@kira/board/CodeSessions"
-import { repoFrom } from "@kira/board/Projects"
+import { repoFrom, repoName } from "@kira/board/Projects"
 import { reposOf } from "@kira/board/ProjectRepos"
 import { Effect, Option, Schema } from "effect"
 import { Command, Head, Router, UiSchema } from "effect/ui"
@@ -14,7 +14,11 @@ import {
 	failureText,
 	GetMe,
 	Machines,
+	nameOf,
+	People,
+	peopleOf,
 	ProjectGet,
+	SessionPulls,
 } from "./Kira.ts"
 import { NOT_A_REPO } from "./RepoCheck.ts"
 import { oneLine } from "./SaveAfterPause.ts"
@@ -32,15 +36,15 @@ import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { PersonaAvatar } from "./ui/uicontext/components/Persona.ts"
 import { personaFor } from "./ui/uicontext/components/domain/Persona.ts"
 import { ageOf } from "./Code.ts"
-import { DISPLAY_STATE_OF, standingOf, wordsOf } from "./CodeRows.ts"
+import { DISPLAY, openedBy, pullsBySession, rowOf, standingOf, wordsOf } from "./CodeRows.ts"
 import { lookingOf, lookingSource } from "./Looking.ts"
 import { nowOf, nowSource } from "./Now.ts"
+import { WorkspaceList } from "./ui/uicontext/components/WorkspaceList.ts"
 import { NoSuchPage } from "./NoSuchPage.ts"
 import { refusedAs, stillOpen } from "./StillOpen.ts"
 
-// The project page: one Code project, its sessions. Active sessions first
-// (the reader's own first of those), then a folded list of the archived ones.
-// An empty project says so, and points at starting one.
+// The project page: one Code project, with the field that starts a session in it, then its sessions
+// (the reader's own first), then a folded list of the archived ones.
 
 const Field = Schema.Literals(["title", "repo"])
 const Draft = Schema.Struct({ text: Schema.String, was: Schema.NullOr(Schema.String) })
@@ -49,8 +53,6 @@ const Drafts = Schema.Struct({ title: Schema.NullOr(Draft), repo: Schema.NullOr(
 const Message = UiSchema.TaggedEnum({
 	ToggledArchived: { open: Schema.Boolean },
 	Opened: { id: Schema.String },
-	AskedNew: {},
-	CanceledNew: {},
 	ClickedDelete: { id: Schema.String },
 	CanceledDelete: {},
 	ConfirmedDelete: { id: Schema.String },
@@ -130,16 +132,6 @@ const styles = stylex.create({
 		gap: space.xs,
 		paddingBlockStart: space.md,
 	},
-	dot: {
-		width: 8,
-		height: 8,
-		borderRadius: 999,
-		flexShrink: 0,
-	},
-	dotNeeds: { backgroundColor: color.warning },
-	dotError: { backgroundColor: color.danger },
-	dotWorking: { backgroundColor: color.accent },
-	dotQuiet: { backgroundColor: color.muted },
 	delete: {
 		color: color.danger,
 		fontSize: font.sm,
@@ -157,6 +149,7 @@ const styles = stylex.create({
 		fontSize: font.sm,
 		marginInlineStart: "auto",
 	},
+	listed: { paddingBlockStart: space.md },
 	archived: {
 		paddingBlockStart: space.md,
 	},
@@ -264,7 +257,6 @@ export const CodeProjectPage = Html.component({
 	props: Schema.Struct({ project: Schema.String }),
 	model: Schema.Struct({
 		archivedOpen: Schema.Boolean,
-		starting: Schema.Boolean,
 		settings: Schema.Boolean,
 		/** the name and the repository as typed, until each is saved */
 		typed: Drafts,
@@ -280,6 +272,8 @@ export const CodeProjectPage = Html.component({
 		project: { query: ProjectGet, args: ({ props }) => ({ id: props.project }) },
 		// whether a session's machine is up, for what a delete says it will do there
 		machines: { query: Machines, args: () => ({}) },
+		people: { query: People, args: () => ({}) },
+		pulls: { query: SessionPulls, args: () => ({}) },
 		sessions: {
 			query: CodeListed,
 			args: ({ props }) => ({
@@ -291,7 +285,6 @@ export const CodeProjectPage = Html.component({
 }).make({
 	init: () => ({
 		archivedOpen: false,
-		starting: false,
 		settings: false,
 		typed: { title: null, repo: null },
 		said: null,
@@ -332,8 +325,6 @@ export const CodeProjectPage = Html.component({
 			)
 		}
 		return Message.match(message, {
-			AskedNew: () => $.evolve({ starting: true }),
-			CanceledNew: () => $.evolve({ starting: false }),
 			ClickedDelete: ({ id }) =>
 				$.model.deleting._tag === "Purging"
 					? $.model
@@ -430,17 +421,16 @@ export const CodeProjectPage = Html.component({
 		const others = active.filter((each) => each.owner !== me?.email)
 		const archived = sessions.filter((each) => each.archived).sort(recency)
 		const now = nowOf(h)
-		const row = (session: CodeSessionListed) => {
+		const machines = Option.getOrElse(stillOpen(h.queries.machines), () => [])
+		const pulls = pullsBySession(
+			Option.getOrElse(
+				Option.map(stillOpen(h.queries.pulls), (answer) => answer.pulls),
+				() => [],
+			),
+		)
+		const people = peopleOf(h.queries.people)
+		const archivedRow = (session: CodeSessionListed) => {
 			const standing = standingOf(session, session.owner !== me?.email, undefined, now)
-			const state = DISPLAY_STATE_OF[standing]
-			const tone =
-				state === "needs_you"
-					? styles.dotNeeds
-					: state === "error"
-						? styles.dotError
-						: state === "working"
-							? styles.dotWorking
-							: styles.dotQuiet
 			const theirs = session.owner !== me?.email
 			return h.button
 				.key(session.id)
@@ -450,9 +440,7 @@ export const CodeProjectPage = Html.component({
 				})
 				.on("click", Message.Opened({ id: session.id }))
 				.children(
-					h.span.attrs({ "aria-hidden": "true", ...sx(styles.dot, tone) }),
 					h.span.children(session.title || session.id),
-					// the dot's meaning, in words: a colour alone says nothing to everyone
 					h.span.attrs(sx(styles.phrase)).children(wordsOf(standing)),
 					theirs &&
 						PersonaAvatar(h, {
@@ -471,7 +459,6 @@ export const CodeProjectPage = Html.component({
 				.children("Restore")
 		// a viewer reads the sessions: what starts, restores, deletes or sets one is left out
 		const looking = lookingOf(h)
-		const machines = Option.getOrElse(stillOpen(h.queries.machines), () => [])
 		const deleteOf = (session: CodeSessionListed) => {
 			const label = session.title || session.id
 			const { deleting } = model
@@ -511,11 +498,6 @@ export const CodeProjectPage = Html.component({
 			h,
 			{
 				trail: [{ label: "Code", href: codeHref() }, { label: project?.title ?? "Project" }],
-				actions:
-					!looking &&
-					Button(h, { size: "sm", tone: "accent" })
-						.on("click", model.starting ? Message.CanceledNew() : Message.AskedNew())
-						.children(model.starting ? "Close" : "New session"),
 			},
 			PageColumn(
 				h,
@@ -523,30 +505,65 @@ export const CodeProjectPage = Html.component({
 				model.said !== null &&
 					!model.settings &&
 					InlineNotice(h, { tone: "danger", text: model.said }),
-				model.starting &&
-					StartSession(h, {
-						key: "start",
-						props: { project: h.props.project, from: null },
-						// its answer takes the person to the session, as Code's own page does
-						onEmit: only({ Started: ({ id }) => Message.Opened({ id }) }),
-					}),
 				h.div
 					.attrs(sx(styles.head))
 					.children(
 						h.h1.attrs(sx(styles.title)).children(project?.title ?? "Project"),
 						project?.repo !== null &&
 							project?.repo !== undefined &&
-							h.a.attrs({ href: project.repo, ...sx(styles.repo) }).children(project.repo),
+							h.a
+								.attrs({ href: project.repo, ...sx(styles.repo) })
+								.children(repoName(project.repo)),
 					),
 				project?.archived === true &&
 					h.p.attrs({ role: "status", ...sx(styles.note) }).children("This project is archived."),
+				project !== undefined &&
+					!project.archived &&
+					!looking &&
+					StartSession(h, {
+						key: "start",
+						props: { project: h.props.project, from: null },
+						// its answer takes the person to the session, as Code's own page does
+						onEmit: only({ Started: ({ id }) => Message.Opened({ id }) }),
+					}),
 				active.length === 0
-					? h.div
-							.attrs(sx(styles.note))
-							.children(
-								looking ? "No sessions yet." : "No sessions yet. Press New session to start one.",
-							)
-					: h.div.attrs(sx(styles.sessions)).children([...mine, ...others].map(row)),
+					? h.p.attrs(sx(styles.note)).children("No sessions yet.")
+					: h.div.attrs(sx(styles.listed)).children(
+							WorkspaceList(h, {
+								key: "sessions",
+								props: {
+									label: "Sessions",
+									groups: [
+										{
+											id: "sessions",
+											name: "Sessions",
+											workspaces: [
+												...mine.map((session) =>
+													rowOf(session, now, undefined, machines, pulls.get(session.id)),
+												),
+												...others.map((session) => {
+													const owner = nameOf(people, session.owner)
+													return {
+														...rowOf(session, now, owner, machines, pulls.get(session.id)),
+														owner,
+													}
+												}),
+											],
+											collapsed: false,
+											readOnly: true,
+										},
+									],
+									display: { ...DISPLAY, facts: [...DISPLAY.facts, "owner"] },
+									agentId: "code-project",
+								},
+								onEmit: only({
+									RequestedOpen: ({ href }) => {
+										const id = openedBy(href)
+										return id === undefined ? undefined : Message.Opened({ id })
+									},
+								}),
+							}),
+						),
 				archived.length > 0 &&
 					h.div.attrs(sx(styles.archived)).children(
 						Button(h, { size: "sm", emphasis: "ghost" })
@@ -560,7 +577,7 @@ export const CodeProjectPage = Html.component({
 										.key(`archived:${session.id}`)
 										.attrs(sx(styles.row))
 										.children(
-											row(session),
+											archivedRow(session),
 											!looking && session.owner === me?.email && restoreOf(session),
 											!looking && session.owner === me?.email && deleteOf(session),
 										),
