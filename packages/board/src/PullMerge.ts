@@ -67,7 +67,7 @@ export const notLater = ({ later, into }: Pick<PullNow, "later" | "into">): stri
 			return null
 		}
 		case "set": {
-			return setSentence({ into })
+			return "Auto-merge is on already, so you can also leave it to GitHub."
 		}
 		case "not_allowed": {
 			return "Its repository doesn't allow auto-merge, so GitHub can't merge it when they pass."
