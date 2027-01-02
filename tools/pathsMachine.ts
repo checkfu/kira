@@ -488,7 +488,7 @@ const STEPS: ReadonlyArray<Step> = [
 			await goesOn.click()
 			await carried.waitFor({ state: "visible", timeout: 60_000 })
 			await gone(callsOff)
-			await setTimeout(5_000)
+			await setTimeout(5000)
 			must((await carried.count()) === 1, "It carried on more than once")
 		},
 	},

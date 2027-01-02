@@ -97,7 +97,7 @@ describe("a session that goes on after its plan's limit", () => {
 	})
 
 	it("is dropped when its person writes first, or the session is put away or ended", () => {
-		const ways: Readonly<Record<string, (board: ReturnType<typeof makeBoard>) => void>> = {
+		const ways = {
 			"written, to wait": (board) =>
 				void board.codeWaiting.add({ id: "w", session: ID, text: "Stop there" }, ada(11)),
 			"written, and read": (board) => board.code.said(ID, [event(5, "user.message")], ada(11)),
@@ -105,7 +105,8 @@ describe("a session that goes on after its plan's limit", () => {
 			archived: (board) => void board.code.edit(ID, "archived", false, true, ada(11), "a"),
 			"asked to end": (board) => void board.code.askEnd(ID, 11),
 			ended: (board) => void board.code.told(ID, "ended", ada(11), 11),
-		}
+		} satisfies Readonly<Record<string, (board: ReturnType<typeof makeBoard>) => void>>
+
 		for (const [way, happens] of Object.entries(ways)) {
 			const { board, resumesAt } = waiting()
 			happens(board)

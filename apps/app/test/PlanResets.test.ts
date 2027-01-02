@@ -74,12 +74,10 @@ const stopped = () =>
 		board.code.told("s", "idle", bea, 5)
 	})
 
-const played = (work: Effect.Effect<void, unknown, never>) => Effect.runPromise(work)
-
 describe("a session stopped at its plan's limit", () => {
 	it("offers to go on at that time, and the press is kept; it is called off as easily", async () => {
 		const { board, layer } = stopped()
-		await played(
+		await Effect.runPromise(
 			Effect.gen(function* () {
 				yield* TestClock.setTime(NOW)
 				const page = yield* HtmlPlay.make(Stage, { resumesAt: null, mine: true, resets: RESETS })
@@ -94,7 +92,7 @@ describe("a session stopped at its plan's limit", () => {
 
 	it("offers nothing to a teammate, nor where its agent did not say when", async () => {
 		const { layer } = stopped()
-		await played(
+		await Effect.runPromise(
 			Effect.gen(function* () {
 				yield* TestClock.setTime(NOW)
 				for (const props of [
