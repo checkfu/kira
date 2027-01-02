@@ -209,7 +209,7 @@ const again = (http: HttpClient.HttpClient) =>
 export const getWith = (token: Redacted.Redacted | null) => (path: string) =>
 	answered(Effect.flatMap(clientWith(token), (http) => again(http).get(path)))
 
-/** One request that makes something there, sent once: its answer's body, not yet decoded. */
+/** One request with a body, sent once: its answer's body, not yet decoded. */
 export const postWith = (token: Redacted.Redacted | null) => (path: string, body: Schema.Json) =>
 	answered(
 		Effect.flatMap(clientWith(token), (http) =>

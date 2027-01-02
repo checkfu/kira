@@ -3,7 +3,7 @@ import type { MergeMethod } from "@kira/board/PullMerge"
 import type { PullRequest } from "@kira/board/PullRequests"
 import type { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
-import { mergeQuestion, mergeWords } from "./CodeLanding.ts"
+import { laterWords, mergeQuestion, mergeWords } from "./CodeLanding.ts"
 import type { MergedBy } from "./CodeLanding.ts"
 import type { MergeStep } from "./MergeStep.ts"
 import { Button, ButtonLink } from "./ui/uicontext/components/Button.ts"
@@ -25,7 +25,7 @@ export const mergeDialog = <M>(
 	pull: Pick<PullRequest, "number" | "url">,
 	method: MergeMethod,
 	by: MergedBy,
-	on: { readonly canceled: M; readonly confirmed: M },
+	on: { readonly canceled: M; readonly confirmed: M; readonly later: M },
 ) => {
 	switch (action._tag) {
 		case "LookingToMerge":
@@ -54,6 +54,22 @@ export const mergeDialog = <M>(
 			})
 		}
 		case "ConfirmingMerge": {
+			if (action.now.checks === "running" && action.now.later === "can" && !action.again) {
+				return Dialog(h, {
+					key: "merge",
+					open: true,
+					size: "sm",
+					title: mergeQuestion(action.now),
+					description: laterWords(action.now, method, by),
+					onOpenChange: () => on.canceled,
+					children: [],
+					footer: [
+						Button(h, {}).on("click", on.canceled).children("Cancel"),
+						Button(h, {}).on("click", on.confirmed).children("Merge now"),
+						Button(h, { tone: "accent" }).on("click", on.later).children("Merge when checks pass"),
+					],
+				})
+			}
 			return ConfirmDialog(h, {
 				key: "merge",
 				open: true,

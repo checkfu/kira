@@ -29,7 +29,7 @@ import { isGone } from "./CodeFeedKeeping.ts"
 import { stand } from "./CodeRuns.ts"
 import { LEEWAY_NOT_SET, moveLeeway, moveModel } from "./CodeLeeway.ts"
 import { sendOne } from "./CodeWaitingSend.ts"
-import { askToMerge } from "@kira/board/PullMerge"
+import { askToMerge, askToMergeLater } from "@kira/board/PullMerge"
 import { noteOf, SentFiles, withAttached } from "@kira/board/SentWith"
 import type { SentWith } from "@kira/board/SentWith"
 import { attachedAsk } from "./AttachedAsk.ts"
@@ -84,7 +84,7 @@ import type { FilePatch, SessionWork } from "@kira/board/MachineWords"
  *   POST /api/code/sessions/:id/comments   { ids, settle? }: sends those comments on its changes to its agent
  *   POST /api/code/sessions/:id/pull-comments  { ids }: sends those comments on its pull request to its agent
  *   GET  /api/code/sessions/:id/merge?pull=…   that pull request as the code host says it stands now → PullNow
- *   POST /api/code/sessions/:id/merge      { pull, head, anyway? }: its owner merges it at that commit, by its agent
+ *   POST /api/code/sessions/:id/merge      { pull, head, anyway?, later? }: its owner merges it at that commit, by its agent
  *   GET  /api/code/sessions/:id/models     the models it can go over to, its own among them → { models }
  *   POST /api/code/sessions/:id/model      { model }: its owner has it run on another, from its next turn
  *   POST /api/code/sessions/:id/compact    its owner has its older messages made shorter, between turns
@@ -571,11 +571,22 @@ export const makeCodeRoutes = (
 	/** Its owner merges its pull request, at the commit they were shown: its agent is told to. */
 	const merge = (id: string): Answer =>
 		Effect.gen(function* () {
-			const { session, now, method } = yield* merging.asked(sessionOf(id))
+			const { session, now, method, later } = yield* merging.asked(sessionOf(id))
 			const run = yield* heardRun(session)
-			yield* say(id, run, askToMerge(now, method), [], undefined, "queue", {
-				kira: noteOf("merge", `Asked to merge pull request #${now.number}`),
-			})
+			yield* say(
+				id,
+				run,
+				(later ? askToMergeLater : askToMerge)(now, method),
+				[],
+				undefined,
+				"queue",
+				{
+					kira: noteOf(
+						"merge",
+						`Asked to merge pull request #${now.number}${later ? " when its checks pass" : ""}`,
+					),
+				},
+			)
 			return HttpServerResponse.empty({ status: 204 })
 		})
 	/** What waits for a session's agent: its owner's to read, oldest first. */

@@ -26,6 +26,8 @@ const github = (
 		readonly runs?: ReadonlyArray<Run>
 		readonly older?: { readonly total_count: number; readonly state: string }
 		readonly missing?: "checks" | "status"
+		/** what GraphQL answers of its repository, or nothing that can be read */
+		readonly rules?: object
 	} = {},
 ) => {
 	const asked: Array<string> = []
@@ -33,6 +35,9 @@ const github = (
 	vi.stubGlobal("fetch", (input: Request | string | URL) => {
 		const url = new URL(typeof input === "object" && "url" in input ? input.url : input)
 		asked.push(url.pathname)
+		if (url.pathname === "/graphql" && over.rules !== undefined) {
+			return Promise.resolve(Response.json({ data: { repository: over.rules } }))
+		}
 		const page = Number(url.searchParams.get("page") ?? "1")
 		if (url.pathname === "/repos/acme/web/pulls/7") {
 			return Promise.resolve(
@@ -93,6 +98,7 @@ describe("a pull request read from the code host before it is merged", () => {
 				into: "release",
 				head: SHA,
 				checks: "passing",
+				later: "unknown",
 			})
 			assert.strictEqual(asked.length, 3)
 		}),
@@ -116,6 +122,75 @@ describe("a pull request read from the code host before it is merged", () => {
 			assert.strictEqual(yield* checks, "failing")
 			github({ runs: [], older: { total_count: 1, state: "pending" } })
 			assert.strictEqual(yield* checks, "running")
+		}),
+	)
+
+	it.effect("says whether the host would hold it until its required checks pass", () =>
+		Effect.gen(function* () {
+			const going: Run = { status: "in_progress", conclusion: null }
+			const later = Effect.map(
+				pullFromHost("acme/web", 7, () => Effect.succeed(Redacted.make("ghs_app"))),
+				(now) => now.later,
+			)
+			const check = (name: string, status: string, isRequired: boolean) => ({
+				name,
+				status,
+				isRequired,
+			})
+			const rules = (
+				over: {
+					readonly allowed?: boolean
+					readonly queue?: boolean
+					readonly state?: string
+					readonly required?: ReadonlyArray<string>
+					readonly reported?: ReadonlyArray<ReturnType<typeof check>>
+				} = {},
+			) => ({
+				autoMergeAllowed: over.allowed ?? true,
+				pullRequest: {
+					mergeStateStatus: over.state ?? "BLOCKED",
+					isMergeQueueEnabled: over.queue ?? false,
+					baseRef: {
+						refUpdateRule:
+							over.required === undefined ? null : { requiredStatusCheckContexts: over.required },
+					},
+					statusCheckRollup: {
+						contexts: { nodes: over.reported ?? [check("test", "IN_PROGRESS", true)] },
+					},
+				},
+			})
+			const cases = [
+				["can", rules()],
+				["can", rules({ allowed: false, queue: true })],
+				// one that is required and was not reported yet
+				["can", rules({ required: ["all"], reported: [check("test", "IN_PROGRESS", false)] })],
+				["not_allowed", rules({ allowed: false })],
+				["not_waited", rules({ state: "UNSTABLE" })],
+				["not_waited", rules({ state: "CLEAN" })],
+				// held by something else, such as a review: it would go at the approval, whatever the checks say
+				["unknown", rules({ reported: [check("test", "IN_PROGRESS", false)] })],
+				[
+					"unknown",
+					rules({
+						required: ["all"],
+						reported: [check("all", "SUCCESS", true), check("test", "QUEUED", false)],
+					}),
+				],
+				["unknown", rules({ state: "BEHIND" })],
+				["unknown", undefined],
+			] as const
+			for (const [said, told] of cases) {
+				github({ runs: [going], ...(told === undefined ? {} : { rules: told }) })
+				assert.strictEqual(yield* later, said, JSON.stringify(told))
+			}
+			// asked only while a check runs, and with a token to ask with
+			const asked = github({ rules: rules() })
+			assert.strictEqual(yield* later, "unknown")
+			assert.notInclude(asked, "/graphql")
+			github({ runs: [going], rules: rules() })
+			assert.strictEqual((yield* read).later, "unknown")
+			github({ pull: { auto_merge: { merge_method: "squash" } } })
+			assert.strictEqual((yield* read).later, "set")
 		}),
 	)
 

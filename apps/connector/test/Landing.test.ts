@@ -120,7 +120,7 @@ const scratch = (
 								: of === "create"
 									? (answers.create ?? { ...DONE, out: `${URL}\n` })
 									: of === "view"
-										? args.includes("state")
+										? args.some((arg) => arg.startsWith("state"))
 											? (answers.state ?? { ...DONE, out: "OPEN\n" })
 											: (answers.view ?? seenAs({}))
 										: (answers.merge ?? DONE)
@@ -578,6 +578,39 @@ describe("merging a session's pull request", () => {
 				"--match-head-commit",
 				HEAD,
 			])
+		}),
+	)
+
+	it.effect("leaves it to the host once its checks pass, and never where that merges at once", () =>
+		Effect.gen(function* () {
+			const held = yield* scratch({ view: seenAs({ mergeStateStatus: "BLOCKED" }) })
+			expect(yield* held.landing.merge("code_a", { ...PULL, later: true })).toEqual({
+				_tag: "Taken",
+			})
+			expect(held.asked.at(-1)).toEqual([
+				"pr",
+				"merge",
+				"7",
+				"--repo",
+				"acme/web",
+				"--squash",
+				"--auto",
+				"--match-head-commit",
+				HEAD,
+			])
+			const free = yield* scratch({ view: seenAs({ mergeStateStatus: "UNSTABLE" }) })
+			expect(yield* free.landing.merge("code_a", { ...PULL, later: true })).toMatchObject({
+				why: "not_waited",
+			})
+			expect(free.asked.some((args) => args[1] === "merge")).toBe(false)
+			// gh never said, and the host says it waits: that is what was asked, unless it was to merge now
+			const waits = { merge: UNSEEN, state: { ...DONE, out: "WAITS\n" } }
+			const lost = yield* scratch(waits)
+			expect(yield* lost.landing.merge("code_a", { ...PULL, later: true })).toEqual({
+				_tag: "Taken",
+			})
+			const now = yield* scratch(waits)
+			expect(yield* now.landing.merge("code_a", PULL)).toMatchObject({ why: "merge_failed" })
 		}),
 	)
 

@@ -172,6 +172,8 @@ export const pushableToPull = (
 		: null
 }
 export const TAKEN_BY_HOST = "GitHub took the merge. This page says so once it is merged."
+export const LEFT_TO_HOST =
+	"GitHub merges it once its required checks pass. This page says so once it is merged."
 
 /**
  * How a retry asked for here stands, by the session as it is read now: none was asked; it is

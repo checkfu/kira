@@ -648,6 +648,8 @@ export class MergePull extends AppCommand.Service<MergePull>()("kira/MergePull",
 		method: MergeMethod,
 		/** how its checks stood when its owner said to merge it all the same */
 		anyway: Schema.NullOr(Doubt),
+		/** to merge once its checks pass, and not now */
+		later: Schema.optionalKey(Schema.Literal(true)),
 	},
 	success: Schema.Void,
 	/** the server's words for why not */
