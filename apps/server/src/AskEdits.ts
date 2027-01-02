@@ -57,6 +57,6 @@ export const correctedOf = (
 	const may = editableIn(ask)
 	return may !== undefined &&
 		Object.keys(changes).every((name) => may.fields.some((field) => field.name === name))
-		? { ...ask.given, ...changes }
+		? Object.fromEntries([...Object.entries(ask.given ?? {}), ...Object.entries(changes)])
 		: undefined
 }

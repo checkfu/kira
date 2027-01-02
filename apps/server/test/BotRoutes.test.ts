@@ -21,6 +21,7 @@ import type { Checkfu } from "../src/BotRoutes.ts"
 import { feedKinds, makeFeedRoutes } from "../src/FeedRoutes.ts"
 import { answeredBy, builtOf, withFeeds } from "./Calls.ts"
 import { sendNext } from "../src/CodeWaitingSend.ts"
+import { HeldCalls } from "@kira/wire/BotApi"
 import { SAID_PICTURE_MOST, SAID_PICTURES_MOST } from "@kira/wire/Machine"
 import { QUESTION_SKIPPED } from "@kira/board/CodeFeed"
 import type { CodeFeedItem } from "@kira/board/CodeFeed"
@@ -1367,9 +1368,10 @@ describe("a held call of a connected app, corrected before it is sent", () => {
 	it.effect("runs with its person's words in the whole of what was asked, for them alone", () =>
 		Effect.gen(function* () {
 			const { answer, confirmed, read } = setUpEmail()
-			const listed = (yield* read(ADA, ASKS)).body
+			const { body } = yield* read(ADA, ASKS)
+			const listed = yield* Schema.decodeUnknownEffect(HeldCalls)(body)
 			assert.deepStrictEqual(
-				listed.asks.map((each: { editable?: unknown }) => each.editable),
+				listed.asks.map((each) => each.editable),
 				[
 					{
 						fields: [
@@ -1381,7 +1383,7 @@ describe("a held call of a connected app, corrected before it is sent", () => {
 					undefined,
 				],
 			)
-			assert.notProperty(listed.asks[0], "given")
+			assert.notInclude(JSON.stringify(body), '"given"')
 			const changes = { body: "Hello Ben" }
 			assert.strictEqual(
 				(yield* answer(BEN, `${ASKS}/ask_e`, { allow: true, changes })).status,

@@ -248,7 +248,7 @@ describe("the stand-in agent service", () => {
 				yield* Effect.sleep("1200 millis")
 				const [held] = yield* checkfu.asks(session)
 				assert.strictEqual(held?.given?.["subject"], "Launch on Thursday")
-				const corrected = { ...held?.given, subject: "Launch on Friday" }
+				const corrected = { to: "ben@example.com", subject: "Launch on Friday", body: "Hi" }
 				yield* checkfu.confirm(session, held?.id ?? "", true, null, corrected)
 				yield* Effect.sleep("1500 millis")
 				assert.include((yield* checkfu.latest(session))?.said ?? "", "with your changes")
