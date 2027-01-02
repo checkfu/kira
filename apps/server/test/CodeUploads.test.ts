@@ -258,6 +258,7 @@ describe("files given to a session before it begins", () => {
 				pictures: NO_PUSHES,
 				machines: NO_PUSHES,
 				machineActs: NO_PUSHES,
+				resumes: NO_PUSHES,
 				thumbs: NO_THUMBS,
 				storage,
 				runner,

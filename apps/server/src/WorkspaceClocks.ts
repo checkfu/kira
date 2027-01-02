@@ -57,6 +57,8 @@ interface WorkspaceClocksGiven {
 	readonly machines: Timed
 	/** has done what bots asked of their person's computer, and lets go of what it answered */
 	readonly machineActs: Timed
+	/** has sessions on machines go on once their plan's limit is over, where their person asked */
+	readonly resumes: Timed
 	/** has the small pictures of designs drawn */
 	readonly thumbs: Timed
 	/** tells the pages, and tends what a change may have left to do */
@@ -109,6 +111,7 @@ const clocksOf = ({
 	pictures,
 	machines,
 	machineActs,
+	resumes,
 	thumbs,
 	made,
 }: Omit<WorkspaceClocksGiven, "later"> & {
@@ -259,6 +262,7 @@ const clocksOf = ({
 			pictures,
 			machines,
 			machineActs,
+			resumes,
 			thumbs,
 			...made,
 		].map((clock) => ({

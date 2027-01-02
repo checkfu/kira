@@ -50,6 +50,8 @@ export class AcpRefused extends Schema.TaggedError<AcpRefused, { readonly brand:
 		tail: Schema.String,
 		/** the protocol's number for why, where it gave one */
 		code: Schema.optionalKey(Schema.Finite),
+		/** with PLAN_USED_UP: when the plan can be used again, where the agent says so */
+		resets: Schema.optionalKey(Schema.Int),
 	},
 ) {}
 
@@ -238,9 +240,17 @@ const WireMessage = Schema.Struct({
 		Schema.Struct({
 			code: Schema.optionalKey(Schema.Finite),
 			message: Schema.optionalKey(Schema.String),
+			data: Schema.optionalKey(Schema.Unknown),
 		}),
 	),
 })
+/** What a turn refused with PLAN_USED_UP says beside its words. SEEN in the two agents offered by name. */
+const readUsedUp = Schema.decodeUnknownOption(Schema.Struct({ resetsAt: Schema.String }))
+/** When the plan can be used again, in ms; null where the agent does not say. */
+const resetsIn = (data: unknown): number | null => {
+	const at = Date.parse(Option.getOrUndefined(readUsedUp(data))?.resetsAt ?? "")
+	return Number.isNaN(at) ? null : at
+}
 const readWire = Schema.decodeUnknownOption(Schema.fromJsonString(WireMessage))
 
 const TextContent = Schema.Struct({
@@ -1071,12 +1081,15 @@ export const makeAcp = Effect.gen(function* () {
 						}
 						if (message.error !== undefined) {
 							const tail = yield* Ref.get(conn).pipe(Effect.map((state) => state.tail))
+							const resets =
+								message.error.code === PLAN_USED_UP ? resetsIn(message.error.data) : null
 							yield* Deferred.fail(
 								wait,
 								new AcpRefused({
 									message: hide(message.error.message ?? "The agent refused."),
 									tail,
 									...(message.error.code === undefined ? {} : { code: message.error.code }),
+									...(resets === null ? {} : { resets }),
 								}),
 							)
 							return

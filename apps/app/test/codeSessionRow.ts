@@ -33,6 +33,7 @@ export const sessionRow = (over: Partial<CodeSessionListed> = {}): CodeSessionLi
 	limitSent: null,
 	effort: null,
 	limitStop: null,
+	resumesAt: null,
 	reviewed: false,
 	waitsForSlot: false,
 	archived: false,

@@ -235,6 +235,21 @@ describe("what an agent's turn used", () => {
 			}),
 		))
 
+	it("says until when its plan has nothing left, where its agent says so", () =>
+		run(
+			Effect.gen(function* () {
+				const seen = using("within", "used-up-until")
+				const runner = yield* runAcpSession(yield* seen.make)
+				yield* runner.say("go")
+				yield* until(() => ends(seen.events).length === 1, "the turn's end")
+				const refused = seen.events.find((each) => each.type === FEED_TYPES.error)
+				assert.deepStrictEqual(
+					[refused?.kind, refused?.resets],
+					["plan_limit", Date.parse("2026-12-24T21:00:00Z")],
+				)
+			}),
+		))
+
 	it("says when its plan has nothing left, and goes on once it has", () =>
 		run(
 			Effect.gen(function* () {
@@ -247,6 +262,8 @@ describe("what an agent's turn used", () => {
 					[refused?.kind, refused?.text],
 					["plan_limit", "You have reached your limit. It begins again at 9 PM."],
 				)
+				// it names an hour in its words alone: no time is read out of those
+				assert.isUndefined(refused?.resets)
 				assert.isTrue(seen.limits.at(-1)?.[0]?.reached)
 				assert.strictEqual(seen.told.at(-1), "idle")
 				yield* runner.say("go now")

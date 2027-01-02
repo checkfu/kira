@@ -1,4 +1,4 @@
-import { TOLD_WORDS } from "./CodeTold.ts"
+import { RESUME_MISSED, TOLD_WORDS } from "./CodeTold.ts"
 
 /**
  * What the inbox holds, decided in one place. A notice's cause stays in the
@@ -34,7 +34,12 @@ interface Rule {
 	readonly asksWhen?: ReadonlyArray<Clause>
 }
 
-const TOLD = [TOLD_WORDS.needs_you, TOLD_WORDS.at_limit, TOLD_WORDS.no_price] as const
+const TOLD = [
+	TOLD_WORDS.needs_you,
+	TOLD_WORDS.at_limit,
+	TOLD_WORDS.no_price,
+	RESUME_MISSED,
+] as const
 
 /** The keep rule: every cause a notice's subject may show in the inbox. */
 const RULES: ReadonlyArray<Rule> = [

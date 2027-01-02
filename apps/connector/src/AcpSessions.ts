@@ -1031,11 +1031,11 @@ export const runAcpSession = (
 					how.failure._tag === "AcpRefused" &&
 					how.failure.code === PLAN_USED_UP
 				) {
-					const { message } = how.failure
+					const { message, resets } = how.failure
 					if (attempt !== undefined) {
 						yield* attempt.confirm
 					}
-					yield* said(() => feed.usedUp(message))
+					yield* said(() => feed.usedUp(message, resets))
 					yield* clearWriting
 					if (!refused && (yield* Ref.get(phase))._tag !== "Ended") {
 						yield* rest

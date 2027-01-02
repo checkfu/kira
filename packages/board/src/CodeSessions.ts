@@ -1961,7 +1961,21 @@ export const makeCodeSessions = (
 				throw refusal("NotFound")
 			}
 			sql.atomically(() => {
+				const last = lastSeq(id)
 				keepEvents(sql, id, events)
+				// a turn began since, or the agent forgot them all: there is no stop left to go on from
+				if (
+					events.some(
+						({ seq, type }) =>
+							seq > last && (type === "user.message" || type === "session.started_over"),
+					) &&
+					sql.all(
+						"DELETE FROM code_waiting WHERE session = ? AND not_before IS NOT NULL RETURNING id",
+						id,
+					).length > 0
+				) {
+					records.beat()
+				}
 			})
 			// no beat: pages follow a session's feed through its own stream, and what changes the
 			// session's state beats where it changes it

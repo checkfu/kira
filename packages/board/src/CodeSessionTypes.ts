@@ -765,6 +765,11 @@ export const CodeSession = Schema.Struct({
 		Schema.catchDecoding(() => Effect.succeedSome(null)),
 		Schema.withDecodingDefaultKey(Effect.succeed(null)),
 	),
+	/**
+	 * Stopped at its plan's limit, on a machine: when it goes on by itself, as its person asked
+	 * (CodeWaiting.ts). Null for one nobody asked that of.
+	 */
+	resumesAt: Schema.NullOr(Schema.Int).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	/** Its repositories, as its project had them when it was started, where it was given several. */
 	repos: Schema.optionalKey(Schema.Array(SessionRepo)),
 	/** The session that started it, when one did (CodeHelpers.ts); null once that one was deleted. */
