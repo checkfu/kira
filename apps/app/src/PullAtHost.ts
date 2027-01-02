@@ -86,7 +86,9 @@ export class LookAtPullNow extends AppCommand.Service<LookAtPullNow>()("kira/Loo
 
 /** Sends what a person does there, once: an answer that never came is not a refusal, and is said so. */
 const press = (http: HttpClient.HttpClient, path: string, body: Schema.Json) =>
-	http.execute(HttpClientRequest.post(path).pipe(HttpClientRequest.bodyJsonUnsafe(body))).pipe(
+	pressed(http, HttpClientRequest.post(path).pipe(HttpClientRequest.bodyJsonUnsafe(body)))
+const pressed = (http: HttpClient.HttpClient, request: HttpClientRequest.HttpClientRequest) =>
+	http.execute(request).pipe(
 		Effect.mapError(() => "Couldn't reach the workspace. Look on GitHub before you press again."),
 		Effect.flatMap((response) =>
 			response.status < 300
@@ -131,7 +133,7 @@ export class ReplyOnPull extends AppCommand.Service<ReplyOnPull>()("kira/ReplyOn
 	)
 }
 
-/** Merges it as the reader, at the commit they were shown. */
+/** Merges it as the reader, at the commit they were shown, or has GitHub do so once its checks pass. */
 export class MergeAsMe extends AppCommand.Service<MergeAsMe>()("kira/MergeAsMe", {
 	args: { of: OfPull, merge: MergeAsked },
 	success: Schema.Void,
@@ -148,6 +150,23 @@ export class MergeAsMe extends AppCommand.Service<MergeAsMe>()("kira/MergeAsMe",
 	)
 }
 
+/** Turns GitHub's auto-merge of it off. */
+export class KeepPull extends AppCommand.Service<KeepPull>()("kira/KeepPull", {
+	args: { of: OfPull },
+	success: Schema.Void,
+	error: Schema.String,
+	invalidates: () => [PullAtHost],
+}) {
+	static readonly layer = this.toLayer(
+		Effect.map(
+			Effect.service(HttpClient.HttpClient),
+			(http) =>
+				({ of }) =>
+					pressed(http, HttpClientRequest.delete(`${at(of)}/merge`)),
+		),
+	)
+}
+
 export const PullLayers = Layer.mergeAll(
 	PullAtHost.layer,
 	PullFile.layer,
@@ -155,4 +174,5 @@ export const PullLayers = Layer.mergeAll(
 	ReviewPull.layer,
 	ReplyOnPull.layer,
 	MergeAsMe.layer,
+	KeepPull.layer,
 )

@@ -150,7 +150,13 @@ const readPulls = Schema.decodeOption(
 	),
 )
 const readPull = Schema.decodeOption(
-	Schema.fromJsonString(Schema.Struct({ ...HeadOf.fields, headRefName: Schema.String })),
+	Schema.fromJsonString(
+		Schema.Struct({
+			...HeadOf.fields,
+			headRefName: Schema.String,
+			mergeStateStatus: Schema.optionalKey(Schema.String),
+		}),
+	),
 )
 /** How long naming a session's pull requests in each other may take. */
 const LINK_WAIT = "20 seconds"
@@ -506,7 +512,7 @@ export const makeLanding = (places: LandPlaces, run: Run) => {
 		/** Merges a session's pull request at the commit its owner was shown, and at no other. */
 		merge: (
 			session: string,
-			{ repo, number, method, head }: MergeWords,
+			{ repo, number, method, head, later }: MergeWords,
 		): Effect.Effect<MergeOutcome> =>
 			Effect.gen(function* () {
 				const each = yield* places.landings(session)
@@ -526,7 +532,7 @@ export const makeLanding = (places: LandPlaces, run: Run) => {
 					"--repo",
 					repo,
 					"--json",
-					`headRefName,${HEAD_OF}`,
+					`headRefName,mergeStateStatus,${HEAD_OF}`,
 				])
 				if (seen.code !== 0) {
 					return refused("merge_failed", saidBy(seen))
@@ -539,6 +545,10 @@ export const makeLanding = (places: LandPlaces, run: Run) => {
 				) {
 					return refused("not_its_pull")
 				}
+				// gh takes --auto as a merge at once where nothing required is outstanding
+				if (later === true && pull.mergeStateStatus === "UNSTABLE") {
+					return refused("not_waited")
+				}
 				const merged = yield* run("gh", at.path, [
 					"pr",
 					"merge",
@@ -546,13 +556,14 @@ export const makeLanding = (places: LandPlaces, run: Run) => {
 					"--repo",
 					repo,
 					`--${method}`,
+					...(later === true ? ["--auto"] : []),
 					"--match-head-commit",
 					head,
 				])
 				if (merged.code === 0) {
 					return { _tag: "Taken" } as const
 				}
-				// it may be merged though gh failed, or never got to say so: the code host is asked
+				// it may be taken though gh failed, or never got to say so: the code host is asked
 				const now = yield* run("gh", at.path, [
 					"pr",
 					"view",
@@ -560,11 +571,12 @@ export const makeLanding = (places: LandPlaces, run: Run) => {
 					"--repo",
 					repo,
 					"--json",
-					"state",
+					"state,autoMergeRequest",
 					"--jq",
-					".state",
+					'if .autoMergeRequest == null then .state else "WAITS" end',
 				])
-				return now.code === 0 && now.out.trim() === "MERGED"
+				const stands = now.out.trim()
+				return now.code === 0 && (stands === "MERGED" || (later === true && stands === "WAITS"))
 					? ({ _tag: "Taken" } as const)
 					: now.code !== 0 && merged.code === UNSEEN
 						? refused("not_known")

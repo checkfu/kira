@@ -1,5 +1,5 @@
 import type { PullListed } from "@kira/board/PullRequests"
-import { checksSentence } from "@kira/board/PullMerge"
+import { checksSentence, setSentence } from "@kira/board/PullMerge"
 import type { PullNow } from "@kira/board/PullMerge"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
@@ -218,6 +218,7 @@ export const PullPage = Html.component({
 						h.p
 							.attrs(sx(styles.note, standing === "failing" && styles.failed))
 							.children(checksSentence(standing)),
+					host?.now.later === "set" && h.p.attrs(sx(styles.note)).children(setSentence(host.now)),
 					checks.length > 0 &&
 						h.details.children(
 							h.summary.attrs(sx(styles.summary)).children("Each check"),
@@ -251,7 +252,7 @@ export const PullPage = Html.component({
 								host !== undefined &&
 								PullMergeButton(h, {
 									key: "merge",
-									props: { of, url: pullRequest.url, method },
+									props: { of, url: pullRequest.url, method, set: host.now.later === "set" },
 								}),
 							startsIn !== null &&
 								ButtonLink(h, codePullHref(startsIn, number), { size: "sm" }).children(

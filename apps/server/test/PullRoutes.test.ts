@@ -81,7 +81,8 @@ const setUp = (
 	over: {
 		readonly signedIn?: boolean
 		readonly head?: string
-		readonly checks?: "success" | "failure"
+		/** null while it runs */
+		readonly checks?: "success" | "failure" | null
 		/** what the host answers whatever is written to it, in place of taking it */
 		readonly refuses?: Response
 		/** why the app may not read the repository's files, where it may not */
@@ -133,6 +134,23 @@ const setUp = (
 			path,
 			body: text === "" ? null : readJson(text),
 		})
+		if (path === "/graphql" && text.includes("autoMergeAllowed")) {
+			return Response.json({
+				data: {
+					repository: {
+						autoMergeAllowed: true,
+						pullRequest: {
+							mergeStateStatus: "BLOCKED",
+							isMergeQueueEnabled: false,
+							baseRef: null,
+							statusCheckRollup: {
+								contexts: { nodes: [{ name: "test", status: "IN_PROGRESS", isRequired: true }] },
+							},
+						},
+					},
+				},
+			})
+		}
 		if (request.method !== "GET") {
 			return (
 				over.refuses ??
@@ -158,6 +176,7 @@ const setUp = (
 			case "/repos/acme/web/pulls/7": {
 				return Response.json({
 					number: 7,
+					node_id: "PR_7",
 					state: "open",
 					draft: false,
 					merged: false,
@@ -170,7 +189,11 @@ const setUp = (
 			case `/repos/acme/web/commits/${head}/check-runs`: {
 				return Response.json({
 					total_count: 1,
-					check_runs: [{ status: "completed", conclusion: over.checks ?? "success" }],
+					check_runs: [
+						over.checks === null
+							? { status: "in_progress", conclusion: null }
+							: { status: "completed", conclusion: over.checks ?? "success" },
+					],
 				})
 			}
 			case `/repos/acme/web/commits/${head}/status`: {
@@ -206,12 +229,13 @@ const setUp = (
 		path: string,
 		body?: Schema.Json,
 		headers: Readonly<Record<string, string>> = { [ACTOR_HEADER]: ADA },
+		method = body === undefined ? "GET" : "POST",
 	) =>
 		Effect.gen(function* () {
 			const answered = yield* answeredBy(
 				calls,
 				new Request(`http://kira${path}`, {
-					method: body === undefined ? "GET" : "POST",
+					method,
 					headers: { "content-type": "application/json", ...headers },
 					...(body === undefined ? {} : { body: JSON.stringify(body) }),
 				}),
@@ -221,7 +245,7 @@ const setUp = (
 			return { status: response.status, said: text === "" ? null : readJson(text) }
 		}).pipe(Effect.scoped)
 	/** What was written to the code host, which is what a person pressed for. */
-	const written = () => sent.filter(({ method }) => method !== "GET")
+	const written = () => sent.filter(({ method, as }) => method !== "GET" && as !== "Bearer ghs_app")
 	return { ask, board, sent, written }
 }
 
@@ -243,6 +267,7 @@ describe("a pull request's own page", () => {
 					into: "main",
 					head: HEAD,
 					checks: "passing",
+					later: "unknown",
 				},
 				body: "It logs people in.",
 				work: {
@@ -407,6 +432,65 @@ describe("a pull request's own page", () => {
 					body: { sha: HEAD, merge_method: "squash" },
 				},
 			])
+		}),
+	)
+
+	it.effect("leaves it to GitHub as the person while its checks run, at that commit alone", () =>
+		Effect.gen(function* () {
+			const later = { head: HEAD, anyway: null, later: true }
+			const running = setUp({ checks: null })
+			assert.strictEqual((yield* running.ask(`${AT}/merge`, later)).status, 200)
+			const [sent, ...more] = running.written()
+			assert.deepStrictEqual(more, [])
+			assert.deepInclude(sent, { as: "Bearer ghu_ada", method: "POST", path: "/graphql" })
+			assert.include(JSON.stringify(sent?.body), "enablePullRequestAutoMerge")
+			assert.deepNestedInclude(sent?.body, {
+				"variables.input": { pullRequestId: "PR_7", expectedHeadOid: HEAD, mergeMethod: "SQUASH" },
+			})
+			// they pass now, or it moved: neither is what the person said yes to
+			for (const now of [setUp(), setUp({ checks: null, head: MOVED })]) {
+				assert.strictEqual((yield* now.ask(`${AT}/merge`, later)).status, 409)
+				assert.deepStrictEqual(now.written(), [])
+			}
+		}),
+	)
+
+	it.effect("says what GitHub says no with, though it answers 200", () =>
+		Effect.gen(function* () {
+			const said = (message: string) => {
+				const refuses = Response.json({ data: null, errors: [{ message }] })
+				return Effect.map(
+					setUp({ checks: null, refuses }).ask(`${AT}/merge`, {
+						head: HEAD,
+						anyway: null,
+						later: true,
+					}),
+					(answer) => `${answer.status} ${JSON.stringify(answer.said)}`,
+				)
+			}
+			assert.match(
+				yield* said("Pull request Pull request is in clean status"),
+				/^409 .*It was not merged\. Press Merge/u,
+			)
+			assert.match(yield* said("Not yours"), /^409 .*GitHub refused it: Not yours/u)
+		}),
+	)
+
+	it.effect("turns auto-merge off as the person, and for no app", () =>
+		Effect.gen(function* () {
+			const { ask, written } = setUp()
+			const off = (headers: Readonly<Record<string, string>>) =>
+				ask(`${AT}/merge`, undefined, headers, "DELETE")
+			assert.strictEqual(
+				(yield* off({ [ACTOR_HEADER]: ADA, [AGENT_HEADER]: "Helper" })).status,
+				403,
+			)
+			assert.deepStrictEqual(written(), [])
+			assert.strictEqual((yield* off({ [ACTOR_HEADER]: ADA })).status, 200)
+			const [sent] = written()
+			assert.strictEqual(sent?.as, "Bearer ghu_ada")
+			assert.include(JSON.stringify(sent?.body), "disablePullRequestAutoMerge")
+			assert.deepNestedInclude(sent?.body, { "variables.input": { pullRequestId: "PR_7" } })
 		}),
 	)
 
